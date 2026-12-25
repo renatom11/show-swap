@@ -284,7 +284,7 @@ export function weSwapped(userId: number, id: number, rev: number, yes: boolean,
     if (!yes) { db.prepare(`UPDATE binder_swaps SET ${me} = 0, v = v + 1 WHERE id = ?`).run(id); return { ok: true }; }
     if (anyApart([userId, other])) { end(r, now); return { ok: false, message: GONE }; }
     const all = JSON.parse(r.cards) as Kept[], picked = all.filter((k) => k.in);
-    if (!picked.length) return { ok: false, message: "Tap the cards that change hands first" };
+    if (!picked.length) return { ok: false, message: "Tap the cards you want to swap first" };
     const cards = cardsById(picked.map((k) => k.id)), found = new Set(cards.map((c) => c.id));
     const gone = new Set(picked.filter((k) => !found.has(k.id)).map((k) => k.id));
     for (const owner of [userId, other]) {
@@ -294,7 +294,7 @@ export function weSwapped(userId: number, id: number, rev: number, yes: boolean,
     if (gone.size) {
       change(r, all.filter((k) => !gone.has(k.id)));
       const names = cards.filter((c) => gone.has(c.id)).map((c) => c.name);
-      return { ok: false, message: `${names.length ? names.join(" and ") : "A card"} ${names.length > 1 ? "are" : "is"} no longer free to swap, so nothing has changed hands. Look again at what is left` };
+      return { ok: false, message: `${names.length ? names.join(" and ") : "A card"} ${names.length > 1 ? "are" : "is"} no longer free to swap, so nothing was swapped. Look again at what is left` };
     }
     if (!r[they]) { db.prepare(`UPDATE binder_swaps SET ${me} = 1, v = v + 1 WHERE id = ?`).run(id); return { ok: true }; }
     for (const k of picked) handAcross(k.of, k.of === userId ? other : userId, k.id, { showId: r.show_id, deal: `b:${id}:${k.id}`, at: when });

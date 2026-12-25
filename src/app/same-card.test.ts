@@ -10,7 +10,7 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 
 import { POST as preview } from "@/app/cards/import/preview/route";
 import { POST as save } from "@/app/cards/import/save/route";
-import type { ImportPreview, ImportSaved } from "@/app/cards/import/types";
+import type { ImportPreview, ImportSaved, MoreRows } from "@/app/cards/import/types";
 import { createCard, createShow, getCard, listMyCards, registerForShow, saveQuick, todayIso } from "@/lib/data";
 import { freshDb, makeUser } from "@/lib/data/testkit";
 import { plainList } from "@/lib/importers/plain-list";
@@ -37,6 +37,30 @@ beforeEach(() => { freshDb(); dwayne = makeUser("Dwayne"); asks.who = dwayne; })
 const YEARS = [1970, 1971, 1972, 1973, 1974, 1975, 1976, 1977, 1978, 1979], WHO = ["Bradshaw", "Largent", "Staubach", "Payton"];
 const LEDGER = YEARS.flatMap((y) => WHO.map((w, i) => `${y} Topps ${w} football #${100 + i} raw VG`));
 const SHEET = `Name,Year,Set,Card Number,Condition\n${YEARS.flatMap((y) => WHO.map((w, i) => `${w},${y},Topps,${100 + i},VG`)).join("\n")}\n`;
+
+describe("before anything is saved", () => {
+  const all = async (body: object) => {
+    const first = await look(body), rows = [...first.rows];
+    let taps = 0;
+    while (rows.length < first.lines && taps < 50) { taps++; rows.push(...(await post<MoreRows>(preview, { ...body, from: rows.length })).rows); }
+    return { first, rows, taps };
+  };
+  it("every line of a list can be seen, with one tap for the rest", async () => {
+    const list = Array.from({ length: 53 }, (_, i) => `1986 Fleer Player${i} #${i + 1} raw NM`).join("\n"), { first, rows, taps } = await all(lines(list));
+    expect([first.count, first.lines, first.rows.length, rows.length, taps]).toEqual([53, 53, 25, 53, 1]);
+    expect(new Set(rows.map((r) => r.card_number)).size).toBe(53);
+    expect(cards()).toEqual([]);
+  });
+  it("a big file comes in steps, notes and all, and says what is here already", async () => {
+    const csv = `Name,Year,Set,Card Number,Condition,Notes\n${Array.from({ length: 1200 }, (_, i) => `Player ${i},1990,Score,${i + 1},NM,${i % 3 ? "" : "soft corner"}`).join("\n")}\n`;
+    const { first, rows, taps } = await all(file(csv));
+    expect([first.lines, first.rows.length, taps]).toEqual([1200, 25, 3]);
+    expect(new Set(rows.map((r) => r.name)).size).toBe(1200);
+    expect(rows.slice(0, 7).map((r) => r.name)).toEqual(["Player 0", "Player 3", "Player 6", "Player 9", "Player 12", "Player 1", "Player 2"]);
+    await put(file(csv));
+    expect((await post<MoreRows>(preview, { ...file(csv), from: 1190 })).rows.map((r) => r.isNew)).toEqual(Array(10).fill(false));
+  });
+});
 
 describe("a typed line", () => {
   it("of another year, number, set, condition, grade or printing is another card", async () => {

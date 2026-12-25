@@ -19,13 +19,16 @@ export async function loopAction(showId: number, loop: { id: number | null; key:
   let gone = false;
   try {
     const id = toId(loop?.id);
+    let after: LoopView | null = null;
     if (id) {
       if (!Object.hasOwn(ANSWERS, op)) return { error: "Choose what to do with this trade" };
-      const after = ANSWERS[op](user.id, id);
+      after = ANSWERS[op](user.id, id);
       gone = after.status === "off" && op !== "no";
-    } else if (op === "yes") joinLoop(user.id, show, String(loop?.key ?? ""));
+    } else if (op === "yes") after = joinLoop(user.id, show, String(loop?.key ?? ""));
     else if (op === "no") passOnLoop(user.id, show, String(loop?.key ?? ""));
     else return { error: "Choose what to do with this trade" };
+    // The trade may have moved to another part of the page: they land at its head, where it says how it stands.
+    if (after && op !== "no" && after.status !== "off") out = { at: `loop-${after.id}`, said: after.status === "done" ? "Trade done." : op === "done" ? "You say you swapped." : after.status === "agreed" ? "Everyone is in." : `${after.yes} of ${after.people.length} have said yes.` };
   } catch (e) {
     out = { error: failure(e).message };
     gone = !loop?.id && op === "yes" && e instanceof LoopGoneError;

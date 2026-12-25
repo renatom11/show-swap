@@ -2,7 +2,7 @@ import { detectedSource, importerLabel, json, parse, readImportRequest } from ".
 import { asBefore, doubtsIn, handedOverKeys, shopMarksOf, matchImport, noticesFor, notInFile, rowsByKey, sameCards, sawMissing, settled } from "@/lib/data";
 import { placeWays } from "@/lib/search/sku";
 import type { ImportedCard } from "@/lib/importers/types";
-import type { ImportPreview } from "../types";
+import { ROWS_STEP, type ImportPreview, type MoreRows } from "../types";
 
 const PREVIEW_ROWS = 25;
 const MAX_WARNINGS = 200;
@@ -39,6 +39,15 @@ export async function POST(request: Request): Promise<Response> {
     if (added) fresh++;
     if (c.intent !== "pc" && !handed.has(c.dedupe_key)) { forCase.typed++; if (added) forCase.fresh++; }
   }
+  const line = (c: (typeof cards)[number]) => ({
+    name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant,
+    condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
+    market_cents: c.market_cents, notes: c.notes, intent: c.intent ?? null, isNew: isNew(c.dedupe_key), handedOver: handed.has(c.dedupe_key), same: twins.has(c.dedupe_key), asked: waits && keys.has(c.dedupe_key),
+  });
+  // Lead with a few cards that carry a note, so the vendor sees that it was read. The others follow as in the file.
+  const lead = new Set(cards.filter((c) => c.notes).slice(0, 5)), inOrder = [...lead, ...cards.filter((c) => !lead.has(c))];
+  const start = Number(req.body.from);
+  if (Number.isInteger(start) && start > 0) return json({ rows: inOrder.slice(start, start + ROWS_STEP).map(line) } satisfies MoreRows);
   const { rows: notHere, part } = notInFile(owned, cards, here.values()), first = notHere.slice(0, MAX_WARNINGS), marks = shopMarksOf(req.user.id, first.map((r) => r.id));
   const example = cards.find((c) => keys.has(c.dedupe_key));
   const n = keys.size.toLocaleString("en-US");
@@ -86,15 +95,7 @@ export async function POST(request: Request): Promise<Response> {
     warnings: result.warnings.slice(0, MAX_WARNINGS),
     warningCount: result.warnings.length,
     flagged: result.flagged,
-    rows: [
-      // Lead with cards that carry a note, so the vendor sees that it was read.
-      ...cards.filter((c) => c.notes).slice(0, 5),
-      ...cards.filter((c) => !c.notes),
-    ].slice(0, PREVIEW_ROWS).map((c) => ({
-      name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant,
-      condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
-      market_cents: c.market_cents, notes: c.notes, intent: c.intent ?? null, isNew: isNew(c.dedupe_key), handedOver: handed.has(c.dedupe_key), same: twins.has(c.dedupe_key), asked: waits && keys.has(c.dedupe_key),
-    })),
+    rows: inOrder.slice(0, PREVIEW_ROWS).map(line), lines: cards.length,
   };
   sawMissing(req.user.id, preview.missing.map((n) => n.id));
   return json(preview);

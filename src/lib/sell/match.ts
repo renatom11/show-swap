@@ -5,6 +5,7 @@
 import { isSport } from "@/lib/boxes/sets";
 import { norm } from "@/lib/pricing/cardtext";
 import { whoOf } from "@/lib/taste/traits";
+import { asksForKind } from "./asked";
 import { clausesOf } from "./clauses";
 import { kindFits, kindLabel, nameFor, thingOfLine, type Buying, type Thing } from "./kinds";
 import { kindsIn, leavesOut, limitsOf } from "./limits";
@@ -92,6 +93,7 @@ export function asksFor(d: Pick<Dealer, "says" | "wants">, t: Thing): boolean {
   // "Detroit baseball", and nobody knows where this one played.
   if (leavesOut(words, t) || (words.town && !t.towns.length)) return false;
   if (!norm(b.line)) return kindFits(b.kinds, t) || (!b.kinds.length && !b.names.length);
+  if (asksForKind(b, t)) return true;
   const who = t.key.startsWith("c") ? (whoOf(t.name, isSport(t.kinds[0] ?? ""))?.key ?? "").split(" ").filter((w) => w.length > 3) : [];
   return clausesOf(b.line).wants.some((part) => {
     const words = new Set(norm(part).split(" ")), of = thingOfLine("", part);

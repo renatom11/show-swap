@@ -53,7 +53,7 @@ export default async function SellPage({ params, searchParams }: Props) {
           </div>
         ) : (
           <>
-            {(plan?.promised?.length ?? 0) > 0 && <p className="mt-3 max-w-2xl leading-snug wrap-anywhere" data-promised><b>Promised in a trade, so not on your round:</b> {plan!.promised!.join(", ")}. If the trade is called off, {plan!.promised!.length > 1 ? "they are" : "it is"} back here. <Link href={ROUTES.trades} className={link}>My trades</Link></p>}
+            {(plan?.promised?.length ?? 0) > 0 && <p className="mt-3 max-w-2xl leading-snug wrap-anywhere" data-promised><b>Promised in a trade, so not on your round:</b> {plan!.promised!.join(", ")}. If the trade is stopped, {plan!.promised!.length > 1 ? "they are" : "it is"} back here. <Link href={ROUTES.trades} className={link}>My trades</Link></p>}
             {!listed && <><Unknown here={here} /><Intro show={show} /></>}
             {adding && <Add show={show} userId={user.id} how={how} q={one(sp.q).trim().slice(0, 100)} plan={plan!} here={here} />}
             {/* Also with nothing on the list: then the copy on this phone goes, and a sale can still be undone. */}

@@ -178,6 +178,27 @@ describe("what a stop says before anybody walks there", () => {
     expect(asksFor({ says: null }, burrow)).toBe(false);
     expect(asksFor({ says: null, wants: new Set([burrow.key]) }, burrow)).toBe(true);
   });
+  it("counts the kind of card they write of: alt arts, vintage holos, rookies, slabs", () => {
+    const named = (b: Partial<Buying>, ts: Thing[]) => ts.filter((t) => asksFor({ says: cleanBuying(b) }, t)).map((t) => t.name);
+    const gengar = card("Gengar VMAX Alt", "Pokemon", "Fusion Strike", 2021), mew = card("Mew VMAX", "Pokemon", "Fusion Strike", 2021, { variant: "Alternate Art" }), plain = card("Boltund V", "Pokemon", "Fusion Strike", 2021), full = card("Marnie", "Pokemon", "Champion's Path", 2020, { variant: "Full Art" });
+    const lapras = card("Lapras", "Pokemon", "Fossil", 1999, { variant: "Holo" }), reverse = card("Eevee", "Pokemon", "Brilliant Stars", 2022, { variant: "Reverse Holo" }), op = card("Shanks", "One Piece", "OP01", 2022, { variant: "Alternate Art" }), espeon = card("Espeon V", "Pokemon", "Fusion Strike", 2021);
+    const poke = [gengar, mew, plain, full, lapras, reverse, op, espeon], b = { kinds: ["pokemon:new"], names: ["Umbreon", "Evolving Skies"] };
+    // What Paldea Pulls writes in the demo.
+    expect(named({ ...b, line: "Eeveelutions all day. Bring me the alt arts you are tired of looking at." }, poke)).toEqual(["Gengar VMAX Alt", "Mew VMAX", "Espeon V"]);
+    for (const line of ["alt art", "Alternate arts please", "I still need nice alt arts", "Alts, any condition", "Sword and Shield alt arts"]) expect([line, named({ ...b, line }, poke)]).toEqual([line, ["Gengar VMAX Alt", "Mew VMAX"]]);
+    expect(named({ ...b, line: "Full and alt arts" }, poke)).toEqual(["Gengar VMAX Alt", "Mew VMAX", "Marnie"]);
+    expect(named({ ...b, line: "Gengar alt arts" }, poke)).toEqual(["Gengar VMAX Alt"]);
+    for (const line of ["Alt arts from Crown Zenith", "No alt arts, thank you", "Alt arts, I will have a look"]) expect([line, named({ ...b, line }, poke)]).toEqual([line, []]);
+    // Only a game that they buy.
+    expect(named({ kinds: ["one piece"], line: "Alt arts" }, poke)).toEqual(["Shanks"]);
+    expect(named({ kinds: ["pokemon:old", "pokemon:new"], line: "Vintage holos" }, poke)).toEqual(["Lapras"]);
+    expect(named({ kinds: ["pokemon:old", "pokemon:new"], line: "Reverse holos" }, poke)).toEqual(["Eevee"]);
+    const luka = card("Luka Doncic", "Basketball", "Prizm", 2018, { variant: "Rookie" }), trae = card("Trae Young RC", "Basketball", "Optic", 2018, { grader: "PSA" }), curry = card("Stephen Curry", "Basketball", "Hoops", 2019, { grader: "PSA" }), stroud = card("CJ Stroud", "Football", "Prizm", 2023, { variant: "Rookie" });
+    const hoops = [luka, trae, curry, stroud], ball = (line: string, more: Partial<Buying> = {}) => named({ kinds: ["basketball"], line, ...more }, hoops);
+    expect([ball("Rookies"), ball("RCs and slabs"), ball("Luka rookies"), ball("rookies and autos of Luka")]).toEqual([["Luka Doncic", "Trae Young RC"], ["Luka Doncic", "Trae Young RC", "Stephen Curry"], ["Luka Doncic"], ["Luka Doncic"]]);
+    // A limit is no wish, and "I will look" is what the page says anyway.
+    expect([ball("Slabs only."), ball("Cade first. Rookies of anybody else, I will look."), ball("Rookies", { kinds: ["hockey"] })]).toEqual([[], [], []]);
+  });
   it("tells a sure table from a maybe, whether they take trades, and who comes later because nobody is there", () => {
     expect(stopSays({ why: "says", trades: true, away: null, ...one, named: ["c1"] }, false)).toEqual({ want: "They want this.", trade: "They take trades.", back: "" });
     expect(stopSays({ why: "deals", ...one, trades: false, away: { about: "2:30", until: 870 } as never }, true)).toEqual({ want: "Maybe: they have not said if they want this.", trade: "No card in their case is marked for trade.", back: "Back about 2:30, so later." });

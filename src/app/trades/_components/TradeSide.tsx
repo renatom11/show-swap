@@ -73,12 +73,14 @@ export function givesMore(give: Values, get: Values): string {
   const says = more <= Math.max(mine, theirs) * EVEN ? "Both sides are about equal." : `By these values you ${mine > theirs ? "give" : "get"} ${formatPrice(more)} more.`;
   return all.some(isOwn) ? `${says} Part of this is from an owner’s own file. Nobody checked it.` : says;
 }
+/** The figures decide nothing, and no sum is written anywhere. */
+export const EVEN_OUT = "One side may pay some money to make it even. You agree on that at the table.";
 /** Above "Send", and in a trade that is not over yet. */
 export function GivesMore({ give, get }: { give: Values; get: Values }) {
   const [first, ...rest] = givesMore(give, get).split(/(?<=\.) /);
   return (
     <p className="rounded-lg bg-sunken px-3 py-2 text-sm" data-gives-more>
-      <b className="block text-base">{first}</b> {[...rest, "Values are only a reference. You settle any difference at the table."].join(" ")}
+      <b className="block text-base">{first}</b> {[...rest, `Values are only a reference. ${EVEN_OUT}`].join(" ")}
     </p>
   );
 }
@@ -90,7 +92,7 @@ export function ReferenceNote({ values, className }: { values: readonly (MarketV
     <p className={cx("text-sm text-muted", className)}>
       {!own ? "Market values come from outside sources and are only a reference."
         : outside ? "What is from the owner’s own file was checked by nobody. Market values come from outside sources. All of it is only a reference."
-        : "What is from the owner’s own file was checked by nobody, and is only a reference."} Any cash difference is settled at the table.
+        : "What is from the owner’s own file was checked by nobody, and is only a reference."} {EVEN_OUT}
     </p>
   );
 }

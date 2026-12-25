@@ -215,7 +215,7 @@ describe("one trade at a time", () => {
     start([umbreon]);
     tradedUp(fan.id, show, lugia);
     acceptTrade(vault.id, listTrades(vault.id).find((x) => x.status === "pending")!.id);
-    expect(() => refusedTradeUp(fan.id, show, lugia)).toThrow(/Call it off/);
+    expect(() => refusedTradeUp(fan.id, show, lugia)).toThrow(/Stop it/);
   });
   it("changes when a card is held or sold in the middle, says why, and writes that down only when it was read", () => {
     const pikachu = inCase(vault, card(vault, "Pikachu", 100));

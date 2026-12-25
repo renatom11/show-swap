@@ -8,7 +8,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined })
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => "/trades", useSearchParams: () => new URLSearchParams(), redirect: (to: string) => { throw new Error(`sent to ${to}`); }, notFound: () => { throw new Error("404"); } }));
 vi.mock("@/lib/auth", async (real) => ({ ...(await real<object>()), requireUser: async () => at.me }));
 vi.mock("@/app/_lib/prices", () => ({ refreshPricesLater: () => {} }));
-import { acceptTrade, addCardsToCase, createCard, createShow, getCard, getTrade, listMyCards, proposeTrade, registerForShow, saySwapped, withdrawTrade } from "@/lib/data";
+import { acceptTrade, addCardsToCase, completeTrade, createCard, createShow, getCard, getTrade, listMyCards, proposeTrade, registerForShow, saySwapped, withdrawTrade } from "@/lib/data";
 import { getDb } from "@/lib/db";
 import { freshDb, makeUser } from "@/lib/data/testkit";
 import { showToday } from "@/lib/format";
@@ -59,13 +59,19 @@ it("says in easy words how to take a trade back, and what became of it", () => {
   expect(card(linh, t.id)).toContain("Taken back You took this back.");
   expect(card(vault, t.id)).toContain("Taken back Linh took this back.");
 });
-it("keeps “Call it off” for both, beside “Trade done” for the vendor", () => {
+it("keeps “Stop this trade” for both, beside “Trade done” for the vendor", () => {
   const mine = createCard(linh.id, { name: "Pikachu", intent: "for_trade" }).id, t = proposeTrade(linh.id, { attendeeCards: [mine], vendorCards: [theirs], note: "" });
   acceptTrade(vault.id, t.id);
-  expect(card(vault, t.id)).toMatch(/ Trade done Call it off /);
-  expect(card(linh, t.id)).toMatch(/ We swapped the cards Call it off /);
+  expect(card(vault, t.id)).toMatch(/ Trade done Stop this trade /);
+  expect(card(linh, t.id)).toMatch(/ We swapped the cards Stop this trade /);
   // The visitor said it first: one question to the vendor, one way back for the visitor.
   saySwapped(linh.id, t.id, true);
-  expect(card(linh, t.id)).toMatch(/^You say it is done Vault has not answered yet\..* Take that back /);
-  expect(card(vault, t.id)).toMatch(/^Linh says the cards changed hands Is that right\?.* Your card stays on hold until you say yes\. Yes, they did That did not happen /);
+  expect(card(linh, t.id)).toMatch(/^You say you swapped Vault has not answered yet\..* Now ask Vault to tap “Yes, we swapped” on their own phone, while you stand together\. Take that back /);
+  expect(card(vault, t.id)).toMatch(/^Linh says you swapped the cards Is that right\?.* Your card stays on hold until you say yes\. Yes, we swapped No, we did not swap /);
+  // The vendor says yes to that, and the question is over. In the next trade the vendor is first, and asks the visitor.
+  completeTrade(vault.id, t.id);
+  for (const u of [linh, vault]) expect(card(u, t.id)).not.toContain("Now ask");
+  getDb().prepare("UPDATE trades SET says = '' WHERE id = ?").run(t.id);
+  expect(card(vault, t.id)).toContain("Now ask Linh to tap “Yes, we swapped” on their own phone, while you stand together.");
+  expect(card(linh, t.id)).not.toContain("Now ask");
 });

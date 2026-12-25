@@ -150,7 +150,7 @@ function Plan({ show, view, here }: { show: Show; view: TradeUpView; here: strin
       {view.claim.length > 0 ? (
         <section className="mt-5 rounded-xl border-2 border-line-strong bg-surface p-4 shadow-case md:p-5">
           <h2 className="type-title text-xl wrap-anywhere">You traded for {and(view.claim.map((c) => c.name))}</h2>
-          <p className="mt-1">The table says the cards changed hands. If that is right, put {view.claim.length === 1 ? "it" : "them"} in My cards, and ShowSwap works out what comes next.</p>
+          <p className="mt-1">The table says you swapped the cards. If that is right, put {view.claim.length === 1 ? "it" : "them"} in My cards, and ShowSwap works out what comes next.</p>
           <ActionForm action={tradedAction.bind(null, show.id, 0)} className="mt-4"><SubmitButton block size="lg">Yes, add to My cards</SubmitButton></ActionForm>
         </section>
       ) : view.none ? (
@@ -217,9 +217,9 @@ function Now({ show, step, number, of, open }: { show: Show; step: TradeUpStep; 
       <Notice className="mt-4">Make this trade only if you would be happy to stop here.</Notice>
       {open && (
         <p className="mt-4 leading-snug" data-open>
-          {open.status === "accepted" ? `${step.vendor} said yes. When the cards have changed hands they tap “Trade done”, and the next step opens here.`
+          {open.status === "accepted" ? `${step.vendor} said yes. When you have swapped the cards they tap “Trade done”, and the next step opens here.`
             : open.status === "declined" ? `${step.vendor} said no to this on their phone.`
-            : open.byMe ? `${step.vendor} has the trade on their phone. Ask them to accept it, and to tap “Trade done” when the cards have changed hands.` : `${step.vendor} sent back different cards. Look at those first.`}{" "}
+            : open.byMe ? `${step.vendor} has the trade on their phone. Ask them to accept it, and to tap “Trade done” when you have swapped the cards.` : `${step.vendor} sent back different cards. Look at those first.`}{" "}
           <Link href={`/inbox/${open.thread_id}`} prefetch={false} className="font-bold underline decoration-2 underline-offset-4">Open the trade</Link>
         </p>
       )}

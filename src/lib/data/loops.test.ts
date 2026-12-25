@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
+import { signsOf } from "@/lib/hold-words";
 import type { Intent, Show, User } from "@/lib/types";
 import { freshDb, imported, makeUser } from "./testkit";
 import { findLoops, loopKey, parseLoopKey, scoreLoop, type LoopCard } from "./loop-find";
 import {
   MAX_ASKED, MAX_OPEN_LOOPS, acceptLoop, acceptTrade, addCardsToCase, addMissingList, bulkSetIntent, cancelReservation, completeReservation, confirmReservation, createShow, createWant, declineReservation,
   deleteCard, deleteWant, finishLoop, getCase, getCaseEntry, getLoop, getRegistration, getWalk, joinLoop, leaveLoop, leaveShow, listForRequester, listForVendor, listNotifications, loopBoard, loopOptions,
-  loopsWaitingCount, packList, passOnLoop, proposeTrade, registerForShow, removeFromCase, requestReservation, saveImport, saveLoopOffers, setLocation, setLoopsPaused, setStatus, todayIso, updateCard, walkOverview,
+  loopsTheySaid, loopsWaitingCount, packList, passOnLoop, proposeTrade, registerForShow, removeFromCase, requestReservation, saveImport, saveLoopOffers, setLocation, setLoopsPaused, setStatus, todayIso, updateCard, walkOverview,
   applyPackTicks, dealCards, newsOf, notSold, unavailableCollectionCards, wentOf, type LoopView, type PackDo,
 } from "./index";
 
@@ -431,11 +432,11 @@ describe("breaking", () => {
     }
   });
 
-  it("says who called it off once everybody knows each other", () => {
+  it("says who stopped it once everybody knows each other", () => {
     threeWay();
     const l = agreed();
     leaveLoop(fan.id, l.id!);
-    expect(alerts(a)[0]).toMatch(/^Casey called off your three-way trade at Big Show\. Your Gengar is no longer promised\.$/);
+    expect(alerts(a)[0]).toMatch(/^Casey stopped your three-way trade at Big Show\. Your Gengar is no longer promised\.$/);
     expect(getCaseEntry(showCard(a, gengar))!.status).toBe("available");
     expect(leaveLoop(b.id, l.id!).status).toBe("off");
   });
@@ -492,6 +493,29 @@ describe("at the table", () => {
     expect(listNotifications(org.id)[0].text).toMatch(/It has been traded, so your hold has ended/);
   });
 
+  it("is in the line on top of every page once the last yes is in, with the tick, until OK or its end", () => {
+    threeWay();
+    const l = start();
+    expect(newsOf(fan.id)).toMatchObject({ holds: [], waits: true });
+    acceptLoop(a.id, l.id!); acceptLoop(b.id, l.id!);
+    expect([fan, a, b].map((u) => newsOf(u.id).holds.flatMap((h) => signsOf(h.text)))).toEqual([[{ yes: true, label: "Trade agreed", card: "Umbreon, booth B07" }], [{ yes: true, label: "Trade agreed", card: "Typhlosion, booth B07" }], []]);
+    leaveLoop(b.id, l.id!);
+    expect(newsOf(fan.id).holds).toEqual([]);
+  });
+  it("says that somebody needs a table, and that it would go round only when it would", () => {
+    const [x, y] = [makeUser("Bea"), makeUser("Carl")];
+    typhlosion = card(fan, "Typhlosion", 200); gengar = card(x, "Gengar", 210); umbreon = card(y, "Umbreon", 220);
+    createWant(fan.id, { query: "umbreon" }); createWant(x.id, { query: "typhlosion" });
+    for (const [u, c] of [[fan, typhlosion], [x, gengar], [y, umbreon]] as const) saveLoopOffers(u.id, show.id, [c]);
+    expect(loopBoard(fan.id, show.id)).toMatchObject({ found: [], hint: null });
+    expect(loopBoard(fan.id, show.id).needsTable).toBeUndefined();
+    createWant(y.id, { query: "gengar" });
+    for (const u of [fan, x, y]) expect(loopBoard(u.id, show.id)).toMatchObject({ found: [], needsTable: true });
+    registerForShow(y.id, show.id, "C1");
+    addCardsToCase(y.id, show.id, [umbreon]);
+    expect(loopBoard(fan.id, show.id).found).toHaveLength(1);
+    expect(loopBoard(fan.id, show.id).needsTable).toBeUndefined();
+  });
   it("marks each card traded once, when its own giver says so", () => {
     threeWay();
     const l = start();
@@ -504,8 +528,10 @@ describe("at the table", () => {
     expect(unavailableCollectionCards([typhlosion]).get(typhlosion)).toBe("is promised in a three-way trade");
     expect(wentOf(fan.id, [typhlosion]).get(typhlosion)?.as ?? null).toBeNull();
     expect([fan, a, b].map((p) => dealCards(p.id).map((d) => d.name))).toEqual([[], [], ["Gengar"]]);
-    expect([fan, b].map((p) => newsOf(p.id).holds[0]?.text)).toEqual(Array(2).fill("Vintage Vault says the cards of your three-way trade at Big Show changed hands. Is that right?"));
+    expect([fan, b].map((p) => newsOf(p.id).holds[0]?.text)).toEqual(Array(2).fill("Vintage Vault says you swapped the cards of your three-way trade at Big Show. Is that right?"));
     expect(getLoop(a.id, l.id!)).toMatchObject({ can_finish: false, says: "", left: expect.arrayContaining(["Casey", "Paldea Pulls"]) });
+    const said = (u: User) => loopsTheySaid(u.id, show).map((x) => x.who).sort();
+    expect([said(a), said(fan)]).toEqual([["Casey", "Paldea Pulls"], []]);
     expect(getLoop(fan.id, l.id!)).toMatchObject({ can_finish: true, says: "Vintage Vault" });
     expect([loopsWaitingCount(fan.id, show.id), loopsWaitingCount(a.id, show.id)]).toEqual([1, 0]);
     expect(() => leaveLoop(a.id, l.id!)).toThrow(/You have said/);

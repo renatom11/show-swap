@@ -52,6 +52,8 @@ export const handedOver = (g: LegRow): boolean => g.from_case === 1 && g.sc_stat
 /** Its giver says that it went: on the page of the loop, or as above. Nobody can say it for them. */
 export const hasGone = (g: LegRow): boolean => g.says === "yes" || handedOver(g);
 /** The question to everybody who has not said so, first in the line on every page (./news.ts). */
+/** "Everyone is in": in the line on every page until they press OK, as "Trade agreed" is (./news.ts). */
+export const loopOkKey = (l: LoopRow): string => `trade-ok:loop:${rowKey(l)}:show:${l.show_id}:`;
 export const loopAskKey = (l: LoopRow): string => `trade-done:loop:${rowKey(l)}:show:${l.show_id}:`;
 
 /** "Back in the box" on the last day (./pack.ts): off the public case, but still in the vendor's hands for what was agreed. */
@@ -113,6 +115,7 @@ export function endLoop(loop: LoopRow, legs: readonly LegRow[], ended: Exclude<L
   const href = loopHref(showById(loop.show_id), loop.id);
   for (const g of legs) {
     forgetKey(g.giver_id, loopAskKey(loop));
+    forgetKey(g.giver_id, loopOkKey(loop));
     if (g.giver_id === actor) continue;
     if (g.answer === "yes") {
       const free = loop.status !== "agreed" ? "" : !hasGone(g) ? ` Your ${g.title} is no longer promised.`
@@ -134,7 +137,7 @@ export function settleLoop(loop: LoopRow, at?: Clock): boolean {
   // The last one said it with their own hold, on the page of holds.
   if (loop.status === "agreed" && legs.length === loop.size && legs.every(hasGone)) {
     getDb().prepare("UPDATE loops SET status = 'done', updated_at = ? WHERE id = ?").run(nowIso(), loop.id);
-    for (const g of legs) forgetKey(g.giver_id, loopAskKey(loop));
+    for (const g of legs) for (const key of [loopAskKey(loop), loopOkKey(loop)]) forgetKey(g.giver_id, key);
     return false;
   }
   // After the show an agreed loop stays, so that it can still be marked done.

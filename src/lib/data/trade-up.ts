@@ -453,7 +453,7 @@ export function refusedTradeUp(userId: number, showId: number, showCardId: numbe
   const show = openShow(showId, at), plan = mustHave(userId, showId), w = work(userId, show, plan, at), [step] = w.stored;
   // Tapped twice: the plan has moved on.
   if (!step || step.get !== showCardId) return;
-  if (w.view.open?.status === "accepted") throw new ValidationError("You have both agreed to this trade. Call it off in your messages first");
+  if (w.view.open?.status === "accepted") throw new ValidationError("You have both agreed to this trade. Stop it in your messages first");
   // The offer that went out for it is taken back, so that it cannot be accepted later on.
   const out = w.trades.filter((t) => t.status === "pending" && t.byMe && t.get.some((g) => g.id === step.get)).at(-1);
   if (out) withdrawTrade(userId, out.id);
@@ -477,7 +477,7 @@ export function tradedUp(userId: number, showId: number, showCardId: number, at:
   if (!step || step.get !== showCardId) return { say: "" };
   if (open?.status === "accepted") return { say: `${step.v} still has to tap “Trade done” on their phone. Then you both have the right cards in ShowSwap` };
   if (open?.status === "pending") return { say: open.byMe ? `${step.v} has it on their phone and has not confirmed it yet` : `${step.v} sent you other cards for this trade. Answer them in your messages` };
-  proposeTrade(userId, { attendeeCards: step.give.map((g) => Number(g.k.slice(1))), vendorCards: [step.get], note: "We agreed this at your table. Accept it here, and tap “Trade done” when the cards have changed hands." });
+  proposeTrade(userId, { attendeeCards: step.give.map((g) => Number(g.k.slice(1))), vendorCards: [step.get], note: "We agreed this at your table. Accept it here, and tap “Trade done” when we have swapped the cards." });
   if (!same(w.stored, plan.path)) keep(userId, show, plan, at);
   return { say: "" };
 }

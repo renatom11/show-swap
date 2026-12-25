@@ -99,7 +99,7 @@ function Begin({ showId }: { showId: number }) {
 function Start({ showId, closed }: { showId: number; closed: boolean }) {
   return (
     <>
-      {closed && <Notice className="mt-4">The two binders were closed. Nothing has changed hands.</Notice>}
+      {closed && <Notice className="mt-4">The two binders were closed. Nothing was swapped.</Notice>}
       <p className="mt-3 text-lg">Sitting down with another collector? Your phones look through both collections at once, show only the cards that matter to you two, and suggest a fair swap.</p>
       <Begin showId={showId} />
     </>
@@ -164,7 +164,7 @@ const weigh = (cards: readonly BinderCard[]) => cards.map((c) => ({ id: c.card.i
 
 function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "open" }>; showId: number; userId: number }) {
   const { mine, theirs, other } = view;
-  const close = <div className="mt-6"><Move action={closeAction.bind(null, showId, view.id)} variant="ghost">{mine.length + theirs.length ? "Close, nothing changes hands" : "Close"}</Move></div>;
+  const close = <div className="mt-6"><Move action={closeAction.bind(null, showId, view.id)} variant="ghost">{mine.length + theirs.length ? "Close, swap nothing" : "Close"}</Move></div>;
   if (!mine.length && !theirs.length) {
     return (
       <>
@@ -205,7 +205,7 @@ function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "op
             <Move action={swappedAction.bind(null, showId, view.id, view.rev, true)} size="lg" block>We swapped</Move>
             <p className="mt-2 text-muted">When both of you have tapped it, {plural(picked, "card")} {picked === 1 ? "moves" : "move"} to {picked === 1 ? "its" : "their"} new collection. Until then nothing has changed.</p>
           </>
-        ) : <p className="text-lg">Tap the cards that change hands.</p>}
+        ) : <p className="text-lg">Tap the cards you want to swap.</p>}
       </section>
       {close}
     </>

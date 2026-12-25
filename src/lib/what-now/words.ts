@@ -52,6 +52,8 @@ export type Fact =
   | { kind: "trade"; id: number; thread: number; who: string; get: string; give: string }
   /** The vendor called the trade done. Is it? */
   | { kind: "done"; id: number; /** 0: a three-way trade. */ thread: number; who: string; get: string; give: string }
+  /** They said it first, and the others have not answered: a tap that is easy while they stand together. */
+  | { kind: "said"; id: number; /** 0: a three-way trade. */ thread: number; trades: number; who: string[] }
   | { kind: "seen"; request: number; name: string }
   /** A vendor has their cards in hand (src/lib/data/lent.ts) and nothing goes on without their yes. */
   | { kind: "lent"; id: number; who: string; booth: string; cards: string[] }
@@ -268,6 +270,15 @@ export function put(f: Fact, m: Moment): Said {
         text: `${f.who} says your trade is done: ${f.thread ? "their " : ""}${f.get} for your ${f.give}. Is that right?`,
         short: `Is your trade with ${f.who} done, as they say?`,
       };
+    case "said": {
+      const who = f.who.length < 3 ? f.who.join(" and ") : `${f.who.slice(0, 2).join(", ")} and ${count(f.who.length - 2, "other")}`;
+      return {
+        ...quiet, key: `said:${f.thread ? "" : "loop:"}${f.id}`, about: [`${f.thread ? "trade" : "loop"}:${f.id}`], loss: 0.7, idle: 0.5, action: f.trades > 1 ? "See the trades" : "See the trade",
+        href: f.trades > 1 ? "/trades" : f.thread ? `/inbox/${f.thread}#trade-${f.id}` : `${m.base}/loops#loop-${f.id}`,
+        text: `Ask ${who} to tap “Yes, we swapped” on their own ${f.who.length > 1 ? "phones" : "phone"}. Then your ${f.trades > 1 ? "trades are" : "trade is"} finished.`,
+        short: `Ask ${who} to tap “Yes, we swapped”`,
+      };
+    }
     case "lent": {
       const what = f.cards.length === 1 ? f.cards[0] : count(f.cards.length, "card"), who = f.booth ? `${f.who}, booth ${f.booth},` : f.who;
       return {

@@ -6,7 +6,7 @@
 import { tookOne, wentAs } from "./copies";
 import { forgetHold, forgetKey } from "./hold-news";
 import { getDb, kept } from "@/lib/db";
-import { showPhase, type Clock } from "@/lib/format";
+import { showPhase, showToday, type Clock } from "@/lib/format";
 import { aboutFees, notOrganizer } from "@/lib/look-alike";
 import { noCards } from "@/lib/tables/none";
 import type { Card, CardLocation, Show, ShowCardStatus, Thread, TradeStatus } from "@/lib/types";
@@ -349,6 +349,11 @@ export function tradesToConfirm(userId: number, showId?: number): { id: number; 
     return t.status === "completed" && cards.some((c) => tookIt(t, c)) ? [] : [{ id: t.id, thread_id: t.thread_id, who: t.who, give, get }];
   });
 }
+/** The other way round: they have said that a trade at this show is done, on this day of it, and the other person has not answered. */
+export function tradesTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; thread_id: number; who: string }[] {
+  const rows = getDb().prepare("SELECT t.id, t.thread_id, u.name AS who, t.updated_at AS said FROM trades t JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me WHERE t.show_id = @show AND (t.vendor_id = @me AND t.status = 'completed' AND t.says = '' OR t.attendee_id = @me AND t.status = 'accepted' AND t.says = 'yes') ORDER BY t.updated_at DESC, t.id DESC").all({ me: userId, show: show.id }) as { id: number; thread_id: number; who: string; said: string }[];
+  return rows.filter((t) => showToday(show.timezone, t.said) === showToday(show.timezone, at)).map(({ id, thread_id, who }) => ({ id, thread_id, who }));
+}
 /** How many proposals are waiting for my answer, and trades for my word that they took place. */
 export function tradesWaitingCount(userId: number): number {
   return (
@@ -622,7 +627,7 @@ export function draftCounter(userId: number, tradeId: number): TradeDraft {
 
 const STATUS_WORD: Record<TradeStatus, string> = {
   pending: "still waiting for an answer", accepted: "already agreed", declined: "already declined", withdrawn: "taken back",
-  countered: "already answered with a counter-offer", cancelled: "called off", completed: "already done",
+  countered: "already answered with a counter-offer", cancelled: "stopped", completed: "already done",
 };
 function assertPending(t: TradeRow): void {
   if (t.status !== "pending") throw new ValidationError(`This trade is ${STATUS_WORD[t.status]}`);
@@ -867,7 +872,7 @@ function tell(t: TradeRow, to: number, how: "yes" | "no" | "off"): void {
   const at = mine.booth ? `booth ${mine.booth}` : mine.i_am_vendor ? "your table" : "their table";
   notify(to, {
     kind: "trade", href: `/inbox/${t.thread_id}`, dedupeKey: how === "yes" ? okKey(t) : `trade-no:${rowKey(t)}:show:${show.id}:`,
-    text: how === "off" ? `${mine.other_name} called off your trade for ${cards}.` : `${mine.other_name} said ${how} to your trade for ${cards}.${how === "yes" ? ` Meet at ${at}.` : ""}`,
+    text: how === "off" ? `${mine.other_name} stopped your trade for ${cards}.` : `${mine.other_name} said ${how} to your trade for ${cards}.${how === "yes" ? ` Meet at ${at}.` : ""}`,
   });
 }
 /** The person who received a pending proposal says no. */
@@ -898,7 +903,7 @@ export function withdrawTrade(userId: number, tradeId: number): TradeView {
 export function cancelTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
     const t = loadTrade(userId, tradeId);
-    if (t.status !== "accepted") throw new ValidationError(`Only an agreed trade can be called off. This one is ${STATUS_WORD[t.status]}`);
+    if (t.status !== "accepted") throw new ValidationError(`Only an agreed trade can be stopped. This one is ${STATUS_WORD[t.status]}`);
     for (const r of cardRows(t)) {
       if (!r.made_hold || r.reservation_id === null || r.hold_status !== "confirmed") continue;
       if (userId === t.vendor_id) declineReservation(userId, r.reservation_id, true);
@@ -907,7 +912,7 @@ export function cancelTrade(userId: number, tradeId: number): TradeView {
     setTradeStatus(t.id, "cancelled");
     getDb().prepare("UPDATE trades SET says = '' WHERE id = ?").run(t.id);
     forgetKey(t.vendor_id, askKey(t));
-    sayTrade(userId, t, "cancelled", "Called off the trade.");
+    sayTrade(userId, t, "cancelled", "Stopped the trade.");
     forgetKey(t.proposer_id, okKey(t));
     tell(t, t.attendee_id + t.vendor_id - userId, "off");
     return toView(loadTrade(userId, tradeId), userId);
@@ -950,13 +955,13 @@ export function completeTrade(userId: number, tradeId: number): TradeView {
       saidYes(t, false);
       notify(t.attendee_id, {
         kind: "handover", dedupeKey: cameKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`,
-        text: `${name} says too that the cards of your trade changed hands. ${first.name}${more.length ? ` and ${more.length} more` : ""} can go into My cards now.`,
+        text: `${name} says too that you swapped the cards of your trade. ${first.name}${more.length ? ` and ${more.length} more` : ""} can go into My cards now.`,
       });
       return toView(loadTrade(userId, tradeId), userId);
     }
     notify(t.attendee_id, {
       kind: "trade", dedupeKey: askKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`,
-      text: `${name} says the cards of your trade changed hands. Is that right?`,
+      text: `${name} says you swapped the cards of your trade. Is that right?`,
     });
     // They have the vendor's card already, by a code at the table.
     if (cardRows(t).some((r) => tookIt(t, r))) saidYes(t);
