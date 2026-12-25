@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS cards (
   dedupe_key    TEXT NOT NULL DEFAULT '',    -- stable key so re-importing updates instead of duplicating
   copy_of       INTEGER REFERENCES cards(id) ON DELETE CASCADE, -- one of several copies, sold: the card it was one of (src/lib/data/copies.ts)
   copy_filed    INTEGER NOT NULL DEFAULT 0,  -- 1: an import has counted that copy out since
+  gone_qty      INTEGER NOT NULL DEFAULT 0,  -- how many there were (src/lib/data/gone.ts)
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -89,6 +90,14 @@ CREATE INDEX IF NOT EXISTS cards_dedupe ON cards(owner_id, source, dedupe_key);
 CREATE TABLE IF NOT EXISTS file_notes (
   card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
   note    TEXT NOT NULL
+);
+-- src/lib/data/file-lists.ts. cards: JSON {card id: words}
+CREATE TABLE IF NOT EXISTS file_lists (
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source   TEXT NOT NULL,
+  kind     TEXT NOT NULL CHECK (kind IN ('missing','look','fine')),
+  cards    TEXT NOT NULL,
+  PRIMARY KEY (owner_id, source, kind)
 );
 -- What a shop's own file calls a card (SKU) and where it keeps it ("Case A"), for its owner and who helps at the table (src/lib/data/shop-marks.ts).
 -- Never a column of cards, for the same reason. Only cards from a file that says so have a row.

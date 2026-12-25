@@ -155,8 +155,12 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     const isSold = all("sold").some((v) => parseBool(v) ?? (parseMoney(v) !== null || /[1-9]/.test(v)));
     if (isSold || /^sold$/i.test(get("status"))) return problems.add(at, "skipped: marked as sold", ` skipped: ${name} is marked as sold`);
 
+    // What nobody could read is said again on the card itself, in the words of the file (src/lib/data/file-lists.ts).
+    const doubts: string[] = [], doubt = (f: Field, cell: string, saved: string) => doubts.push(`Your file: ${columns[f]?.find((h) => brief(row[h], f)) ?? ""} “${cell.slice(0, 40)}”. Saved ${saved}.`);
     let quantity = parseQuantity(get("quantity"));
+    const unsure = quantity === null;
     if (quantity === null) {
+      doubt("quantity", get("quantity"), "as 1");
       problems.add(at, "have a quantity we could not read, so they count as 1", `: could not read quantity "${get("quantity")}" for ${name}, using 1`, undefined, get("quantity"));
       quantity = 1;
     }
@@ -181,6 +185,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     else if (power) {
       problems.add(at, "came without a cert number, because a spreadsheet app rounded it",
         `: the cert number for ${name} was rounded by a spreadsheet app (${cert}) and was left out`);
+      doubt("cert", cert, "without a cert number");
       cert = "";
     }
 
@@ -193,6 +198,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     let number = get("number").replace(/^['#\s]+/, "").replace(/^(\w+) \/ (\w+)$/, "$1/$2");
     const date = dates.get(row);
     if (date) number = answers.dates ? date.now : "";
+    if (date && !number) doubt("number", date.was, "without a number");
     const image = get("image");
     let variant = /^(normal|base|none|false|no|n|0)$/i.test(get("variant")) ? "" : get("variant");
     if (parseBool(variant)) variant = "Foil"; // a column "Foil" that says yes
@@ -200,7 +206,9 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       /^(en(g(lish)?)?|us|)$/i.test(get("language")) ? "" : /^(jp|ja|jpn)$/i.test(get("language")) ? "Japanese" : get("language"), flaw && `(${flaw})`];
     const elsewhere = parseYear(setName) ?? (options.readTitle ? parseYear(name) : null);
     let year = yearIn(get("year"), lone) ?? elsewhere;
-    if (year === null && !noYear(get("year"))) problems.add(at, "have a year we could not read, so those cards have no year", `: could not read the year “${get("year").slice(0, 40)}” for ${name}, so it has no year`, `${name} “${get("year").slice(0, 20)}”`);
+    const noSuchYear = year === null && !noYear(get("year"));
+    if (noSuchYear) doubt("year", get("year"), "without a year");
+    if (noSuchYear) problems.add(at, "have a year we could not read, so those cards have no year", `: could not read the year “${get("year").slice(0, 40)}” for ${name}, so it has no year`, `${name} “${get("year").slice(0, 20)}”`);
     const yearBefore = parseYear(longYear.map((h) => brief(row[h], "year")).find(Boolean) ?? "") ?? elsewhere;
 
     if (layout?.app === "PriceCharting") {
@@ -260,8 +268,12 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
 
     if (card.market_cents === null) {
       const unread = all("market").find((v) => /[1-9]/.test(v));
+      if (unread) doubt("market", unread, "without a value");
       if (unread) problems.add(at, "have a value we could not read, so those cards have no market value", `: could not read the value "${unread.slice(0, 40)}" for ${name}, so it has no market value`, undefined, unread);
     }
+
+    if (doubts.length) card.doubt = doubts.join(" ");
+    if (unsure) card.unsure = true;
 
     // Two rows can share a key (same card in two portfolios). Never lose one.
     const base = dedupeKey(card);
@@ -278,6 +290,8 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     if (other) {
       other.quantity += card.quantity;
       other.market_cents ??= card.market_cents;
+      if (card.doubt && !((other.doubt ??= "").includes(card.doubt) || other.doubt.length > 200)) other.doubt = `${other.doubt} ${card.doubt}`.trim();
+      if (!card.unsure) delete other.unsure;
       // Copies in two bins are one entry, and both bins are on it.
       if (card.place && card.place !== other.place) {
         const both = [...new Set([other.place, card.place].flatMap((p) => p?.split(", ") ?? []))].join(", ");

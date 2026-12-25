@@ -62,7 +62,7 @@ export function notSold(userId: number, cardId: number): void {
     // Also when the copy is a line of its own from now on.
     db.prepare("DELETE FROM sales_kept WHERE card_id = ?").run(id);
     db.prepare("DELETE FROM took_in WHERE card_id = ?").run(id);
-    db.prepare("UPDATE cards SET mine_at = ? WHERE id = ?").run(nowIso(), id);
+    db.prepare("UPDATE cards SET mine_at = ?, quantity = MAX(quantity, gone_qty), gone_qty = 0 WHERE id = ?").run(nowIso(), id);
     settleLoops([line ?? id]);
   });
 }

@@ -38,7 +38,7 @@ export interface OtherBooth {
   thanked: boolean;
 }
 /** One of the vendor's own cards that is not in this case. */
-export interface HomeCard { card_id: number; /** Marked "not for sale". */ keep: boolean; name: string; line: string; /** One of their lists it is on: often the name of a box. */ list: string; /** Where their file says it lies, "Bin 12". */ place?: string }
+export interface HomeCard { card_id: number; /** Marked "not for sale". */ keep: boolean; name: string; line: string; /** One of their lists it is on: often the name of a box. */ list: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Only a note of theirs says so. */ noted?: true }
 
 export interface RoomAnswer {
   q: string;

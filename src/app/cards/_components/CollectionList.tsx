@@ -9,7 +9,7 @@ import type { MarketValueData } from "@/components/MarketValue";
 import { Button, Input, Notice, Panel, Select } from "@/components/ui";
 import type { NoValue, Went } from "@/lib/data";
 import type { Card } from "@/lib/types";
-import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, quickEditCard } from "../actions";
+import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, goneAction, looksRightAction, putBackAction, quickEditCard } from "../actions";
 import { sellPickedAction } from "@/app/shows/[slug]/sell/actions";
 import { MissingForValue } from "./MissingForValue";
 import { SoldIt, UndoSold } from "./SoldIt";
@@ -20,10 +20,14 @@ export type CollectionCard = Pick<
   Card,
   | "id" | "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade"
   | "cert_number" | "quantity" | "image_url" | "notes" | "intent"
-> & { sourceLabel: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
+> & { sourceLabel: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Looked at after an import: the show whose case it lies in, and what the file said that nobody could read. */ at?: string; unread?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
 
 export interface CollectionListProps {
   cards: CollectionCard[];
+  /** Every card of this view, for "Select all" past the page. `more`: there are more than can be picked at once. */
+  all?: number[]; more?: boolean;
+  /** These are the ones that "Looks right" is about. */
+  look?: boolean;
   /** Headline market value per card id, loaded once by the page. */
   values: Record<number, MarketValueData | null>;
   lists: { id: number; name: string }[];
@@ -35,11 +39,12 @@ export interface CollectionListProps {
 
 type Mode = "intent" | "list" | "show" | "delete" | null;
 
-export function CollectionList({ cards, values, lists, shows, sellAt }: CollectionListProps) {
+export function CollectionList({ cards, all, more, look, values, lists, shows, sellAt }: CollectionListProps) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
+  const [ask, setAsk] = useState<{ question: string; left: string; n: number; ids: number[] } | null>(null);
   const [pending, start] = useTransition();
   const [listChoice, setListChoice] = useState(lists[0] ? String(lists[0].id) : "new");
   const [listName, setListName] = useState("");
@@ -47,26 +52,32 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
   const [location, setLocation] = useState("on_floor");
 
   // Cards that left the page (filter, delete) drop out of the selection.
-  const selected = cards.filter((c) => picked.has(c.id)).map((c) => c.id);
-  const allPicked = selected.length === cards.length && cards.length > 0;
+  const ids = all ?? cards.map((c) => c.id), selected = ids.filter((id) => picked.has(id));
+  const allPicked = selected.length === ids.length && ids.length > 0;
 
-  const toggle = (id: number) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  // A question that is open is about what was ticked then.
+  const pick = (next: Set<number>) => { setPicked(next); setAsk(null); };
+  const toggle = (id: number) => {
+    const next = new Set(picked);
+    if (!next.delete(id)) next.add(id);
+    pick(next);
+  };
 
-  const run = (fn: () => Promise<ActionResult>) =>
+  const gone = (ids: number[], sure = false) => run(async () => {
+    const { ask, ...r } = await goneAction(ids, sure);
+    setAsk(ask ? { ...ask, ids } : null);
+    return ask ? null : r;
+  });
+  const run = (fn: () => Promise<ActionResult | null>) =>
     start(async () => {
-      let r: ActionResult;
+      let r: ActionResult | null;
       try {
         r = await fn();
       } catch {
         r = { ok: false, message: "Could not reach ShowSwap. Check your connection and try again." };
       }
       setResult(r);
-      if (r.ok) {
+      if (r?.ok) {
         setPicked(new Set());
         setMode(null);
         setListName("");
@@ -75,15 +86,15 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
 
   return (
     <div>
-      <Panel
+      {cards.length > 0 && <Panel
         padded={false}
         title={
           <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
             <input
               type="checkbox" className="size-5 accent-primary" checked={allPicked}
-              onChange={() => setPicked(allPicked ? new Set() : new Set(cards.map((c) => c.id)))}
+              onChange={() => pick(allPicked ? new Set() : new Set(ids))}
             />
-            <span>{allPicked ? "Clear selection" : `Select all ${cards.length} on this page`}</span>
+            <span>{allPicked ? "Clear selection" : !all ? `Select all ${cards.length} on this page` : `Select ${more ? "the first" : "all"} ${ids.length.toLocaleString("en-US")}`}</span>
           </label>
         }
       >
@@ -111,6 +122,12 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
                   <button type="button" className="flex min-h-11 items-center font-bold text-ink underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink" aria-label={`Change ${card.name}`} onClick={() => setEditing(card.id)}>Change</button>
                   <span className="min-w-0 wrap-anywhere">{[wentWords(card.went, card.quantity) || (card.quantity !== 1 && `Qty ${card.quantity}`), card.place, card.cert_number && `cert ${card.cert_number}`, card.sourceLabel].filter(Boolean).join(" · ")}</span>
                   {card.gap !== undefined && <MissingForValue id={card.id} name={card.name} gap={card.gap} looked={card.looked} />}
+                  {card.at && <b className="min-w-0 basis-full pb-1 text-ink wrap-anywhere">In your case at {card.at}</b>}
+                  {card.unread && (
+                    <span className="min-w-0 basis-full text-ink wrap-anywhere">{card.unread}{" "}
+                      <button type="button" disabled={pending} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4" aria-label={`${card.name} looks right`} onClick={() => run(() => looksRightAction([card.id]))}>Looks right</button>
+                    </span>
+                  )}
                   {card.notes && <span className="line-clamp-2 min-w-0 basis-full pb-1 text-ink">Note: {card.notes}</span>}
                   {card.fileNote && <span className="line-clamp-2 min-w-0 basis-full pb-1">Only you see: {card.fileNote}</span>}
                 </div>
@@ -121,7 +138,7 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
             </li>
           ))}
         </ul>
-      </Panel>
+      </Panel>}
 
       {(selected.length > 0 || result) && (
         <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
@@ -129,6 +146,7 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
             <Notice tone={result.ok ? "success" : "error"} className="flex flex-wrap items-center justify-between gap-x-3 shadow-case">
               <span className="min-w-0 flex-1 basis-36 wrap-anywhere">{result.message}</span>
               {result.sold && <UndoSold {...result.sold} onDone={setResult} />}
+              {result.gone && <button type="button" disabled={pending} className="min-h-11 shrink-0 font-bold underline decoration-2 underline-offset-4" onClick={() => run(() => putBackAction(result.gone!))}>{result.gone.length === 1 ? "Put it back" : `Put all ${result.gone.length.toLocaleString("en-US")} back`}</button>}
               <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => setResult(null)}>Dismiss</button>
             </Notice>
           )}
@@ -136,14 +154,14 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
             <section aria-label="Actions for selected cards" className="rounded-xl border-2 border-ink bg-surface p-3 shadow-case">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <p className="font-bold">{plural(selected.length, "card")} selected</p>
-                <button type="button" className="text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setMode(null); }}>
+                <button type="button" className="text-sm underline underline-offset-4" onClick={() => { pick(new Set()); setMode(null); }}>
                   Clear
                 </button>
-                <div className="grid w-full grid-cols-4 gap-2 md:ml-auto md:flex md:w-auto">
+                <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(3.5rem,1fr))] gap-2 md:ml-auto md:flex md:w-auto">
                   {([["intent", "Mark as"], ["list", "To list"], ["show", "To show"], ["delete", "Delete"]] as const).map(([m, label]) => (
                     <Button
                       key={m} size="sm" variant={mode === m ? "primary" : "secondary"} aria-expanded={mode === m} className="px-1.5! md:px-3!"
-                      onClick={() => setMode(mode === m ? null : m)}
+                      onClick={() => { setMode(mode === m ? null : m); setAsk(null); }}
                     >
                       {label}
                     </Button>
@@ -151,13 +169,26 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
                 </div>
               </div>
 
-              {mode === "intent" && (
+              {look && mode === null && <Button className="mt-3" block disabled={pending} onClick={() => run(() => looksRightAction(selected))}>{selected.length === 1 ? "It looks right" : `All ${selected.length.toLocaleString("en-US")} look right`}</Button>}
+
+              {mode === "intent" && ask && (
+                <div role="group" aria-label={ask.question} className="mt-3 border-t border-line pt-3">
+                  <p className="font-bold wrap-anywhere">{ask.question}</p>
+                  {ask.left && <p className="mt-1 text-sm wrap-anywhere">{ask.left}</p>}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button size="sm" disabled={pending} onClick={() => gone(ask.ids, true)}>{pending ? "One moment…" : ask.n === 1 ? "Yes, it is gone" : `Yes, ${ask.n.toLocaleString("en-US")} are gone`}</Button>
+                    <Button size="sm" variant="secondary" onClick={() => setAsk(null)}>Keep them</Button>
+                  </div>
+                </div>
+              )}
+              {mode === "intent" && !ask && (
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3 md:grid-cols-4">
                   {INTENT_OPTIONS.map((o) => (
                     <Button key={o.value} size="sm" variant="secondary" disabled={pending} onClick={() => run(() => bulkIntent(selected, o.value))}>
                       {o.label}
                     </Button>
                   ))}
+                  <Button size="sm" variant="secondary" className="col-span-2 md:col-span-1" disabled={pending} onClick={() => gone(selected)}>Sold or gone</Button>
                 </div>
               )}
 

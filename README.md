@@ -1227,6 +1227,15 @@ of "2 copies", is found again by `certRows` in `data/import-match.ts`. Rows that
 the import, or card by card. The table is apart from `cards` because that row is read for visitors. Notes that were public before stay
 public, and My cards asks about them once.
 
+**What a file leaves out is only noted down** (`file_lists`, `data/file-lists.ts`): cards from the last big file of the same kind that are not in this one, and
+cards with something in the file that could not be read ("Your file: Qty “lot”. Saved as 1."). My cards shows both under Show only some, "After an import". The import
+marks, deletes and ticks nothing, and a file that covers only a part leaves the list as it was. "Sold or gone" (`data/gone.ts`) is the owner's own choice there. It asks
+first when cards lie in a case, leaves out those on hold or in an agreed trade and names them, and "Put all back" restores each with its number of copies
+(`cards.gone_qty`). Visitors never read "Sold" on such a card: it is in no list of the show.
+
+**The owner's own search reads their own notes too** (`cardsByNote`): in My cards after the cards with the word on them, and in their case and at the table with "in your note".
+Visitors and helpers find nothing by a private note.
+
 **A pasted list** needs no headings: `plain-list.ts` turns "2x greninja ex 214/167 nm" lines into a CSV on the device. A line that is no
 card is shown word for word, and a price in a line is not sent.
 

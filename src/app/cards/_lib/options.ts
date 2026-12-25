@@ -7,6 +7,8 @@ export interface ActionResult {
   message: string;
   /** "Sold it" in My cards: what Undo takes back. */
   sold?: { id: number; n: number };
+  /** "Sold or gone" for several: the cards that "Put all back" is about. */
+  gone?: number[];
 }
 
 export const INTENT_OPTIONS: { value: Intent; label: string; hint: string }[] = [

@@ -39,6 +39,7 @@ export interface ImportFlowProps {
   typing?: string;
 }
 
+const notHere = (n: number) => `${plural(n, "card")} ${n === 1 ? "is" : "are"} not in this file.`, ONLY_A_PART = "Is this file only a part of your cards? Then leave them as they are.";
 const OFFLINE = "Could not reach ShowSwap. Check your connection and try again.";
 
 async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: string }> {
@@ -150,7 +151,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
       showNotes,
       listId: listChoice !== "none" && listChoice !== "new" ? Number(listChoice) : undefined,
       newListName: listChoice === "new" ? listName : undefined,
-      ...(forShow && { show: forShow.id, typed, put }),
+      typed, ...(forShow && { show: forShow.id, put }),
     });
     setBusy(false);
     if (r.error || !r.data) return setError(r.error ?? OFFLINE);
@@ -315,6 +316,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
             <details className="rounded-xl border-2 border-reserved-fg bg-reserved-bg px-4 py-3 text-reserved-fg" open={warnings.length <= 10 || preview.count === 0}>
               <summary className="font-bold">{preview.count === 0 ? "What we found" : flagged > warnings.length ? `${plural(flagged, "row")} to know about` : "Good to know"}</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm wrap-anywhere">
+                {preview.look > 0 && <li><b>{plural(preview.look, "card")} {preview.look === 1 ? "needs" : "need"} a look.</b> After saving you find {preview.look === 1 ? "it" : "them"} in My cards, with what your file says.</li>}
                 {warnings.map((w, i) => <li key={i}>{w}</li>)}
                 {preview.warningCount > preview.warnings.length && <li>…and {preview.warningCount - preview.warnings.length} more.</li>}
               </ul>
@@ -354,9 +356,16 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                     <strong>{plural(preview.updateCount, "card")} already here {preview.updateCount === 1 ? "is" : "are"} updated, not doubled.</strong> Your notes and for-sale or PC choices stay as they are.
                   </li>
                 )}
-                {preview.notInFile.length > 0 && (
+                {!typed && preview.notInFile.count > 0 && (
                   <li>
-                    <strong>{plural(preview.notInFile.length, "card")} from your last file {preview.notInFile.length === 1 ? "is" : "are"} not in this one</strong>: {preview.notInFile.slice(0, 3).join(", ")}{preview.notInFile.length > 3 && ` and ${(preview.notInFile.length - 3).toLocaleString("en-US")} more`}. {preview.notInFile.length === 1 ? "It stays" : "They stay"} here until you delete {preview.notInFile.length === 1 ? "it" : "them"} under My cards.
+                    <strong>{notHere(preview.notInFile.count)}</strong> Nothing happens to {preview.notInFile.count === 1 ? "it" : "them"} by itself.{preview.notInFile.part && ` ${ONLY_A_PART}`}
+                    <details>
+                      <summary className="w-fit min-h-11 content-center font-bold underline decoration-2 underline-offset-4">Look at {preview.notInFile.count === 1 ? "it" : "them"}</summary>
+                      <ul className="max-h-80 space-y-1 overflow-y-auto pb-2 text-sm wrap-anywhere">
+                        {preview.notInFile.cards.map((c) => <li key={c.id}><b>{c.name}</b> {c.about}</li>)}
+                        {preview.notInFile.count > preview.notInFile.cards.length && <li>And {plural(preview.notInFile.count - preview.notInFile.cards.length, "more card")}. After saving you see all of them in My cards.</li>}
+                      </ul>
+                    </details>
                   </li>
                 )}
               </ul>
@@ -470,6 +479,17 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
             <Notice tone="error">
               <b>Not added, because {sent.list.skipped.length === 1 ? "it does" : "they do"} not look like a card:</b>
               <ul className="mt-1 list-disc pl-5 wrap-anywhere">{sent.list.skipped.map((l, i) => <li key={i}>{l}</li>)}</ul>
+            </Notice>
+          )}
+          {saved.notInFile.count > 0 && (
+            <Notice>
+              <b>{notHere(saved.notInFile.count)}</b> <Link href="/cards?only=missing" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Look at {saved.notInFile.count === 1 ? "it" : "them"}</Link>
+              {saved.notInFile.part && <p>{ONLY_A_PART}</p>}
+            </Notice>
+          )}
+          {saved.look > 0 && (
+            <Notice>
+              <b>{plural(saved.look, "card")} {saved.look === 1 ? "needs" : "need"} a look:</b> something in the file could not be read. <Link href="/cards?only=look" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Look at {saved.look === 1 ? "it" : "them"}</Link>
             </Notice>
           )}
           {saved.noTable.map((s) => (

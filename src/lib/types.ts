@@ -58,6 +58,8 @@ export interface Card {
   intent: Intent; source: CardSource; external_id: string; dedupe_key: string; created_at: string; updated_at: string;
   /** One of several copies, sold: the card it was one of (src/lib/data/copies.ts). */
   copy_of?: number | null;
+  /** Marked "Sold or gone": how many there were (src/lib/data/gone.ts). */
+  gone_qty?: number;
 }
 export interface CardList { id: number; owner_id: number; name: string; created_at: string }
 export interface ShowVendor {

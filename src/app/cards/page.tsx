@@ -9,7 +9,7 @@ import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { Instead } from "@/components/search/Instead";
 import { requireUser } from "@/lib/auth";
-import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, whyNoValue, meantAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
+import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, whyNoValue, meantAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { SpareLine } from "../_home/SpareLine";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
@@ -19,7 +19,8 @@ import { INTENT_OPTIONS, SOURCE_LABEL, oneOf, toId, type RouteProps } from "./_l
 
 export const metadata: Metadata = { title: "My cards" };
 
-const PAGE_SIZE = 50;
+/** So many go in one tap (toIds). */
+const PAGE_SIZE = 50, MAX_PICKED = 2000;
 const SAVED: Record<string, string> = {
   added: "Card added to your collection.",
   updated: "Card saved.",
@@ -38,12 +39,13 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
   const source = oneOf(first(sp.source), SOURCES);
   const lists = listLists(user.id);
   const listId = lists.find((l) => l.id === toId(first(sp.list)))?.id;
+  const only = oneOf(first(sp.only), FILE_LISTS), left = fileListsOf(user.id), many = (l: "missing" | "look") => (left[l].size ? countMyCards(user.id, { only: l }) : 0), missing = many("missing"), look = many("look");
   const page = Math.max(1, toId(first(sp.page)) ?? 1);
   const saved = SAVED[first(sp.saved)];
 
   const bySource = countCardsBySource(user.id);
   const total = Object.values(bySource).reduce((a, b) => a + (b ?? 0), 0);
-  let filters = { q, intent, source, listId };
+  let filters = { q, intent, source, listId, only };
   let matching = countMyCards(user.id, filters);
   const meant = q && !matching && first(sp.exact) !== "1" ? meantAmongMine(user.id, q) : null;
   if (meant?.found) {
@@ -53,12 +55,14 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
   const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
   const current = Math.min(page, pages);
   const mine = listMyCards(user.id, { ...filters, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }), fileNotes = fileNotesOf(user.id, mine.map((c) => c.id)), went = wentOf(user.id, mine.map((c) => c.id)), marks = shopMarksOf(user.id, mine.map((c) => c.id));
+  const at = only ? casesOf(user.id, mine.map((c) => c.id)) : new Map<number, { show: string }>(), all = only ? listMyCardIds(user.id, filters) : undefined;
   const values = ownValues(mine.map((c) => c.id));
   const why = whyNoValue(mine.filter((c) => !values[c.id] && !went.get(c.id)?.as));
   const cards: CollectionCard[] = mine.map((c) => ({
     id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
     variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
     image_url: c.image_url, notes: c.notes, intent: c.intent,
+    ...(only && { at: at.get(c.id)?.show, unread: only === "look" ? left.look.get(c.id) : undefined }),
     sourceLabel: SOURCE_LABEL[c.source], fileNote: fileNotes.get(c.id), place: marks.get(c.id)?.place, went: went.get(c.id), ...why.get(c.id),
   }));
   const today = nowIso();
@@ -72,7 +76,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
 
   const href = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
-    const all = { q, intent, source, list: listId ? String(listId) : undefined, ...patch };
+    const all = { q, intent, source, list: listId ? String(listId) : undefined, only, ...patch };
     for (const [k, v] of Object.entries(all)) if (v) next.set(k, v);
     const s = next.toString();
     return s ? `/cards?${s}` : "/cards";
@@ -81,7 +85,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
     { key: "all", label: "All", href: href({ source: undefined }), count: total },
     ...SOURCES.filter((s) => bySource[s]).map((s) => ({ key: s, label: SOURCE_LABEL[s], href: href({ source: s }), count: bySource[s] })),
   ];
-  const filtered = Boolean(q || intent || source || listId);
+  const filtered = Boolean(q || intent || source || listId || only);
 
   return (
     <div className="page">
@@ -119,19 +123,19 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
           <Form action="/cards" prefetch={false}>
             {source && <input type="hidden" name="source" value={source} />}
             <label htmlFor="cards-q" className="sr-only">Search your cards</label>
-            <div className="flex gap-2">
-              <div className="relative min-w-0 flex-1">
+            <div className="flex flex-wrap gap-2">
+              <div className="relative min-w-0 grow-999 basis-36">
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
                 <input
                   id="cards-q" type="search" name="q" defaultValue={q} placeholder="Name, set, number or grade" enterKeyHint="search" autoComplete="off"
                   className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface pr-3 pl-11 text-base text-ink placeholder:text-muted hover:border-ink"
                 />
               </div>
-              <Button type="submit" variant="secondary" className="shrink-0 px-4!">Search</Button>
+              <Button type="submit" variant="secondary" className="grow px-4!">Search</Button>
             </div>
-            <details className="mt-1" open={Boolean(intent || listId || source) || undefined}>
+            <details className="mt-1" open={Boolean(intent || listId || source || only) || undefined}>
               <summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">Show only some</summary>
-              <div className="grid gap-3 pt-1 pb-2 md:grid-cols-[13rem_13rem_auto] md:items-end">
+              <div className="grid gap-3 pt-1 pb-2 md:flex md:flex-wrap md:items-end">
                 <Select
                   label="Marked as" name="intent" defaultValue={intent ?? ""} key={`i-${intent ?? ""}`}
                   options={[{ value: "", label: "Anything" }, ...INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))]}
@@ -140,6 +144,12 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
                   label="In list" name="list" defaultValue={listId ? String(listId) : ""} key={`l-${listId ?? ""}`}
                   options={[{ value: "", label: "Any list" }, ...lists.map((l) => ({ value: String(l.id), label: `${l.name} (${l.card_count})` }))]}
                 />
+                {(missing > 0 || look > 0 || only) && (
+                  <Select
+                    label="After an import" name="only" defaultValue={only ?? ""} key={`o-${only ?? ""}`}
+                    options={[{ value: "", label: "Anything" }, ...(missing || only === "missing" ? [{ value: "missing", label: `Not in my last file (${missing.toLocaleString("en-US")})` }] : []), ...(look || only === "look" ? [{ value: "look", label: `Needs a look (${look.toLocaleString("en-US")})` }] : [])]}
+                  />
+                )}
                 <Button type="submit" variant="secondary">Show these</Button>
               </div>
               {(tabs.length > 2 || source) && <Tabs items={tabs} current={source ?? "all"} label="Where the cards came from" />}
@@ -155,12 +165,12 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
           </div>
           {open.length > 0 && <NotesFromFiles notes={open.slice(0, 500)} count={open.length} />}
           {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} />}
-          {cards.length === 0 ? (
-            <EmptyState title="No cards match" action={<Button href="/cards" variant="secondary">Show all cards</Button>}>
-              Try fewer words, or clear the filters.
+          {/* Also with nothing left in it: what was just done can be taken back there. */}
+          <CollectionList sellAt={sellAt} cards={cards} all={all?.slice(0, MAX_PICKED)} more={(all?.length ?? 0) > MAX_PICKED} look={only === "look"} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
+          {cards.length === 0 && (
+            <EmptyState title={only && !q ? "Nothing left to look at" : "No cards match"} action={<Button href="/cards" variant="secondary">Show all cards</Button>}>
+              {only && !q ? "The next file you import can bring something again." : "Try fewer words, or clear the filters."}
             </EmptyState>
-          ) : (
-            <CollectionList sellAt={sellAt} cards={cards} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
           )}
 
           {pages > 1 && (

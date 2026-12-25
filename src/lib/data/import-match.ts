@@ -31,6 +31,8 @@ export interface OwnedRow extends SearchableCard {
   notes?: string;
   /** 1: a sale, a trade or a handover names this row. */
   gone: number;
+  /** Marked "Sold or gone" (./gone.ts): how many there were. */
+  gone_qty?: number;
 }
 
 /** The person's cards that a sale, a trade or a handover names. */
@@ -53,7 +55,7 @@ export function rowsByKey(userId: number, source: CardSource): Map<string, Owned
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT c.id, c.dedupe_key, c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, c.category, c.year, c.condition, c.cert_number, c.intent, c.quantity, c.notes,
+      `SELECT c.id, c.dedupe_key, c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, c.category, c.year, c.condition, c.cert_number, c.intent, c.quantity, c.gone_qty, c.notes,
               ${HANDED("c")} AS handed, 0 AS gone
        FROM cards c WHERE c.owner_id = ? AND c.source = ? ORDER BY c.id`,
     )
@@ -208,7 +210,23 @@ function certRows(owned: ReadonlyMap<string, OwnedRow>, cards: readonly Entry[])
  * until the file has caught up. Anything else would bring the slab back that is gone.
  */
 export function asBefore(userId: number, source: CardSource, cards: readonly ImportedCard[]): ImportedCard[] {
-  return withOldYears(userId, source, asOne(userId, source, cards));
+  return withYears(userId, source, withOldYears(userId, source, asOne(userId, source, cards)));
+}
+/** "87?" was no year, and the sheet says 1987 now: it is still that row, this time and the next. An app's own file knows its cards by an id. */
+function withYears(userId: number, source: CardSource, cards: ImportedCard[]): ImportedCard[] {
+  if (source !== "generic") return cards;
+  const rows = rowsByKey(userId, source), taken = new Set(cards.map((c) => c.dedupe_key));
+  const says = (c: ImportedCard | OwnedRow) => [c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, c.condition].map((v) => normalizeKeyPart(v ?? "")).join("|");
+  const free = [...rows.values()].filter((r) => !r.cert_number && !r.handed && !taken.has(r.dedupe_key));
+  if (!free.length) return cards;
+  const at = Map.groupBy(free, says);
+  return cards.map((c) => {
+    if (!c.year || c.cert_number || rows.has(c.dedupe_key)) return c;
+    const list = (at.get(says(c)) ?? []).filter((r) => !taken.has(r.dedupe_key)), row = list.find((r) => r.year === c.year) ?? list.find((r) => !r.year && !r.gone);
+    if (!row) return c;
+    taken.add(row.dedupe_key);
+    return { ...c, dedupe_key: row.dedupe_key };
+  });
 }
 /** Cards that were saved while their year ("YR", "'89") was not read: each is still that row, and gets its year. */
 function withOldYears(userId: number, source: CardSource, cards: ImportedCard[]): ImportedCard[] {

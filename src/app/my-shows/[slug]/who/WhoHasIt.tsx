@@ -161,7 +161,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
                   <li key={c.card_id}>
                     <Link href={`/cards/${c.card_id}`} prefetch={false} className="flex min-h-11 flex-col justify-center leading-snug">
                       <b className="underline decoration-line-strong decoration-2 underline-offset-4 wrap-anywhere">{c.name}</b>
-                      <span className="text-sm text-muted wrap-anywhere">{[c.line, c.place, c.keep && "not for sale", c.list && `on your list “${c.list}”`].filter(Boolean).join(" · ")}</span>
+                      <span className="text-sm text-muted wrap-anywhere">{[c.line, c.place, c.noted && "in your note", c.keep && "not for sale", c.list && `on your list “${c.list}”`].filter(Boolean).join(" · ")}</span>
                     </Link>
                   </li>
                 ))}

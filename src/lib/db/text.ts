@@ -30,6 +30,12 @@ export interface SearchableCard {
  */
 export const shortSet = (normal: string): string => normal.replace(/\blegend of blue eyes white dragon\b/g, "legend of blue eyes");
 
+/** What somebody wrote about their own card, to go after its search text where they search themselves. "" for nothing. */
+export function noteText(...notes: (string | null | undefined)[]): string {
+  const text = normalizeText(notes.filter(Boolean).join(" "));
+  return text && `${text} `;
+}
+
 /**
  * The card_search text of a card: every searchable field in the same normal form as the query, space separated and
  * space padded so tokens can be matched on word boundaries. Includes grader+grade joined ("psa10") so both

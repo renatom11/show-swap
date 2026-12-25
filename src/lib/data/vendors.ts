@@ -164,5 +164,5 @@ export function getVendorCase(showVendorId: number): { vendor: VendorSummary; sh
   const vendor = getVendor(showVendorId);
   if (!vendor) return null;
   const show = getDb().prepare("SELECT * FROM shows WHERE id = ?").get(vendor.show_id) as Show;
-  return { vendor, show, entries: getCase(showVendorId).filter((e) => !isSoldCopy(e)) };
+  return { vendor, show, entries: getCase(showVendorId).filter((e) => !isSoldCopy(e) && !e.gone_qty) };
 }
