@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { fixBooth, markNotHere, noteToVendors, takeBackNotHere } from "@/lib/data";
+import { deletePaper, fixBooth, markNotHere, noteToVendors, savePaper, takeBackNotHere } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -36,4 +36,14 @@ export async function noteAction(showId: number, _prev: FormState, form: FormDat
     const n = noteToVendors(me, toId(showId) ?? 0, str(form.get("note"), 1000));
     return n ? `It is in the alerts of ${plural(n, "vendor")}.` : "Saved, but no vendor of this show gets these notes.";
   });
+}
+/** Their own list of who has which table. */
+export async function paperAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  const list = str(form.get("list"), 50_000);
+  const done = await run(form, (me) => `${plural(savePaper(me, toId(showId) ?? 0, list), "line")} saved. Only you see them.`);
+  // All of what was pasted comes back with an error: typedValues() would cut a long list short.
+  return done.error ? { ...done, values: { list } } : done;
+}
+export async function dropPaperAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  return run(form, (me) => (deletePaper(me, toId(showId) ?? 0), "Your list is deleted."));
 }

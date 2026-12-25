@@ -75,6 +75,8 @@ describe("everything at a show", () => {
     const busy = all({ has: { ...has, loops: 1, splits: 1 }, guess: 2, beside: true, night: { note: "", mine: true } });
     expect(inSight(busy)).toEqual(expect.arrayContaining(["Three-way trades", "Share a lot", "Trade night", "Hunt together", "Next to one in a slab"]));
     // Somebody who has something in all of them has one line more.
+    // Vendors to invite are promised only where there are some: on the page itself.
+    for (const p of ["upcoming", "live", "past"] as const) expect(JSON.stringify(organizerWays("/shows/x", p).map((w) => w.note))).not.toMatch(/vendors? to invite/i);
     for (const { main } of see([...busy, ...organizerWays("/shows/x")])) expect(main.length).toBeLessThanOrEqual(7);
   });
 });

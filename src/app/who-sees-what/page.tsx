@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { PageHeader } from "@/components/ui";
-import { ASKS_KEPT_DAYS, MIN_ASKERS } from "@/lib/data";
+import { ASKS_KEPT_DAYS, MIN_ASKERS, PAPER_KEPT_DAYS } from "@/lib/data";
 import { MIN_CROWD } from "@/lib/crowd";
 
 export const metadata: Metadata = { title: "Who sees what", description: "What you do on ShowSwap, and who can see it." };
@@ -17,7 +17,10 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
     <p><b>No vendor, organizer or visitor sees it.</b> You sign in with it, and ShowSwap sends you no email.</p>
     <p>Somebody who already knows it, and types it into the sign-up form, is told that it has an account. The people who run ShowSwap can look an account up by its email, to let you back in when you are locked out.</p>
   </> },
-  { id: "name", what: "Your name", who: <p><b>The people you deal with see it:</b> those you ask, write to or trade with. With a table at a show, everybody sees it. It can be any name you like.</p> },
+  { id: "name", what: "Your name", who: <>
+    <p><b>The people you deal with see it:</b> those you ask, write to or trade with. With a table at a show, everybody sees it. It can be any name you like.</p>
+    <p>An organizer can keep their own list of booths and names, also of vendors who have no account. Only that organizer reads it here, and it shows on no other page. It is deleted {PAPER_KEPT_DAYS} days after the show.</p>
+  </> },
   { id: "searches", what: "What you search for", who: <>
     <p><b>Nobody sees that it was you.</b> A search at a show is kept without your name or account.</p>
     <p>The vendors and the organizer of that show see numbers, like “4 people asked for this card”, once {MIN_ASKERS} different people did. The organizer also sees how many searches there were, when, and for what kind of card. All of it is deleted {ASKS_KEPT_DAYS} days after the show.</p>

@@ -85,7 +85,14 @@ At `/shows/<slug>/edit/tables` (`src/lib/data/organizer.ts`), at their own show 
 note to all vendors (two a day, alerts only, each vendor can mute it). They cannot touch cards, or read holds or messages. The vendor is told who changed what
 and when, and puts it back with one tap on My case; the organizer then reads that the two disagree. A number is changed at most three times a day at one table, and never to
 one another table has. "Not here" ends when the vendor says they are here, when their table does anything, and at midnight. Visitors only read "Not at the table today".
-Nothing of it rings a phone. Whoever reports a table can choose to tell its organizer too, and reads first what the organizer will see: never who wrote it.
+Nothing of it rings a phone.
+
+On the same page an organizer can paste their own list, a booth and a name on each line (`src/lib/data/paper-list.ts`, reading and comparing in `src/lib/paper-list`), and
+reads who has joined with cards, joined without, or not joined. The people on it were never asked, so only the organizer can read it and no other page, count or picture uses it.
+Phone numbers and emails pasted along are left out. It can be deleted at any time, and goes 60 days after the show. For a show made with "Same show, next date" the field starts with the lines of
+the last one, and saves nothing by itself.
+
+Whoever reports a table can choose to tell its organizer too, and reads first what the organizer will see: never who wrote it.
 A complaint about the organizer never goes to them. When the days of a show change, everybody with a table finds that in their alerts.
 
 `src/app/first-show.test.ts` walks this from the empty site to the day after.
@@ -411,7 +418,7 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
 ## What this hall is missing
 
 For the organizer (`/shows/<slug>/edit/missing`, `src/lib/data/hall-gaps.ts`, `src/lib/data/invites.ts`, words in `src/lib/hall-gaps`): up to three
-kinds of card that people want and no table has listed, and vendors who could be asked. After the show, what people did not find.
+kinds of card that people want and no table has listed, and vendors who could be asked, when there are some: no link to it promises names. After the show, what people did not find.
 
 - **What counts**: want lists and sets of people who said they are coming, searches at this show, and searches at the organizer's show before it. The
   crowds may be the same people, so they are never added up. Always a kind (`src/lib/sell/kinds.ts`), graded or not when most people say so. Never a

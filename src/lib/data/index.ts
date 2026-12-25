@@ -100,6 +100,7 @@ export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {
   MAX_NOTE, MAX_NOTES, answerFix, fixBooth, fromOrganizer, hushOrganizer, markNotHere, noteToVendors, organizerDesk, sayHere, takeBackNotHere, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
 } from "./organizer";
+export { MAX_PAPER_LINES, PAPER_KEPT_DAYS, deletePaper, hasPaper, paperOf, savePaper, type Paper } from "./paper-list";
 export { sweepPastShows } from "./after-show";
 export { answerLine, callNumber, lineAt, lineAtStop, myLine, myTableLine, numberCame, sayLineCard, setNumbers, sweepLines, tableLine, takeNumber } from "./line";
 export { deviceOn, dropDevice, newSession, ringKey, saveDevice, sendRings, sweepRings, tryRing } from "./ring-send";

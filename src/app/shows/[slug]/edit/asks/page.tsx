@@ -83,7 +83,7 @@ export default async function ShowAsksPage({ params }: Props) {
             </Panel>
           )}
 
-          <p><Link href={`${base}/edit/missing`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{past ? "What this hall was missing, by kind of card" : "What this hall is missing, and vendors to invite"}</Link></p>
+          <p><Link href={`${base}/edit/missing`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{past ? "What this hall was missing, by kind of card" : "What this hall is missing, by kind of card"}</Link></p>
 
           <Panel title="By category">
             {worst && <p className="mb-4 max-w-2xl"><b>{worst.label} is the biggest gap.</b> {worst.found === 0 ? `None of ${plural(worst.asked, "question")}` : `Only ${worst.found} of ${plural(worst.asked, "question")}`} found a card.</p>}

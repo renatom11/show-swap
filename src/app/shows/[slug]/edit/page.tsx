@@ -3,7 +3,7 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { dealersTakingPart, getShowBySlug, getShowHours, stampTotals } from "@/lib/data";
+import { dealersTakingPart, getShowBySlug, getShowHours, hasPaper, stampTotals } from "@/lib/data";
 import { hoursField } from "@/lib/hours";
 import { showPhase } from "@/lib/format";
 import { plural } from "@/components/format";
@@ -56,13 +56,14 @@ export default async function EditShowPage({ params }: Props) {
         <p className="mb-4 text-muted">A short message with the link that signs a vendor up for this show. Paste it into a text, an email or your vendor group.</p>
         <InviteVendors show={show} />
         <LastVendors show={show} />
-        <p className="mt-4 text-muted">Not sure whom to ask? <Link href={`/shows/${show.slug}/edit/missing`} className="font-bold text-ink underline underline-offset-4">What this hall is missing</Link> names vendors who could fill the gaps.</p>
+        <p className="mt-4 text-muted">Not sure whom to ask? <Link href={`/shows/${show.slug}/edit/missing`} className="font-bold text-ink underline underline-offset-4">What this hall is missing</Link> says which kinds of card people want and no table has listed.</p>
         {dealing !== null && <p className="mt-4 text-muted">{dealing} vendors deal with each other before the doors open.</p>}
       </Panel>}
       {!past && <Panel title="Your tables" className="mt-6">
-        <p className="mb-4 text-muted">A wrong booth number, a table where nobody came, or a word to all vendors.</p>
+        <p className="mb-4 text-muted">A wrong booth number, a table where nobody came, a word to all vendors, or your own list next to who has signed up.</p>
         <Button href={`/shows/${show.slug}/edit/tables`} variant="secondary">Look after the tables</Button>
       </Panel>}
+      {past && hasPaper(user.id, show.id) && <p className="mt-6"><Link href={`/shows/${show.slug}/edit/tables`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Your own list of tables</Link></p>}
       <Panel title="Same show, next date" className="mt-6">
         <p className="mb-4 text-muted">Give a date, and the next show is there with this hall, its map, its times and your text.</p>
         <Button href={`/shows/${show.slug}/edit/again`} variant="secondary">List the next one</Button>

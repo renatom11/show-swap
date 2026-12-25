@@ -34,13 +34,15 @@ export default async function MissingPage({ params }: Props) {
     );
   }
   const phase = showPhase(show), past = phase === "past", g = hallGaps(user.id, show.id), ask = whoToInvite(user.id, show.id);
+  // Names are promised only when there are some.
+  const some = [...ask.gaps.values()].some((v) => v.length > 0);
   const counted = g.madeAt && new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(g.madeAt));
   return (
     <div className="page-narrow">
       <p className="mb-1 text-sm"><Link href={base} className={LINK}>{show.name}</Link></p>
       <PageHeader
         title={past ? "What this hall was missing" : "What this hall is missing"}
-        subtitle={past ? "What people looked for and did not find, for when you fill the tables of your next show." : "Cards that people want and no table has listed yet, and vendors who could bring them."}
+        subtitle={past ? "What people looked for and did not find, for when you fill the tables of your next show." : some ? "Cards that people want and no table has listed yet, and vendors who could bring them." : "Cards that people want and no table has listed yet."}
       />
       {g.gaps.length === 0 ? (
         g.heard ? (
@@ -93,7 +95,7 @@ export default async function MissingPage({ params }: Props) {
               );
             })}
           </ol>
-          {!past && ![...ask.gaps.values()].some((v) => v.length > 0) && (
+          {!past && !some && (
             <section aria-labelledby="send">
               <h2 id="send" className="type-title mb-1 text-xl">Know somebody who has them?</h2>
               <p className="mb-4 text-muted">There is no vendor to suggest right now. Send this to one you know.</p>
@@ -116,7 +118,7 @@ export default async function MissingPage({ params }: Props) {
       )}
       {g.gaps.length > 0 && (
         <div className="mt-6 space-y-2 text-sm text-muted">
-          {phase === "upcoming" && [...ask.gaps.values()].some((v) => v.length > 0) && <p>An invitation says why, and the vendor can say no. You can ask each vendor once, and {ask.left === 0 ? "you have no invitations left for this show" : `you have ${plural(ask.left, "invitation")} left for this show`}.</p>}
+          {phase === "upcoming" && some && <p>An invitation says why, and the vendor can say no. You can ask each vendor once, and {ask.left === 0 ? "you have no invitations left for this show" : `you have ${plural(ask.left, "invitation")} left for this show`}.</p>}
           <p>{past ? "Counted" : "Counted once a day, last"} on {counted}, from want lists of people who {past ? "said they were" : "say they are"} coming and from searches. Only from {MIN_ASKERS} people up, in round numbers, and never who.</p>
         </div>
       )}
