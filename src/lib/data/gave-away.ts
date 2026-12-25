@@ -1,12 +1,14 @@
-// The cards somebody gave in a finished trade are not theirs any more from that moment, whether or not the other side ever adds them to
-// their own (./handover.ts). A card in a case of theirs is marked traded there. One in no case is a row of sales_kept that names no show,
+// The cards somebody gave in a finished trade are not theirs any more once they have said that it took place, whether or not the other side ever
+// adds them to their own (./handover.ts). Until then only the vendor says so: the cards stay in My cards, promised (promisedBy in ./trades.ts). A card in a case of theirs is marked traded there. One in no case is a row of sales_kept that names no show,
 // like one sold at home (./sold-home.ts), so everything that asks "is it still theirs?" knows. Nothing is deleted, and "I still have it" on
 // the card's own page takes the mark away again.
 import { getDb } from "@/lib/db";
 import { takeCopy } from "./copies";
 import { MARKED_GONE, isHandedOver } from "./handed";
+import { forgetKey } from "./hold-news";
 import { settleLoops } from "./loop-settle";
 import { settleMissing } from "./missing-settle";
+import { notify, rowKey } from "./notifications";
 import { openEntry } from "./sold-home";
 import { applyShowCardStatus, goneFromOwnCases, nowIso } from "./util";
 
@@ -34,4 +36,33 @@ export function gaveAway(cardId: number, toId: number): number {
   if (went === cardId) settleMissing([cardId]);
   settleLoops([cardId]);
   return went;
+}
+
+/** The question to whoever traded with the vendor (./trades.ts), in the line on every page (./news.ts) until they answer. */
+export const askKey = (t: { id: number; created_at: string; show_id: number | null }): string => `trade-done:${rowKey(t)}:show:${t.show_id}:`;
+/** The key of the alert below. */
+export const cameKey = (t: { id: number; created_at: string }): string => `handover:trade:${rowKey(t)}`;
+/**
+ * Whoever traded with the vendor says that it took place: with "Yes, they did", or by taking the vendor's card. From now on what they gave is
+ * not theirs, and the vendor can add it to their own cards, and hears so. Run it inside a transaction.
+ */
+export function saidYes(t: { id: number; attendee_id: number; vendor_id: number; thread_id: number; show_id: number | null; created_at: string }): void {
+  const db = getDb(), gave = db.prepare("SELECT id, name, card_id FROM trade_cards WHERE trade_id = ? AND side = 'attendee' AND card_id IS NOT NULL ORDER BY id").all(t.id) as { id: number; name: string; card_id: number }[];
+  db.prepare("UPDATE trades SET says = 'yes' WHERE id = ?").run(t.id);
+  for (const r of gave) db.prepare("UPDATE trade_cards SET card_id = ? WHERE id = ?").run(gaveAway(r.card_id, t.vendor_id), r.id);
+  forgetKey(t.attendee_id, askKey(t));
+  if (!gave.length) return;
+  const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(t.attendee_id) as { name: string };
+  notify(t.vendor_id, {
+    kind: "handover", dedupeKey: cameKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`,
+    text: `${name} says too that the cards of your trade changed hands. ${gave[0].name}${gave.length > 1 ? ` and ${gave.length - 1} more` : ""} can go into My cards now.`,
+  });
+}
+/** Somebody has taken a card: a yes to each trade that brought it to them and that only the vendor has called done. */
+export function tookFromTrade(toId: number, cardId: number, deal: string): void {
+  const open = getDb().prepare(
+    `SELECT DISTINCT t.* FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id
+     WHERE tc.card_id = ? AND tc.side = 'vendor' AND t.attendee_id = ? AND t.status = 'completed' AND t.says = '' AND ? IN ('', 't:' || tc.id)`,
+  ).all(cardId, toId, deal) as Parameters<typeof saidYes>[0][];
+  for (const t of open) saidYes(t);
 }

@@ -64,20 +64,23 @@ it("names a hold that stands beside an unanswered trade, and one asked for after
 it("asks whether the trade took place before it offers to add the card", async () => {
   const t = offer(); acceptTrade(vault.id, t); completeTrade(vault.id, t);
   const before = words(await page(omar));
-  expect(before).toContain("Did the cards change hands, as Vault says? Yes, they did That did not happen");
+  expect(before).toContain("Did the cards change hands, as Vault says? What you gave stays yours in My cards until you say yes. Yes, they did That did not happen");
   expect(before).not.toMatch(/Add Alex Sarr|Completed/);
+  const wait = words(await page(vault));
+  expect(wait).toContain("You can add Cade to My cards once Omar has said so too.");
+  expect(wait).not.toContain("Add Cade to my cards");
   tradeHappened(omar.id, t, true);
   expect(words(await page(omar))).toContain("Add Alex Sarr to my cards");
   expect(getTrade(vault.id, t).unsaid).toBe(false);
 });
-it("offers the vendor an answer, once, and the card, after “That did not happen”", async () => {
+it("offers the vendor an answer, once, and no card, after “That did not happen”", async () => {
   const t = offer(); acceptTrade(vault.id, t); completeTrade(vault.id, t); tradeHappened(omar.id, t, false);
-  expect(words(await page(vault))).toMatch(/Add Cade to my cards.* It did happen /);
+  expect(words(await page(vault))).toContain("It did happen");
+  expect(words(await page(vault))).not.toContain("Add Cade");
   expect(words(await page(omar))).toContain("It did after all");
   tradeStands(vault.id, t);
   const after = words(await page(vault));
   expect(after).toContain("You answered: it did happen. This counts for nobody.");
-  expect(after).toContain("Add Cade to my cards");
   expect(words(await page(omar))).toContain("Vault answered: it did happen.");
   expect(await page(vault)).not.toMatch(/value="stands"/);
 });

@@ -100,14 +100,14 @@ const REQUEST = "CASE r.asked_with WHEN 0 THEN r.id ELSE r.asked_with END";
 export const countRequests = (rows: readonly Pick<Reservation, "id" | "asked_with">[]): number => new Set(rows.map((r) => r.asked_with || r.id)).size;
 interface AskAt { show_id: number; reg: number; vendor: string; booth: string }
 /** How many more cards they can ask this table for, and why no more. `short`: beside the cards they tick, while there is still room. */
-export function roomToAsk(userId: number, at: AskAt, /** Cards of this very request: not counted. */ now = 0): { left: number; why: string; short: string } {
+export function roomToAsk(userId: number, at: AskAt, /** Cards of this very request: not counted. */ now = 0): { left: number; why: string; short: string; /** Theirs at this show that nobody has answered. */ waiting: number } {
   const rows = getDb().prepare(`SELECT sc.show_vendor_id AS reg, COUNT(DISTINCT ${REQUEST}) AS n, COUNT(*) AS cards FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = ? AND r.status = 'pending' AND sv.show_id = ? GROUP BY sc.show_vendor_id`)
     .all(userId, at.show_id) as { reg: number; n: number; cards: number }[];
   const short = "", cards = rows.reduce((n, r) => n + r.cards, -now), or = `Go to ${isNoBooth(at.booth) ? "their table" : `booth ${at.booth}`} and ask there, or take one back under Holds`;
-  if (!now && (rows.find((r) => r.reg === at.reg)?.n ?? 0) >= MAX_WAITING_TABLE) return { left: 0, short, why: `${at.vendor} has ${MAX_WAITING_TABLE} requests from you that they have not answered, and that is the most for one table. ${or}` };
+  if (!now && (rows.find((r) => r.reg === at.reg)?.n ?? 0) >= MAX_WAITING_TABLE) return { left: 0, short, waiting: cards, why: `${at.vendor} has ${MAX_WAITING_TABLE} requests from you that they have not answered, and that is the most for one table. ${or}` };
   const has = `You have asked for ${cards} card${cards === 1 ? "" : "s"} at this show that nobody has answered yet`;
-  if (cards >= MAX_WAITING_SHOW) return { left: 0, short, why: `${has}, and ${cards === MAX_WAITING_SHOW ? "that" : MAX_WAITING_SHOW} is the most. ${or}` };
-  return { left: MAX_WAITING_SHOW - cards, short: `${cards === 1 ? "One" : cards} of your cards wait${cards === 1 ? "s" : ""} for an answer at this show, and ${MAX_WAITING_SHOW} is the most`, why: `${has}, and ${MAX_WAITING_SHOW} is the most. You can ask for ${MAX_WAITING_SHOW - cards} more` };
+  if (cards >= MAX_WAITING_SHOW) return { left: 0, short, waiting: cards, why: `${has}, and ${cards === MAX_WAITING_SHOW ? "that" : MAX_WAITING_SHOW} is the most. ${or}` };
+  return { left: MAX_WAITING_SHOW - cards, waiting: cards, short: `${cards === 1 ? "One" : cards} of your cards wait${cards === 1 ? "s" : ""} for an answer at this show, and ${MAX_WAITING_SHOW} is the most`, why: `${has}, and ${MAX_WAITING_SHOW} is the most. You can ask for ${MAX_WAITING_SHOW - cards} more` };
 }
 function assertRoom(userId: number, at: AskAt): void {
   const { left, why } = roomToAsk(userId, at);
@@ -342,6 +342,14 @@ export function openHoldsOn(userId: number, showCardIds: readonly number[]): Pic
 /** "Take it back", for those of these that are still open. */
 export function cancelThese(userId: number, reservationIds: readonly number[]): void {
   tx(() => { for (const id of cleanIds(reservationIds).slice(0, 50)) { const r = getReservation(id); if (r?.requester_id === userId && (r.status === "pending" || r.status === "confirmed")) cancelReservation(userId, id); } });
+}
+/** "Take back all 10": those of these that are still without an answer. What a vendor holds for them by now stays. Returns how many went. */
+export function takeBackWaiting(userId: number, reservationIds: readonly number[]): number {
+  return tx(() => {
+    const ids = cleanIds(reservationIds).slice(0, MAX_WAITING_SHOW * 2).filter((id) => { const r = getReservation(id); return r?.requester_id === userId && r.status === "pending"; });
+    for (const id of ids) cancelReservation(userId, id);
+    return ids.length;
+  });
 }
 
 /**

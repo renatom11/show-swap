@@ -215,7 +215,7 @@ function setsOf(userId: number, show: Show, first: string, last: string, all: re
   const cards = db.prepare(
     `SELECT c.*, k.set_key AS set_key, k.slot AS slot, k.total AS total,
             COALESCE((SELECT MIN(h.sold_at) FROM handovers h WHERE h.card_id = c.id AND h.status = 'done' AND h.whole = 1),
-                     (SELECT MIN(t.updated_at) FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.card_id = c.id AND t.status = 'completed' AND c.quantity <= 1),
+                     (SELECT MIN(t.updated_at) FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.card_id = c.id AND t.status = 'completed' AND (tc.side = 'vendor' OR t.says = 'yes') AND c.quantity <= 1),
                      (SELECT MIN(g.updated_at) FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded') AND c.quantity <= 1),
                      (SELECT k.at FROM sales_kept k WHERE k.card_id = c.id AND c.quantity <= 1),
                      CASE WHEN c.quantity <= 0 THEN c.updated_at END) AS went_at

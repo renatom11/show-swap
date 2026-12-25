@@ -15,9 +15,10 @@ import type { Card, CaseEntry, ShowCardStatus, Want } from "@/lib/types";
 import { getCaseEntry } from "./case";
 import { copyBack, lastCopy } from "./copies";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { tookFromTrade } from "./gave-away";
 import { HANDED, MARKED_GONE, isHandedOver } from "./handed";
 import { notify, rowKey } from "./notifications";
-import { PRIVATE_OWNER, namedInPassports, returnPassport, sendPassport, type Move } from "./passport";
+import { PRIVATE_OWNER, disputeMove, namedInPassports, returnPassport, sendPassport, type Move } from "./passport";
 import { lentAgain } from "./lent-settle";
 import { putOutPlaces, type PutOutPlace } from "./put-out";
 import { myBuiltSets } from "./sets";
@@ -127,6 +128,7 @@ function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
     // A card in no case can be in a three-way trade too, and goneFromOwnCases does not see that one.
     settleLoops([card.id]);
   }
+  tookFromTrade(toId, card.id, h.deal);
   return to;
 }
 
@@ -320,8 +322,6 @@ interface DealRow {
   host_id: number | null;
   /** When the deal started: a code this person took for the same card since then was for this very purchase. */
   since: string;
-  /** A trade that the giver says did not happen (./trade-happened.ts). */
-  denied?: number;
 }
 
 /** Every card a finished deal brought this person in the last weeks, whether they have added it or not. */
@@ -333,9 +333,10 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
     ...(db
       .prepare(
         `SELECT 't:' || tc.id AS deal, t.id AS ref, 'trade' AS kind, CASE tc.side WHEN 'vendor' THEN t.vendor_id ELSE t.attendee_id END AS from_id, ? AS to_id,
-                tc.card_id AS card_id, tc.show_card_id AS show_card_id, t.show_id AS show_id, t.updated_at AS at, t.created_at AS since, t.vendor_id AS host_id, t.status = 'cancelled' AS denied
+                tc.card_id AS card_id, tc.show_card_id AS show_card_id, t.show_id AS show_id, t.updated_at AS at, t.created_at AS since, t.vendor_id AS host_id
          FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id
-         WHERE (t.status = 'completed' OR t.status = 'cancelled' AND t.says = 'no' AND tc.side = 'attendee') AND t.updated_at >= ? AND tc.card_id IS NOT NULL
+         -- What the vendor got is theirs to add once the other person has said that it changed hands (./trade-happened.ts).
+         WHERE t.status = 'completed' AND (tc.side = 'vendor' OR t.says = 'yes') AND t.updated_at >= ? AND tc.card_id IS NOT NULL
            AND ((tc.side = 'vendor' AND t.attendee_id = ?) OR (tc.side = 'attendee' AND t.vendor_id = ?))
            -- 'available' on a finished deal: the vendor put the card back on sale afterwards.
            AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.id = tc.reservation_id AND r.outcome = 'available') ORDER BY t.updated_at DESC, tc.id`,
@@ -387,7 +388,7 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
 }
 
 /** Another receiver of the same single copy got there first (or the giver used a code). */
-const goneByNow = (r: { card: Card; denied?: number; taken: HandoverRow | undefined }) => !r.denied && r.taken?.status !== "done" && r.card.quantity <= 1 && isHandedOver(r.card.id);
+const goneByNow = (r: { card: Card; taken: HandoverRow | undefined }) => r.taken?.status !== "done" && r.card.quantity <= 1 && isHandedOver(r.card.id);
 
 /** For the reservation, trade and loop pages: cards to add with one tap, and cards added already. Newest deal first. */
 export function dealCards(userId: number, at: Clock = new Date()): DealCard[] {
@@ -438,14 +439,6 @@ export function claimDeal(userId: number, deal: string, at: Clock = new Date()):
         // 'open' only inside this transaction. Without the show card: a code may be waiting on it.
         .run(r.from_id, desk, r.card.id, null, r.show_id, deal, place?.show_name ?? "", place?.booth ?? "", named(desk ?? r.from_id), named(userId), r.at, iso(msOf(at))).lastInsertRowid,
     );
-    if (r.denied) {
-      // Two people say two things, and each has the card in their own list. The giver's stays as it is, and the entry is a new one, from what the
-      // trade showed. The row is as if it had been added first and denied then (haveItAgain).
-      const shown = db.prepare("SELECT name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, image_url FROM trade_cards WHERE id = ?").get(Number(deal.slice(2))) as Partial<Card>;
-      const card_id = copyFor(userId, { ...r.card, ...shown });
-      db.prepare("UPDATE handovers SET status = 'back', to_id = ?, new_card_id = ?, title = ?, done_at = ? WHERE id = ?").run(userId, card_id, cardTitle(r.card), iso(msOf(at)), id);
-      return { card_id, fresh: true };
-    }
     const card_id = finish({ ...load(id)!, show_card_id: r.show_card_id }, r.card, userId, at);
     db.prepare("UPDATE handovers SET show_card_id = ? WHERE id = ?").run(r.show_card_id, id);
     return { card_id, fresh: true };
@@ -511,7 +504,7 @@ function untouched(h: HandoverRow): boolean {
       !getDb()
         .prepare(
           `SELECT 1 FROM cards c WHERE c.id = ? AND (EXISTS (SELECT 1 FROM show_cards x WHERE x.card_id = c.id) OR EXISTS (SELECT 1 FROM trade_cards x WHERE x.card_id = c.id)
-             OR EXISTS (SELECT 1 FROM loop_legs x WHERE x.card_id = c.id) OR EXISTS (SELECT 1 FROM list_cards x WHERE x.card_id = c.id) OR EXISTS (SELECT 1 FROM handovers x WHERE x.card_id = c.id))`,
+             OR EXISTS (SELECT 1 FROM loop_legs x WHERE x.card_id = c.id) OR EXISTS (SELECT 1 FROM list_cards x WHERE x.card_id = c.id) OR EXISTS (SELECT 1 FROM card_stories x WHERE x.card_id = c.id) OR EXISTS (SELECT 1 FROM handovers x WHERE x.card_id = c.id))`,
         )
         .get(c.id),
   );
@@ -577,6 +570,24 @@ export function haveItAgain(userId: number, handoverId: number, at: Clock = new 
     }
     return { card_id: now ?? null };
   });
+}
+
+/**
+ * The giver says that the trade never happened (./trade-happened.ts), so theirs counts again. An entry that nobody has touched goes, with its passport,
+ * as if it had never been added. One with a note, a place in a case or a new owner stays, because that is somebody's own work, and is marked as
+ * disputed, there and in its passport.
+ */
+export function copyDenied(userId: number, handoverId: number): void {
+  const h = load(handoverId)!, clean = untouched(h), db = getDb();
+  if (clean) db.prepare("DELETE FROM cards WHERE id = ?").run(h.new_card_id);
+  haveItAgain(userId, h.id);
+  if (clean) db.prepare("DELETE FROM handovers WHERE id = ?").run(h.id);
+  else if (h.new_card_id !== null) disputeMove(h, true);
+}
+/** "It did after all", or no again: an entry that stayed is disputed or not. */
+export function copyStands(deal: string, on: boolean): void {
+  const h = getDb().prepare("SELECT * FROM handovers WHERE deal = ? AND status = 'back' AND new_card_id IS NOT NULL").get(deal) as HandoverRow | undefined;
+  if (h) disputeMove(h, on);
 }
 
 /** Receiver only: one tap and it is back with whoever it came from, for sale again if it was. */

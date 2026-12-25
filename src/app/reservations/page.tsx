@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import { PullList } from "@/app/my-shows/[slug]/boxes/PullList";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
@@ -10,9 +11,12 @@ import type { PocketMine } from "@/lib/pocket/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { AskedTogether } from "./_components/AskedTogether";
+import { TakeBackAll } from "./_components/TakeBackAll";
 import { FromOne } from "./_components/FromOne";
 import { Together } from "./_components/Together";
 import { holdNot, otherHolder, ReservationCard } from "./_components/ReservationCard";
+import { showPhase } from "@/lib/format";
+import { isNoBooth } from "@/lib/floormap";
 import { isGone, isOpen, tabFor, type Side } from "./_lib/state";
 
 export const metadata: Metadata = { title: "Holds" };
@@ -120,6 +124,12 @@ function Group({ title, list, all, side, values, deals, places, marks, people }:
   );
   // One person who asks for many cards is one block, where the newest of them would stand.
   const mine = side === "requester" ? Map.groupBy(list.filter((r) => r.asked_with), (r) => r.asked_with) : new Map<number, ReservationView[]>();
+  // Two or more that one table has not answered can go in one go, under the first of them.
+  const unheard = side === "requester" ? Map.groupBy(list.filter((r) => r.status === "pending" && showPhase(r) !== "past"), (r) => r.show_vendor_id) : new Map<number, ReservationView[]>();
+  const back = (shown: ReservationView[]) => shown.map((r) => {
+    const all = unheard.get(r.show_vendor_id) ?? [];
+    return all.length > 1 && all[0] === r && <li key={`back-${r.show_vendor_id}`} className="col-span-full -mt-2"><TakeBackAll ids={all.map((o) => o.id)} vendor={r.vendor_name} place={isNoBooth(r.booth) ? `${r.vendor_name}’s table` : `booth ${r.booth}`} /></li>;
+  });
   const asks = (r: ReservationView) => side === "vendor" && r.status === "pending" && !isGone(r), together = Map.groupBy(list.filter((r) => asks(r) && r.asked_with), (r) => r.asked_with);
   const oneRequest = (r: ReservationView) => (asks(r) && r.asked_with ? together.get(r.asked_with)! : []), many = Map.groupBy(list.filter((r) => asks(r) && oneRequest(r).length < 2), (r) => r.requester_id);
   return (
@@ -128,11 +138,11 @@ function Group({ title, list, all, side, values, deals, places, marks, people }:
       <ul className="panel-grid">
         {list.map((r) => {
           const own = mine.get(r.asked_with) ?? [];
-          if (own.length > 1) return own[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><AskedTogether holds={own} open={own.some((o) => deals.some((d) => d.ref === o.id))}><ul className="panel-grid">{own.map((o) => card(o))}</ul></AskedTogether></li>;
+          if (own.length > 1) return own[0] === r && <Fragment key={`with-${r.asked_with}`}><li className="col-span-full min-w-0"><AskedTogether holds={own} open={own.some((o) => deals.some((d) => d.ref === o.id))}><ul className="panel-grid">{own.map((o) => card(o))}</ul></AskedTogether></li>{back(own)}</Fragment>;
           const cards = oneRequest(r);
           if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together reported={people.get(Math.min(...cards.map((c) => c.id)))?.reported} not={r.requester_runs ? undefined : cards.map(holdNot).find(Boolean)} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
           const theirs = asks(r) ? many.get(r.requester_id)! : [];
-          if (theirs.length < 2) return card(r);
+          if (theirs.length < 2) return <Fragment key={r.id}>{card(r)}{back([r])}</Fragment>;
           return theirs[0] === r && <li key={`from-${r.requester_id}`} className="col-span-full min-w-0"><FromOne requests={theirs}><ul className="panel-grid">{theirs.map((t) => card(t, true))}</ul></FromOne></li>;
         })}
       </ul>

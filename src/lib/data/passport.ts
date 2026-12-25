@@ -27,7 +27,7 @@ export interface PassportShow {
   /** Fewer than SMALL_SHOW vendors had a case there. */
   small: boolean;
 }
-export interface PassportMove { kind: "move"; at: string; show_name: string; timezone: string; from: string; to: string }
+export interface PassportMove { kind: "move"; at: string; show_name: string; timezone: string; from: string; to: string; /** The giver says that it never happened (./trade-happened.ts). */ disputed?: boolean }
 export type PassportPage = PassportShow | PassportMove;
 export interface Passport {
   card_id: number;
@@ -43,7 +43,7 @@ export interface Passport {
 
 interface Raw {
   kind: "show" | "move"; at: string; show_id: number | null; show_name: string; timezone: string; booth: string;
-  from_name: string; to_name: string; from_id: number | null; to_id: number | null; people: number; vendors: number;
+  from_name: string; to_name: string; from_id: number | null; to_id: number | null; people: number; vendors: number; disputed?: number;
   /** Whose case it was. Not kept: only for a page of a show that this row's owner may have been at with a table. */ by?: number;
 }
 type PassportCard = Pick<Card, "id" | "name" | "quantity" | "owner_id" | "created_at">;
@@ -154,7 +154,7 @@ export function getPassport(cardId: number, at: Clock = new Date(), forVisitors 
           kind: "show", at: r.at, show_name: r.show_name, slug: slugs.get(r.show_id ?? 0) ?? null, timezone: r.timezone, booth: r.booth,
           vendor: lent && r.by === card.owner_id ? PRIVATE_OWNER : r.from_name, people: r.people >= MIN_SEEN ? r.people : null, small: isSmall(r, vendors),
         }
-      : { kind: "move", at: r.at, show_name: r.show_name, timezone: r.timezone, from: who(r.from_name, r.from_id), to: who(r.to_name, r.to_id) },
+      : { kind: "move", at: r.at, show_name: r.show_name, timezone: r.timezone, from: who(r.from_name, r.from_id), to: who(r.to_name, r.to_id), ...(r.disputed && { disputed: true }) },
   );
   const people = visitors(cardId);
   // A fair of the same name another year is another show.
@@ -165,14 +165,14 @@ export function getPassport(cardId: number, at: Clock = new Date(), forVisitors 
     shows: different(shows),
     small: different(shows.filter((r) => isSmall(r, vendors))),
     people: people >= MIN_SEEN ? people : null,
-    moves: raw.filter((r) => r.kind === "move").length,
+    moves: raw.filter((r) => r.kind === "move" && !r.disputed).length,
   };
 }
 
 /** "This Charizard has been to 6 shows and 41 people have stood in front of it." Null before its first show. */
 export function passportLine(p: Passport): string | null {
   const stood = p.people === null ? "" : `${p.people.toLocaleString("en-US")} people have stood in front of it`;
-  if (!p.shows) return p.moves ? `This ${p.name} changed hands at ${p.pages.find((x) => x.kind === "move")!.show_name || "a show"}.` : null;
+  if (!p.shows) return p.moves ? `This ${p.name} changed hands at ${p.pages.find((x) => x.kind === "move" && !x.disputed)!.show_name || "a show"}.` : null;
   const kind = p.small === p.shows ? "small show" : "show";
   const some = p.small && p.small < p.shows ? `, ${p.small === 1 ? "one" : p.small} of them small,` : "";
   const been = `This ${p.name} has been to ${p.shows === 1 ? `one ${kind}` : `${p.shows} ${kind}s`}${some}`;
@@ -204,10 +204,19 @@ export function returnPassport(fromCardId: number, toCardId: number): void {
 }
 function writePages(cardId: number, pages: readonly Raw[]): void {
   const add = getDb().prepare(
-    "INSERT INTO passport_pages (card_id, kind, at, show_id, show_name, timezone, booth, from_name, to_name, from_id, to_id, people, vendors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO passport_pages (card_id, kind, at, show_id, show_name, timezone, booth, from_name, to_name, from_id, to_id, people, vendors, disputed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
-  for (const p of pages) add.run(cardId, p.kind, p.at, p.show_id, p.show_name, p.timezone, p.booth, p.from_name, p.to_name, p.from_id, p.to_id, p.people, p.vendors);
+  for (const p of pages) add.run(cardId, p.kind, p.at, p.show_id, p.show_name, p.timezone, p.booth, p.from_name, p.to_name, p.from_id, p.to_id, p.people, p.vendors, p.disputed ?? 0);
 }
+/** This one move is disputed, or not any more: in the passport of the card it made, and of whoever that card went on to. */
+export function disputeMove(h: { new_card_id: number | null; from_id: number; to_id: number | null; sold_at: string }, on: boolean): void {
+  getDb().prepare(
+    `WITH RECURSIVE went(id) AS (SELECT @card UNION SELECT h.new_card_id FROM handovers h JOIN went w ON h.card_id = w.id WHERE h.status = 'done' AND h.new_card_id IS NOT NULL)
+     UPDATE passport_pages SET disputed = @on WHERE card_id IN (SELECT id FROM went) AND kind = 'move' AND at = @at AND from_id = @from AND to_id = @to`,
+  ).run({ card: h.new_card_id, on: on ? 1 : 0, at: h.sold_at, from: h.from_id, to: h.to_id });
+}
+/** The card came to this person in a trade that whoever gave it says never happened. */
+export const isDisputed = (cardId: number, userId: number): boolean => getDb().prepare("SELECT 1 FROM passport_pages WHERE card_id = ? AND disputed = 1 AND to_id = ?").get(cardId, userId) !== undefined;
 
 /** Whether this person is named in passports instead of "a collector". Read when a passport is shown, so it can be taken back. */
 export function namedInPassports(userId: number): boolean {

@@ -86,6 +86,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "threads", column: "asks", ddl: "ALTER TABLE threads ADD COLUMN asks INTEGER" },
   { table: "cards", column: "gone_qty", ddl: "ALTER TABLE cards ADD COLUMN gone_qty INTEGER NOT NULL DEFAULT 0" },
   { table: "table_lines", column: "feet", ddl: "ALTER TABLE table_lines ADD COLUMN feet TEXT NOT NULL DEFAULT ''" },
+  { table: "passport_pages", column: "disputed", ddl: "ALTER TABLE passport_pages ADD COLUMN disputed INTEGER NOT NULL DEFAULT 0" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */

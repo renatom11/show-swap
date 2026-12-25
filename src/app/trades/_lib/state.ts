@@ -16,7 +16,7 @@ export function tradeState(t: TradeView): TradeState {
     case "declined":
       return { tone: "sold", yes: false, label: "Declined", detail: t.i_proposed ? `${t.other_name} said no to this one.` : "You said no to this one." };
     case "withdrawn":
-      return { tone: "neutral", label: "Withdrawn", detail: t.i_proposed ? "You took this back." : `${t.other_name} took this back.` };
+      return { tone: "neutral", label: "Taken back", detail: t.i_proposed ? "You took this back." : `${t.other_name} took this back.` };
     case "countered":
       return { tone: "neutral", label: "Countered", detail: t.i_proposed ? `${t.other_name} sent back different cards.` : "You sent back different cards." };
     case "cancelled":
@@ -33,7 +33,7 @@ export function tradeState(t: TradeView): TradeState {
 const EVENT_TEXT: Record<string, string> = {
   accepted: "agreed to the trade",
   declined: "declined the trade",
-  withdrawn: "withdrew the proposal",
+  withdrawn: "took the trade back",
   cancelled: "called off the trade",
   completed: "marked the trade as done",
   did_not: "said that the trade did not happen",

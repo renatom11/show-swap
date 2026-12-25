@@ -1,12 +1,14 @@
 "use client";
 
 import { useActionState, useEffect, useState, type ReactNode } from "react";
-import { Button, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
-import { sendTrade, type TradeActionState } from "../actions";
+import { useAloud } from "@/components/aloud";
+import { Button, Input, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
+import { addTradeCard, sendTrade, type AddedCard, type TradeActionState } from "../actions";
 import { CardPicker, type PickerCard } from "./CardPicker";
 import { GivesMore, ReferenceNote, SideTotal, TradeCardRow } from "./TradeSide";
 
 export interface TradeBuilderProps {
+  showId: number;
   threadId: number | null;
   counterId: number | null;
   /** Started from the list two people look at together (src/lib/data/handshake.ts): which one, and its page. */
@@ -20,19 +22,28 @@ export interface TradeBuilderProps {
   maxCards: number;
   /** 0: they take no words from new people. */
   maxNote: number;
-  /** Shown in place of an empty "You give" / "You get" side with nothing to pick from. */
+  /** Shown when "You give" / "You get" has nothing to pick from. Under the line for a card of their own, unless they pick from their case. */
   emptyGive: ReactNode;
   emptyGet: ReactNode;
   giveHint?: string;
   getHint?: string;
 }
 
+/** With so few in My cards, the one they mean may well not be there yet. */
+const FEW = 6;
 /** Pick the cards on both sides, add a note, send. There is no field for money: that is settled at the table. */
 export function TradeBuilder(p: TradeBuilderProps) {
   const [state, action] = useActionState<TradeActionState, FormData>(sendTrade, {});
   const [give, setGive] = useState(p.selectedGive);
   const [get, setGet] = useState(p.selectedGet);
   const [note, setNote] = useState("");
+  const [typed, setTyped] = useState(""), [more, setMore] = useState(false);
+  // A card that is not in My cards yet: one line, and it is picked. Nothing else on the page changes.
+  const [added, add, adding] = useAloud<AddedCard, FormData>(async (prev, sent) => {
+    const got = await addTradeCard(prev, sent);
+    if (got.card) { setGive((list) => [...list, got.card!]); setTyped(""); setMore(false); }
+    return got;
+  }, {});
   const [picking, setPicking] = useState<"give" | "get" | null>(null);
   // The link that led here is gone, and the focus with it: on from the title.
   useEffect(() => {
@@ -53,8 +64,18 @@ export function TradeBuilder(p: TradeBuilderProps) {
   const theirs = p.iAmVendor ? `Cards ${p.otherName} has ${p.counterId === null ? "shown you" : "offered"}` : `${p.otherName}’s case`;
   const mine = p.iAmVendor ? "Your case" : "Your collection";
 
+  const line = (
+    <div className="space-y-3">
+      <Input
+        form="add-card" name="card" label="Which card do you want to give?" placeholder="Pikachu Base Set, near mint" autoComplete="off" enterKeyHint="done" maxLength={200} value={typed} onChange={(e) => setTyped(e.target.value)}
+        hint="Its name is enough. It goes into My cards, which only you can see." error={added.error && typed ? `${added.error.replace(/\.$/, "")}.` : undefined}
+      />
+      <Button type="submit" form="add-card" block aria-busy={adding} aria-disabled={adding || undefined} onClick={(e) => { if (adding) e.preventDefault(); }}>{adding ? "Adding…" : "Add this card"}</Button>
+    </div>
+  );
   return (
     <>
+      <form id="add-card" action={add} className="hidden"><input type="hidden" name="show" value={p.showId} /></form>
       <form action={action} className="space-y-5">
         {p.threadId !== null && <input type="hidden" name="thread" value={p.threadId} />}
         {p.counterId !== null && <input type="hidden" name="counter" value={p.counterId} />}
@@ -65,7 +86,10 @@ export function TradeBuilder(p: TradeBuilderProps) {
         {get.map((id) => <input key={id} type="hidden" name="get" value={id} />)}
         <div className="grid gap-4 md:grid-cols-2">
           <Side title="You get" {...sides.get} empty={p.emptyGet} pickLabel={`Pick from ${p.iAmVendor ? "their cards" : "their case"}`} onPick={() => setPicking("get")} />
-          <Side mine title="You give" {...sides.give} empty={p.emptyGive} pickLabel={`Pick from ${p.iAmVendor ? "your case" : "your collection"}`} onPick={() => setPicking("give")} />
+          <Side
+            mine title="You give" {...sides.give} empty={p.iAmVendor ? p.emptyGive : <>{line}{p.emptyGive}</>} pickLabel={`Pick from ${p.iAmVendor ? "your case" : "your collection"}`} onPick={() => setPicking("give")}
+            below={p.iAmVendor || p.give.length > FEW ? null : more ? <div className="mt-4">{line}</div> : <Button variant="ghost" className="mt-1 px-0!" onClick={() => setMore(true)}>Add a card that is not there yet</Button>}
+          />
         </div>
         {!give.length || !get.length ? <ReferenceNote values={[...valuesOf(p.get, get), ...valuesOf(p.give, give)]} /> : null}
         {p.maxNote > 0 && <Textarea
@@ -107,8 +131,8 @@ export function TradeBuilder(p: TradeBuilderProps) {
   );
 }
 
-function Side({ mine, title, cards, selected, onToggle, empty, pickLabel, onPick }: {
-  mine?: boolean; title: string; cards: PickerCard[]; selected: number[]; onToggle: (id: number) => void; empty: ReactNode; pickLabel: string; onPick: () => void;
+function Side({ mine, title, cards, selected, onToggle, empty, pickLabel, onPick, below }: {
+  mine?: boolean; title: string; cards: PickerCard[]; selected: number[]; onToggle: (id: number) => void; empty: ReactNode; pickLabel: string; onPick: () => void; below?: ReactNode;
 }) {
   const picked = selected.flatMap((id) => cards.find((c) => c.id === id) ?? []);
   return (
@@ -135,6 +159,7 @@ function Side({ mine, title, cards, selected, onToggle, empty, pickLabel, onPick
           <div className={picked.length ? "mt-4" : ""}>
             <Button variant={picked.length ? "secondary" : "primary"} block onClick={onPick}>{picked.length ? "Add or change cards" : pickLabel}</Button>
           </div>
+          {below}
         </>
       )}
     </Panel>

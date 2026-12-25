@@ -29,7 +29,7 @@ export function PickList({ showVendorId, vendorName, sides, on: before, most, ro
   /** Cards of one side on a list, and in one request. */
   most: number;
   /** How many more cards they can ask for here, and why no more (roomToAsk). */
-  room: { left: number; why: string; short: string };
+  room: { left: number; why: string; short: string; waiting: number };
   /** No list can be shown yet. */
   holdOnly?: boolean;
 }) {
@@ -40,11 +40,14 @@ export function PickList({ showVendorId, vendorName, sides, on: before, most, ro
   const isOn = (c: TalkCard) => picks.includes(keyOf(c)), all = list.flatMap((s) => s.cards), on = all.filter(isOn).length;
   const free = all.filter((c) => c.hold && isOn(c)), hold = free.length, asked = all.filter((c) => c.reason === "asked").length;
   const over = Math.max(0, ...list.map((s) => s.cards.filter(isOn).length - most)), canShow = !holdOnly && !over, canHold = hold > 0 && hold <= Math.min(most, room.left);
-  // Said before anything is sent: more than they may ask for is ticked, or fewer were ticked for them because of it.
-  const full = hold <= most && (hold > room.left || (holdOnly && room.left < Math.min(most, all.filter((c) => c.hold).length)));
+  // Said before anything is sent: more than they may ask for is ticked, or there is no room at all. How much there is stands above the cards.
+  const full = hold <= most && (hold > room.left || (holdOnly && !room.left && all.some((c) => c.hold)));
   return (
     // The browser empties a form that was sent, back to the first ticks. These here are kept: the next tap must not ask for more than is meant.
     <div onReset={(e) => e.preventDefault()}><ActionForm action={showTableAction.bind(null, showVendorId)}>
+      {room.waiting > 0 && room.left > 0 && all.some((c) => c.hold) && (
+        <p className="mb-4" data-room><b>You can ask for {plural(room.left, "more card", "more cards")} at this show.</b> {room.waiting === 1 ? "One is" : `${room.waiting} are`} still waiting for an answer. <Link href="/reservations?tab=mine" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Your holds</Link></p>
+      )}
       <div className="grid items-start gap-4 md:grid-cols-2">
         {list.filter((s) => s.cards.length > 0).map((s) => {
           const long = s.cards.length > most, open = whole.includes(s.title);

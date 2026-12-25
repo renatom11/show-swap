@@ -26,7 +26,7 @@ const BAND: Record<BadgeTone, string> = {
 
 function opsFor(t: TradeView): TradeOp[] {
   if (t.status === "pending") {
-    if (t.i_proposed) return [{ op: "withdraw", label: "Withdraw" }];
+    if (t.i_proposed) return [{ op: "withdraw", label: "Take this back", ask: { text: `Take this trade back? ${t.other_name} can no longer say yes to it.`, yes: "Yes, take it back", no: "No, leave it" } }];
     return [
       ...(t.blocker ? [] : [{ op: "accept", label: "Accept", variant: "primary" } as const]),
       { op: "decline", label: "Decline" },
@@ -35,7 +35,7 @@ function opsFor(t: TradeView): TradeOp[] {
   if (t.status === "accepted") {
     return [
       ...(t.i_am_vendor ? [{ op: "complete", label: "Trade done", variant: "primary" } as const] : []),
-      { op: "cancel", label: "Call it off", variant: "ghost" },
+      { op: "cancel", label: "Call it off", variant: "ghost", ask: { text: `Call off this trade? ${t.other_name} hears it at once, and the cards are no longer held.`, yes: "Yes, call it off", no: "No, keep the trade" } },
     ];
   }
   // The vendor alone said that it is done. The words are those of a hold ("That wasn’t me").
@@ -62,7 +62,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   const level = threadLink ? "h3" : "h2";
   const ops = opsFor(t);
   const canCounter = t.status === "pending" && !t.i_proposed && !t.show_over;
-  const given = t.status === "completed" && !t.i_am_vendor ? t.give.flatMap((c) => c.card_id ?? []) : [];
+  const given = t.status === "completed" && !t.i_am_vendor && !t.unsaid ? t.give.flatMap((c) => c.card_id ?? []) : [];
   // What went is marked at once. Trades from before that was so left the cards listed.
   const went = wentOf(me, given), gone = t.give.filter((c) => c.card_id !== null && went.get(c.card_id)?.as);
   const stillListed = given.length - handedOverIds(given).size - gone.length;
@@ -92,7 +92,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
         <p className="rounded-lg bg-sold-bg px-3 py-2 text-sm font-semibold text-sold-fg wrap-anywhere">
           {t.blocker}.{" "}
           {t.show_over ? "This can’t be agreed any more."
-            : t.i_proposed ? `Withdraw this to propose other cards, or wait for ${t.other_name} to send something back.`
+            : t.i_proposed ? `Take this back to propose other cards, or wait for ${t.other_name} to send something back.`
             : "Send back different cards, or decline."}
         </p>
       )}
@@ -124,7 +124,13 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
             : <>What you gave counts as yours again in <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link>.</>}
         </p>
       )}
-      {t.unsaid && <p className="font-bold wrap-anywhere">Did the cards change hands, as {t.vendor_name} says?</p>}
+      {t.unsaid && (
+        <div className="wrap-anywhere">
+          <p className="font-bold">Did the cards change hands, as {t.vendor_name} says?</p>
+          {t.give.length > 0 && <p className="text-sm">What you gave stays yours in My cards until you say yes.</p>}
+        </div>
+      )}
+      {t.i_am_vendor && t.status === "completed" && !t.says && !t.added && t.get.length > 0 && <p className="text-sm wrap-anywhere">You can add {t.get.length === 1 ? t.get[0].name : "what you got"} to My cards once {t.other_name} has said so too.</p>}
       {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
       {(ops.length > 0 || canCounter || threadLink) && (
         <TradeActions

@@ -801,7 +801,8 @@ CREATE TABLE IF NOT EXISTS passport_pages (
   from_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
   to_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
   people    INTEGER NOT NULL DEFAULT 0,      -- who came to see it there
-  vendors   INTEGER NOT NULL DEFAULT -1      -- how many had a case there, for when the show itself is gone; -1 = not written down
+  vendors   INTEGER NOT NULL DEFAULT -1,     -- how many had a case there, for when the show itself is gone; -1 = not written down
+  disputed  INTEGER NOT NULL DEFAULT 0       -- 1: a move that the giver says never happened
 );
 CREATE INDEX IF NOT EXISTS passport_pages_card ON passport_pages(card_id);
 CREATE INDEX IF NOT EXISTS passport_pages_show ON passport_pages(show_id);
