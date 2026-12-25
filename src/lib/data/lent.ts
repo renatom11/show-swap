@@ -41,6 +41,7 @@ import { endLent, lentHref, lentLocked, lentNow, lentWhere, sweepLent, tableWord
 import { marketValues, type MarketValue } from "./market";
 import { settleLoops } from "./loop-settle";
 import { getOrCreateThread } from "./messages";
+import { stir } from "./news";
 import { notify } from "./notifications";
 import { offersOpen } from "./offered";
 import { ringCollect } from "./ring";
@@ -124,9 +125,14 @@ export function offerLent(userId: number, showId: number, cardIds: readonly numb
   });
 }
 
+/** "Waits for your yes", under the bell. */
+const askKey = (offerId: number) => `lent:asks:${offerId}`;
+const dropAsk = (ownerId: number, offerId: number) => { if (run("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?", ownerId, askKey(offerId)).changes) stir(ownerId); };
+
 /** Either of the two: not after all. Nothing has happened, so nothing is said. */
 export function dropLent(userId: number, offerId: number): void {
-  run("DELETE FROM lent_offers WHERE id = ? AND (owner_id = ? OR show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?))", offerId, userId, userId);
+  const o = one<{ owner_id: number }>("SELECT owner_id FROM lent_offers WHERE id = ?", offerId);
+  if (run("DELETE FROM lent_offers WHERE id = ? AND (owner_id = ? OR show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?))", offerId, userId, userId).changes && o) dropAsk(o.owner_id, offerId);
 }
 
 /** A table that is open, of this person. */
@@ -164,7 +170,12 @@ export function gotLent(userId: number, offerId: number, cardIds: readonly numbe
   if (!ids.length) throw new ValidationError("Tick the cards you have in your hand");
   const inCase = one<{ n: number }>("SELECT COUNT(*) AS n FROM show_cards WHERE show_vendor_id = ? AND lent > 0 AND status IN ('available','reserved')", o.show_vendor_id!)!.n;
   if (inCase + ids.length > MAX_IN_CASE) throw new ValidationError(`${MAX_IN_CASE} cards of other people in one case is the most`);
-  if (got !== o.got) run("UPDATE lent_offers SET got = ?, v = v + 1 WHERE id = ?", got, o.id);
+  if (got === o.got) return;
+  run("UPDATE lent_offers SET got = ?, v = v + 1 WHERE id = ?", got, o.id);
+  // They may be looking at another page. Said anew when the ticks change, and gone with the answer.
+  const what = ids.length === 1 ? one<{ name: string }>("SELECT name FROM cards WHERE id = ?", ids[0])!.name : `${ids.length} cards`, show = getShow(o.show_id)!;
+  dropAsk(o.owner_id, o.id);
+  notify(o.owner_id, { kind: "lent", dedupeKey: askKey(o.id), href: `/shows/${show.slug}/lent`, text: `${nameOf(userId)} waits for your yes: they have your ${what} in their hand, for their case at ${show.name}.` });
 }
 
 /**
@@ -201,6 +212,7 @@ export function lendCards(userId: number, offerId: number, v: number, at: Clock 
       touchShown(c.id);
     }
     run("DELETE FROM lent_offers WHERE id = ?", o.id);
+    dropAsk(userId, o.id);
     settleLoops(cards.map((c) => c.id));
     return cards;
   });

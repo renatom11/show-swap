@@ -28,7 +28,7 @@ export const BELL_RINGS: Record<string, { rings: boolean; why: string }> = {
   along: { rings: false, why: "a friend’s list; the screen is open while they use it" },
   account: { rings: false, why: "another phone: whoever let it in has theirs in the hand. A new password: the phones it could ring were signed out by it. The rest can wait" },
   lent: { rings: false, why: "a card in somebody else’s case. That it was sold, and doors that close while it is there, ring by themselves" },
-  meet: { rings: false, why: "friends who hunt together: every page of the show says it too, until that time" },
+  meet: { rings: true, why: "friends who hunt together: they have to be somewhere else at another time, and each looks around with the phone in a pocket" },
   organizer: { rings: false, why: "new dates, a corrected table number or a note to all tables: My case says it too when the vendor looks, and nobody has to walk" },
   helper: { rings: false, why: "whoever helps stands at the table and has it open" },
 };

@@ -184,14 +184,14 @@ function unseenHolds(userId: number, ids: number[], status: ShowCardStatus | und
 
 /**
  * One tap on a card's location or status switch. `sure`: the vendor confirmed what happens to open reservations. Several copies: `saw` is how
- * many the phone showed, `hold` the hold whose copy goes, or "aside" for one put aside by hand, `patch.aside` how many are to be put aside, and `went` in the answer the row of the copy that went, for Undo.
+ * many the phone showed, `hold` the hold whose copy goes, "aside" for one put aside by hand, or "other" for somebody who had none, `patch.aside` how many are to be put aside, and `went` in the answer the row of the copy that went, for Undo.
  */
-export async function setCardAction(showCardId: number, patch: { location?: string; status?: string; aside?: number }, sure = false, copies?: { saw: number; hold?: number | "aside" }): Promise<ActionResult & { went?: number }> {
+export async function setCardAction(showCardId: number, patch: { location?: string; status?: string; aside?: number }, sure = false, copies?: { saw: number; hold?: number | "aside" | "other" }): Promise<ActionResult & { went?: number }> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let went: number | undefined;
   try {
-    const id = toId(showCardId) ?? 0, hold = copies?.hold === "aside" ? undefined : toId(copies?.hold), saw = toId(copies?.saw);
+    const id = toId(showCardId) ?? 0, hold = typeof copies?.hold === "string" ? undefined : toId(copies?.hold), saw = toId(copies?.saw);
     const location = oneOf(patch?.location, LOCATIONS);
     const status = oneOf(patch?.status, SHOW_CARD_STATUSES);
     if (typeof patch?.aside === "number") setAside(user.id, id, patch.aside);
@@ -200,7 +200,7 @@ export async function setCardAction(showCardId: number, patch: { location?: stri
     if (stop) return stop;
     if (location) setLocation(user.id, id, location);
     if (hold && (status === "sold" || status === "traded")) went = completeReservation(user.id, hold, status).show_card_id;
-    else if (status) went = setStatus(user.id, id, status, undefined, false, saw, copies?.hold === "aside").id;
+    else if (status) went = setStatus(user.id, id, status, undefined, false, saw, copies?.hold === "aside", copies?.hold === "other").id;
   } catch (e) {
     // Another phone was first: this one shows how it is now.
     if (copies) refresh();
@@ -238,7 +238,7 @@ export async function tradeBackAction(showCardId: number, status: string, out: b
   return { ok: true, message: "Saved" };
 }
 
-export async function bulkCaseAction(showCardIds: number[], patch: { location?: string; status?: string; /** One of several tables, "" for not said. */ table?: string }, sure = false): Promise<ActionResult> {
+export async function bulkCaseAction(showCardIds: number[], patch: { location?: string; status?: string; /** One of several tables, "" for not said. */ table?: string; /** Sold or traded: to whoever had them on hold, or to somebody else. */ to?: string }, sure = false): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let n: number;
@@ -254,7 +254,7 @@ export async function bulkCaseAction(showCardIds: number[], patch: { location?: 
     if (!location && !status) throw new ValidationError("Nothing to change");
     const stop = unseenHolds(user.id, toIds(showCardIds ?? []), status, sure === true);
     if (stop) return stop;
-    n = bulkUpdateCase(user.id, toIds(showCardIds ?? []), { ...(location ? { location } : {}), ...(status ? { status } : {}) });
+    n = bulkUpdateCase(user.id, toIds(showCardIds ?? []), { ...(location ? { location } : {}), ...(status ? { status, to: oneOf(patch.to, ["holder", "other"] as const) } : {}) });
   } catch (e) {
     return failure(e);
   }

@@ -149,8 +149,8 @@ function answerHold(t: Acting, { ref, say }: HelpTap, tapped: string): void {
 }
 
 function sell(t: Acting, act: "sold" | "traded", { ref, sure, say, tap }: HelpTap, tapped: string): (() => void) | void {
-  // Several copies: how many their phone showed, and "held" when it is the one that was put aside (./copies.ts).
-  const [seen, whose] = say.split(" "), saw = Number(seen) || 0;
+  // Several copies: how many their phone showed, and "held" when it is the one that was put aside (./copies.ts). "other": not to whoever had it on hold.
+  const [seen, whose] = say.split(" "), other = say.endsWith("other"), saw = Number(seen) || 0;
   const e = cardAt(t, ref), title = shortTitle(e), several = e.quantity > 1 && !e.lent, changed = changedAt(ref), last = lastOn(t.reg.id, ref);
   if ((saw || several) && one("SELECT 1 FROM table_helped WHERE show_vendor_id = ? AND by_id = ? AND tap = ?", t.reg.id, t.helper, tap)) return;
   if (saw) assertStill(e.id, saw);
@@ -166,12 +166,12 @@ function sell(t: Acting, act: "sold" | "traded", { ref, sure, say, tap }: HelpTa
   if (open.length && !sure) throw new ValidationError(held.length ? `${e.name} is on hold for ${held[0].name}. Tap it again and say who took it` : `Somebody has asked to hold ${e.name}. Tap it again and say if it is gone`);
   // Somebody who sells is there. A break the vendor began is about the vendor, and goes on.
   const elsewhere = one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND last_tap LIKE 'h:%'", t.reg.id) === undefined;
-  if (held.length) completeReservation(t.owner, held[0].id, act, elsewhere);
-  else setStatus(t.owner, ref, act, tapped, elsewhere);
+  if (held.length && !other) completeReservation(t.owner, held[0].id, act, elsewhere);
+  else setStatus(t.owner, ref, act, tapped, elsewhere, undefined, false, other);
   markedBy(t, ref);
   write(t, act, { show_card_id: ref, title }, tapped);
   // Whoever had it on hold can have the card in their collection, as when the vendor taps it.
-  if (held.length) return () => offerCards(held[0].requester_id, "reservation", held[0].id);
+  if (held.length && !other) return () => offerCards(held[0].requester_id, "reservation", held[0].id);
 }
 /** For the vendor's list of the day (./sold-list.ts). */
 const markedBy = (t: Acting, showCardId: number) => run("UPDATE show_cards SET gone_by = ? WHERE id = ?", t.helper, showCardId);
@@ -181,7 +181,7 @@ function sellOne(t: Acting, act: "sold" | "traded", { ref, tap, title, e, holder
   const held = all<{ id: number; requester_id: number }>("SELECT id, requester_id FROM reservations WHERE show_card_id = ? AND status = 'confirmed' ORDER BY id", ref);
   if (holder ? held.length !== 1 || promised(ref) : e.status === "reserved" || held.length >= e.quantity) throw new NotAllowedError(`${t.vendor} has put ${e.name} aside. Ask first`);
   const elsewhere = one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND last_tap LIKE 'h:%'", t.reg.id) === undefined;
-  const went = holder ? completeReservation(t.owner, held[0].id, act, elsewhere).show_card_id : setStatus(t.owner, ref, act, tapped, elsewhere).id;
+  const went = holder ? completeReservation(t.owner, held[0].id, act, elsewhere).show_card_id : setStatus(t.owner, ref, act, tapped, elsewhere, undefined, false, held.length > 0).id;
   markedBy(t, went);
   run("UPDATE table_helped SET tap = ? WHERE id = ?", tap, write(t, act, { show_card_id: went, title }, tapped));
   if (holder) return () => offerCards(held[0].requester_id, "reservation", held[0].id);

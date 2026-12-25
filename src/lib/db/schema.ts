@@ -274,6 +274,7 @@ CREATE TABLE IF NOT EXISTS reservations (
   eta          TEXT NOT NULL DEFAULT '',     -- free text: 'Saturday ~2pm'
   status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','confirmed','declined','cancelled','completed')),
   outcome      TEXT NOT NULL DEFAULT '',     -- completed: 'sold'/'traded' to this person, or 'available' (they came, no sale). '' = the vendor did not say
+  was          TEXT NOT NULL DEFAULT '',     -- a sale ended it: 'pending' or 'confirmed' before that, for "Undo" (src/lib/data/hold-news.ts)
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );

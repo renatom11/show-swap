@@ -19,6 +19,7 @@ import { getShowMap } from "./maps";
 import { notify } from "./notifications";
 import { getCaseEntries } from "./market";
 import { requestReservation } from "./reservations";
+import { ring } from "./ring";
 import { myBuiltSets, setNames } from "./sets";
 import { getShow } from "./shows";
 import { anyApart, assertActive } from "./standing";
@@ -289,16 +290,17 @@ export function setHuntMeeting(userId: number, showId: number, meeting: { where:
       getDb().prepare("DELETE FROM notifications WHERE user_id = ? AND kind = 'meet' AND href = ?").run(p.id, href);
       if (p.id === userId || !(now ?? before)) continue;
       notify(p.id, { kind: "meet", href, text: now ? `${who}: ${now.text}${dayWords(show, day, at)}. ${show.name}` : `${who} called it off: ${before!.text}. ${show.name}` });
+      ring(p.id, `meet:${show.id}`, "meet", show.id);
     }
   });
 }
 const dayWords = (show: Show, day: string, at: Clock) => (day === showToday(show.timezone, at) ? "" : `, ${formatDateRange(day, day)}`);
 /** What every page of the show says to the group and nobody else, until that time has passed. `with`: false for somebody who is alone in it or in none. Reads two rows. */
-export function huntMeeting(userId: number, show: Show, at: Clock = new Date()): { with: boolean; text: string } {
+export function huntMeeting(userId: number, show: Show, at: Clock = new Date()): { with: boolean; text: string; /** The time, on the day itself. */ time: string } {
   const id = showPhase(show, at) === "past" ? null : groupIdOf(userId, show.id);
   const group = id === null ? undefined : (getDb().prepare("SELECT * FROM hunt_groups WHERE id = ?").get(id) as GroupRow | undefined);
   const meeting = group && meetingOf(group, show, at);
-  return { with: group !== undefined, text: meeting ? `${meeting.text}${dayWords(show, group.meet_day, at)}` : "" };
+  return { with: group !== undefined, text: meeting ? `${meeting.text}${dayWords(show, group.meet_day, at)}` : "", time: meeting && group.meet_day === showToday(show.timezone, at) ? clockText(meeting.minute) : "" };
 }
 /** "Meet at the food at 1:00 PM". Null once that time has passed. */
 const meetingOf = (g: GroupRow, show: Show, at: Clock) => (g.meet_at !== null && g.meet_day === dayOf(show, at) && (g.meet_day !== showToday(show.timezone, at) || minuteAt(show, at) <= g.meet_at) && g.meet_where in AT ? { where: g.meet_where as LandmarkKind, minute: g.meet_at, text: `Meet ${AT[g.meet_where as LandmarkKind]} at ${clockText(g.meet_at)}` } : null);

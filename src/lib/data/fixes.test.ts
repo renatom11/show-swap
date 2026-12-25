@@ -234,7 +234,8 @@ describe("a sold card across shows", () => {
 
     // Undoing a mis-tap brings it back everywhere.
     setStatus(vendor.id, card.showCardId, "available");
-    expect(getCaseEntry(there.show_card_id)!.status).toBe("available");
+    expect(getCaseEntry(card.showCardId)!.status).toBe("available");
+    expect([getCaseEntry(there.show_card_id)!.status, getReservation(hold.id)?.status]).toEqual(["reserved", "confirmed"]); // and the hold with it
   });
 });
 

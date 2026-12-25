@@ -2,9 +2,11 @@ import Link from "@/components/Link";
 import type { ComponentType } from "react";
 import { AccountMenu } from "@/components/AccountMenu";
 import { BellIcon, BoothIcon, CardsIcon, InboxIcon, SearchIcon, ShowsIcon, UserIcon, type IconProps } from "@/components/icons";
+import { BellCount, InboxCount } from "@/components/line/NewsCount";
 import { Logo } from "@/components/Logo";
 import { NavLink } from "@/components/NavLink";
 import { ROUTES } from "@/components/routes";
+import { UnreadCount } from "@/components/UnreadCount";
 import { SignUpButton } from "@/components/SignUpButton";
 import { Button } from "@/components/ui/Button";
 
@@ -62,7 +64,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
                     inactiveClassName="border-b-transparent text-muted hover:text-ink"
                   >
                     {i.label}
-                    {!!i.unread && <UnreadCount n={i.unread} of={i.of} />}
+                    {i.href === ROUTES.inbox ? <InboxCount first={unread} /> : !!i.unread && <UnreadCount n={i.unread} of={i.of} />}
                   </NavLink>
                 </li>
               ))}
@@ -77,8 +79,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
                 inactiveClassName="text-muted hover:text-ink"
               >
                 <BellIcon />
-                <span className="sr-only">Alerts{alerts > 0 && `, ${alerts} unread`}</span>
-                {alerts > 0 && <span aria-hidden="true" className="absolute top-[6px] right-[6px] size-[12px] rounded-full border-2 border-surface bg-danger" />}
+                <BellCount first={alerts} />
               </NavLink>
             )}
             {user && <AccountMenu name={user.name} requests={requests} signOutAction={signOutAction} />}
@@ -104,7 +105,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
               >
                 <span className="relative">
                   <Icon className="size-[min(1.5rem,32px)]" />
-                  {!!n && <span className="absolute -top-2 left-3.5"><UnreadCount n={n} of={of} /></span>}
+                  {href === ROUTES.inbox ? <InboxCount first={n ?? 0} className="absolute -top-2 left-3.5" /> : !!n && <span className="absolute -top-2 left-3.5"><UnreadCount n={n} of={of} /></span>}
                 </span>
                 {label}
               </NavLink>
@@ -113,14 +114,5 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
         </ul>
       </nav>
     </>
-  );
-}
-
-function UnreadCount({ n, of }: { n: number; of?: string }) {
-  return (
-    <span className="type-number block min-w-[min(1.25rem,24px)] rounded-full bg-danger px-[min(0.375rem,7px)] text-center text-[min(0.75rem,15px)] leading-[min(1.25rem,24px)] text-on-danger">
-      {n > 99 ? "99+" : n}
-      <span className="sr-only"> {of}</span>
-    </span>
   );
 }

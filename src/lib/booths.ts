@@ -2,6 +2,7 @@
 // (show_cards.at_table, src/lib/data/which-table.ts). For everybody else nothing here says anything: a booth stays what was typed.
 // Pure functions, safe to import in the browser.
 import { boothKey, isNoBooth } from "@/lib/floormap";
+import { dayText, showPhase } from "@/lib/format";
 
 /** Of a card in SQL: its own table when that was said, otherwise the whole booth field. Aliases as in CASE_SELECT. */
 export const CARD_BOOTH = "iif(sc.at_table = '', sv.booth, sc.at_table)";
@@ -72,3 +73,7 @@ export function stopAt(showVendorId: number, table: string): number {
 export const shopOf = (stop: number): number => stop % SHOP;
 /** Where to ask, inside a sentence: "booth B18", or "the table" when that is not one number. */
 export const askAt = (booth: string): string => (isNoBooth(booth) || tablesOf(booth).length ? "the table" : `booth ${booth}`);
+/** "Great Lakes Expo, Jan 18, booth A04". The day is left out while the show is on: "Great Lakes Expo, booth A04". */
+export function whereWhen(show: string, at: { starts_on: string; ends_on: string; timezone?: string | null; booth: string }): string {
+  return [show, showPhase(at) === "live" ? "" : dayText(at.starts_on), isNoBooth(at.booth) ? "" : `booth ${cardTable(at.booth)}`].filter(Boolean).join(", ");
+}

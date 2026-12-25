@@ -2,44 +2,37 @@
 // have stop pointing at a page that is about to be gone. Called before the rows are deleted, because holds go with them.
 import { getDb } from "@/lib/db";
 import { CARD_BOOTH } from "@/lib/booths";
-import { cardTitle, showPhase } from "@/lib/format";
-import type { Card, Show } from "@/lib/types";
+import { showPhase } from "@/lib/format";
+import type { Show } from "@/lib/types";
 import { endBring } from "./bring";
 import { leavingCovers } from "./covers";
 import { settleEyes } from "./eyes-settle";
 import { keepSales } from "./kept-sales";
 import { leavingLots } from "./lot-settle";
 import { missingLeaves, rememberLetGo } from "./missing-settle";
+import { tellGone } from "./hold-news";
+import { stirLinks } from "./news";
 import { notify, rowKey } from "./notifications";
-import { ringLost } from "./ring";
+import { anyRinger, ringLost } from "./ring";
 import { freezeShowSizes } from "./show-size";
 import { chunks, cleanIds, placeholders } from "./util";
 
-const JUST = { sold: "has been sold", traded: "has been traded", out: "is no longer in their case" };
-
 /**
- * Everyone with a confirmed hold on these case entries hears that it has ended. When the card goes out of the case, so does everyone who has asked
- * and got no answer: their question goes with the entry, and they may be on their way to the table. Not after the show: nobody is waiting then.
+ * Everyone with an open hold on these entries, or a question nobody has answered, hears that the card goes out of the case (./hold-news.ts): what
+ * they asked goes with the entry, and they may be on their way to the table. Not after the show: nobody is waiting then.
  */
-export function tellHolders(showCardIds: readonly number[], why: keyof typeof JUST): void {
+export function tellHolders(showCardIds: readonly number[], left: boolean): void {
+  tellGone(showCardIds, left ? "left" : "out");
+  if (!anyRinger()) return;
   for (const ids of chunks(cleanIds(showCardIds))) {
     const rows = getDb()
       .prepare(
-        `SELECT c.*, r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, r.status AS hold_status, v.name AS vendor, s.name AS show_name, s.id AS at_show, ${CARD_BOOTH} AS booth, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
-         FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-         JOIN shows s ON s.id = sv.show_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
-         WHERE (r.status = 'confirmed' OR (r.status = 'pending' AND ?)) AND r.show_card_id IN (${placeholders(ids.length)}) ORDER BY r.id`,
+        `SELECT r.id, r.requester_id AS person, sv.show_id AS show, ${CARD_BOOTH} AS booth, s.starts_on, s.ends_on, s.timezone FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
+         JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE r.status IN ('pending','confirmed') AND r.show_card_id IN (${placeholders(ids.length)}) ORDER BY r.id`,
       )
-      .all(Number(why === "out"), ...ids) as (Card & Pick<Show, "starts_on" | "ends_on" | "timezone"> & { hold: number; asked_at: string; person: number; hold_status: string; vendor: string; show_name: string; at_show: number; booth: string })[];
-    for (const r of rows) {
-      if (showPhase(r) === "past") continue;
-      notify(r.person, {
-        kind: "hold", dedupeKey: `hold-end:${rowKey({ id: r.hold, created_at: r.asked_at })}`, href: "/reservations",
-        text: r.hold_status === "pending" ? `You asked ${r.vendor} to hold ${cardTitle(r)} at ${r.show_name}. It ${JUST[why]}, so nobody is holding it for you.` : `${r.vendor} was holding ${cardTitle(r)} for you at ${r.show_name}. It ${JUST[why]}, so your hold has ended.`,
-      });
-      // The hold goes with the card, so what the phone says is written now. Sold or traded, the hold stays and says it itself.
-      if (why === "out") ringLost(r.person, r.hold, r.at_show, r.booth);
-    }
+      .all(...ids) as (Pick<Show, "starts_on" | "ends_on" | "timezone"> & { id: number; person: number; show: number; booth: string })[];
+    // The hold goes with the card, so what the phone says is written now. Sold or traded, the hold stays and says it itself.
+    for (const r of rows) if (showPhase(r) !== "past") ringLost(r.person, r.id, r.show, r.booth);
   }
 }
 
@@ -49,6 +42,7 @@ function repoint(to: Record<string, string>): void {
   getDb()
     .prepare("UPDATE notifications SET href = (SELECT j.value FROM json_each(?) j WHERE j.key = notifications.href) WHERE href IN (SELECT key FROM json_each(?))")
     .run(map, map);
+  stirLinks();
 }
 
 /** These entries are about to be deleted. `vendorToo`: the vendor is leaving the show, so their page there goes as well. */
@@ -59,7 +53,7 @@ export function leavingCase(showCardIds: readonly number[], vendorToo = false): 
   rememberLetGo(ids);
   keepSales(ids);
   leavingLots(ids, vendorToo); // first: it tells a group once, not once per card on hold
-  tellHolders(ids, "out");
+  tellHolders(ids, vendorToo);
   endBring(ids, vendorToo);
   settleEyes(ids, true);
   for (const part of chunks(ids)) {

@@ -54,9 +54,12 @@ describe("while the vendor waits for the yes", () => {
     expect(first(owner).key).not.toMatch(/^lent/);
     gotLent(vendor.id, offer().id, [card.id]);
     expect(first(owner)).toMatchObject({ text: "Vintage Vault, booth A12, waits for your yes: they have your Charizard in their hand, for their case.", href: `/shows/${show.slug}/lent`, action: "See it and answer" });
+    const bell = () => listNotifications(owner.id).filter((n) => n.kind === "lent").map((n) => n.text);
+    expect(bell()).toEqual([`Vintage Vault waits for your yes: they have your Charizard in their hand, for their case at ${show.name}.`]);
     for (const u of [vendor, other, buyer]) expect(data.whatNow(show, u.id).suggestions.some((s) => s.key.startsWith("lent"))).toBe(false);
     lendCards(owner.id, offer().id, offer().v);
     expect(data.whatNow(show, owner.id).suggestions.some((s) => s.key.startsWith("lent"))).toBe(false);
+    expect(bell()).toEqual([]);
   });
 });
 
@@ -351,9 +354,9 @@ describe("going back", () => {
     expect(() => askLent(vendor.id, loan().id)).toThrow(/owner/);
     returnLent(owner.id, loan().id, true);
     expect(getCaseEntry(sc)!.status).toBe("reserved");
-    const before = listNotifications(buyer.id).length;
+    expect(listNotifications(buyer.id)[0].text).toMatch(/is holding/);
     returnLent(vendor.id, loan().id, true);
-    expect(listNotifications(buyer.id).length).toBeGreaterThan(before);
+    expect(listNotifications(buyer.id)[0].text).toMatch(/your hold has ended/);
     expect(getCaseEntry(sc)).toBeNull();
   });
 

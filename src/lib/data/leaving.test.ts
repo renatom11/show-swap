@@ -31,13 +31,13 @@ it.each(["one", "many", "case", "show"])("a held card that goes (%s): the holder
   D.createWant(y.id, { query: "lugia" });
   const c = mk(vendor, "Lugia"), id = put(vendor, c), reg = D.getRegistration(vendor.id, show.id)!.id;
   D.confirmReservation(vendor.id, D.requestReservation(y.id, id).id);
-  expect(alerts(y)).toMatchObject([["want", `/shows/${show.slug}/cards/${id}`, expect.anything()]]);
+  expect(alerts(y)).toMatchObject([["hold", `/shows/${show.slug}/cards/${id}`, "Vault is holding Lugia for you: Big, booth A1."], ["want", `/shows/${show.slug}/cards/${id}`, expect.anything()]]);
   if (how === "one") D.deleteCard(vendor.id, c.id);
   else if (how === "many") D.bulkDeleteCards(vendor.id, [c.id, mk(vendor, "Mew").id]);
   else if (how === "case") D.removeFromCase(vendor.id, id);
   else D.leaveShow(vendor.id, show.id);
   expect(alerts(y)).toEqual([
-    ["hold", "/reservations", "Vault was holding Lugia for you at Big. It is no longer in their case, so your hold has ended."],
+    ["hold", "/reservations", `Vault was holding Lugia for you at Big. ${how === "show" ? "They do not have a table there any more" : "It is no longer in their case"}, so your hold has ended.`],
     ["want", how === "show" ? `/shows/${show.slug}` : `/shows/${show.slug}/vendors/${reg}`, expect.anything()],
   ]);
 });
@@ -48,7 +48,8 @@ it("a show that is over is quiet, but its links still move", () => {
   D.confirmReservation(vendor.id, D.requestReservation(y.id, id).id);
   getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ?").run(day(-3), day(-2));
   D.deleteCard(vendor.id, c.id);
-  expect(alerts(y)).toMatchObject([["want", expect.stringContaining("/vendors/"), expect.anything()]]);
+  // What was said while the show was on, and nothing new.
+  expect(alerts(y)).toMatchObject([["hold", expect.stringContaining("/vendors/"), "Vault is holding Lugia for you: Big, booth A1."], ["want", expect.stringContaining("/vendors/"), expect.anything()]]);
 });
 
 it("a card promised in an agreed trade: the vendor hears that it is not coming, and an agreed loop is called off as before", () => {

@@ -3,7 +3,9 @@
 // a number has nothing here and asks nobody. One account and one show at a time.
 import { useSyncExternalStore } from "react";
 import { UNDO_MIN, atBooth, type MyLine, type MyNumber, type Told } from "@/lib/line/words";
+import type { News } from "@/lib/data";
 import { ourAnswer } from "../answer";
+import { hearNews, withNews } from "./news";
 
 const NAME = "showswap:line", DAY_MS = 14 * 3_600_000;
 export interface Kept { who: number; slug: string; at: number; v: string; numbers: MyNumber[]; /** Read and put away: "12.passed". */ read: string[] }
@@ -70,8 +72,8 @@ function hear(who: number, slug: string, line: MyLine): void {
 export async function ask(who: number, slug: string): Promise<boolean> {
   const v = state.kept?.who === who && state.kept.slug === slug ? state.kept.v : "";
   try {
-    const got = await ourAnswer<MyLine & { error?: string }>(await fetch(`/shows/${slug}/live?of=line&v=${encodeURIComponent(v)}`, { cache: "no-store", signal: AbortSignal.timeout(8000) }), "numbers");
-    if (got && Array.isArray(got.numbers)) { hear(who, slug, got); return true; }
+    const got = await ourAnswer<MyLine & { error?: string; news?: News | null }>(await fetch(withNews(`/shows/${slug}/live?of=line&v=${encodeURIComponent(v)}`), { cache: "no-store", signal: AbortSignal.timeout(8000) }), "numbers");
+    if (got && Array.isArray(got.numbers)) { hear(who, slug, got); hearNews(got.news); return true; }
   } catch { /* no signal */ }
   set({ lost: true });
   return false;

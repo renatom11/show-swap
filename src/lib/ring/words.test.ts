@@ -16,14 +16,14 @@ describe("which alerts ring", () => {
     for (const [kind, { why }] of Object.entries(BELL_RINGS)) expect(why.length, kind).toBeGreaterThan(10);
   });
   it("is only what somebody has to walk or answer for now", () => {
-    expect(Object.keys(BELL_RINGS).filter((k) => BELL_RINGS[k].rings).sort()).toEqual(["hold", "line"]);
+    expect(Object.keys(BELL_RINGS).filter((k) => BELL_RINGS[k].rings).sort()).toEqual(["hold", "line", "meet"]);
   });
 });
 
 describe("a locked screen", () => {
   const every = [
     SAID.turn(7, "A12", "1:08"), SAID.next(7, "A12"), SAID.lineOver(7, "A12"), SAID.lineBack(7, "A12"), SAID.table(), SAID.asks(1), SAID.asks(3), SAID.yes("A12"), SAID.no("A12"), SAID.ended("A12"), SAID.gone("A12"), SAID.message(true), SAID.message(false),
-    SAID.closing("5 PM", "A12", 1), SAID.closing("5 PM", "A12", 2), SAID.collect("5 PM", "A12", 1), SAID.collect("5 PM", "A12", 2), SAID.lentSold("A12"), SAID.trying(),
+    SAID.closing("5 PM", "A12", 1), SAID.closing("5 PM", "A12", 2), SAID.collect("5 PM", "A12", 1), SAID.collect("5 PM", "A12", 2), SAID.lentSold("A12"), SAID.meet("1:00 PM"), SAID.meetLater(), SAID.meetOff(), SAID.trying(),
   ];
   it("gets numbers, a time and a booth: the makers of these words are given nothing else", () => {
     // No name, no title, no value and no text can get in, because nothing hands one over.

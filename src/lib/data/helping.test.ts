@@ -178,6 +178,13 @@ describe("what a helper does", () => {
     expect(getReservation(r.id)).toMatchObject({ status: "completed", outcome: "sold" });
     expect(listNotifications(casey.id).some((x) => x.kind === "handover")).toBe(true);
   });
+  it("may say that somebody else took it: then the hold ends and its owner hears that", () => {
+    const r = requestReservation(casey.id, id.Lugia);
+    confirmReservation(dana.id, r.id);
+    tap("sold", id.Lugia, { sure: true, say: "other" });
+    expect([status("Lugia"), getReservation(r.id)!.status]).toEqual(["sold", "declined"]);
+    expect(listNotifications(casey.id).filter((x) => x.kind === "hold").map((x) => x.text)).toEqual([expect.stringMatching(/It has been sold, so your hold has ended\.$/)]);
+  });
   it("keeps its hands off what is not for sale, at home, in a lot, promised or put aside", () => {
     db().prepare("UPDATE cards SET intent = 'pc' WHERE name = 'Mew'").run();
     setLocation(dana.id, id.Abra, "off_site");

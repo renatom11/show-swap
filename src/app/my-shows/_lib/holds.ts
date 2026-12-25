@@ -20,7 +20,7 @@ export function holdsFor(userId: number, entries: readonly HoldTarget[]): Map<nu
   const open = listForVendor(userId).filter((r) => r.status === "pending" || r.status === "confirmed");
   if (!open.length && !entries.some((e) => e.held)) return out;
   for (const e of entries) {
-    const h: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0, ...(e.quantity > 1 && { copies: e.quantity, aside: e.held ?? 0, holders: [] }) };
+    const h: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0, holders: [], ...(e.quantity > 1 && { copies: e.quantity, aside: e.held ?? 0 }) };
     for (const r of open) {
       if (r.show_card_id === e.show_card_id) {
         if (r.status === "confirmed") {

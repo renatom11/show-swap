@@ -7,7 +7,7 @@ import { settleEyes } from "./eyes-settle";
 import { ValidationError } from "./errors";
 import { lentAllows, lentMoved } from "./lent-settle";
 import { saleUndone } from "./handed";
-import { tellHolders } from "./leaving";
+import { forgetHold, holdsBack, tellGone } from "./hold-news";
 import { rememberLetGo, settleMissing } from "./missing-settle";
 import { settleLoops } from "./loop-settle";
 import { anyRinger, ringHold } from "./ring";
@@ -139,14 +139,15 @@ export function clampOffset(offset: number | undefined): number {
  */
 export function closeOpenReservations(
   showCardIds: readonly number[],
-  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined" } = {},
+  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined"; /** Why: whoever asked hears it. */ gone?: "sold" | "traded" } = {},
 ): void {
   const db = getDb();
   const now = nowIso();
   for (const ids of chunks(showCardIds)) {
     ringEnding(ids, opts.exceptReservationId, opts.confirmedTo === "completed");
+    if (opts.gone) tellGone(ids, opts.gone, opts.exceptReservationId);
     db.prepare(
-      `UPDATE reservations SET status = CASE status WHEN 'confirmed' THEN ? ELSE 'declined' END, updated_at = ?
+      `UPDATE reservations SET was = status, status = CASE status WHEN 'confirmed' THEN ? ELSE 'declined' END, updated_at = ?
        WHERE status IN ('pending','confirmed') AND id != ? AND show_card_id IN (${placeholders(ids.length)})`,
     ).run(opts.confirmedTo ?? "declined", now, opts.exceptReservationId ?? 0, ...ids);
   }
@@ -174,6 +175,7 @@ const tappedAt = (at: string | undefined, now: string): string => {
  *  - reserved: of several copies one more is put aside, and the rest stay on sale.
  *  - available: a confirmed hold is declined (the vendor released it), so the requester is not told it is still held.
  *    Pending requests stay pending.
+ *  - whoever loses a hold or a question by any of this hears it, but not who has the card (./hold-news.ts).
  *  - back from sold / traded (a mis-tap): for a quantity-1 card the other cases' sold / traded entries go back to available.
  *    Whoever was the buyer of that single copy no longer is. With several copies "available" means the rest are on show,
  *    so an earlier buyer stays one. Refused once the card was handed over (./handover.ts): it is in somebody else's collection.
@@ -183,7 +185,7 @@ const tappedAt = (at: string | undefined, now: string): string => {
 export function applyShowCardStatus(
   showCardId: number,
   status: ShowCardStatus,
-  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined"; /** When it was tapped, for a tap that was late. */ at?: string; /** Not at this vendor's own table. */ elsewhere?: boolean; /** Several copies: it is one that was put aside by hand. */ aside?: boolean } = {},
+  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined"; /** When it was tapped, for a tap that was late. */ at?: string; /** Not at this vendor's own table. */ elsewhere?: boolean; /** Several copies: it is one that was put aside by hand. */ aside?: boolean; /** "Undo" of a sale: whoever had it on hold has it again. */ holdsToo?: boolean } = {},
 ): number {
   const db = getDb();
   const now = nowIso();
@@ -211,8 +213,9 @@ export function applyShowCardStatus(
   }
   if (cur.copy_of !== null && cur.quantity < 1 && !isGone(status)) {
     saleUndone(showCardId, cur.card_id, true);
-    const line = copyBack(showCardId, cur.card_id, cur.copy_of);
+    const theirs = db.prepare("SELECT id FROM reservations WHERE show_card_id = ? AND was = 'confirmed'").get(showCardId) as { id: number } | undefined, line = copyBack(showCardId, cur.card_id, cur.copy_of);
     if (line !== null) {
+      if (opts.holdsToo) holdsBack([line], theirs?.id);
       settleLoops([cur.copy_of]);
       return line;
     }
@@ -230,7 +233,7 @@ export function applyShowCardStatus(
   if (cur.lent) lentMoved(cur.lent, status);
   if (isGone(status)) {
     if (!opts.elsewhere) backAtTable(showCardId, opts.at);
-    closeOpenReservations([showCardId], { exceptReservationId: opts.exceptReservationId, confirmedTo: opts.confirmedTo ?? "completed" });
+    closeOpenReservations([showCardId], { exceptReservationId: opts.exceptReservationId, confirmedTo: opts.confirmedTo ?? "completed", gone: status as "sold" | "traded" });
     if (cur.quantity <= 1) {
       const others = (
         db.prepare("SELECT id FROM show_cards WHERE card_id = ? AND id != ? AND status != ?").all(cur.card_id, showCardId, status) as { id: number }[]
@@ -239,7 +242,7 @@ export function applyShowCardStatus(
         // One by one: then what is kept of their cases is brought up to date instead of read again (../db/kept.ts).
         const put = db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?");
         for (const id of others) put.run(status, now, id);
-        closeOpenReservations(others, { confirmedTo: "declined" });
+        closeOpenReservations(others, { confirmedTo: "declined", gone: status as "sold" | "traded" });
       }
       settleBring(others);
       settleEyes(others);
@@ -250,7 +253,8 @@ export function applyShowCardStatus(
     if (cur.quantity <= 1) settleMissing([cur.card_id]);
     return showCardId;
   }
-  if (status === "available") {
+  if (status === "available" && !isGone(cur.status)) {
+    tellGone([showCardId], "released");
     if (anyRinger()) for (const r of db.prepare("SELECT id, requester_id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(showCardId) as { id: number; requester_id: number }[]) ringHold(r.requester_id, r.id, true);
     db.prepare("UPDATE reservations SET status = 'declined', updated_at = ? WHERE show_card_id = ? AND status = 'confirmed'").run(now, showCardId);
   }
@@ -263,6 +267,7 @@ export function applyShowCardStatus(
   }
   if (isGone(cur.status)) {
     const back = db.prepare("SELECT id FROM show_cards WHERE card_id = ?").all(cur.card_id) as { id: number }[];
+    if (opts.holdsToo && status === "available") holdsBack(cur.quantity <= 1 ? back.map((r) => r.id) : [showCardId]);
     settleBring(cur.quantity <= 1 ? back.map((r) => r.id) : [showCardId]);
   }
   settleLoops([cur.card_id]);
@@ -283,7 +288,10 @@ export function goneFromOwnCases(cardId: number, status: "sold" | "traded", toId
   ).map((r) => r.id);
   if (!open.length) return;
   const close = db.prepare("UPDATE reservations SET status = 'completed', updated_at = ? WHERE show_card_id = ? AND requester_id = ? AND status = 'confirmed'");
-  for (const id of open) close.run(nowIso(), id, toId);
-  tellHolders(open, status);
+  for (const id of open) {
+    const r = db.prepare("SELECT r.id, r.created_at, r.requester_id, sv.show_id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.show_card_id = ? AND r.requester_id = ? AND r.status = 'confirmed'").get(id, toId) as Parameters<typeof forgetHold>[0] | undefined;
+    if (r) forgetHold(r);
+    close.run(nowIso(), id, toId);
+  }
   applyShowCardStatus(open[0], status, { confirmedTo: "declined", elsewhere: true });
 }

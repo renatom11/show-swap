@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import type { News } from "@/lib/data";
 import type { TableLine } from "@/lib/line/words";
 import { hearLine } from "@/components/line/heard";
+import { hearNews, withNews } from "@/components/line/news";
 import { poll } from "@/lib/poll";
 
 /** While two people talk over the list. */
@@ -18,10 +20,11 @@ export function TableWatch({ href, version, everyMs = ASK_EVERY }: { href: strin
   useEffect(() => {
     let stop = false;
     const end = poll(async () => {
-      const r = await fetch(href, { cache: "no-store" });
+      const r = await fetch(withNews(href), { cache: "no-store" });
       // The address has gone with an older version of the site: the page itself is still there, and brings the new one.
       if (!stop && r.status === 404) router.refresh();
-      const { v, line } = (await r.json()) as { v: string; line?: TableLine | null };
+      const { v, line, news } = (await r.json()) as { v: string; line?: TableLine | null; news?: News | null };
+      if (!stop && r.ok) hearNews(news);
       // Who waits in line changes often: that is drawn without the rest of the page.
       if (!stop && r.ok && line !== undefined) hearLine(line);
       if (!stop && r.ok && v !== version) router.refresh();

@@ -25,7 +25,7 @@ import type { BoxDeskData } from "../boxes/desk";
 import { useWhere } from "../boxes/useWhere";
 import { homeUnsaid } from "../HomeNote";
 import { useOutbox } from "./outbox";
-import { copiesOf, isHeld, rowsNow, whoTook, type Held, type PackRow } from "./ticks";
+import { copiesOf, isHeld, rowsNow, whoTook, whoTookIt, type Held, type PackRow } from "./ticks";
 
 type Way = "show" | "home";
 interface Section { key: string; title: string; hint: string; bulk?: string }
@@ -342,7 +342,7 @@ interface RowProps {
   unsent: boolean;
   onDo: (what: PackDo) => void;
   ask: PackDo | null;
-  /** `held`: of several copies, the one that was on hold. */
+  /** `held`: who took it, when somebody has it on hold. */
   onYes: (what: PackDo, held?: Held) => void;
   onNo: () => void;
 }
@@ -443,13 +443,13 @@ function Confirm({ ask, promised, aside, several, one, onYes, onNo }: { ask: Pac
   return (
     <div ref={box} role="group" aria-label="Confirm" className="scroll-mb-56 border-t-2 border-ink bg-sunken p-3">
       <p className="text-sm font-bold">
-        {ask === "home" ? `You promised this to ${names}. They will be told it stays home.` : several ? whoTook(promised, one, aside) : `${names} had a hold on it. That will be marked completed, as if they got the card.`}
+        {ask === "home" ? `You promised this to ${names}. They will be told it stays home.` : several ? whoTook(promised, one, aside) : whoTookIt(names)}
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        {several && one && <Button className="col-span-2 wrap-anywhere" disabled={!ready} onClick={() => onYes(true)}>{names}</Button>}
+        {ask !== "home" && (several ? one : names) && <Button className="col-span-2 wrap-anywhere" disabled={!ready} onClick={() => onYes(one || promised.length === 1 || undefined)}>{names}</Button>}
         {several && aside ? <Button className="col-span-2" disabled={!ready} onClick={() => onYes("aside")}>One I put aside</Button> : null}
-        <Button variant="secondary" onClick={onNo}>{ask === "home" ? "Don’t leave it" : "Not yet"}</Button>
-        <Button variant={ask === "home" ? "danger" : "primary"} disabled={!ready} onClick={() => onYes()}>{ask === "home" ? "Leave it home" : several ? (names ? "Somebody else" : "Another one") : `Mark ${ask}`}</Button>
+        <Button variant="secondary" onClick={onNo}>{ask === "home" ? "Don’t leave it" : names ? "Leave it" : "Not yet"}</Button>
+        <Button variant={ask === "home" ? "danger" : "primary"} disabled={!ready} onClick={() => onYes(ask !== "home" && names ? "other" : undefined)}>{ask === "home" ? "Leave it home" : names ? "Somebody else" : several ? "Another one" : `Mark ${ask}`}</Button>
       </div>
     </div>
   );

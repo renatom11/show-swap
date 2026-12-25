@@ -99,7 +99,7 @@ export function endOpen(userId: number, { withId, agreed }: EndOptions): void {
   );
   each(holds, (r) => {
     if (r.requester_id === userId) { if (agreed || r.status === "pending") cancelReservation(userId, r.id); }
-    else if (agreed) declineReservation(userId, r.id);
+    else if (agreed) declineReservation(userId, r.id, true);
   });
 
   const tables = withId === undefined

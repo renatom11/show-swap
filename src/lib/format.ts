@@ -19,6 +19,11 @@ function parts(iso: string): { y: number; m: number; d: number } | null {
   return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
 }
 
+/** "Dec 23". */
+export function dayText(day: string): string {
+  const a = parts(day);
+  return a ? `${MONTHS[a.m - 1] ?? ""} ${a.d}` : "";
+}
 /** "Dec 23, 2026", "Dec 23–24, 2026", "Nov 30 – Dec 1, 2026", "Dec 31, 2026 – Jan 1, 2027". */
 export function formatDateRange(starts_on: string, ends_on: string): string {
   const a = parts(starts_on);

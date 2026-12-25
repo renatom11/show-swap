@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
+import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
 import { opened, phone, type Phone } from "@/lib/ring/testkit";
 import { GAP_MS, MESSAGE_WAIT_MS, MOST_A_DAY, type Ring } from "@/lib/ring/words";
 import type { Show, User } from "@/lib/types";
@@ -11,6 +12,8 @@ import {
 import { demoLineAt } from "./line";
 import type { RingHost } from "./ring";
 // More in a row than ./messages lets a person write (MAX_UNANSWERED).
+import { getHunt, joinHunt, setHuntMeeting, startHunt } from "./hunt";
+import { saveShowMap } from ".";
 import { postMessage } from "./message-post";
 import { freshDb, imported, makeUser } from "./testkit";
 import { tx } from "./util";
@@ -286,6 +289,26 @@ describe("messages", () => {
     expect(await titles()).toEqual(["Casey: Your turn: number 1"]);
     go("10:00", 2); postMessage(vendor.id, t.id, "Morning"); later(MESSAGE_WAIT_MS);
     expect(await rang()).toHaveLength(1);
+  });
+});
+
+describe("friends who hunt together", () => {
+  it("rings the others when somebody sets, changes or calls off where they meet, not whoever did, and says no name and no place", async () => {
+    const m = addRows({ ...EMPTY_MAP, cols: 14, rows: 13 }, { from: "A", to: "F", perRow: 12, aisleEvery: 2, gapEvery: 0, twoDigits: false, direction: "across" });
+    saveShowMap(organizer.id, show.id, parseFloorMap({ ...m, landmarks: [{ kind: "food", x: 10, y: 12, w: 3, h: 1 }] }));
+    startHunt(casey.id, show.id, { name: "Casey", wants: [] });
+    joinHunt(dana.id, show.id, getHunt(casey.id, show.id)!.code!, { name: "Dana", wants: [] });
+    await on(casey); await on(dana); await rang();
+    const meet = (u: User, minute: number | null) => setHuntMeeting(u.id, show.id, minute === null ? null : { where: "food", minute });
+    meet(casey, 15 * 60);
+    const [r, ...rest] = await rang();
+    expect(rest).toEqual([]);
+    expect(r).toMatchObject({ to: "Dana", t: "Your group meets at 3:00 PM", u: `/shows/${show.slug}/together` });
+    expect(r.t + r.b + r.l).not.toMatch(/Casey|food/);
+    later(GAP_MS); meet(dana, 16 * 60);
+    expect(await titles()).toEqual(["Casey: Your group meets at 4:00 PM"]);
+    later(GAP_MS); meet(casey, null);
+    expect(await titles()).toEqual(["Dana: Your group does not meet after all"]);
   });
 });
 

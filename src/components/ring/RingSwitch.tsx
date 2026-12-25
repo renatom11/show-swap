@@ -14,7 +14,7 @@ export function RingSwitch({ who, demo }: { who: number; demo: boolean }) {
   return (
     <section id="ring" aria-labelledby="ring-title" className="mb-6 scroll-mt-24 rounded-xl border border-line bg-surface px-4 py-3 leading-snug" data-ring-switch={way}>
       <h2 id="ring-title" className="type-title text-xl">{way === "on" ? "This phone rings at a show" : "Ring this phone at a show"}</h2>
-      <p className="mt-1">Your turn at a table, holds and new messages. Nothing else.</p>
+      <p className="mt-1">Your turn at a table, holds, new messages and where your group meets. Nothing else.</p>
       {demo && (way === "on" || way === "ask") && <p className="mt-1">This is a shared demo account, so it rings for one hour.</p>}
       {way === "on" ? (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -29,7 +29,7 @@ export function RingSwitch({ who, demo }: { who: number; demo: boolean }) {
       {wrong && <p role="alert" className="mt-2 font-bold text-danger-text wrap-anywhere">{wrong}</p>}
       <details className="mt-1">
         <summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">When does it ring?</summary>
-        <p className="pb-2">When you are next or it is your turn, when somebody asks you for a hold or answers yours, when a hold ends, when the doors are about to close on a card kept for you, and for new messages about a show. From the day before a show to its last day, and not at night. The locked screen never shows a name, a card or a value.</p>
+        <p className="pb-2">When you are next or it is your turn, when somebody asks you for a hold or answers yours, when a hold ends, when the doors are about to close on a card kept for you, when somebody in your group sets or changes where you meet, and for new messages about a show. From the day before a show to its last day, and not at night. The locked screen never shows a name, a card or a value.</p>
       </details>
     </section>
   );

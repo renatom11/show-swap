@@ -661,7 +661,7 @@ function agree(loop: LoopRow, last: number, at?: Clock): void {
     // An open request of theirs is used as it is, with its time and note.
     const open = getMyOpenReservation(g.receiver_id, g.show_card_id!) ?? requestReservation(g.receiver_id, g.show_card_id!, `Agreed ${tradeName(legs.length)}. See “Three-way trades” on the show page.`, "", true);
     const wasConfirmed = open.status === "confirmed";
-    if (!wasConfirmed) confirmReservation(g.giver_id, open.id);
+    if (!wasConfirmed) confirmReservation(g.giver_id, open.id, true);
     if (g.receiver_id === last) hushHold(last, open.id);
     link.run(open.id, wasConfirmed ? 0 : 1, loop.id, g.pos);
   }

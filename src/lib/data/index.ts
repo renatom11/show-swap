@@ -20,6 +20,8 @@ export * from "./reservations";
 export * from "./messages";
 export * from "./trades";
 export * from "./notifications";
+export * from "./news";
+export { copiesLeft } from "./hold-news";
 export * from "./note";
 export * from "./wants";
 export * from "./walk";

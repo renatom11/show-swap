@@ -78,9 +78,9 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const heading = (
     <header className="mb-4">
       <p className="text-sm"><Link href="/my-shows" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My table</Link></p>
-      <div className={cx("flex items-start gap-4", several && "flex-wrap")}>
+      <div className="flex flex-wrap items-start gap-4">
         {reg && <BoothTag booth={reg.booth} size="lg" />}
-        <div className={cx("flex-1", several ? "min-w-[min(100%,9rem)]" : "min-w-0")}>
+        <div className={cx("flex-1", several ? "min-w-[min(100%,9rem)]" : "min-w-[min(100%,7.5rem)]")}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="type-display min-w-0 text-2xl wrap-break-word md:text-4xl">{reg ? "My case" : "Join this show with a table"}</h1>
             {!dealing && <PhasePill phase={phase} off={show.called_off} />}

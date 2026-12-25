@@ -775,7 +775,7 @@ export function acceptTrade(userId: number, tradeId: number): TradeView {
         requestReservation(t.attendee_id, r.show_card_id!, `Agreed trade: ${names("attendee")} for ${names("vendor")}`, "", true);
       const wasConfirmed = open.status === "confirmed";
       // The vendor agreed to this trade, either now or by sending it, so the hold is confirmed in their name.
-      if (!wasConfirmed) confirmReservation(t.vendor_id, open.id);
+      if (!wasConfirmed) confirmReservation(t.vendor_id, open.id, true);
       // Whoever did not press the button gets the message below, and one ring is enough.
       hushHold(t.attendee_id, open.id);
       link.run(open.id, wasConfirmed ? 0 : 1, r.id);
@@ -818,7 +818,7 @@ export function cancelTrade(userId: number, tradeId: number): TradeView {
     if (t.status !== "accepted") throw new ValidationError(`Only an agreed trade can be called off. This one is ${STATUS_WORD[t.status]}`);
     for (const r of cardRows(t)) {
       if (!r.made_hold || r.reservation_id === null || r.hold_status !== "confirmed") continue;
-      if (userId === t.vendor_id) declineReservation(userId, r.reservation_id);
+      if (userId === t.vendor_id) declineReservation(userId, r.reservation_id, true);
       else cancelReservation(userId, r.reservation_id);
     }
     setStatus(t.id, "cancelled");

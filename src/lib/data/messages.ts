@@ -4,6 +4,7 @@ import type { Message, Thread } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { nowIso, tx } from "./util";
 import { postMessage } from "./message-post";
+import { stir } from "./news";
 import { assertActive, assertReach, closedTo } from "./standing";
 
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -179,7 +180,7 @@ export function listThreads(userId: number): ThreadSummary[] {
 export function getThread(userId: number, threadId: number): { thread: ThreadSummary; messages: Message[] } {
   participantThread(userId, threadId);
   const db = getDb();
-  db.prepare("UPDATE messages SET read_at = ? WHERE thread_id = ? AND sender_id <> ? AND read_at IS NULL").run(nowIso(), threadId, userId);
+  if (db.prepare("UPDATE messages SET read_at = ? WHERE thread_id = ? AND sender_id <> ? AND read_at IS NULL").run(nowIso(), threadId, userId).changes) stir(userId);
   const row = db.prepare(`${SUMMARY_SELECT} WHERE t.id = @id`).get({ me: userId, id: threadId }) as SummaryRow;
   const messages = db.prepare("SELECT * FROM messages WHERE thread_id = ? ORDER BY id").all(threadId) as Message[];
   return { thread: toSummary(row, userId), messages };

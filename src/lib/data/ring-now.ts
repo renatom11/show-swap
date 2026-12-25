@@ -10,6 +10,7 @@ import { instantOf } from "@/lib/trade-night/clock";
 import type { Show } from "@/lib/types";
 import { breakAt } from "./away";
 import { doorsNow, rowOn } from "./hours";
+import { huntMeeting } from "./hunt";
 import { offersOpen } from "./offered";
 import { getShow } from "./shows";
 import { closedTo } from "./standing";
@@ -37,7 +38,7 @@ export function howIsIt(r: RingRow, now: number): Now {
     if (!show && said.line) return { ref: "said", words: { t: said.t, b: said.b, u: "/alerts", l: said.l }, until, day: "" };
     return show && offersOpen(show, at) ? { ref: "said", words: { t: said.t, b: said.b, u: said.u, l: said.l }, until, day: showToday(show.timezone, at) } : null;
   }
-  const had = r.kind === "line" ? line(r, now) : r.kind === "table" ? table(r, now) : r.kind === "ask" ? asked(r) : r.kind === "hold" ? hold(r) : r.kind === "msg" ? message(r) : r.kind === "close" ? closing(r, now) : null;
+  const had = r.kind === "line" ? line(r, now) : r.kind === "table" ? table(r, now) : r.kind === "ask" ? asked(r) : r.kind === "hold" ? hold(r) : r.kind === "msg" ? message(r) : r.kind === "close" ? closing(r, now) : r.kind === "meet" ? meets(r, now) : null;
   if (!had || "later" in had) return had;
   const { show, ...rest } = had;
   // At the show and on the day before, when tables are set up. At any other time it waits under the bell and at the top of the page.
@@ -95,6 +96,15 @@ function hold(r: RingRow): Had {
   if (!h || !show || (h.status !== "confirmed" && h.status !== "declined")) return null;
   const say = h.status === "confirmed" ? SAID.yes : h.card === "sold" || h.card === "traded" ? SAID.gone : r.hint ? SAID.ended : SAID.no;
   return { ref: h.status, show, high: h.status === "declined", words: { ...say(h.booth), u: "/reservations" } };
+}
+
+function meets(r: RingRow, now: number): Had {
+  const show = getShow(r.about), m = show && huntMeeting(r.user_id, show, new Date(now));
+  if (!show || !m?.with) return null;
+  const u = `/shows/${show.slug}/together`;
+  // Nothing rang before: then there is nothing to take back.
+  if (!m.text) return r.ref ? { ref: "off", show, words: { ...SAID.meetOff(), u } } : null;
+  return { ref: m.text, show, words: { ...(m.time ? SAID.meet(m.time) : SAID.meetLater()), u } };
 }
 
 function message(r: RingRow): Had {

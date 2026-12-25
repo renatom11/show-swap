@@ -101,7 +101,7 @@ export function endSplit(lot: LotRow, split: SplitRow, ended: Exclude<SplitEnd, 
     asLot(() => {
       for (const c of splitCards(split.id)) {
         const card = cards.get(c.lot_card_id);
-        if (c.reservation_id !== null && c.hold === "confirmed") declineReservation(lot.vendor_id, c.reservation_id);
+        if (c.reservation_id !== null && c.hold === "confirmed") declineReservation(lot.vendor_id, c.reservation_id, true);
         else if (c.user_id === null && card?.show_card_id && card.status === "reserved") applyShowCardStatus(card.show_card_id, "available");
       }
     });
