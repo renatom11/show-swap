@@ -57,7 +57,8 @@ async function pause() {
 
 export default function Kitchen() {
   // A component gallery for development: not part of the product.
-  if (process.env.NODE_ENV === "production") notFound();
+  // `return`, so that the build leaves the rest out.
+  if (process.env.NODE_ENV === "production") return notFound();
   return (
     <div className="page">
       <PageHeader
