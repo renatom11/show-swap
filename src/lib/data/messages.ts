@@ -1,7 +1,9 @@
 import { getDb, kept } from "@/lib/db";
+import { conditionAsk } from "@/lib/condition-ask";
 import { cardTitle } from "@/lib/format";
 import type { Message, Thread } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { whyNoWords } from "./strangers";
 import { nowIso, tx } from "./util";
 import { postMessage } from "./message-post";
 import { stir } from "./news";
@@ -84,11 +86,13 @@ function participantThread(userId: number, threadId: number): Thread {
  * Open (or find) the conversation between the acting user (starterId) and a vendor.
  * With showCardId the thread is about that card (it must be in that vendor's case; the show is derived from it):
  * one thread per person per card. Without it, one general thread per pair per show (showId) or overall.
+ * Somebody new begins none with a person who takes no messages from new people (./strangers). `wordless`: none of theirs comes with it, because the
+ * other one opens it, it is for the cards of a trade, or for the fixed question about a raw card.
  */
 export function getOrCreateThread(
   starterId: number,
   vendorId: number,
-  opts: { showId?: number | null; showCardId?: number | null } = {},
+  opts: { showId?: number | null; showCardId?: number | null; wordless?: boolean } = {},
 ): Thread {
   assertActive(starterId);
   if (starterId === vendorId) throw new ValidationError("You cannot message yourself");
@@ -119,6 +123,8 @@ export function getOrCreateThread(
     ) as Thread | undefined;
     if (existing) return existing;
     assertReach(starterId, vendorId);
+    const why = opts.wordless ? null : whyNoWords(starterId, vendorId, { showId, showCardId });
+    if (why) throw why;
     const info = db
       .prepare("INSERT INTO threads (show_id, show_card_id, starter_id, vendor_id) VALUES (?, ?, ?, ?)")
       .run(showId, showCardId, starterId, vendorId);
@@ -155,6 +161,13 @@ function assertAnswered(me: number, t: Thread): void {
   throw new ValidationError(`Not sent. ${name} has ${here < MAX_UNANSWERED ? MAX_UNANSWERED_PERSON : MAX_UNANSWERED} messages in a row from you and has not answered yet. You can write again when they do. At the show, their table is the quickest way`);
 }
 
+/** The one question that also somebody new may send, once: about the shape of the raw card this conversation is about, in our words. */
+export function fixedAsk(userId: number, t: Thread): string | null {
+  if (t.starter_id !== userId || t.show_card_id === null) return null;
+  const card = getDb().prepare("SELECT c.name FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND c.grader = '' AND sc.status IN ('available','reserved')").get(t.show_card_id) as { name: string } | undefined, ask = card && conditionAsk(card.name);
+  return ask && !getDb().prepare("SELECT 1 FROM messages WHERE thread_id = ? AND sender_id = ? AND body = ?").get(t.id, userId, ask) ? ask : null;
+}
+
 /** Participants only. Bumps the thread's updated_at. */
 export function sendMessage(userId: number, threadId: number, body: string): Message {
   assertActive(userId);
@@ -163,6 +176,8 @@ export function sendMessage(userId: number, threadId: number, body: string): Mes
   const text = (body ?? "").trim();
   if (!text) throw new ValidationError("Write a message first");
   if (text.length > MAX_MESSAGE_LENGTH) throw new ValidationError(`Messages can be at most ${MAX_MESSAGE_LENGTH} characters`);
+  const why = whyNoWords(userId, thread.starter_id === userId ? thread.vendor_id : thread.starter_id, { showId: thread.show_id, showCardId: thread.show_card_id });
+  if (why && text !== fixedAsk(userId, thread)) throw why;
   assertAnswered(userId, thread);
   return postMessage(userId, threadId, text);
 }

@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS users (
   bio           TEXT NOT NULL DEFAULT '',
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   notes_seen    INTEGER NOT NULL DEFAULT 0, -- 1: they know which notes from their files buyers can read
-  channel       TEXT NOT NULL DEFAULT ''    -- the one link on their case, to a site of src/lib/channel.ts
+  channel       TEXT NOT NULL DEFAULT '',   -- the one link on their case, to a site of src/lib/channel.ts
+  first_from    TEXT NOT NULL DEFAULT ''    -- who can write to them first (src/lib/data/strangers.ts): '' anybody, 'known' people they deal with, or a moment: those people until then
 );
 
 CREATE TABLE IF NOT EXISTS sessions (

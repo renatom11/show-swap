@@ -8,6 +8,8 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isNoBooth } from "@/lib/floormap";
 import { noNoteTo } from "./messages";
 import { stir } from "./news";
+import { isNewTo } from "./strangers";
+import { onlyTime } from "@/lib/strangers";
 import { forgetHold, tellHold, tellTogether } from "./hold-news";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
@@ -102,7 +104,8 @@ function assertRoom(userId: number, sc: { show_id: number; reg: number; vendor: 
  * "Hold this, I'm coming to see it." Starts as pending until the vendor confirms.
  * You cannot hold your own card for yourself or one that is sold/traded. If you already have an open (pending or confirmed)
  * reservation on the card, that one is returned with its note and eta updated instead of creating a second. A card that is not for sale has none.
- * After MAX_UNANSWERED messages without an answer it goes without a note.
+ * After MAX_UNANSWERED messages without an answer it goes without a note, and so does one from somebody new to a table that takes no messages from
+ * new people (./strangers): then the coming time is a time and no other words.
  * `agreed`: both sides have said yes already (a trade, a loop, a lot, at the table), so nobody is asked and no limit counts.
  */
 export function requestReservation(userId: number, showCardId: number, note = "", eta = "", agreed = false, /** One of several asked for together: whether there is room was asked for the first. */ more = false): ReservationView {
@@ -123,7 +126,8 @@ export function requestReservation(userId: number, showCardId: number, note = ""
     .prepare("SELECT id, note FROM reservations WHERE show_card_id = ? AND requester_id = ? AND status IN ('pending', 'confirmed')")
     .get(showCardId, userId) as { id: number; note: string } | undefined;
   // Who has five messages waiting there gets no further one through as a note. One that stands stays as it is.
-  if (!agreed && (note ?? "").trim() && noNoteTo(userId, sc.vendor_id)) note = open?.note ?? "";
+  if (!agreed && (note ?? "").trim() && (noNoteTo(userId, sc.vendor_id) || isNewTo(userId, sc.vendor_id))) note = open?.note ?? "";
+  if (!agreed && (eta ?? "").trim() && !onlyTime(eta) && isNewTo(userId, sc.vendor_id)) throw new ValidationError("Write only a time, like “In 20 minutes” or “Saturday around 2”. This table takes no other words from new people");
   if (open) {
     db.prepare("UPDATE reservations SET note = ?, eta = ?, updated_at = ? WHERE id = ?").run(note.trim(), eta.trim(), nowIso(), open.id);
     return load(open.id);

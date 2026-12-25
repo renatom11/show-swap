@@ -45,6 +45,11 @@ export function openName(showVendorId: number): void {
 }
 export const stopsAt = (showId: number): Stop[] => getDb().prepare("SELECT id, show_vendor_id, name, booth, at FROM table_stops WHERE show_id = ? ORDER BY at DESC, id DESC").all(showId) as Stop[];
 
+/** Called by ./invited in its transaction: the organizer gave this number to somebody else, so it is not closed any more. The name is. */
+export function openBooth(showId: number, booth: string): void {
+  for (const s of stopsAt(showId)) if (s.booth && sameBooth(s.booth, booth)) getDb().prepare("UPDATE table_stops SET booth = '' WHERE id = ?").run(s.id);
+}
+
 /** Before a table gets this name or number at this show. `own`: their own table there, if they have one. */
 export function assertOpenHere(show: { id: number; name: string; organizer_id: number }, userId: number, want: { name?: string; booth?: string }, own = 0): void {
   if (userId === show.organizer_id) return;

@@ -28,6 +28,7 @@ import { tx } from "./util";
 import { getRegistration } from "./vendors";
 import { boothsAhead, getWalk, reasonsAt, type Walk } from "./walk";
 import { assertActive, assertReach, closedTo, whyApart } from "./standing";
+import { isNewTo } from "./strangers";
 
 /** What one person can have open at a show, and ask there in a day. Taking one back does not give it back for that day. */
 export const MAX_EYES_OPEN = 3;
@@ -139,6 +140,8 @@ export function askEyes(userId: number, showCardId: number, input: { items: read
   if (items.length > MAX_ITEMS) throw new ValidationError(`Pick up to ${MAX_ITEMS} things: whoever looks is on their way somewhere`);
   if (question.length > MAX_QUESTION) throw new ValidationError(`Keep the question under ${MAX_QUESTION} characters`);
   if (!items.length && !question) throw new ValidationError("Pick something to check, or write a question");
+  // The vendor reads it too.
+  if (question && isNewTo(userId, e.vendor_id)) throw new ValidationError("Leave the question empty and pick what to check. This table takes no words from new people");
   tidyEyes(at);
   const now = iso(at);
   const id = tx(() => {

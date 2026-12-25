@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { BlockPerson } from "@/components/Report";
+import { FirstFromForm, RestToday } from "@/components/FirstFrom";
 import { ROUTES } from "@/components/routes";
 import { Button, buttonClass, Input, PageHeader, Panel, SubmitButton } from "@/components/ui";
 import { CHANNEL_SITES } from "@/lib/channel";
 import { MIN_PASSWORD_LENGTH, atDesk, requireUser, sessionToken } from "@/lib/auth";
-import { channelOf, countWaiting, hasSpareKey, otherDevices, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
+import { canBeWrittenTo, channelOf, countWaiting, firstFrom, hasSpareKey, otherDevices, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
 import { setInvitesAction } from "../my-shows/invite-actions";
 import { SignOut } from "@/components/told/Forget";
 import { deleteAccountAction, signOutAction } from "./actions";
@@ -70,6 +71,9 @@ export default async function AccountPage() {
             </ActionForm>
           </Panel></div>
         )}
+        {(canBeWrittenTo(user.id) || firstFrom(user.id) !== "") && (
+          <div id="first" className="scroll-mt-20"><Panel title="Who can write to me first?"><FirstFromForm userId={user.id} /></Panel></div>
+        )}
         {blocked.length > 0 && (
           <Panel title="People you blocked">
             <ul className="divide-y divide-line">
@@ -80,6 +84,7 @@ export default async function AccountPage() {
                 </li>
               ))}
             </ul>
+            <RestToday userId={user.id} className="mt-3" />
           </Panel>
         )}
         <div id="devices" className="scroll-mt-20"><Panel title="Password and devices">

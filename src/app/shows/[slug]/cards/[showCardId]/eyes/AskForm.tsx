@@ -7,7 +7,7 @@ import { Input, SubmitButton } from "@/components/ui";
 import { ITEMS, MAX_ITEMS, MAX_QUESTION, type EyesItem } from "@/lib/eyes/items";
 
 /** Up to three things and one short question. */
-export function AskForm({ showCardId, items }: { showCardId: number; items: EyesItem[] }) {
+export function AskForm({ showCardId, items, words }: { showCardId: number; items: EyesItem[]; /** The vendor reads a question, and may take none from new people. */ words: boolean }) {
   const [picked, setPicked] = useState<EyesItem[]>([]);
   const full = picked.length >= MAX_ITEMS;
   return (
@@ -27,7 +27,7 @@ export function AskForm({ showCardId, items }: { showCardId: number; items: Eyes
           })}
         </div>
       </fieldset>
-      <Input name="question" label="One short question" optional maxLength={MAX_QUESTION} placeholder="Is the holo cloudy?" autoComplete="off" />
+      {words && <Input name="question" label="One short question" optional maxLength={MAX_QUESTION} placeholder="Is the holo cloudy?" autoComplete="off" />}
       <SubmitButton size="lg" block pendingLabel="Asking…">Ask for a look</SubmitButton>
     </ActionForm>
   );

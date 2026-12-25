@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
-import { addCardsToCase, assertTableFree, changeLine, createCard, createShow, fixBooth, getRegistration, getShow, invitedAs, leaveShow, listNotifications, openInvited, paperOf, putLineBack, registerForShow, savePaper, sayWhoLineIs, takeOff, todayIso } from ".";
+import { asksWho } from "@/lib/paper-list";
+import { addCardsToCase, assertTableFree, changeLine, createCard, createShow, fixBooth, getRegistration, getShow, invitedAs, leaveShow, listNotifications, openInvited, paperOf, putLineBack, registerForShow, savePaper, sayWhoLineIs, takeOff, todayIso, sameVendor, notThem, updateRegistration } from ".";
 import { freshDb, makeUser } from "./testkit";
 
 let organizer: User, rudy: User, pam: User, show: Show;
@@ -35,7 +36,7 @@ describe("an invitation with a code", () => {
     expect([booth(pam), booth(rudy)]).toEqual(["B7", ""]);
     expect(told(rudy)).toContain("This number was given to another table. The organizer tells you yours.");
     expect(told(rudy)).not.toContain("Pam");
-    expect(told(organizer)).toContain("Pam Pokemon joined Kit Swap with your invitation and has booth B7. Rudy Rude had typed that number before.");
+    expect(told(organizer)).toContain("Pam Pokemon joined Kit Swap with your invitation and has booth B7. Rudy Rude had that number before.");
     expect(getDb().prepare("SELECT 1 FROM show_cards WHERE card_id = ?").get(card)).toBeTruthy();
     // Asked twice, it is done once.
     openInvited(pam.id, show.id, "B7", code);
@@ -65,15 +66,43 @@ describe("an invitation with a code", () => {
     leaveShow(pam.id, show.id);
     expect(openInvited(pam.id, show.id, "B7", code).booth).toBe("B7");
   });
-  it("does not move a table the organizer put there, or has on another line with that number", () => {
+  it("gets its booth from a table the organizer moved there, which can be given another number the same day", () => {
     registerForShow(rudy.id, show.id, "C1");
-    fixBooth(organizer.id, getRegistration(rudy.id, show.id)!.id, "B7", "C1");
-    expect(() => openInvited(pam.id, show.id, "B7", line("Pam").code!)).toThrow("taken by Rudy Rude");
-    freshRudy("B9\tPam Pokemon\nB9\tRudy Rude");
-    expect(() => openInvited(pam.id, show.id, "B9", line("Pam").code!)).toThrow("taken by Rudy Rude");
-    expect(booth(rudy)).toBe("B9");
+    const id = getRegistration(rudy.id, show.id)!.id;
+    fixBooth(organizer.id, id, "B7", "C1");
+    const code = line("Pam").code!;
+    assertTableFree(show, "Pam Pokemon", "B7", code);
+    openInvited(pam.id, show.id, "B7", code);
+    expect([booth(pam), booth(rudy)]).toEqual(["B7", ""]);
+    expect(told(rudy)).toContain("This number was given to another table. The organizer tells you yours.");
+    expect(told(organizer)).toContain("Rudy Rude had that number before");
+    fixBooth(organizer.id, id, "C2", "");
+    expect(booth(rudy)).toBe("C2");
   });
-  const freshRudy = (list: string) => { leaveShow(rudy.id, show.id); savePaper(organizer.id, show.id, list); registerForShow(rudy.id, show.id, "B9"); };
+  it("also gets a booth the organizer closed with the table they took off, and the name stays closed", () => {
+    registerForShow(rudy.id, show.id, "B7");
+    takeOff(organizer.id, getRegistration(rudy.id, show.id)!.id);
+    const code = line("Pam").code!;
+    assertTableFree(show, "Pam Pokemon", "B7", code);
+    expect(openInvited(pam.id, show.id, "B7", code).booth).toBe("B7");
+    expect(() => registerForShow(makeUser("Rudy Rude").id, show.id, "D1")).toThrow("closed this name");
+  });
+  it("joins without a number where two lines have one booth, and beside a table the organizer is sure of or their own. The organizer is told", () => {
+    const joins = () => { const code = line("Pam").code!; assertTableFree(show, "Pam Pokemon", "B9", code); return openInvited(pam.id, show.id, "B9", code).booth; };
+    savePaper(organizer.id, show.id, "B9\tPam Pokemon\nB9\tRudy Rude");
+    openInvited(rudy.id, show.id, "B9", line("Rudy").code!);
+    expect([joins(), booth(rudy)]).toEqual(["", "B9"]);
+    expect(told(organizer)).toContain("Pam Pokemon joined Kit Swap with your invitation for booth B9, where Rudy Rude is already. Pam Pokemon has no number yet: give them one under Your tables.");
+    expect(told(rudy)).toBe("");
+    leaveShow(pam.id, show.id); leaveShow(rudy.id, show.id);
+    savePaper(organizer.id, show.id, "B9\tPam Pokemon\nC1\tSlab City");
+    registerForShow(rudy.id, show.id, "B9");
+    sayWhoLineIs(organizer.id, show.id, line("Slab"), getRegistration(rudy.id, show.id)!.id);
+    expect([joins(), booth(rudy)]).toEqual(["", "B9"]);
+    leaveShow(pam.id, show.id); leaveShow(rudy.id, show.id);
+    registerForShow(organizer.id, show.id, "B9");
+    expect([joins(), booth(organizer)]).toEqual(["", "B9"]);
+  });
   it("stays with its line when a note, the booth or the rest of the list changes, and is a new one once the table that used it is not there", () => {
     const code = line("Pam").code!, tims = line("Tim").code!;
     changeLine(organizer.id, show.id, line("Pam"), { booth: "B9", name: "Pam Pokemon, Pam Poe, Paid" });
@@ -104,9 +133,51 @@ describe("an invitation with a code", () => {
     openInvited(rudy.id, show.id, "B7", code);
     sayWhoLineIs(organizer.id, show.id, line("Pam"), 0);
     expect(line("Pam").on).toBeNull();
+    expect(invitedAs(show, code)).toBeNull();
     expect(invitedAs(show, line("Pam").code!)).toEqual({ booth: "B7", name: "Pam Pokemon" });
     getDb().prepare("UPDATE paper_lists SET lines = ?").run('[["B7","Pam Pokemon"],["B8","Tim"]]');
     expect(invitedAs(show, line("Pam").code!)).toEqual({ booth: "B7", name: "Pam Pokemon" });
     expect(line("Pam").code).toBe(line("Pam").code);
+  });
+});
+
+describe("somebody else has used the invitation", () => {
+  const used = (name: string) => { const u = makeUser(name); openInvited(u.id, show.id, "B7", line("Pam").code!); return u; }, asked = (l = line("Pam")) => l.on !== null && asksWho(l, l.on.name);
+  it("keeps the booth and asks the organizer once. One tap says yes", () => {
+    const pams = used("Pam's Pokemon LLC");
+    expect(booth(pams)).toBe("B7");
+    expect(told(organizer)).toContain("Pam's Pokemon LLC used the invitation for Pam Pokemon, B7, at Kit Swap. Same vendor?");
+    expect(asked()).toBe(true);
+    sameVendor(organizer.id, show.id, line("Pam"));
+    expect([asked(), booth(pams), line("Pam").on?.name]).toEqual([false, "B7", "Pam's Pokemon LLC"]);
+    // Also after a note, the whole list again, or a line taken out of it.
+    changeLine(organizer.id, show.id, line("Pam"), { booth: "B7", name: "Pam Pokemon, Pam Poe, Paid" });
+    savePaper(organizer.id, show.id, "B7\tPam Pokemon\nB8\tTim's Slabs\tTim");
+    expect(asked()).toBe(false);
+    // Now the organizer is sure of them: a second line at that booth does not get it.
+    savePaper(organizer.id, show.id, "B7\tPam Pokemon\nB7\tTim's Slabs");
+    expect(openInvited(makeUser("Tim's Slabs").id, show.id, "B7", line("Tim").code!).booth).toBe("");
+    expect(booth(pams)).toBe("B7");
+  });
+  it("asks nothing about the shop or the person of the line", () => {
+    used("PAM  POKEMON"); expect(asked()).toBe(false);
+    freshDb(); organizer = makeUser("Org"); show = getShow(createShow(organizer.id, { name: "Kit Swap", starts_on: todayIso(), timezone: "UTC" }).id)!;
+    savePaper(organizer.id, show.id, "B7\tPam Pokemon\tPam Poe");
+    used("Pam Poe"); expect(asked()).toBe(false);
+    expect(told(organizer)).not.toContain("Same vendor");
+  });
+  it.each(["Swap King", "Pam Pokemon Cards"])("“No, not them” takes the booth back from %s, and the vendor joins with the new invitation", (name) => {
+    const old = line("Pam").code!, king = used(name);
+    expect(() => notThem(king.id, show.id, line("Pam"))).toThrow("Only the organizer");
+    expect(notThem(organizer.id, show.id, line("Pam"))).toBe(`${name} does not have booth B7 any more, and has been told.`);
+    expect([booth(king), line("Pam").on]).toEqual(["", null]);
+    expect(told(king)).toContain("This number was given to another table. The organizer tells you yours.");
+    expect(told(king)).not.toContain("Pam Poe");
+    const again = line("Pam").code!;
+    expect([again === old, invitedAs(show, old), invitedAs(show, again)]).toEqual([false, null, { booth: "B7", name: "Pam Pokemon" }]);
+    // Typed again meanwhile: it goes to Pam all the same.
+    updateRegistration(king.id, getRegistration(king.id, show.id)!.id, { booth: "B7" });
+    expect(openInvited(pam.id, show.id, "B7", again).booth).toBe("B7");
+    expect([booth(king), line("Pam").on?.name]).toEqual(["", "Pam Pokemon"]);
   });
 });

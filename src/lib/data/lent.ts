@@ -292,7 +292,7 @@ export function lentThread(userId: number, id: number): number {
   assertActive(userId);
   const r = mine(userId, id), at = r.show_card_id !== null && r.table_id !== null ? { showCardId: r.show_card_id } : { showId: r.show_id };
   if (isGoneAccount(userId === r.owner_id ? r.vendor_id : r.owner_id)) throw new ValidationError("That account is gone");
-  return getOrCreateThread(r.owner_id, r.vendor_id, at).id;
+  return getOrCreateThread(r.owner_id, r.vendor_id, { ...at, wordless: true }).id;
 }
 
 // ---------------------------------------------------------------- the page

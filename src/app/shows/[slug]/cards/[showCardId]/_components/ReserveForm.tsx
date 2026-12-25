@@ -6,6 +6,7 @@ import { cx } from "@/components/cx";
 import { Input, Notice, SubmitButton, Textarea } from "@/components/ui";
 import { shortTime } from "@/lib/hours";
 import { afterClosing, tapWords, type TapHours } from "@/lib/route/tap-hours";
+import { NO_NOTE } from "@/lib/strangers";
 import { reserveCard, type ReserveState } from "../actions";
 import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH } from "../limits";
 
@@ -18,10 +19,12 @@ export interface ReserveFormProps {
   current?: { eta: string; note: string };
   /** That vendor has not answered several messages, so no note goes along. */
   noNote?: string;
+  /** They take no words from new people: only the time goes along. */
+  quiet?: boolean;
   /** Null when the organizer has given no door times. */
   hours?: TapHours | null;
 }
-export function ReserveForm({ showCardId, submitLabel, live, current, noNote, hours }: ReserveFormProps) {
+export function ReserveForm({ showCardId, submitLabel, live, current, noNote, quiet, hours }: ReserveFormProps) {
   const [state, action] = useAloud<ReserveState, FormData>(reserveCard, {});
   const [eta, setEta] = useState(current?.eta ?? ""), late = hours && afterClosing(eta, hours);
   return (
@@ -49,7 +52,7 @@ export function ReserveForm({ showCardId, submitLabel, live, current, noNote, ho
       ))}
       <p role="status" className="text-sm font-semibold text-reserved-fg empty:hidden">{late && `The doors close at ${shortTime(late.closes!)} ${late.word === "Today" ? "today" : `on ${late.word}`}. You can still send it.`}</p>
       </div>
-      {noNote ? <><input type="hidden" name="note" value={current?.note ?? ""} /><p className="text-sm text-muted wrap-anywhere">{noNote} has several messages from you and has not answered yet, so a hold goes without a note.</p></> : <Textarea
+      {quiet ? <p className="text-sm text-muted">{NO_NOTE}</p> : noNote ? <><input type="hidden" name="note" value={current?.note ?? ""} /><p className="text-sm text-muted wrap-anywhere">{noNote} has several messages from you and has not answered yet, so a hold goes without a note.</p></> : <Textarea
         label="Note to the vendor"
         name="note"
         optional

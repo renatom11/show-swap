@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Notice } from "@/components/ui";
 import { MIN_PASSWORD_LENGTH, getCurrentUser } from "@/lib/auth";
-import { boothHolder, getRegistration, invitedAs, getShowMap, getShowOnly, quickView, wishedHere, myDigBoxes, offByOrganizer } from "@/lib/data";
+import { boothHolder, getRegistration, invitedAs, joinedBy, getShowMap, getShowOnly, quickView, wishedHere, myDigBoxes, offByOrganizer } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
 import { boothIn } from "@/lib/paper-list";
@@ -64,7 +64,7 @@ export default async function QuickPage({ params, searchParams }: RouteProps<"sl
         <p className="mt-2 mb-2 md:text-lg">{given.booth ? "Ten" : "Your booth number, then ten"} of your cards. {phase === "live" ? "Visitors here find you" : "Visitors can find you"} after the first one.{!given.booth && " Leave the number out if you do not have it yet."}</p>
         <p className="mb-5 text-muted">Your cards are in an app or a spreadsheet? You can bring the file in after this step.</p>
         {as === "used" && <Notice className="mb-4">Somebody has joined with this link already. Was it you? Then sign in. If not, write to the organizer.</Notice>}
-        <StartForm given={given} booth={booth} invite={given.booth || given.name ? code : ""} labels={getShowMap(show.id)?.booths.map((b) => b.label)} slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
+        <StartForm given={given} me={user?.name} booth={booth} invite={given.booth || given.name ? code : ""} labels={getShowMap(show.id)?.booths.map((b) => b.label)} slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
         {!user && <p className="mt-4 text-center">Have an account? <Link href={`${ROUTES.signIn}?next=${encodeURIComponent(back)}`} className={LINK}>Sign in</Link></p>}
       </div>
     );
@@ -78,10 +78,10 @@ export default async function QuickPage({ params, searchParams }: RouteProps<"sl
     );
   }
   const map = getShowMap(show.id), offMap = map !== null && !isNoBooth(reg.booth) && !matchBooths(reg.booth, boothIndex(map.booths.map((b) => b.label))).length;
-  const view = quickView(user.id, show, reg);
+  const view = quickView(user.id, show, reg), code = one((await searchParams).i).slice(0, 16), invited = code !== "" && joinedBy(show, code, user.id);
   return (
     <QuickTable
-      who={user.id} slug={show.slug} booth={reg.booth} offMap={offMap} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked, room: view.room }} buying={view.buying} spare={<SpareLine userId={user.id} email={user.email} boxed />} boxes={myDigBoxes(user.id).length > 0}
+      who={user.id} slug={show.slug} booth={reg.booth} invited={invited} offMap={offMap} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked, room: view.room }} buying={view.buying} spare={<SpareLine userId={user.id} email={user.email} boxed />} boxes={myDigBoxes(user.id).length > 0}
       wishes={wishedHere(user.id, show).slice(0, WISHES).map((w) => ({ label: w.label, people: w.people }))}
     />
   );

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { LineTakenError, TakenError, changeLine, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff } from "@/lib/data";
+import { LineTakenError, TakenError, changeLine, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sameVendor, notThem, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -70,6 +70,8 @@ export async function lineAction(showId: number, booth: string, name: string, _p
   const seen = { booth: String(booth).slice(0, 200), name: String(name).slice(0, 200) }, op = String(form.get("op") ?? "").slice(0, 400), show = toId(showId) ?? 0, is = /^is (\d{1,15})$/.exec(op), back = /^back (\d{1,3}) (\d{1,15})(?: (\d{1,15}) ([0-9a-f]{16})?)?$/.exec(op);
   let went = -1;
   const done = await run(form, (me) => {
+    if (op === "yes") return sameVendor(me, show, seen), "Then it is the same vendor. They keep the booth.";
+    if (op === "no") return `${notThem(me, show, seen)} The old invitation does not work any more.`;
     if (is) return sayWhoLineIs(me, show, seen, Number(is[1])), Number(is[1]) ? "Then they count as joined." : "Then they do not count for this line.";
     if (back) return putLineBack(me, show, { ...seen, is: Number(back[2]), used: Number(back[3] ?? 0), code: back[4] }, Number(back[1])), "The line is back, with everything it said.";
     if (op === "remove") { went = changeLine(me, show, seen, null); return "Taken off your list. Nobody’s table changed."; }
@@ -77,7 +79,7 @@ export async function lineAction(showId: number, booth: string, name: string, _p
     changeLine(me, show, seen, { booth: str(form.get("booth"), 200), name: str(form.get("name"), 400) }, swap ? op.slice(5) : op.startsWith("both ") ? op : "");
     return swap ? "Swapped on your list. Every other line is as it was." : "Line saved. Every other line is as it was.";
   });
-  return done.error ? done : { ...done, at: "paper-count", ...(went >= 0 && { way: { op: `back ${went}`, label: "Put it back", note: "" } }) };
+  return done.error ? done : { ...done, at: "paper-count", ...(op === "no" && { way: { op: "new", label: "", note: "" } }), ...(went >= 0 && { way: { op: `back ${went}`, label: "Put it back", note: "" } }) };
 }
 export async function lastPaperAction(showId: number, yes: boolean, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => { const n = takeLastPaper(me, toId(showId) ?? 0, yes === true); return n ? `${plural(n, "line")} saved. Only you see them.` : "Then not. You can paste a new list any time."; });

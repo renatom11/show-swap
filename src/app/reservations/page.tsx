@@ -3,6 +3,7 @@ import { PullList } from "@/app/my-shows/[slug]/boxes/PullList";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { RestToday } from "@/components/FirstFrom";
 import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, shopMarksOf, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView, countRequests } from "@/lib/data";
 import { notWho } from "@/lib/look-alike";
 import { HoldsSeen } from "@/components/pocket/Seen";
@@ -72,6 +73,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
         ]}
       />
       <div className="mt-6 space-y-10">
+        {tab === "requests" && <RestToday userId={user.id} />}
         {lots.size > 0 && (
           <ul className="space-y-3">
             {[...lots.values()].map((l) => (

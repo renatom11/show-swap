@@ -41,7 +41,9 @@ import { WHEN_WORDS, buyingWords, isBuying } from "@/lib/sell/kinds";
 import { BlockPerson, Report } from "@/components/Report";
 import { cx } from "@/components/cx";
 import { SameName } from "@/components/SameName";
-import { hasBlocked, mySaid, nameTwins } from "@/lib/data";
+import { RestToday } from "@/components/FirstFrom";
+import { noNewWords } from "@/lib/strangers";
+import { hasBlocked, isNewTo, mySaid, nameTwins, otherWay } from "@/lib/data";
 import { FromPost } from "@/components/post/FromPost";
 import { linkPreview } from "../../../../_lib/preview";
 import { boothIndex, matchBooths } from "@/lib/floormap";
@@ -142,6 +144,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const at = (location: CardLocation) => open.filter((e) => e.location === location && (!hits || hits.has(e))), left = hits ? gone.filter((e) => hits.has(e)) : gone;
   const boothText = vendor.booth ? `booth ${vendor.booth}` : "the booth";
   const future = phase === "upcoming", past = phase === "past";
+  const shut = vendor.quiet && !mine && (!user || isNewTo(user.id, vendor.user_id)) ? noNewWords(vendor.booth, open.length || past ? otherWay(show) : "see", future) : null;
   const groups: Array<{ location: CardLocation; title: string; says: string; booth?: string; entries: CaseEntry[] }> = [
     {
       location: "on_floor",
@@ -160,7 +163,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
     {
       location: "off_site",
       title: "Not at the show",
-      says: past ? "It did not come to the show." : "Not coming to the show, but available. Message the vendor to set something up.",
+      says: past ? "It did not come to the show." : `Not coming to the show, but available. ${shut ? "Ask for it to be brought." : "Message the vendor to set something up."}`,
       entries: at("off_site"),
     },
   ];
@@ -235,7 +238,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           {mine ? (
             <Button href={`/my-shows/${show.slug}`} size="lg">Manage your case</Button>
           ) : (
-            <Button href={messageHref} variant="secondary" className="w-full md:w-auto">Message vendor</Button>
+            shut ? <p className="max-w-md font-semibold wrap-anywhere" data-no-new>{shut}</p> : <Button href={messageHref} variant="secondary" className="w-full md:w-auto">Message vendor</Button>
           )}
         </div>
       </header>
@@ -294,7 +297,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
       {entries.length === 0 ? (
         <EmptyState
           title={mine ? "Your case is empty" : "This case is empty"}
-          action={mine ? <Button href={`/my-shows/${show.slug}`}>Add cards</Button> : <Button href={messageHref} variant="secondary">Message vendor</Button>}
+          action={mine ? <Button href={`/my-shows/${show.slug}`}>Add cards</Button> : shut ? undefined : <Button href={messageHref} variant="secondary">Message vendor</Button>}
         >
           {mine
             ? "Add cards from your collection and visitors will see them here."
@@ -378,6 +381,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           <Report kind="vendor" id={vendor.id} label="Report this case or profile" organizer={toldToo} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "vendor", vendor.id) : null} />
           {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} organizer={toldToo} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "case_photo", p.id) : null} />)}
           {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} />}
+          {user && hasBlocked(user.id, vendor.user_id) && <RestToday userId={user.id} className="py-2" />}
         </div>
       )}
     </div>

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { toId, type FormState } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
-import { blockPerson, mySaid, report, tellOrganizerToo, unblockPerson, type ReportKind, once } from "@/lib/data";
+import { blockPerson, mySaid, report, tellOrganizerToo, unblockPerson, type ReportKind, once, setFirstFrom } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 
 async function run(work: (userId: number) => string, form?: FormData): Promise<FormState> {
@@ -39,6 +39,15 @@ const whoReads = (me: number, kind: ReportKind, id: number) =>
 const mySaidKey = (said: { both: boolean } | null) => (!said ? "none" : said.both ? "both" : "site");
 export async function blockAction(personId: number): Promise<FormState> {
   return run((me) => (blockPerson(me, toId(personId) ?? 0), "Blocked. They are not told."));
+}
+/** "Who can write to me first?" */
+export async function firstFromAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const known = str(form.get("first"), 20) === "known";
+  return run((me) => (setFirstFrom(me, known ? "known" : ""), known ? "Saved. New people can’t write to you first." : "Saved. Anybody can write to you."));
+}
+export async function restTodayAction(): Promise<FormState> {
+  const { message, ...rest } = await run((me) => (setFirstFrom(me, "today"), "For today, no messages from new people."));
+  return { ...rest, ...(message && { said: message, at: "rest-today" }) };
 }
 export async function unblockAction(personId: number): Promise<FormState> {
   return run((me) => (unblockPerson(me, toId(personId) ?? 0), "Not blocked any more."));

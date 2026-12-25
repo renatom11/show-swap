@@ -18,6 +18,7 @@ export * from "./own-values";
 export * from "./shop-window";
 export * from "./reservations";
 export * from "./messages";
+export { canBeWrittenTo, firstFrom, isNewTo, mayRestToday, NewPersonError, otherWay, setFirstFrom, whyNoWords, type FirstFrom } from "./strangers";
 export * from "./trades";
 export * from "./notifications";
 export * from "./news";
@@ -113,7 +114,7 @@ export { beforeDoors, type Before, type Welcome } from "./before-state";
 export * from "./knock";
 export { offeredCard, offeredLines, offersOpen, type OfferAsk } from "./offered";
 export { endWaiting, meantForCase, noteWaiting, waitingCards } from "./waiting";
-export { assertTableFree, invitedAs, openInvited } from "./invited";
+export { assertTableFree, invitedAs, notThem, openInvited } from "./invited";
 export { BoothTakenError, MAX_BOUGHT, MAX_QUICK, assertBoothFree, boothHolder, buyingRead, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
 export { callOffShow, deleteShow, endingOf, putShowOn, usualPicture } from "./end-show";
 export { offByOrganizer } from "./util";
@@ -121,7 +122,7 @@ export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {
   MAX_NOTE, MAX_NOTES, TakenError, answerFix, fixBooth, swapBooths, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, freeTable, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
 } from "./organizer";
-export { LineTakenError, MAX_PAPER_LINES, PAPER_KEPT_DAYS, changeLine, deletePaper, hasPaper, paperOf, putLineBack, savePaper, sayWhoLineIs, takeLastPaper, type Paper } from "./paper-list";
+export { LineTakenError, MAX_PAPER_LINES, PAPER_KEPT_DAYS, changeLine, deletePaper, hasPaper, paperOf, putLineBack, savePaper, sayWhoLineIs, sameVendor, joinedBy, takeLastPaper, type Paper } from "./paper-list";
 export { STOP_KEPT_DAYS } from "./stops";
 export { assertNameFree, askAboutName, nameTwins, type NameTwins } from "./own-line";
 export { nameAsk, titleAsk, titleWords, leftOut, type NameAsk } from "./old-names";

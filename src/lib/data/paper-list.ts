@@ -32,12 +32,12 @@ const linesOf = (userId: number, showId: number): PaperLine[] => rowOf(userId, s
 /** Null: there is no row. An empty list: they did not want the one of last time. */
 const rowOf = (userId: number, showId: number): PaperLine[] | null => {
   const row = getDb().prepare("SELECT lines FROM paper_lists WHERE show_id = ? AND user_id = ?").get(showId, userId) as { lines: string } | undefined;
-  return row ? (JSON.parse(row.lines) as [string, string, number?, string?, number?][]).map(([booth, name, is, code, used]) => ({ booth, name, ...(is && { is }), ...(code && { code }), ...(used && { used }) })) : null;
+  return row ? (JSON.parse(row.lines) as [string, string, number?, string?, number?, number?, number?][]).map(([booth, name, is, code, used, ok, not]) => ({ booth, name, ...(is && { is }), ...(code && { code }), ...(used && { used }), ...(ok && { ok }), ...(not && { not }) })) : null;
 };
 /** Every line that is kept has a code for its invitation. */
 const newCode = () => randomBytes(8).toString("hex");
 const keep = (userId: number, showId: number, lines: readonly PaperLine[]) =>
-  getDb().prepare("INSERT OR REPLACE INTO paper_lists (show_id, user_id, lines, at) VALUES (?, ?, ?, ?)").run(showId, userId, JSON.stringify(lines.map((l) => [l.booth, l.name, l.is ?? 0, l.code ?? newCode(), ...(l.used ? [l.used] : [])])), nowIso());
+  getDb().prepare("INSERT OR REPLACE INTO paper_lists (show_id, user_id, lines, at) VALUES (?, ?, ?, ?)").run(showId, userId, JSON.stringify(lines.map((l) => [l.booth, l.name, l.is ?? 0, l.code ?? newCode(), ...(l.not ? [l.used ?? 0, l.ok ?? 0, l.not] : l.ok ? [l.used ?? 0, l.ok] : l.used ? [l.used] : [])])), nowIso());
 const same = (a: PaperLine, b: PaperLine) => a.booth === b.booth && a.name === b.name;
 
 /** The whole list at once, in place of the one that was there. Returns how many lines it has. */
@@ -54,7 +54,7 @@ export function savePaper(userId: number, showId: number, text: string): number 
   // Who they said a line is stays with a line that is still the same, and so does its invitation, also when only a note or the booth of that shop changed.
   const had = linesOf(userId, showId), now = lines.map((l): PaperLine => { const k = had.findIndex((x) => same(x, l)); return k < 0 ? l : had.splice(k, 1)[0]; });
   const only = (list: readonly PaperLine[], shop: string) => { const of = list.filter((l) => shopOn(l) === shop); return of.length === 1 ? of[0] : undefined; }, fresh = now.filter((l) => !l.code);
-  keep(userId, showId, now.map((l) => { const shop = l.code ? "" : shopOn(l), was = shop && only(fresh, shop) ? only(had, shop) : undefined; return was ? { ...l, code: was.code, ...(was.used && { is: was.is, used: was.used }) } : l; }));
+  keep(userId, showId, now.map((l) => { const shop = l.code ? "" : shopOn(l), was = shop && only(fresh, shop) ? only(had, shop) : undefined; return was ? { ...l, code: was.code, ...(was.used && { is: was.is, used: was.used }), ...(was.ok && { ok: was.ok }), ...(was.not && { not: was.not }) } : l; }));
   return lines.length;
 }
 const GONE = "That line is not on your list any more. Load the page again";
@@ -103,6 +103,26 @@ export function putLineBack(userId: number, showId: number, line: PaperLine, at:
     const code = /^[0-9a-f]{16}$/.test(line.code ?? "") && !lines.some((l) => l.code === line.code) ? { code: line.code, ...(is.is && line.used && { used: line.used }) } : {};
     keep(userId, showId, lines.toSpliced(at, 0, { booth, name, ...is, ...code }));
   });
+}
+/** "Same vendor?" "Yes": whoever joined with the invitation of this line under another name. */
+export function sameVendor(userId: number, showId: number, seen: PaperLine): void {
+  assertActive(userId);
+  tx(() => {
+    ownShow(userId, showId);
+    const lines = linesOf(userId, showId), i = lines.findIndex((l) => same(l, seen));
+    if (i < 0 || !lines[i].used) throw new ValidationError(GONE);
+    keep(userId, showId, lines.map((l, k) => (k === i ? { ...l, ok: 1 } : l)));
+  });
+}
+/** "No, not them": the line has a new invitation, and is not matched with that table by itself again. Returns the table, for ./invited to take the booth back. 0: nobody joined with it. */
+export function lineUnjoined(userId: number, showId: number, seen: PaperLine): number {
+  assertActive(userId);
+  ownShow(userId, showId);
+  const lines = linesOf(userId, showId), i = lines.findIndex((l) => same(l, seen)), was = lines[i];
+  if (!was) throw new ValidationError(GONE);
+  if (!was.used || !was.is) return 0;
+  keep(userId, showId, lines.map((l, k) => (k === i ? { booth: l.booth, name: l.name, not: was.is } : l)));
+  return was.is;
 }
 /** "It is the same vendor": this line is that table from now on, whatever name or number it has. 0 takes it back. */
 export function sayWhoLineIs(userId: number, showId: number, seen: PaperLine, showVendorId: number): void {
@@ -160,18 +180,20 @@ function mended(show: Show, lines: PaperLine[]): PaperLine[] {
   keep(show.organizer_id, show.id, lines.map((l) => (works(l) ? l : { booth: l.booth, name: l.name, ...(l.is && { is: l.is }) })));
   return linesOf(show.organizer_id, show.id);
 }
-/** The line an invitation is for. `used`: it has a table already. `stays`: tables that keep its booth, because the organizer put them there or has them on a line of their own with that number. */
+/** The line an invitation is for. `used`: it has a table already. `stays`: tables that keep its booth, because the organizer said which vendor they are, or has them on a line of their own with that number. */
 export function invitedLine(show: Show, code: string, userId: number): { line: PaperLine; used: boolean; stays: (showVendorId: number) => boolean } | null {
   if (!/^[0-9a-f]{16}$/.test(code)) return null;
   const lines = linesOf(show.organizer_id, show.id), i = lines.findIndex((l) => l.code === code), line = lines[i];
   if (!line) return null;
   const site = onSite(show.id), used = line.used ? line.used !== userId : site.some((v) => v.id === line.is);
-  return { line, used, stays: (id) => site.some((v) => v.id === id && v.moved) || comparePaper(lines, site).lines.some((l, k) => k !== i && l.on?.id === id && sameBooth(l.booth, line.booth)) };
+  return { line, used, stays: (id) => lines.some((l) => l.is === id && (!l.used || l.ok)) || comparePaper(lines, site).lines.some((l, k) => k !== i && l.on?.id === id && sameBooth(l.booth, line.booth)) };
 }
 /** Called by ./invited in its transaction: this line is that table now, and its code is used. */
 export function lineJoined(show: Show, code: string, userId: number, showVendorId: number): void {
-  keep(show.organizer_id, show.id, linesOf(show.organizer_id, show.id).map(({ is, ...l }) => (l.code === code ? { ...l, is: showVendorId, used: userId } : { ...l, ...(is && is !== showVendorId && { is }) })));
+  keep(show.organizer_id, show.id, linesOf(show.organizer_id, show.id).map(({ is, ok, not, ...l }) => (l.code === code ? { ...l, is: showVendorId, used: userId } : { ...l, ...(is && is !== showVendorId && { is }), ...(ok && { ok }), ...(not && { not }) })));
 }
+/** This account joined with this invitation. */
+export const joinedBy = (show: Show, code: string, userId: number): boolean => linesOf(show.organizer_id, show.id).some((l) => l.code === code && l.used === userId);
 /** "Use last time's list", in one tap, or "No thanks". The list of the show before stays as it is. */
 export function takeLastPaper(userId: number, showId: number, yes: boolean): number {
   assertActive(userId);

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser } from "@/lib/auth";
-import { getCaseEntry, getMyOpenReservation, getShow, once, requestReservation } from "@/lib/data";
+import { getCaseEntry, getMyOpenReservation, getShow, isNewTo, once, requestReservation } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH } from "./limits";
 import { showIsOver } from "./show-over";
@@ -38,7 +38,7 @@ export async function reserveCard(prev: ReserveState, formData: FormData): Promi
   let had: boolean, left: boolean;
   const tap = await tapId();
   try {
-    // `left`: the vendor has several messages waiting, so what was typed as a note stayed behind.
+    // `left`: the vendor has several messages waiting, or takes no words from new people, so what was typed as a note stayed behind.
     ({ had, left } = once(user.id, tap, () => {
       const open = getMyOpenReservation(user.id, entry.show_card_id) !== null;
       return { had: open, left: requestReservation(user.id, entry.show_card_id, note, eta).note !== note };
@@ -47,5 +47,5 @@ export async function reserveCard(prev: ReserveState, formData: FormData): Promi
     return { ...typed, error: errorMessage(err) };
   }
   revalidatePath("/", "layout");
-  return { ...typed, saved: (prev.saved ?? 0) + 1, ...(left ? { said: "It went without your note: the vendor has several messages from you and has not answered yet.", at: "my-hold" } : had ? { said: "Saved. The vendor sees the new details." } : { said: "Hold asked, not answered yet.", at: "my-hold" }) };
+  return { ...typed, saved: (prev.saved ?? 0) + 1, ...(left ? { said: isNewTo(user.id, entry.vendor_id) ? "It went without your note: this table takes no notes from new people." : "It went without your note: the vendor has several messages from you and has not answered yet.", at: "my-hold" } : had ? { said: "Saved. The vendor sees the new details." } : { said: "Hold asked, not answered yet.", at: "my-hold" }) };
 }
