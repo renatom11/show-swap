@@ -132,7 +132,7 @@ describe("a card that is promised", () => {
     expect([promisedBy(fan.id).size, promisedBy(vault.id).size, sold(), sellableIds(fan.id)]).toEqual([0, 0, [2, ["Typhlosion", "Vaporeon"], []], [mine, other]]);
     expect(askedAhead(vault.id, getShow(show)!)[0].cards.map((c) => c.name)).toEqual(["Typhlosion", "Vaporeon"]);
   });
-  it("is not promised in an offer nobody has answered, and is back after “That did not happen”", () => {
+  it("is not promised in an offer nobody has answered, and is back after “No, we did not swap”", () => {
     const mine = card(fan, "Typhlosion");
     addToSell(fan.id, show, [mine]);
     const t = proposeTrade(fan.id, { attendeeCards: [mine], vendorCards: [theirs], note: "" }).id;

@@ -49,7 +49,8 @@ export interface ImportPreview {
   warningCount: number;
   /** Rows that the warnings are about. */
   flagged: number;
-  rows: PreviewRow[];
+  /** The first of them, and how many lines there are. The page asks for the others in steps (MoreRows). */
+  rows: PreviewRow[]; lines: number;
   /** Notices about slabs in the file. */
   missing: MissingNotice[];
   /** Headings that were used for nothing, and those only the vendor and their helpers see. */
@@ -58,6 +59,11 @@ export interface ImportPreview {
   /** What to type to find what lies in one place of theirs, "Bin 12". "" when the file has no places. */
   find: string;
 }
+
+/** How many lines come with one tap. A list of a show is there at once, a file of ten thousand is not. */
+export const ROWS_STEP = 500;
+/** What the page gets for `from` in the body: the lines from there on, and nothing else. */
+export interface MoreRows { rows: PreviewRow[] }
 
 export interface ImportSaved {
   created: number;

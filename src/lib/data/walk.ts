@@ -644,7 +644,7 @@ function whatHappened(userId: number, seen: { show_card_id: number; vendor: stri
   if (isGone(e.status)) return last?.status === "completed" || trade?.status === "completed" ? null : `has been ${e.status}`;
   if (e.location === "off_site") return "is no longer at the show";
   if (last?.status === "declined") return `is not being held for you: ${seen.vendor} turned the reservation down`;
-  if (trade?.status === "cancelled") return "is off: the trade was called off";
+  if (trade?.status === "cancelled") return "is off: the trade was stopped";
   if (e.status === "reserved" && last?.status !== "confirmed") return "is now held for someone else";
   return null;
 }

@@ -124,7 +124,7 @@ function promisedCards(showCardIds: readonly number[]): Map<number, string> {
        JOIN loops l ON l.id = g.loop_id WHERE l.status = 'agreed' AND sc.id IN (SELECT value FROM json_each(@ids))`.replaceAll("@ids", "?"),
     )
     .all(JSON.stringify(showCardIds), JSON.stringify(showCardIds)) as { id: number; deal: string }[];
-  return new Map(rows.map((r) => [r.id, `is promised in a ${r.deal} you agreed to. Finish that or call it off first`]));
+  return new Map(rows.map((r) => [r.id, `is promised in a ${r.deal} you agreed to. Finish that or stop it first`]));
 }
 
 /** From now on these cards go together: requests to hold one of them alone are turned down, with the reason. */

@@ -43,7 +43,7 @@ export const askKey = (t: { id: number; created_at: string; show_id: number | nu
 /** The key of the alert below. */
 export const cameKey = (t: { id: number; created_at: string }): string => `handover:trade:${rowKey(t)}`;
 /**
- * Whoever traded with the vendor says that it took place: with "Yes, they did", or by taking the vendor's card. From now on what they gave is
+ * Whoever traded with the vendor says that it took place: with "Yes, we swapped", or by taking the vendor's card. From now on what they gave is
  * not theirs, and the vendor can add it to their own cards, and hears so unless it was their own answer. Run it inside a transaction.
  */
 export function saidYes(t: { id: number; attendee_id: number; vendor_id: number; thread_id: number; show_id: number | null; created_at: string }, tell = true): void {
@@ -55,7 +55,7 @@ export function saidYes(t: { id: number; attendee_id: number; vendor_id: number;
   const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(t.attendee_id) as { name: string };
   notify(t.vendor_id, {
     kind: "handover", dedupeKey: cameKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`,
-    text: `${name} says too that the cards of your trade changed hands. ${gave[0].name}${gave.length > 1 ? ` and ${gave.length - 1} more` : ""} can go into My cards now.`,
+    text: `${name} says too that you swapped the cards of your trade. ${gave[0].name}${gave.length > 1 ? ` and ${gave.length - 1} more` : ""} can go into My cards now.`,
   });
 }
 /** Somebody has taken a card: a yes to each trade that brought it to them and that only the vendor has called done. */

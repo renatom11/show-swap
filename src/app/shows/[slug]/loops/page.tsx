@@ -125,8 +125,9 @@ function Nothing({ board, base }: { board: LoopBoard; base: string }) {
     );
   }
   return (
-    <EmptyState className="mt-6" title="No way round yet" action={<Button href={ROUTES.wants} variant="secondary">Add to my want list</Button>}>
-      Nobody’s cards and lists line up with yours right now. It is worked out again as cases change, and you get an alert when a good one turns up.
+    <EmptyState className="mt-6" title={board.needsTable ? "It goes round, but nobody in it has a table" : "No way round yet"} action={<Button href={ROUTES.wants} variant="secondary">Add to my want list</Button>}>
+      {board.needsTable ? "Your cards and lists fit those of other visitors here. But one of you has to have a table at this show, with the card in their case: that is where you meet. Then the trade comes up here, and you get an alert."
+        : `${board.vendor ? "Nobody’s cards and lists line up with yours right now." : "One of the people in the trade has to have a table at this show: that is where you meet. Nobody with a table is in a trade that fits your cards and list right now."} It is worked out again as cases change, and you get an alert when a good one turns up.`}
     </EmptyState>
   );
 }

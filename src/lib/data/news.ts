@@ -69,8 +69,9 @@ function own(userId: number, s: Seen, alerts: number, now: number): { holds: Hol
     `SELECT EXISTS (SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
                     WHERE r.requester_id = ? AND r.status IN ('pending','confirmed') AND s.ends_on >= ?)
          OR EXISTS (SELECT 1 FROM threads WHERE starter_id = ? AND updated_at > ?) OR EXISTS (SELECT 1 FROM threads WHERE vendor_id = ? AND updated_at > ?)
+         OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id WHERE g.giver_id = ? AND l.status IN ('open','agreed') AND s.ends_on >= ?)
          OR EXISTS (SELECT 1 FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.user_id = ? AND s.starts_on <= ? AND s.ends_on >= ?) AS waits`,
-  ).get(userId, day(-DAY_MS), userId, new Date(now - TALK_DAYS * DAY_MS).toISOString(), userId, new Date(now - TALK_DAYS * DAY_MS).toISOString(), userId, day(0), day(0)) as { waits: number };
+  ).get(userId, day(-DAY_MS), userId, new Date(now - TALK_DAYS * DAY_MS).toISOString(), userId, new Date(now - TALK_DAYS * DAY_MS).toISOString(), userId, day(-DAY_MS), userId, day(0), day(0)) as { waits: number };
   s.own = { n: s.n, at: now, db, holds, waits: waits > 0 };
   return s.own;
 }

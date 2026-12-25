@@ -28,7 +28,7 @@ describe("who gives more", () => {
     expect(givesMore([own], [v(92)])).toBe("By these values you give $138 more. Part of this is from an owner’s own file. Nobody checked it.");
     for (const give of [[own], [v(92)], [v(5)], [null]]) {
       const html = renderToStaticMarkup(GivesMore({ give, get: [v(92)] }));
-      expect(html).toContain("Values are only a reference. You settle any difference at the table.");
+      expect(html).toContain("Values are only a reference. One side may pay some money to make it even. You agree on that at the table.");
       expect(html).not.toMatch(/fair|owes|price|<input/i);
     }
   });

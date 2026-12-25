@@ -1,11 +1,11 @@
-// "Vintage Vault says the cards changed hands": the vendor marks a trade as done, alone. The other person can say yes, say that it did not
+// "Vintage Vault says you swapped the cards": the vendor marks a trade as done, alone. The other person can say yes, say that it did not
 // happen, or say nothing, and then it stays what the vendor says. The site does not decide who is right.
-//  - "That did not happen": the trade is 'cancelled' with trades.says = 'no', as a hold is after "That wasn't me" (notMyHold in ./reservations.ts).
+//  - "No, we did not swap": the trade is 'cancelled' with trades.says = 'no', as a hold is after "That wasn't me" (notMyHold in ./reservations.ts).
 //    So everything that counts finished trades and holds leaves it out by itself. What they gave is theirs again, as after "I still have it".
 //    The vendor's own cards stay as the vendor marked them: that is what the vendor says about their own case, and they can put them back there.
-//    The vendor hears it once and can answer "It did happen" once. What they had added from it leaves their cards, or is marked as disputed
+//    The vendor hears it once and can answer "We did swap" once. What they had added from it leaves their cards, or is marked as disputed
 //    when they have done something with it since (copyDenied in ./handover.ts): one card never counts in two collections.
-//  - "It did after all" makes it what it was, unless the vendor has put a card of it back on sale.
+//  - "We did swap after all" makes it what it was, unless the vendor has put a card of it back on sale.
 //  - Until they have said yes, their cards stay in My cards, and the vendor cannot add them (deals in ./handover.ts). Taking the vendor's card is a yes.
 //  - The other person can say it first ("We swapped the cards"). That is a question to the vendor and changes nothing else: the trade stays agreed,
 //    the cards stay on hold and promised, and only their own walk leaves the table out. No answer never becomes a yes.
@@ -20,9 +20,9 @@ import { notSold } from "./kept-sales";
 import { notify, rowKey } from "./notifications";
 import { assertActive } from "./standing";
 import { cardRows, completeTrade, getTrade, loadTrade, sayTrade, setTradeStatus, toView, tookIt, type TradeRow, type TradeView } from "./trades";
-import { tx } from "./util";
+import { nowIso, tx } from "./util";
 
-const swappedYes = "UPDATE trades SET says = ? WHERE id = ?";
+const swappedYes = "UPDATE trades SET says = ?, updated_at = ? WHERE id = ?";
 const nameOf = (id: number) => (getDb().prepare("SELECT name FROM users WHERE id = ?").get(id) as { name: string }).name;
 /** The person who traded with the vendor says it first, or takes that back (`yes` false) while the vendor has not answered. */
 export function saySwapped(userId: number, tradeId: number, yes: boolean): TradeView {
@@ -34,8 +34,8 @@ export function saySwapped(userId: number, tradeId: number, yes: boolean): Trade
     if (yes && t.status === "completed") return tradeHappened(userId, tradeId, true);
     if (t.status !== "accepted") throw new ValidationError(yes ? "Only an agreed trade can be done. Look at it again" : "The vendor has answered already");
     if ((t.says === "yes") !== yes) {
-      getDb().prepare(swappedYes).run(yes ? "yes" : "", t.id);
-      if (yes) notify(t.vendor_id, { kind: "trade", dedupeKey: askKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says the cards of your trade changed hands. Is that right?` });
+      getDb().prepare(swappedYes).run(yes ? "yes" : "", nowIso(), t.id);
+      if (yes) notify(t.vendor_id, { kind: "trade", dedupeKey: askKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says you swapped the cards of your trade. Is that right?` });
       else forgetKey(t.vendor_id, askKey(t));
     }
     return toView(loadTrade(userId, tradeId), userId);
@@ -49,11 +49,11 @@ export function answerSwapped(userId: number, tradeId: number, yes: boolean): Tr
     if (t.vendor_id !== userId) throw new NotAllowedError("Only the vendor can answer that");
     if (yes) return completeTrade(userId, tradeId);
     if (t.status !== "accepted" || t.says !== "yes") throw new ValidationError("They have taken that back. The trade is as you agreed it");
-    getDb().prepare(swappedYes).run("", t.id);
+    getDb().prepare(swappedYes).run("", nowIso(), t.id);
     forgetKey(userId, askKey(t));
     const dedupeKey = `trade:${rowKey(t)}:not-yet`;
     forgetKey(t.attendee_id, dedupeKey);
-    notify(t.attendee_id, { kind: "trade", dedupeKey, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that the cards of your trade have not changed hands. It stands as you agreed it.` });
+    notify(t.attendee_id, { kind: "trade", dedupeKey, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that you have not swapped the cards of your trade yet. It stands as you agreed it.` });
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
@@ -74,7 +74,7 @@ export function tradeHappened(userId: number, tradeId: number, yes: boolean): Tr
       setTradeStatus(t.id, "completed");
       for (const r of rows) if (r.side === "attendee") copyStands(`t:${r.id}`, false);
       forgetKey(t.vendor_id, `trade:${rowKey(t)}:denied`);
-      sayTrade(userId, t, "did", "The cards did change hands after all.");
+      sayTrade(userId, t, "did", "We did swap the cards after all.");
     }
     if (yes) { if (t.says !== "yes") saidYes(t); }
     else if (!off) {
@@ -91,24 +91,24 @@ export function tradeHappened(userId: number, tradeId: number, yes: boolean): Tr
         const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
         notify(t.vendor_id, {
           kind: "trade", dedupeKey: `trade:${rowKey(t)}:denied`, href: `/inbox/${t.thread_id}#trade-${t.id}`,
-          text: `${name} says that your trade did not happen, so it counts for nobody. You can answer that it did.`,
+          text: `${name} says that you did not swap, so the trade counts for nobody. You can answer that you did.`,
         });
       }
-      sayTrade(userId, t, "did_not", "This trade did not happen.");
+      sayTrade(userId, t, "did_not", "We did not swap.");
     }
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
 
 const wasSaid = (tradeId: number, event: string) => getDb().prepare("SELECT 1 FROM trade_messages WHERE trade_id = ? AND event = ?").get(tradeId, event) !== undefined;
-/** The vendor, once, after "That did not happen": it did. Both sentences stay on the trade, and it still counts for nobody. */
+/** The vendor, once, after "No, we did not swap": it did. Both sentences stay on the trade, and it still counts for nobody. */
 export function tradeStands(userId: number, tradeId: number): TradeView {
   assertActive(userId);
   return tx(() => {
     const t = loadTrade(userId, tradeId);
     if (t.vendor_id !== userId) throw new NotAllowedError("Only the vendor can answer that");
-    if (t.status !== "cancelled" || t.says !== "no") throw new ValidationError("Nobody says that this trade did not happen");
-    if (!wasSaid(t.id, "stands")) sayTrade(userId, t, "stands", "This trade did happen.");
+    if (t.status !== "cancelled" || t.says !== "no") throw new ValidationError("Nobody says that you did not swap");
+    if (!wasSaid(t.id, "stands")) sayTrade(userId, t, "stands", "We did swap.");
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
@@ -116,7 +116,7 @@ export function tradeStands(userId: number, tradeId: number): TradeView {
 /** Taking the card is no answer that nobody gave: whoever adds one from a trade that only the vendor called done says first whether it took place. */
 export function assertSaid(userId: number, deal: string): void {
   const t = getDb().prepare("SELECT trade_id AS id FROM trade_cards WHERE id = ?").get(deal.startsWith("t:") ? Number(deal.slice(2)) : 0) as { id: number } | undefined;
-  if (t && getTrade(userId, t.id).unsaid) throw new ValidationError("Say first whether the cards changed hands. The question is on the trade");
+  if (t && getTrade(userId, t.id).unsaid) throw new ValidationError("Say first whether you swapped the cards. The question is on the trade");
 }
 
 /** Takes away the mark that this trade put on a card of theirs (./gave-away.ts), wherever it is. One they have marked otherwise since stays so. */

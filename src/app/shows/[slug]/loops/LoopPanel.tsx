@@ -6,6 +6,8 @@ import { MissingNote } from "@/components/missing/MissingNote";
 import { SubmitButton } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import type { DealCard, LoopView } from "@/lib/data";
+import { NOT_SWAPPED, YES_SWAPPED, askThem } from "@/app/trades/_lib/state";
+import { EVEN_OUT } from "@/app/trades/_components/TradeSide";
 import { loopAction } from "./actions";
 
 const BAND = { asked: "bg-reserved-bg text-reserved-fg", agreed: "bg-sale-bg text-sale-fg", waiting: "bg-sunken", done: "bg-trade-bg text-trade-fg" };
@@ -20,8 +22,8 @@ export function LoopPanel({ loop: l, showId, slug, deals }: { loop: LoopView; sh
   const act = loopAction.bind(null, showId, { id: l.id, key: l.key });
   const table = l.meet && (l.meet.me ? "your table" : `${l.meet.booth ? `booth ${l.meet.booth}, ` : ""}${l.meet.vendor_name}`);
   const band =
-    said ? { tone: BAND.asked, title: "You say it is done", text: `${l.left.join(" and ")} ${l.left.length > 1 ? "have" : "has"} not answered yet.` }
-    : asked ? { tone: BAND.asked, title: `${l.says} says the cards changed hands`, text: "Is that right? You can answer below." }
+    said ? { tone: BAND.asked, title: "You say you swapped", text: askThem(...l.left) }
+    : asked ? { tone: BAND.asked, title: `${l.says} says you swapped the cards`, text: "Is that right? You can answer below." }
     : l.status === "agreed" ? { tone: BAND.agreed, title: `Everyone is in${l.meet?.when ? `: ${l.meet.when}` : ""}`, text: table ? `Meet at ${table}.` : "" }
     : l.status === "open" && l.mine ? { tone: BAND.waiting, title: `${l.yes} of ${size} have said yes`, text: `The rest can answer until ${l.answer_by}. Nothing is held yet.` }
     : l.status === "open" ? { tone: BAND.asked, title: l.yes === others ? "Only your yes is missing" : `${l.yes} of ${size} have said yes`, text: `Answer by ${l.answer_by}.` }
@@ -39,7 +41,7 @@ export function LoopPanel({ loop: l, showId, slug, deals }: { loop: LoopView; sh
         <LoopRing people={l.people}>{size === 2 ? "Straight swap" : "Three-way trade"}</LoopRing>
         <LoopSentence people={l.people} titles={l.people.map((p) => p.gives.title)} className="mt-4 leading-snug wrap-anywhere" />
         <p className="mt-2 text-sm text-muted">
-          {l.balance.lines.join(" ")}{!l.balance.even && " Any cash difference is settled at the table."}
+          {l.balance.lines.join(" ")}{!l.balance.even && ` ${EVEN_OUT}`}
         </p>
         {!band && table && <p className="mt-2 text-sm text-muted">You would {size === 3 && "all "}meet at <b className="text-ink">{table}</b>{size === 3 && !l.meet!.me && ", who has the most valuable card in it"}.</p>}
         {l.status === "agreed" && !said && !asked && (
@@ -53,9 +55,9 @@ export function LoopPanel({ loop: l, showId, slug, deals }: { loop: LoopView; sh
         {asked && <p className="mt-3 text-sm">Your {l.people[0].gives.name} counts as yours until you say yes.</p>}
         {!said && <ActionForm action={act} className="mt-4">
           <div className="flex flex-wrap gap-2">
-            {l.can_finish && <SubmitButton name="op" value="done" className="flex-1" pendingLabel="Marking…">{asked ? "Yes, they did" : "Cards swapped"}</SubmitButton>}
+            {l.can_finish && <SubmitButton name="op" value="done" className="flex-1" pendingLabel="Marking…">{asked ? YES_SWAPPED : "Cards swapped"}</SubmitButton>}
             {(l.status === "found" || (l.status === "open" && !l.mine)) && <SubmitButton name="op" value="yes" className="flex-1" pendingLabel="Saying yes…">I’m in</SubmitButton>}
-            {l.status === "agreed" ? <Sure label={asked ? "That did not happen" : "Call it off"} text={asked ? "Say that it did not happen? Everybody in it hears it, and the trade ends." : "Call off this trade? Everybody in it hears it at once, and the cards are no longer held."} yes={asked ? "It did not happen" : "Yes, call it off"} />
+            {l.status === "agreed" ? <Sure label={asked ? NOT_SWAPPED : "Stop this trade"} text={asked ? "Say that you did not swap? Everybody in it hears it, and the trade ends." : "Stop this trade? Everybody in it hears it at once, and the cards are no longer held."} yes={asked ? "Yes, say so" : "Yes, stop it"} />
             : <SubmitButton name="op" value="no" variant={l.status === "found" || !l.mine ? "secondary" : "ghost"} className={l.status === "found" || !l.mine ? undefined : "px-1!"}>
               {l.status === "open" && l.mine ? "Take my yes back" : "Not for me"}
             </SubmitButton>}

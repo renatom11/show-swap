@@ -30,8 +30,8 @@ import { knownSmall, needsVendors, type Floor } from "@/lib/tables/needs";
 import { turnAhead } from "./line";
 import { turnSays } from "@/lib/line/words";
 import { noCards } from "@/lib/tables/none";
-import { loopsToConfirm } from "./loops";
-import { tradesToConfirm } from "./trades";
+import { loopsTheySaid, loopsToConfirm } from "./loops";
+import { tradesTheySaid, tradesToConfirm } from "./trades";
 import { countTrail } from "./trail";
 import { countCase } from "./vendors";
 import { tx } from "./util";
@@ -143,6 +143,12 @@ function answers(userId: number, show: Show, now: number): Fact[] {
 
 const toConfirm = (userId: number, show: Show): Fact[] => [...tradesToConfirm(userId, show.id), ...loopsToConfirm(userId, show.id).map((l) => ({ ...l, thread_id: 0 }))]
   .map((t) => ({ kind: "done", id: t.id, thread: t.thread_id, who: t.who, get: joined(t.get), give: joined(t.give) }));
+
+/** What they have called done themselves today, and the other person has not: one line for all of it, about the newest. */
+function theirs(userId: number, show: Show, at: Clock): Fact[] {
+  const all = [...tradesTheySaid(userId, show, at), ...loopsTheySaid(userId, show, at).map((l) => ({ ...l, thread_id: 0 }))], [first] = all;
+  return first ? [{ kind: "said", id: first.id, thread: first.thread_id, trades: new Set(all.map((t) => `${t.thread_id && 1}:${t.id}`)).size, who: [...new Set(all.map((t) => t.who))] }] : [];
+}
 
 /** Second looks: one somebody took for them and they have not thanked for yet, and one they said they would take. */
 function eyes(userId: number, show: Show, now: number, place: PlaceOf): Fact[] {
@@ -333,6 +339,9 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   const done = (facts: readonly Fact[]): WhatNow => {
     const { suggestions, passed: put } = rank(facts, moment, passed), [first, second] = suggestions;
     if (first?.key.startsWith("turn:") && second?.key.startsWith("hold:")) first.text += ` After that: ${second.short}.`;
+    // One tap of somebody they may still stand with: said beside whatever comes first, and not only among what comes after it.
+    const ask = suggestions.find((s) => s.key.startsWith("said:"));
+    if (ask && ask !== first) first.text += ` And ask${ask.short.slice(3)}.`;
     return { suggestions, passed: put, turn, has, floor };
   };
 
@@ -367,6 +376,7 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
 
   const facts = [...answers(userId, show, now), ...look], hands = lentAsks(userId, show.id, at);
   if (hands) facts.push({ kind: "lent", ...hands });
+  if (phase === "live") facts.push(...theirs(userId, show, at));
   has.loops = facts.filter((f) => f.kind === "loop").length;
   has.splits = facts.filter((f) => f.kind === "split").length;
   facts.push(...eyes(userId, show, now, place).filter((f) => f.kind === "seen" || open));

@@ -18,7 +18,7 @@ import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { EVEN_SHARE, findLoops, parseLoopKey, passKey, scoreLoop, share, type FoundLoop, type LoopCard } from "./loop-find";
 import {
-  HELD_ELSEWHERE, endLoop, hasGone, loopAskKey, loopHref, loopLegs, settleLoop, settleLoops, settleLoopsAt, settleLoopsOf, showById, tradeName,
+  HELD_ELSEWHERE, endLoop, hasGone, loopAskKey, loopOkKey, loopHref, loopLegs, settleLoop, settleLoops, settleLoopsAt, settleLoopsOf, showById, tradeName,
   type LegRow, type LoopRow, type LoopStatus,
 } from "./loop-settle";
 import { marketValues, type MarketValue } from "./market";
@@ -330,6 +330,8 @@ export interface LoopBoard {
   ended: LoopView[];
   /** For an attendee with nothing to show: a card of theirs that would close a loop if they marked it. */
   hint: { give: string; get: string | null; size: number } | null;
+  /** For the same person: their cards would go round among visitors, and nobody in it has a table. Never who, or which cards. */
+  needsTable?: true;
 }
 
 /** A loop the picker can promise: what it gets them, named only when it is in a public case. */
@@ -386,6 +388,9 @@ export function loopBoard(userId: number, showId: number, at?: Clock): LoopBoard
       const h = hintOf(first);
       const c = db.prepare("SELECT * FROM cards WHERE id = ?").get(h.give) as Card;
       board.hint = { give: c.name, get: h.get, size: h.size };
+    } else if (gives.length) {
+      const visitors = pool.cards.filter((x) => x.show_card_id === null);
+      if (search({ ...pool, cards: visitors, vendors: new Set(visitors.map((x) => x.owner_id)) }, userId, gives, 1).length) board.needsTable = true;
     }
   }
   return board;
@@ -690,7 +695,7 @@ function agree(loop: LoopRow, last: number, at?: Clock): void {
     const place = meetAt(g.giver_id, host?.id ?? null, when);
     const where = !place ? "" : place.me ? ` They come to your table at ${when}.` : ` Meet at ${place.booth ? `booth ${place.booth}, ` : ""}${place.vendor_name}, ${when}.`;
     notify(g.giver_id, {
-      kind: "loop", dedupeKey: `loop:${rowKey(loop)}:agreed`, href: loopHref(show, loop.id),
+      kind: "loop", dedupeKey: loopOkKey(loop), href: loopHref(show, loop.id),
       text: `Everyone is in for the trade at ${show.name}.${where} Bring your ${g.title}; you leave with ${gets.title}.`,
     });
   }
@@ -726,10 +731,10 @@ export function leaveLoop(userId: number, loopId: number, at?: Clock): LoopView 
       addPass(userId, loop.show_id, me.card_id, legs.find((g) => g.receiver_id === userId)!.card_id);
       getDb().prepare("UPDATE loop_legs SET answer = 'no' WHERE loop_id = ? AND giver_id = ?").run(loopId, userId);
       const { name } = getDb().prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
-      if (loop.status === "agreed" && hasGone(me)) throw new ValidationError("You have said that the cards changed hands");
+      if (loop.status === "agreed" && hasGone(me)) throw new ValidationError("You have said that you swapped the cards");
       if (loop.status === "open") endLoop(loop, legs, "declined", declinedText(loop), userId);
       else if (legs.some((g) => g.says)) endLoop(loop, legs, "cancelled", `${name} says that your ${tradeName(loop.size)} at ${showById(loop.show_id).name} did not happen.`, userId);
-      else endLoop(loop, legs, "cancelled", `${name} called off your ${tradeName(loop.size)} at ${showById(loop.show_id).name}.`, userId);
+      else endLoop(loop, legs, "cancelled", `${name} stopped your ${tradeName(loop.size)} at ${showById(loop.show_id).name}.`, userId);
     } else if (loop.status === "done") throw new ValidationError("That trade is already done");
     return toView(reload(loopId), userId, at);
   });
@@ -758,9 +763,10 @@ export function finishLoop(userId: number, loopId: number, at?: Clock): LoopView
     }
     db.prepare("UPDATE loops SET status = ?, updated_at = ? WHERE id = ?").run(left.length ? "agreed" : "done", nowIso(), loopId);
     forgetKey(userId, loopAskKey(loop));
+    forgetKey(userId, loopOkKey(loop));
     const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
     for (const x of left) {
-      notify(x.giver_id, { kind: "loop", dedupeKey: loopAskKey(loop), href: loopHref(show, loopId), text: `${name} says the cards of your ${tradeName(loop.size)} at ${show.name} changed hands. Is that right?` });
+      notify(x.giver_id, { kind: "loop", dedupeKey: loopAskKey(loop), href: loopHref(show, loopId), text: `${name} says you swapped the cards of your ${tradeName(loop.size)} at ${show.name}. Is that right?` });
     }
     for (const x of left.length ? [] : others) {
       const gets = before.find((o) => o.receiver_id === x.giver_id)!;
@@ -779,6 +785,12 @@ export function loopsToConfirm(userId: number, showId: number): { id: number; wh
     const legs = loopLegs(l.id), mine = legs.find((g) => g.giver_id === userId)!;
     return hasGone(mine) ? [] : [{ id: l.id, who: told(legs, userId).says, give: [mine.title], get: [legs.find((g) => g.receiver_id === userId)!.title] }];
   });
+}
+
+/** Loops where this person has said today that the cards went round, and somebody has not answered. */
+export function loopsTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; who: string }[] {
+  const rows = getDb().prepare("SELECT l.* FROM loops l JOIN loop_legs g ON g.loop_id = l.id WHERE g.giver_id = ? AND l.show_id = ? AND l.status = 'agreed' AND g.says = 'yes' ORDER BY l.id DESC").all(userId, show.id) as LoopRow[];
+  return rows.filter((l) => showToday(show.timezone, l.updated_at) === showToday(show.timezone, at)).flatMap((l) => told(loopLegs(l.id), userId).left.map((who) => ({ id: l.id, who })));
 }
 
 // ---- Alerts, walk and packing list ----

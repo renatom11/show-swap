@@ -10,7 +10,7 @@ import { MissingNote } from "@/components/missing/MissingNote";
 import { handedOverIds, noticesForCards, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
 import { certCheck } from "@/lib/card-words";
 import { timeAgo } from "@/app/inbox/_lib/time";
-import { tradeState } from "../_lib/state";
+import { NOT_SWAPPED, YES_SWAPPED, askThem, tradeState, waitsForYes } from "../_lib/state";
 import { TradeActions, type TradeOp } from "./TradeActions";
 import { GivesMore, ReferenceNote, SideTotal, TradeCardRow } from "./TradeSide";
 
@@ -33,17 +33,17 @@ function opsFor(t: TradeView): TradeOp[] {
     ];
   }
   if (t.status === "accepted") {
-    if (t.says === "yes") return t.i_am_vendor ? [{ op: "complete", label: "Yes, they did", variant: "primary" }, { op: "not_yet", label: "That did not happen", variant: "ghost" }] : [{ op: "unsay", label: "Take that back" }];
+    if (t.says === "yes") return t.i_am_vendor ? [{ op: "complete", label: YES_SWAPPED, variant: "primary" }, { op: "not_yet", label: NOT_SWAPPED, variant: "ghost" }] : [{ op: "unsay", label: "Take that back" }];
     return [
       t.i_am_vendor ? { op: "complete", label: "Trade done", variant: "primary" } : { op: "swapped", label: "We swapped the cards" },
-      { op: "cancel", label: "Call it off", variant: "ghost", ask: { text: `Call off this trade? ${t.other_name} hears it at once, and the cards are no longer held.`, yes: "Yes, call it off", no: "No, keep the trade" } },
+      { op: "cancel", label: "Stop this trade", variant: "ghost", ask: { text: `Stop this trade? ${t.other_name} hears it at once, and the cards are no longer held.`, yes: "Yes, stop it", no: "No, keep the trade" } },
     ];
   }
   // The vendor alone said that it is done. The words are those of a hold ("That wasn’t me").
-  if (t.i_am_vendor) return t.status === "cancelled" && t.says === "no" && !t.stands ? [{ op: "stands", label: "It did happen" }] : [];
+  if (t.i_am_vendor) return t.status === "cancelled" && t.says === "no" && !t.stands ? [{ op: "stands", label: "We did swap" }] : [];
   if (t.added) return [];
-  if (t.status === "completed") return [...(t.unsaid ? [{ op: "did", label: "Yes, they did", variant: "primary" } as const] : []), { op: "did_not", label: "That did not happen", variant: "ghost" }];
-  return t.says === "no" ? [{ op: "did", label: "It did after all", variant: "ghost" }] : [];
+  if (t.status === "completed") return [...(t.unsaid ? [{ op: "did", label: YES_SWAPPED, variant: "primary" } as const] : []), { op: "did_not", label: NOT_SWAPPED, variant: "ghost" }];
+  return t.says === "no" ? [{ op: "did", label: "We did swap after all", variant: "ghost" }] : [];
 }
 
 export interface TradeCardProps {
@@ -103,7 +103,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
         </p>
       )}
       {t.status === "accepted" && t.i_am_vendor && !t.unsaid && (
-        <p className="text-sm text-muted">Tap “Trade done” once the cards have changed hands. It marks your {t.give.length === 1 ? "card" : "cards"} as traded.</p>
+        <p className="text-sm text-muted">Tap “Trade done” once you have swapped the cards. It marks your {t.give.length === 1 ? "card" : "cards"} as traded.</p>
       )}
       {/* The answer comes first: adding the card would be one that nobody gave. */}
       {!t.unsaid && <AddDealCard cards={deals} />}
@@ -127,10 +127,12 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       )}
       {t.unsaid && (
         <div className="wrap-anywhere">
-          <p className="font-bold">Did the cards change hands, as {t.other_name} says?</p>
+          <p className="font-bold">Did you swap the cards, as {t.other_name} says?</p>
           {t.give.length > 0 && <p className="text-sm">{t.i_am_vendor ? `Your ${t.give.length === 1 ? "card stays" : "cards stay"} on hold until you say yes.` : "What you gave stays yours in My cards until you say yes."}</p>}
         </div>
       )}
+      {/* Where the button was that they have just tapped. */}
+      {waitsForYes(t) && !t.show_over && <p className="font-bold wrap-anywhere" data-ask-them>{askThem(t.other_name)}</p>}
       {t.i_am_vendor && t.status === "completed" && !t.says && !t.added && t.get.length > 0 && <p className="text-sm wrap-anywhere">You can add {t.get.length === 1 ? t.get[0].name : "what you got"} to My cards once {t.other_name} has said so too.</p>}
       {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
       {(ops.length > 0 || canCounter || threadLink) && (

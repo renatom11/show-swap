@@ -14,7 +14,7 @@ import { INTENT_OPTIONS } from "../_lib/options";
 import { useTyped } from "@/components/typed";
 import type { PlainList } from "@/lib/importers/plain-list";
 import { TICK_OFF } from "@/lib/tables/none";
-import type { ImportPreview, ImportSaved } from "./types";
+import { ROWS_STEP, type ImportPreview, type ImportSaved, type MoreRows } from "./types";
 import { AskOnce } from "./AskOnce";
 import { LeftOutCards } from "./LeftOutCards";
 
@@ -65,7 +65,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const [busy, setBusy] = useState(false);
   // "file" or "list" from the moment it was read until it is saved. Still there when this page opens: they stopped in between.
   const [stopped, setStopped] = useTyped(`${who}:import`), [started, setStarted] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""), [noMore, setNoMore] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   /** The file as it is sent: what was paid, and prices of their own, are taken out on this device. */
   const [sent, setSent] = useState<{ text: string; own: string[]; money: string[]; notes: number; warnings: string[]; /** It was a plain list, and this is what was no card. */ list?: PlainList } | null>(null);
@@ -132,12 +132,23 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
     setBusy(false);
     if (r.error || !r.data) return setError(r.error ?? OFFLINE);
     if (ready?.list) r.data.warnings = r.data.warnings.map(ready.aboutLines);
-    setSent(ready);
+    setSent(ready); setNoMore("");
     setAnswers(said);
     setPreview(r.data);
     setStarted(true);
     if (!typing && r.data.count && input !== sample) setStopped(input === pasted ? "list" : "file");
     setStep(2);
+  }
+
+  /** The next lines of the same file, read as the first ones were. Nothing else on the page changes. */
+  async function showMore() {
+    if (!preview || !sent) return;
+    setBusy(true);
+    setError(""); setNoMore("");
+    const r = await post<MoreRows>("/cards/import/preview", { csv: sent.text, source: preview.source, answers, lines: Boolean(sent.list), from: preview.rows.length });
+    setBusy(false);
+    if (r.error || !r.data) return setNoMore(r.error ?? OFFLINE);
+    setPreview({ ...preview, rows: [...preview.rows, ...r.data.rows] });
   }
 
   async function runSave(put = false) {
@@ -174,6 +185,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const flagged = Math.max(preview?.flagged ?? 0, warnings.length);
   /** Lines of their own: each of them is meant for the show. */
   const typed = Boolean(typing || sent?.list), toCase = preview && forShow && defaultIntent !== "pc" ? preview.forCase[typed ? "typed" : "fresh"] : 0;
+  const left = preview ? preview.lines - preview.rows.length : 0;
   /** Nothing is chosen for them, and nothing is saved before they have said. */
   const waits = Boolean(preview?.question?.must && !answers.same), open = Boolean(preview?.question && answers[preview.question.id] === undefined);
   // A line that says what is here already changes nothing. A file brings its cards up to date.
@@ -377,7 +389,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                 )}
               </ul>
 
-              <Panel padded={false} title={preview.count > preview.rows.length ? `First ${preview.rows.length} cards, as they will be saved` : "The cards, as they will be saved"}>
+              <Panel padded={false} title={left > 0 ? `First ${preview.rows.length.toLocaleString("en-US")} cards, as they will be saved` : "The cards, as they will be saved"}>
                 <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Preview of imported cards">
                   <table className="w-full min-w-[34rem] text-left text-sm">
                     <thead className="bg-sunken text-xs">
@@ -406,8 +418,13 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                     </tbody>
                   </table>
                 </div>
-                {preview.count > preview.rows.length && (
-                  <p className="border-t border-line px-4 py-3 text-sm text-muted">Plus {plural(preview.count - preview.rows.length, "more card")}.</p>
+                {left > 0 && (
+                  <div className="space-y-3 border-t border-line p-4">
+                    <Button variant="secondary" block className="h-auto! py-2 whitespace-normal" onClick={() => void showMore()} disabled={busy} aria-busy={busy}>
+                      {left > ROWS_STEP ? `Show the next ${ROWS_STEP} (${left.toLocaleString("en-US")} left)` : left === 1 ? "Show the last one" : `Show the other ${left}`}
+                    </Button>
+                    {noMore && <Notice tone="error">{noMore}</Notice>}
+                  </div>
                 )}
               </Panel>
 

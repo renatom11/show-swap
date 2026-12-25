@@ -3,9 +3,17 @@ import type { TradeView } from "@/lib/data";
 
 export interface TradeState { tone: BadgeTone; label: string; detail: string; /** Agreed, or refused: shown as a sign too. */ yes?: boolean; /** Instead of the label, where there is room for a few words. */ short?: string }
 
+/** The answer to "We swapped the cards" and to "Trade done". Whoever said it first asks for this tap while the two stand together. */
+export const YES_SWAPPED = "Yes, we swapped", NOT_SWAPPED = "No, we did not swap";
+export const askThem = (...who: string[]): string => `Now ask ${who.join(" and ")} to tap “${YES_SWAPPED}” on their own ${who.length > 1 ? "phones" : "phone"}, while you stand together.`;
+
+/** They have said it, and the other one has not. */
+export const waitsForYes = (t: TradeView): boolean => (t.i_am_vendor ? t.status === "completed" && !t.says && !t.added : t.status === "accepted" && t.says === "yes");
+
 /** What a trade means right now, in words, for the person looking at it. */
 export function tradeState(t: TradeView): TradeState {
   const place = t.booth ? `booth ${t.booth}` : t.i_am_vendor ? "your table" : `${t.vendor_name}’s table`;
+  const theirs = `${t.other_name} has not answered yet.`;
   switch (t.status) {
     case "pending":
       return t.i_proposed
@@ -13,7 +21,7 @@ export function tradeState(t: TradeView): TradeState {
         : { tone: "reserved", label: "Needs your answer", detail: `${t.other_name} ${t.version > 1 ? "sent back different cards" : "wants to trade"}.` };
     case "accepted":
       // They said it first. It stays agreed until the vendor has answered.
-      if (t.says === "yes") return t.i_am_vendor ? { tone: "reserved", label: `${t.other_name} says the cards changed hands`, short: "Needs your answer", detail: "Is that right? You can answer below." } : { tone: "reserved", label: "You say it is done", detail: `${t.vendor_name} has not answered yet.` };
+      if (t.says === "yes") return t.i_am_vendor ? { tone: "reserved", label: `${t.other_name} says you swapped the cards`, short: "Needs your answer", detail: "Is that right? You can answer below." } : { tone: "reserved", label: "You say you swapped", detail: theirs };
       return { tone: "sale", yes: true, label: `Agreed: meet at ${place}`, detail: t.i_am_vendor ? `You are holding your side for ${t.other_name}.` : `${t.vendor_name} is holding their side for you.` };
     case "declined":
       return { tone: "sold", yes: false, label: "Declined", detail: t.i_proposed ? `${t.other_name} said no to this one.` : "You said no to this one." };
@@ -22,12 +30,12 @@ export function tradeState(t: TradeView): TradeState {
     case "countered":
       return { tone: "neutral", label: "Countered", detail: t.i_proposed ? `${t.other_name} sent back different cards.` : "You sent back different cards." };
     case "cancelled":
-      if (t.says === "no") return { tone: "neutral", label: "Not counted", detail: `${t.i_am_vendor ? `You said the cards changed hands. ${t.other_name} says that did not happen.` : `${t.vendor_name} says the cards changed hands. You said that did not happen.`}${t.stands ? ` ${t.i_am_vendor ? "You answered" : `${t.vendor_name} answered`}: it did happen.` : ""} This counts for nobody.` };
-      return { tone: "neutral", label: "Called off", detail: "The cards are no longer held for this trade." };
+      if (t.says === "no") return { tone: "neutral", label: "Not counted", detail: `${t.i_am_vendor ? `You said you swapped the cards. ${t.other_name} says you did not.` : `${t.vendor_name} says you swapped the cards. You said you did not.`}${t.stands ? ` ${t.i_am_vendor ? "You answered" : `${t.vendor_name} answered`}: you did swap.` : ""} This counts for nobody.` };
+      return { tone: "neutral", label: "Stopped", detail: "The cards are no longer held for this trade." };
     case "completed":
-      if (t.says === "yes" || t.added) return { tone: "trade", label: "Traded", detail: "You both say the cards changed hands." };
+      if (t.says === "yes" || t.added) return { tone: "trade", label: "Traded", detail: "You both say you swapped the cards." };
       // Only one of the two has said so.
-      return t.i_am_vendor ? { tone: "trade", label: "Traded", detail: `You said the cards changed hands. ${t.other_name} has not answered yet.` } : { tone: "reserved", label: `${t.vendor_name} says the cards changed hands`, short: "Needs your answer", detail: "Is that right? You can answer below." };
+      return t.i_am_vendor ? { tone: "trade", label: "Traded", detail: `You said you swapped the cards. ${theirs}` } : { tone: "reserved", label: `${t.vendor_name} says you swapped the cards`, short: "Needs your answer", detail: "Is that right? You can answer below." };
   }
 }
 
@@ -36,11 +44,11 @@ const EVENT_TEXT: Record<string, string> = {
   accepted: "agreed to the trade",
   declined: "declined the trade",
   withdrawn: "took the trade back",
-  cancelled: "called off the trade",
+  cancelled: "stopped the trade",
   completed: "marked the trade as done",
-  did_not: "said that the trade did not happen",
-  stands: "answered that the trade did happen",
-  did: "said that the trade did happen after all",
+  did_not: "said that you did not swap",
+  stands: "answered that you did swap",
+  did: "said that you did swap after all",
 };
 export function tradeEventText(event: string, who: string): string {
   return `${who} ${EVENT_TEXT[event] ?? "changed the trade"}.`;

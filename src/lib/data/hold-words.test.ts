@@ -83,12 +83,13 @@ describe("a trade that is agreed", () => {
   it("does not go on saying so when it was called off or is done", () => {
     const off = offer("Cade");
     acceptTrade(vendor.id, off.id); cancelTrade(vendor.id, off.id);
-    expect(about(fan)).toEqual(["Hardwood Slabs called off your trade for Cade PSA 10."]);
-    expect(signs()).toEqual(["no, Trade called off: Cade PSA 10"]);
+    expect(about(fan)).toEqual(["Hardwood Slabs stopped your trade for Cade PSA 10."]);
+    expect(signsOf("Hardwood Slabs called off your trade for Cade PSA 10.")[0].label).toBe("Trade stopped"); // an alert from before the easier word
+    expect(signs()).toEqual(["no, Trade stopped: Cade PSA 10"]);
     const mine = offer("Barry");
     acceptTrade(vendor.id, mine.id); cancelTrade(fan.id, mine.id);
     expect(about(fan)).toHaveLength(1);
-    expect(newsOf(vendor.id).holds.map((h) => signsOf(h.text)[0].label)).toEqual(["Trade called off"]);
+    expect(newsOf(vendor.id).holds.map((h) => signsOf(h.text)[0].label)).toEqual(["Trade stopped"]);
     const done = offer("Jordan");
     acceptTrade(vendor.id, done.id); completeTrade(vendor.id, done.id);
     expect(listNotifications(fan.id).filter((n) => /said yes/.test(n.text))).toEqual([]);

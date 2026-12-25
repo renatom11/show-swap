@@ -64,7 +64,7 @@ it("names a hold that stands beside an unanswered trade, and one asked for after
 it("asks whether the trade took place before it offers to add the card", async () => {
   const t = offer(); acceptTrade(vault.id, t); completeTrade(vault.id, t);
   const before = words(await page(omar));
-  expect(before).toContain("Did the cards change hands, as Vault says? What you gave stays yours in My cards until you say yes. Yes, they did That did not happen");
+  expect(before).toContain("Did you swap the cards, as Vault says? What you gave stays yours in My cards until you say yes. Yes, we swapped No, we did not swap");
   expect(before).not.toMatch(/Add Alex Sarr|Completed/);
   const wait = words(await page(vault));
   expect(wait).toContain("You can add Cade to My cards once Omar has said so too.");
@@ -73,22 +73,22 @@ it("asks whether the trade took place before it offers to add the card", async (
   expect(words(await page(omar))).toContain("Add Alex Sarr to my cards");
   expect(getTrade(vault.id, t).unsaid).toBe(false);
 });
-it("offers the vendor an answer, once, and no card, after “That did not happen”", async () => {
+it("offers the vendor an answer, once, and no card, after “No, we did not swap”", async () => {
   const t = offer(); acceptTrade(vault.id, t); completeTrade(vault.id, t); tradeHappened(omar.id, t, false);
-  expect(words(await page(vault))).toContain("It did happen");
+  expect(words(await page(vault))).toContain("We did swap");
   expect(words(await page(vault))).not.toContain("Add Cade");
-  expect(words(await page(omar))).toContain("It did after all");
+  expect(words(await page(omar))).toContain("We did swap after all");
   tradeStands(vault.id, t);
   const after = words(await page(vault));
-  expect(after).toContain("You answered: it did happen. This counts for nobody.");
-  expect(words(await page(omar))).toContain("Vault answered: it did happen.");
+  expect(after).toContain("You answered: you did swap. This counts for nobody.");
+  expect(words(await page(omar))).toContain("Vault answered: you did swap.");
   expect(await page(vault)).not.toMatch(/value="stands"/);
 });
 it("names what is promised on the page for selling, also when nothing else is on the list", async () => {
   const sell = async (add = "") => { at.me = omar; return words(renderToStaticMarkup(await SellPage({ params: Promise.resolve({ slug: getShow(show)!.slug }), searchParams: Promise.resolve({ add }) })).replace(/<!-- -->/g, "")); };
   addToSell(omar.id, show, [mine]);
   const t = offer(); acceptTrade(vault.id, t);
-  expect(await sell()).toContain("Promised in a trade, so not on your round: Cade. If the trade is called off, it is back here.");
+  expect(await sell()).toContain("Promised in a trade, so not on your round: Cade. If the trade is stopped, it is back here.");
   expect(await sell("1")).not.toContain("I marked for sale or trade");
   cancelTrade(omar.id, t);
   expect(await sell()).not.toContain("Promised");

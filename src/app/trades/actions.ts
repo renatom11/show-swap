@@ -11,7 +11,7 @@ import {
 import { tapId } from "@/lib/tap";
 
 export interface TradeActionState { error?: string; said?: string }
-const SAID: Record<string, string> = { accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is off.", complete: "Marked as traded.", did: "Written down: the cards changed hands.", did_not: "Written down: that did not happen.", stands: "Written down: you say that it did happen.", swapped: "They are asked whether that is right.", unsay: "Taken back. The trade is as you agreed it.", not_yet: "Written down. The trade is as you agreed it." };
+const SAID: Record<string, string> = { accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is stopped.", complete: "Marked as traded.", did: "Written down: you swapped the cards.", did_not: "Written down: you did not swap.", stands: "Written down: you say that you did swap.", swapped: "Now ask them to tap “Yes, we swapped” on their own phone.", unsay: "Taken back. The trade is as you agreed it.", not_yet: "Written down. The trade is as you agreed it." };
 
 const ANSWERS: Record<string, (userId: number, tradeId: number) => TradeView> = {
   accept: acceptTrade, decline: declineTrade, withdraw: withdrawTrade, cancel: cancelTrade, complete: completeTrade,
