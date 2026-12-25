@@ -1,15 +1,18 @@
 // How people ask: "where is D09", "Pokemon present for 9 year old, $40", "avez-vous Dracaufeu". The words as typed always come first. Only
 // when they find nothing is a search read again, here, in one order for the show's page, the search over all shows and the copy on a phone:
-// a whole sentence about the hall, two things at once, wishes, then a type of Pokemon, then the same without what is said around it, then a slip of the thumb. No database in sight.
+// a whole sentence about the hall, two things at once, wishes, then a type of Pokemon, then the same without what is said around it, then a slip of the thumb,
+// and last of all the name of a card that stands anywhere in it. No database in sight.
 import { normalizeText } from "@/lib/db/text";
 import type { Meant } from "./correct";
 import { eitherIn, type Either } from "./either";
+import { properLabel } from "./label";
 import { EITHER } from "./match";
+import { namesIn } from "./named";
 import { speciesNames } from "./names";
 import { tableIn, type Place, type PlaceVendor } from "./place";
 import { plainly } from "./sentence";
 import { POLITE, SAID } from "./spoken";
-import { typeIn, type PokemonType } from "./types";
+import { typeIn, typesIn, type PokemonType } from "./types";
 import { wishesIn, type Wishes } from "./wishes";
 
 const FRONT: readonly RegExp[] = [
@@ -81,6 +84,8 @@ export interface Asking<V extends PlaceVendor = PlaceVendor> {
   /** There is a Pokemon of that type. */
   has(type: PokemonType): boolean;
   kinds: readonly string[];
+  /** The names of the cards and of their sets, in normal form. */
+  names: readonly string[];
   /** Everybody with a table. */
   vendors: readonly V[];
 }
@@ -97,6 +102,12 @@ export interface Understood<V extends PlaceVendor = PlaceVendor> {
   any?: readonly string[];
   /** "Vintage Vault gengar": what that table has of it. More than one only over several shows. */
   tables?: readonly V[];
+  /** "Water or fire": both kinds. The first is in `wishes`. */
+  types?: readonly PokemonType[];
+  /** Only the names in what was typed were understood (./named.ts), and what is in `wishes`. */
+  named?: boolean;
+  /** Names in it that are perhaps meant: for a button. */
+  maybe?: readonly string[];
   /** It is a question, and nothing here answers it: no card that nobody has. */
   lost: boolean;
 }
@@ -118,7 +129,14 @@ function bothIn<V extends PlaceVendor>(q: string, wish: ReturnType<typeof wishes
 const isNameWish = (w: Wishes) => Object.entries(w).every(([k, v]) => v === undefined || k === "graded" || (k === "to" && v === 1979)) && !w.from;
 
 /** `found`: the words as typed find a card. Then only a "$" is read, and a booth, a vendor or a place named beside it. */
-export function understand<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /** Not when a table's name was looked for in these words before. */ tables = true): Understood<V> {
+export function understand<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>): Understood<V> {
+  const u = read(q, found, at);
+  if (!q || found || u.any || u.types || u.tables || u.meant?.found || (u.spot && (u.spot.whole || !u.spot.kids)) || (u.wishes && !u.words) || (u.words && at.finds(u.words))) return u;
+  const { sure, maybe } = namesIn(q, u.words || q, at.names), here = sure.filter((n) => at.finds(n)).map(properLabel), perhaps = maybe.filter((n) => at.finds(n));
+  if (!here.length) return perhaps.length ? { ...u, maybe: perhaps } : u;
+  return { ...u, words: here.join(" or "), meant: u.wishes || here.length > 1 ? null : { q: here[0], found: true }, ...(here.length > 1 && { any: here }), named: true, lost: false };
+}
+function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /** Not when a table's name was looked for in these words before. */ tables = true): Understood<V> {
   const spot = q ? at.place(q) : null, plain: Understood<V> = { spot, wishes: null, words: q, meant: null, lost: false };
   if (!q || (found && !q.includes("$"))) return plain;
   if (!spot && !found) {
@@ -128,7 +146,7 @@ export function understand<V extends PlaceVendor>(q: string, found: boolean, at:
     // "Vintage" in the name of a table is no year.
     const table = tables ? tableIn(q, at.vendors) : null;
     if (table) {
-      const inner = understand(table.rest, at.finds(table.rest), at, false);
+      const inner = read(table.rest, at.finds(table.rest), at, false);
       tables = false;
       if (!inner.lost && (inner.any || inner.wishes || inner.meant?.found || (inner.words && at.finds(inner.words)))) return { ...inner, spot: { ...LINE, kids: inner.spot?.kids ?? false, vendors: table.vendors }, tables: table.vendors };
     }
@@ -138,6 +156,8 @@ export function understand<V extends PlaceVendor>(q: string, found: boolean, at:
   if (spot && wish?.q) wish = null;
   const words = wish ? wish.q : q, asked = askedIn(q);
   const beside = !spot && asked?.kids ? { ...LINE, kids: true } : spot;
+  const types = spot || found ? [] : typesIn(words).filter((t) => at.has(t));
+  if (types.length) return { ...plain, spot: beside, wishes: { ...wish?.wishes, type: types[0] }, words: "", ...(types.length > 1 && { types }) };
   const either = spot || found ? null : bothIn(q, wish, asked, at);
   if (either) {
     const { any, vendors } = either, at1 = vendors.length ? { ...LINE, ...beside, vendors } : beside;
@@ -152,7 +172,7 @@ export function understand<V extends PlaceVendor>(q: string, found: boolean, at:
   if (asked) {
     // "They back" is only shorter as a place: read again it would be itself, and again.
     const named = (asked.q && at.place(asked.q)) || (asked.spot && at.place(asked.spot)) || null;
-    const inner = named ? { ...plain, spot: named, words: asked.spot } : asked.q === q ? { ...plain, meant: at.meant(q) } : asked.q ? understand(asked.q, at.finds(asked.q), at, tables) : { ...plain, words: "", lost: !asked.kids && !asked.gift };
+    const inner = named ? { ...plain, spot: named, words: asked.spot } : asked.q === q ? { ...plain, meant: at.meant(q) } : asked.q ? read(asked.q, at.finds(asked.q), at, tables) : { ...plain, words: "", lost: !asked.kids && !asked.gift };
     const said = asked.kids || (asked.gift && !asked.q) ? { ...LINE, ...inner.spot, ...(asked.kids && { kids: true }), ...(asked.gift && !asked.q && { gift: true }), whole: inner.spot?.whole ?? !asked.q } : inner.spot;
     const hit = !named && Boolean(inner.words) && !inner.wishes && !inner.meant && !inner.any && at.finds(inner.words);
     return {

@@ -24,6 +24,8 @@ export * from "./news";
 export { copiesLeft } from "./hold-news";
 export * from "./note";
 export * from "./wants";
+export { wantAnswers, type WantAnswer } from "./want-answer";
+export { rookieUnsaid } from "./want-match";
 export * from "./walk";
 export * from "./crowd";
 export * from "./asks";

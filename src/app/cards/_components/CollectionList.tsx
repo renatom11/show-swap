@@ -19,7 +19,7 @@ export type CollectionCard = Pick<
   Card,
   | "id" | "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade"
   | "cert_number" | "quantity" | "image_url" | "notes" | "intent"
-> & { sourceLabel: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"] };
+> & { sourceLabel: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
 
 export interface CollectionListProps {
   cards: CollectionCard[];
@@ -108,7 +108,7 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
                 <div className="-mt-3 flex flex-wrap items-center gap-x-4 pr-3 pb-1 pl-3 text-sm text-muted md:-mt-2 md:pr-4 md:pl-[7.25rem]">
                   <button type="button" className="flex min-h-11 items-center font-bold text-ink underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink" aria-label={`Change ${card.name}`} onClick={() => setEditing(card.id)}>Change</button>
                   <span className="min-w-0 wrap-anywhere">{[wentWords(card.went, card.quantity) || (card.quantity !== 1 && `Qty ${card.quantity}`), card.cert_number && `cert ${card.cert_number}`, card.sourceLabel].filter(Boolean).join(" · ")}</span>
-                  {card.gap !== undefined && <MissingForValue id={card.id} name={card.name} gap={card.gap} />}
+                  {card.gap !== undefined && <MissingForValue id={card.id} name={card.name} gap={card.gap} looked={card.looked} />}
                   {card.notes && <span className="line-clamp-2 min-w-0 basis-full pb-1 text-ink">Note: {card.notes}</span>}
                   {card.fileNote && <span className="line-clamp-2 min-w-0 basis-full pb-1">Only you see: {card.fileNote}</span>}
                 </div>

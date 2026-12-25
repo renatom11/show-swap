@@ -870,17 +870,21 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
   [PokeAPI](https://github.com/PokeAPI/pokeapi) (BSD 3-Clause). `scripts/search-words.ts` makes these files. A phone fetches them only when a search needs them.
 - **Slips of the thumb** (`correct.ts`): only when nothing was found, only towards words on cards in the same place, and always with the line
   "Nothing for “charzard”. Showing Charizard." and a way back. Numbers are never changed, nor real names: Jordon does not become Jordan.
-  Wants are never corrected on their own; the want list asks "Did you mean Charizard?".
+  Wants are never corrected on their own; the want list asks "Did you mean Charizard?" and shows where that one is.
+- **A line of a want list** is read as a search is: "2x" and "x2" are no words of a card. `want-match.ts` decides which cards a want means, everywhere, with two differences (`line.ts`): "PSA 10" is the grade and never the number,
+  and "rookie" need not be on the card when the line names a maker or a number. Then only cards of the rookie year match: the year of the cards here that say rookie, or else the first year of that card here. The page and the alert say that the card does not say so.
+  A want without a match gets one of three answers (`want-answer.ts`): a slip, "Listed, but not as “LP”" with the cards, or "Not listed at any show right now" with the word that is on no card. Such cards send no alert and are on no walk.
 
 - **Questions** (`ask.ts`): one order for the show's page, the search over all shows (`src/lib/data/ask-shows.ts`) and the copy on a phone, and only where the words as typed find nothing: wishes, a type of Pokemon,
-  the same without what is said around it ("where is", "do you have", "for a 9 year old", "who loves", "carte"), then a slip. A question that nothing here answers says so; it is never "Nobody has listed" and never counted as something people ask for.
+  the same without what is said around it ("where is", "do you have", "for a 9 year old", "who loves", "carte"), then a slip,
+  and last of all a name that is here, anywhere in the sentence (`named.ts`): "Charizard, what can I get for 30 dollars?" The page says that the other words were not used. A name that is also a word ("Mew", "Will"), or a line that is no talk ("charizard shadowless psa 3"), only gets a button "Show Mew". A question that nothing here answers says so; it is never "Nobody has listed" and never counted as something people ask for.
 - **Two things** (`either.ts`): "Pikachu or Charizard under $40" shows the cards of both, one of each in turn, when each is here by itself; two vendors work too. A name with "and" in it is looked for first, and "Sword and Shield" is one name.
   Inside, such a search is its parts with `EITHER` between them (`match.ts`), and the same index answers it. Each part is counted as asked for. "Pikachu, Charizard" is read alike, and so are two names of Pokemon side by side.
 - **A table and a card** (`tableIn` in `place.ts`): "vintage vault gengar" lists what that table has of it. When it has none, the page says so and lists the others. The whole name has to be there.
 - **"Slab City Hobby"**: when nothing is found for the rest, "slab", "graded" and "vintage" were part of a name.
 - **Whole sentences** (`sentence.ts`): "where can I get a card graded" is "grading" and "where do beginners go to trade" is "beginners". "Graded Charizard" stays a search for cards.
-- **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type under it, or above it with the number when six cards or fewer say the word (`FEW_OF_WORD`).
-- **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others.
+- **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type under it, or above it with the number when six cards or fewer say the word, or four times as many are of the type (`typeOnTop`). "Water or fire" shows the first and has a line to the other.
+- **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others. A pasted list names no sport; then the maker in the set does.
 
 - **Places** (`place.ts`): on a show's page a booth number, a vendor (three letters that begin a word of the name are enough), "restroom", "food",
   "beginners", "lost", "grandfather" (the page for a found box), "gift" or "dollar box" gets one line above the cards, with signal and without. The words for a place must be the whole search. Such a search is not counted
@@ -1232,7 +1236,7 @@ the background after the response (`refreshPricesLater` in
 go into a case, after a card is added or edited, and when a show, a vendor's
 case or a card page is viewed. Vendors also have a "Refresh market values"
 button on My cards and on their case, and "14 cards have no value" below it opens them, each with a link to the field that is empty (`valueGap`), or that
-there is nothing to add. A card of one's own without a stored quote takes the newest one of the same card in the same
+there is nothing to add. "No price found" is said only when every source that can be asked has answered (`looked`); otherwise it says "Couldn’t check the price yet". A card of one's own without a stored quote takes the newest one of the same card in the same
 condition from anybody's copy, never a value out of somebody's file (`own-values.ts`). The `cards.price_cents` column is left
 in the schema for old databases; the application never reads or writes it.
 

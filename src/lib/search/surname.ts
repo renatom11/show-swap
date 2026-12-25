@@ -10,8 +10,10 @@ import { BRANDS } from "./words";
 const NO_NAME = new Set(`${BRANDS} vintage graded raw slab signed psa bgs cgc sgc mint rookie rookies auto patch jersey refractor silver gold red blue green black white orange purple pink young the and vs card cards base set lot no number chrome mosaic optic update traded`.split(" "));
 const JUNIOR = /^(?:jr|sr|ii|iii|iv)$/;
 const LETTERS = /^[a-z]{2,}$/;
-type Named = { name: string; category: string };
-const sport = (c: Named) => isSport(c.category) && gameKey(c.category) !== "non sport";
+type Named = { name: string; category: string; set_name?: string };
+const MAKERS = new Set(BRANDS.split(" ").filter((w) => !/^(?:score|select|stadium|star|sp|ud|leaf|finest)$/.test(w)));
+/** A pasted list says no sport: "1960 Topps Yastrzemski rookie #148". Then the maker does. */
+const sport = (c: Named) => (c.category.trim() ? isSport(c.category) && gameKey(c.category) !== "non sport" : tokenize(c.set_name).some((w) => MAKERS.has(w)));
 const nameOf = (c: Named) => { const t = tokenize(c.name); while (t.length > 1 && JUNIOR.test(t[t.length - 1])) t.pop(); return t; };
 
 /** The surname in a search, and the search without the names before it. `found`: cards that have all of it, which show where the name ends. */

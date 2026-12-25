@@ -62,8 +62,8 @@ function nearest(typed: string, words: Iterable<string>): { at: number; words: s
 /** On a label or a price tag and in no name. */
 const LABEL = new Set("psa bgs bvg cgc sgc tag hga ace raw gem mint near excellent good poor played graded grade slab nm lp mp hp dmg".split(" "));
 
-/** How a card is kept. Printed on none, and dozens can be there: "raw charizard" is not a search without a result. */
-const KIND = new Set("raw ungraded unslabbed slab slabs slabbed graded single singles loose".split(" "));
+/** How a card is kept, and what few vendors write: "raw charizard" and "luka prizm rookie" are not searches without a result when the card is here without that word. */
+const KIND = new Set("rookie rookies rc rcs raw ungraded unslabbed slab slabs slabbed graded single singles loose".split(" "));
 
 /** What was probably meant by a search that found nothing, or null when there is nothing safe to say. */
 export function meantBy(q: string, scope: Scope): Meant | null {
@@ -157,9 +157,13 @@ export function scopeOf(names: Iterable<string>, rest: Iterable<string>): Pick<S
 
 export type NamedCard = { name: string; set_name: string; variant: string; category: string };
 const kept = new WeakMap<object, Pick<Scope, "names" | "words">>();
-/** meantBy for cards in memory: a vendor's own case, a packing list, a show saved on the phone. `texts`: their search text, in the same order. */
-export function meantAmong(q: string, cards: readonly NamedCard[], texts: readonly string[]): Meant | null {
+/** The names and words on cards in memory. */
+export function scopeAmong(cards: readonly NamedCard[]): Pick<Scope, "names" | "words"> {
   let scope = kept.get(cards);
   if (!scope) kept.set(cards, (scope = scopeOf(cards.flatMap((c) => [c.name, c.set_name]), cards.flatMap((c) => [c.variant, c.category]))));
-  return meantBy(q, { ...scope, finds: (text) => { const n = searchNeedles(text); return Boolean(n?.length) && texts.some((t) => matchesNeedles(t, n)); } });
+  return scope;
+}
+/** meantBy for cards in memory: a vendor's own case, a packing list, a show saved on the phone. `texts`: their search text, in the same order. */
+export function meantAmong(q: string, cards: readonly NamedCard[], texts: readonly string[]): Meant | null {
+  return meantBy(q, { ...scopeAmong(cards), finds: (text) => { const n = searchNeedles(text); return Boolean(n?.length) && texts.some((t) => matchesNeedles(t, n)); } });
 }

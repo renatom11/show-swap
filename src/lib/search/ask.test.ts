@@ -3,7 +3,7 @@ import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
 import "./all";
 import { askedIn, isQuestion, languageIn, searchFor, understand, type Asking } from "./ask";
 import { cardSearchText } from "@/lib/db/text";
-import { meantAmong } from "./correct";
+import { meantAmong, scopeAmong } from "./correct";
 import { EN } from "./data/species";
 import { TYPES, typesOf } from "./data/pokemon-types";
 import { EITHER, matchesNeedles, searchNeedles } from "./match";
@@ -20,7 +20,7 @@ const vendors = [["The Ortegas", "D09"], ["Old Rod Vintage", "B07"], ["Vintage V
 const card = (name: string, category = "Pokemon", set_name = "Base Set", variant = "") => ({ name, category, set_name, variant, card_number: "", year: 1999, grader: "", grade: "", condition: "", cert_number: "" });
 const cards = [card("Charizard"), card("Gyarados"), card("Pikachu", "Pokemon", "Jungle", "Japanese"), card("Pikachu", "Pokemon", "Jungle", "1st Edition"), card("Son Goku", "Dragon Ball"), card("Connor Bedard", "Hockey"), card("Fire Energy")];
 const texts = cards.map(cardSearchText), finds = (q: string) => { const n = searchNeedles(q); return Boolean(n?.length) && texts.some((t) => matchesNeedles(t, n)); };
-const at: Asking = { place: (q) => readPlace(q, map, vendors), finds, meant: (q) => meantAmong(q, cards, texts), has: (t) => cards.some((c) => isOfType(c.name, letterOf(t))), kinds: ["Pokemon", "Hockey"], vendors };
+const at: Asking = { place: (q) => readPlace(q, map, vendors), finds, meant: (q) => meantAmong(q, cards, texts), has: (t) => cards.some((c) => isOfType(c.name, letterOf(t))), kinds: ["Pokemon", "Hockey"], names: scopeAmong(cards).names, vendors };
 const ask = (q: string) => understand(q, finds(q), at);
 /** What a person gets, without the words it came from. */
 const shown = (q: string) => { const u = ask(q); return { spot: u.spot, words: u.spot ? "" : u.meant?.found ? u.meant.q.toLowerCase() : u.words.toLowerCase(), wishes: u.wishes, lost: u.lost }; };
@@ -166,6 +166,36 @@ describe("Pokemon by type", () => {
     expect(ask("water")).toMatchObject({ words: "", wishes: { type: "water" } });
     expect(ask("bug").wishes).toBeNull();
     expect(ask("water type under $10")).toMatchObject({ words: "", wishes: { type: "water", max: 10, buy: true } });
+  });
+});
+
+describe("the kinds of Pokemon, said another way", () => {
+  it("in whatever order", () => {
+    for (const q of ["pokemon water", "water pokemon", "cards water", "pokemon cards water"]) expect(ask(q), q).toMatchObject({ words: "", wishes: { type: "water" } });
+  });
+  it("and two of them", () => {
+    for (const q of ["water or fire", "water, fire pokemon", "pokemon water and fire"]) expect(ask(q), q).toMatchObject({ words: "", wishes: { type: "water" }, types: ["water", "fire"], lost: false });
+    expect(ask("fire or bug")).toMatchObject({ wishes: { type: "fire" } });
+    expect(ask("fire or bug").types).toBeUndefined();
+    expect(ask("Charizard or fire").types).toBeUndefined();
+  });
+});
+
+describe("the last thing tried: a name that is here", () => {
+  it.each([
+    ["Charizard, what can I get for 30 dollars?", { words: "Charizard", wishes: { max: 30 } }], ["she is turning 9 and loves Pikachu", { words: "Pikachu" }], ["My granddaughter is turning 9 and she is crazy about Pikachu and Charizard", { any: ["Pikachu", "Charizard"] }],
+    ["what would a Gyarados cost me", { words: "Gyarados" }], ["Son Goku is what he wants", { words: "Son Goku" }],
+  ])("%s", (q, right) => { expect(ask(q)).toMatchObject({ ...right, lost: false }); });
+  it("says that only the name was used", () => {
+    expect(ask("what would a Gyarados cost me").named).toBe(true);
+    expect(ask("Gyarados").named).toBeUndefined();
+  });
+  it("only offers a name that is a word too, or when the rest is no talk", () => {
+    const more = [...cards, card("Mew"), card("Lance"), card("Will")], text = more.map(cardSearchText), has = (s: string) => { const n = searchNeedles(s); return Boolean(n?.length) && text.some((t) => matchesNeedles(t, n)); };
+    const there = (q: string) => understand(q, has(q), { ...at, finds: has, meant: (s) => meantAmong(s, more, text), names: scopeAmong(more).names });
+    for (const [q, n] of [["she wants a Mew so what about it", "mew"], ["what about Lance then maybe", "lance"], ["charizard shadowless psa 3", "charizard"]]) { expect(there(q).named, q).toBeUndefined(); expect(there(q).maybe, q).toEqual([n]); }
+    // Whole words, and names that are here.
+    for (const q of ["the mewling thing she wants", "freelance work for me", "Blastoise, what can I get for 30 dollars?"]) { expect(there(q).named, q).toBeUndefined(); expect(there(q).maybe, q).toBeUndefined(); }
   });
 });
 

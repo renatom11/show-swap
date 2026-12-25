@@ -7,8 +7,8 @@ import { CardTile } from "@/components/CardTile";
 import { NotThePrice } from "@/components/MarketValue";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
-import { AtTable, BoxLines, EachAlone, FEW_OF_WORD, TypeFirst, TypeLine } from "@/components/search/Beside";
-import { Instead } from "@/components/search/Instead";
+import { AtTable, BoxLines, EachAlone, typeOnTop, TypeFirst, TypeLine } from "@/components/search/Beside";
+import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
@@ -19,7 +19,7 @@ import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
 import type { Place } from "@/lib/search/place";
-import { typeIn } from "@/lib/search/types";
+import { typeIn, type PokemonType } from "@/lib/search/types";
 import { moneyWish, wishWords } from "@/lib/search/wishes";
 import { one } from "../_lib/form";
 
@@ -59,7 +59,8 @@ export default async function SearchPage({ searchParams }: Props) {
   const language = found.length || noCard ? null : languageIn(asked.words);
   const noLanguage = language && (language.rest ? `No “${language.rest}” at an upcoming show is marked as ${language.name}` : `No vendor at an upcoming show has marked a card as ${language.name}`);
   const type = found.length && !wishes && typed ? typeIn(typed) : null;
-  const typeCount = type && !type.q && found.reduce((n, f) => n + f.matches, 0) <= FEW_OF_WORD ? listShowsOnly({ upcoming: true, today }).reduce((n, s) => n + countType(s.id, type.type, true), 0) : 0;
+  const countKind = (t: PokemonType) => listShowsOnly({ upcoming: true, today }).reduce((n, s) => n + countType(s.id, t, true), 0);
+  const kindCount = type && !type.q ? countKind(type.type) : 0, typeCount = typeOnTop(found.reduce((n, f) => n + f.matches, 0), kindCount) ? kindCount : 0;
   const boxesAt = new Map(boxes.map((b) => [b.show.id, b])), onlyAt = new Map(only.map((o) => [o.show.id, o]));
   const beside = (show: { id: number; slug: string }) => {
     const b = boxesAt.get(show.id), o = onlyAt.get(show.id), base = `/shows/${show.slug}`;
@@ -115,11 +116,12 @@ export default async function SearchPage({ searchParams }: Props) {
           <p id="found" className="mt-5 font-bold tabular-nums">
             {plural(total, "card")} for {wishes ? about : <>“{about}”</>} at {plural(found.length, "show")}
           </p>
-          {wishes ? <p className="leading-snug" data-wish>Showing <b>{wished}</b>.{moneyWish(wishes) && " The figure comes from a price site or the vendor’s own file. The vendor names the price."}{wishes.type && " By the types in the games. A card can show another one."} <Link href={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} className={LINK}>Only “{typed}”</Link></p>
-            : meant && !table && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
+          {wishes ? <p className="leading-snug" data-wish>Showing <b>{wished}</b>.{moneyWish(wishes) && " The figure comes from a price site or the vendor’s own file. The vendor names the price."}{wishes.type && " By the types in the games. A card can show another one."}{asked.named && ONLY_NAMED} <Link href={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} className={LINK}>Only “{typed}”</Link></p>
+            : (meant || asked.named) && !table && <Instead q={typed} meant={meant?.q ?? asked.words} named={asked.named} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
           {table && <AtTable vendor={table} what={asked.words && properLabel(q)} elsewhere={elsewhere} href={`${ROUTES.search}?q=${encodeURIComponent(asked.words ? q : about)}`} />}
           {asked.any && <EachAlone parts={asked.any} href={(one) => `${ROUTES.search}?q=${encodeURIComponent(one)}`} />}
           {typeCount > 0 && <TypeFirst type={type!.type} count={typeCount} href={`${ROUTES.search}?q=${type!.type}+type`} />}
+          {asked.types?.slice(1).map((t) => <TypeFirst key={t} type={t} count={countKind(t)} href={`${ROUTES.search}?q=${t}+type`} />)}
           {!(wishes && moneyWish(wishes)) && results.some((r) => values[r.id]) && <NotThePrice className="mt-3 mb-0!" />}
           <div className="mt-4 space-y-10">
             {found.map(({ entries, matches }) => {
@@ -178,6 +180,7 @@ export default async function SearchPage({ searchParams }: Props) {
       {q && results.length === 0 && !spot && (
         <div id="found"><SayAloud at="found" text={lost ? `Nothing here for “${typed}”.` : noLanguage ? `${noLanguage}.` : `Nobody has listed “${about}” at an upcoming show.`} /><EmptyState className="mt-6" title={lost ? `Nothing here for “${typed}”` : noLanguage ? noLanguage : wishes && shows.length ? `No card at an upcoming show fits: ${about}` : shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
             <>
+              {!only.length && asked.maybe?.map((n) => <Button key={n} href={`${ROUTES.search}?q=${encodeURIComponent(n)}`}>Show {properLabel(n)}</Button>)}
               {language?.rest && <Button href={`${ROUTES.search}?q=${encodeURIComponent(language.rest)}`}>Search “{language.rest}”</Button>}
               {!noCard && <TellMe q={q} user={user} showId={null} here={`${ROUTES.search}?q=${encodeURIComponent(q)}`} />}
               {shows.length > 0 && <Button href={ROUTES.shows} variant="secondary">Browse shows</Button>}

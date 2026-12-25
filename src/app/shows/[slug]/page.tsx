@@ -13,9 +13,9 @@ import { CardTile } from "@/components/CardTile";
 import { NotThePrice } from "@/components/MarketValue";
 import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
-import { Instead } from "@/components/search/Instead";
+import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
-import { AtTable, BoxLines, EachAlone, FEW_OF_WORD, OnlySurname, TypeFirst, TypeLine } from "@/components/search/Beside";
+import { AtTable, BoxLines, EachAlone, OnlySurname, TypeFirst, TypeLine, typeOnTop } from "@/components/search/Beside";
 import { boxWords, isQuestion, languageIn, searchFor, understand } from "@/lib/search/ask";
 import { typeIn } from "@/lib/search/types";
 import { SearchForm } from "@/components/SearchForm";
@@ -166,7 +166,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const lost = !found.total && !spot && (u.lost || (literal && isQuestion(q)));
   const language = q && !spot && !found.total && phase !== "past" ? languageIn(words) : null;
   // "Water" can be a word on a card, and is a kind of Pokemon.
-  const kindOf = q && found.total > 0 && !wish && !filtered ? typeIn(q) : null, type = kindOf && !kindOf.q && typeAtShow(show.id, kindOf.type) ? kindOf.type : null, typeCount = type && found.total <= FEW_OF_WORD ? countType(show.id, type) : 0;
+  const kindOf = q && found.total > 0 && !wish && !filtered ? typeIn(q) : null, type = kindOf && !kindOf.q && typeAtShow(show.id, kindOf.type) ? kindOf.type : null, kindCount = type ? countType(show.id, type) : 0, typeCount = typeOnTop(found.total, kindCount) ? kindCount : 0;
   const only = q && !spot && !wish && !u.any && !table && !filtered && !lost && wanted === 1 && phase !== "past" ? surnameOnly(show.id, meant?.found ? meant.q : words, found.entries, absent) : null;
   /** What the page is about: as typed, or what is shown instead. */
   const about = meant ? properLabel(meant.q) : words;
@@ -425,13 +425,15 @@ export default async function ShowPage({ params, searchParams }: Props) {
             </div>
             {wish && !shop ? (
               <p className="-mt-2 mb-3 flex flex-wrap items-center gap-x-3 leading-snug" data-wishes>
-                <span className="min-w-0 wrap-anywhere">Showing <b>{[about, ...wishWords(wishes)].filter(Boolean).join(", ")}</b>.</span>
+                <span className="min-w-0 wrap-anywhere">Showing <b>{[about, ...wishWords(wishes)].filter(Boolean).join(", ")}</b>.{u.named && ONLY_NAMED}</span>
                 <Link href={href({ exact: "1" })} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</Link>
               </p>
-            ) : meant?.found && !table && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
+            ) : meant?.found && !table && <Instead q={q} meant={meant.q} named={u.named} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
+            {u.named && u.any && !wish && <Instead q={q} meant={words} named back={href({ exact: "1" })} className="-mt-2 mb-3" />}
             {table && total > 0 && <AtTable vendor={table.name} what={what} elsewhere={elsewhere} href={href({ q: what })} />}
             {u.any && total > 0 && <EachAlone parts={u.any} href={(one) => href({ q: table && !elsewhere ? `${table.name} ${one}` : one })} />}
             {type && typeCount > 0 && <TypeFirst type={type} count={typeCount} href={`${base}?type=${type}`} />}
+            {u.types?.slice(1).map((t) => <TypeFirst key={t} type={t} count={countType(show.id, t)} href={`${base}?type=${t}`} />)}
             {total === 0 && <DigFound found={digs} base={base} none={about} live={phase === "live"} className="mb-4 max-w-2xl" />}
             {!shop && (total > FEW_CARDS || filtered || sort || byTaste) && filterBar}
             {(moneyWish(wishes) || wishes.type || narrow.noYear > 0) && (
@@ -449,6 +451,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   title={shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : narrowed.length ? "Nothing listed here fits all of that" : q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
                     <>
+                      {!only && u.maybe?.map((n) => <Button key={n} href={`${base}?q=${encodeURIComponent(n)}`}>Show {properLabel(n)}</Button>)}
                       {filtered && words && !shop && <Button href={href({ category: "", intent: "", location: "", min: "", max: "", from: "", to: "", graded: "", buy: "", type: "" })}>Search “{about}” without filters</Button>}
                       {language?.rest && <Button href={href({ q: language.rest, exact: "" })}>Search “{language.rest}”</Button>}
                       {q && !filtered && !lost && !shop && phase !== "past" && <TellMe q={meant?.q ?? q} user={user} showId={show.id} here={here} />}
