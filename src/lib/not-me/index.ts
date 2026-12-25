@@ -38,7 +38,7 @@ export interface OtherBooth {
   thanked: boolean;
 }
 /** One of the vendor's own cards that is not in this case. */
-export interface HomeCard { card_id: number; /** Marked "not for sale". */ keep: boolean; name: string; line: string; /** One of their lists it is on: often the name of a box. */ list: string }
+export interface HomeCard { card_id: number; /** Marked "not for sale". */ keep: boolean; name: string; line: string; /** One of their lists it is on: often the name of a box. */ list: string; /** Where their file says it lies, "Bin 12". */ place?: string }
 
 export interface RoomAnswer {
   q: string;
@@ -46,6 +46,8 @@ export interface RoomAnswer {
   meant?: string;
   /** Null: not known, the phone has no signal. */
   home: HomeCard[] | null;
+  /** It was about a place of their own, "bin 12": all of it is in `home`, and the hall was not asked. */
+  own?: true;
   booths: OtherBooth[];
   /** Vendors here who own one that is not at the show. The person can ask them to bring it. */
   apart: OtherBooth[];

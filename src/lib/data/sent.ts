@@ -22,6 +22,7 @@ import { getShowMap } from "./maps";
 import { meantAmongMine, meantAtShow } from "./meant";
 import { notify } from "./notifications";
 import { getShow } from "./shows";
+import { cardsByPlace, shopMarksOf } from "./shop-marks";
 import { sightingsOf } from "./sightings";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { tokenClauses, tx } from "./util";
@@ -39,7 +40,7 @@ const MAX_LATE_MS = 12 * 3600_000;
 /** How long somebody who was sent stands among what needs a vendor now. */
 const EXPECTED_MS = 30 * 60_000;
 const MOST_CARDS = 300;
-const MOST_HOME = 5;
+const MOST_HOME = 5, MOST_THERE = 300;
 
 /** Rows of the demo are always from today: `sent_at` is how many minutes ago, and a thank-you a visitor tries out lasts an hour. */
 const DEMO = "demo";
@@ -67,8 +68,8 @@ function open(userId: number, showId: number): ReturnType<typeof here> {
 // ---------------------------------------------------------------- who has it
 
 /** The vendor's own cards for this question that are not in the case at this show. */
-function atHome(userId: number, showVendorId: number, q: string): HomeCard[] {
-  const t = tokenClauses(q, "c");
+function atHome(userId: number, showVendorId: number, q: string, there: number[]): HomeCard[] {
+  const t = there.length ? { sql: ["c.id IN (SELECT value FROM json_each(?))"], params: [JSON.stringify(there)] } : tokenClauses(q, "c");
   const rows = getDb()
     .prepare(
       `SELECT c.*, COALESCE((SELECT l.name FROM list_cards lc JOIN lists l ON l.id = lc.list_id WHERE lc.card_id = c.id ORDER BY l.id DESC LIMIT 1), '') AS list FROM cards c
@@ -76,8 +77,9 @@ function atHome(userId: number, showVendorId: number, q: string): HomeCard[] {
          AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) AND NOT ${HANDED("c")}
        ORDER BY c.name COLLATE NOCASE, c.id LIMIT ?`,
     )
-    .all(userId, ...t.params, showVendorId, MOST_HOME) as (Card & { list: string })[];
-  return rows.map((c) => ({ card_id: c.id, keep: c.intent === "pc", name: c.name, line: lineOf(c), list: c.list }));
+    .all(userId, ...t.params, showVendorId, there.length ? MOST_THERE : MOST_HOME) as (Card & { list: string })[];
+  const marks = shopMarksOf(userId, rows.map((c) => c.id));
+  return rows.map((c) => ({ card_id: c.id, keep: c.intent === "pc", name: c.name, line: lineOf(c), list: c.list, ...(marks.get(c.id)?.place && { place: marks.get(c.id)!.place }) }));
 }
 
 /** Whose turn it is, for ./not-me: today's sends by this vendor, and by how many others; and who sent this vendor somebody who came. */
@@ -114,7 +116,9 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
   const none: RoomAnswer = { q, home: [], booths: [], apart: [], gone: false, sighting: "" };
   const t = tokenClauses(q, "c");
   if (!t.params.length) return none;
-  const home = atHome(userId, reg.id, q);
+  // "bin 12" asks about their own bins, and nobody else in the hall.
+  const there = cardsByPlace(userId, q), home = atHome(userId, reg.id, q, there);
+  if (there.length) return { ...none, home, own: true };
   if (showPhase(show, at) !== "live") return { ...none, home };
 
   const closed = closedTo(userId);
@@ -141,7 +145,7 @@ export function askedAtTable(userId: number, showId: number, text: string, at: C
     const t = tokenClauses(words, "c");
     return !t.params.length || Boolean(getDb().prepare(`SELECT 1 FROM cards c WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} LIMIT 1`).get(userId, ...t.params));
   };
-  if (own(q) || meantAmongMine(userId, q)?.found) return false;
+  if (own(q) || cardsByPlace(userId, q).length || meantAmongMine(userId, q)?.found) return false;
   return recordTableAsk(userId, showId, q, new Date(ms(at)));
 }
 

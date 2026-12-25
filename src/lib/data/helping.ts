@@ -148,7 +148,7 @@ function answerHold(t: Acting, { ref, say }: HelpTap, tapped: string): void {
   if (say === "yes") confirmReservation(t.owner, r.id);
   else declineReservation(t.owner, r.id);
   // For the two of them, who may have a dozen lines of this card: which one it is.
-  const mark = shopMarksOf(t.owner, [r.card_id]).get(r.card_id), which = [!r.grader && r.condition, mark?.sku, r.at_table && `table ${r.at_table}`, tablesOf(t.reg.booth).length > 0 && mark?.place].filter(Boolean).join(", ");
+  const mark = shopMarksOf(t.owner, [r.card_id]).get(r.card_id), which = [!r.grader && r.condition, mark?.sku, r.at_table && `table ${r.at_table}`, mark?.place].filter(Boolean).join(", ");
   write(t, say, { show_card_id: r.show_card_id, title: `${shortTitle(r)}${which && ` (${which})`}` }, tapped);
 }
 
@@ -270,7 +270,7 @@ export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_nam
   sku?: string;
   /** Which of several tables it is on. "" when the vendor has not said. */
   table?: string;
-  /** What the vendor's file says it lies in, "Binder 1". Only with several tables. */
+  /** What the vendor's file says it lies in, "Binder 1". */
   place?: string;
   /** Why it is the vendor's to decide. "" for everything else. */
   only: string;
@@ -344,7 +344,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
       quantity: e.lent ? 1 : e.quantity, status: e.status, behind: e.location === "behind_case", only: keptBack(t, e, lots.has(e.show_card_id)),
       // A section by price is a price.
       where: place ? placeWords(place.sort === "price" ? { ...place, part: "" } : place, true) : "",
-      ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), ...(tables && { table: e.at_table ?? "" }), ...(tables && marks.get(e.id)?.place && { place: marks.get(e.id)!.place }),
+      ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), ...(tables && { table: e.at_table ?? "" }), ...(marks.get(e.id)?.place && { place: marks.get(e.id)!.place }),
       ...(isSoldCopy(e) && { copy: true }), ...(holds.length > 1 && { holds: holds.length }), ...(e.quantity > 1 && !e.lent && e.held && { aside: e.held }),
       held: held ? (apart.has(held.requester_id) ? "somebody" : held.requester_name) : "", asked: open.filter((r) => r.show_card_id === e.show_card_id && r.status === "pending").length,
     };

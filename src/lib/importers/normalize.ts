@@ -63,6 +63,24 @@ export function parseYear(value: string): number | null {
   return year !== null && year <= new Date().getFullYear() + 1 ? year : null;
 }
 
+/** What stands in a column of years: also "'89", "89", "1989.0" and "96-97". `lone`: "4" is 2004, where a spreadsheet app dropped the 0 of "04". A two-digit year that would be in the future is of the last century. */
+export function yearIn(cell: string, lone: boolean): number | null {
+  const [, short, to] = (cell.length < 13 && /^['’‘`´]?\s?(\d\d?)['’]?(?:\s?[-–/]\s?['’]?(\d\d))?$/.exec(cell)) || [];
+  if (!short || (to ? Number(to) !== (Number(short) + 1) % 100 : short.length === 1 && !lone)) return parseYear(cell); // "12/64" is a card
+  const n = Number(short);
+  return n + (n <= (new Date().getFullYear() + 1) % 100 ? 2000 : 1900);
+}
+/** Nobody knows the year, or nobody said: that is no year we failed to read. */
+export const noYear = (cell: string) => /^(\W*|0+|no|none|unknown|unk|tbd|no year)$/i.test(cell);
+
+const SECTION = /^(pok[eé]mon|football|baseball|basketball|hockey|soccer|sports?|non|magic|mtg|yu|gi|oh|yugioh|one|piece|lorcana|digimon|wrestling|wwe|ufc|golf|racing|nascar|tcg|cards?|stuff|junk|wax|commons?|stars?|rookies?|rcs?|inserts?|vintage|modern|misc|other|bulk|singles?|slabs?|graded|raw|new|old|and|(\d\d)?\d0s|\d0ies)$/i;
+/** A line between the cards of a sheet, "*** BASEBALL 80s ***", "POKEMON", "BIN 12 STARTS HERE", "stuff from Lou". Only asked about a row that says nothing but this. */
+export function isDivider(text: string): boolean {
+  const words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return /^([*=_~#<>.•+|–—-])\1/.test(text) || /^(stuff|cards?|things|lot) from\s/i.test(text) || (words.length > 0 && words.every((w) => SECTION.test(w)) && !/^one$/i.test(words.join("")))
+    || /^(start of |end of )?(bin|box|case|binder|shelf|drawer|row) ?#?(\d{1,4}[a-z]?|[a-z])( (starts?|begins?|ends?)( here)?)?\W*$/i.test(text);
+}
+
 const GRADERS: [RegExp, string][] = [
   [/\bPSA(?:\/DNA)?(?=\b|\d)/i, "PSA"], // "PSA10" too
   [/\b(?:BGS|Beckett)(?=\b|\d)/i, "BGS"],

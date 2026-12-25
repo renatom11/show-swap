@@ -3,8 +3,9 @@ import { isCostHeader, isPriceHeader, mapColumns, normalizeHeader, type Aliases,
 import {
   splitTitle,
   certInNote, clean, datePairs, gradeFromTitle, gradeQualifier, normalizeKeyPart, parseBool, parseCategory, parseCondition, parseGrade, parseIntent,
-  parseMoney, parseQuantity, parseYear, rawCondition, set151, stableHash, tellsCost,
+  isDivider, noYear, parseMoney, parseQuantity, parseYear, rawCondition, set151, stableHash, tellsCost, yearIn,
 } from "./normalize";
+import { placeName } from "@/lib/search/sku";
 import { layoutOf, readPriceCharting } from "./layouts";
 
 type Row = Record<string, string>;
@@ -26,6 +27,9 @@ export interface ParseOptions {
 // Spreadsheet row numbers, recorded by the CSV reader so warnings stay right when blank lines were dropped.
 const rowNumbers = new WeakMap<Row, number>();
 export const setRowNumber = (row: Row, n: number) => void rowNumbers.set(row, n);
+/** Where the file has its headings once more: no cards, and said together with the dividers. */
+const headingRows = new WeakMap<Row[], number[]>();
+export const setHeadingRows = (rows: Row[], at: number[]) => void headingRows.set(rows, at);
 
 /**
  * Cert number first (one physical slab). Platform ids usually name the card, not the copy, so
@@ -42,17 +46,17 @@ export function dedupeKey(c: Omit<ImportedCard, "dedupe_key">, withoutCert = fal
   return `${parts[0]}:${stableHash(parts.map(normalizeKeyPart).join("|"))}`;
 }
 
-const list = (rows: number[]) => (rows.length > 4 ? `rows ${rows.slice(0, 3).join(", ")} and ${(rows.length - 3).toLocaleString("en-US")} more` : `rows ${rows.join(", ")}`);
+const list = (rows: number[]) => (rows.length === 1 ? `row ${rows[0]}` : rows.length > 4 ? `rows ${rows.slice(0, 3).join(", ")} and ${(rows.length - 3).toLocaleString("en-US")} more` : `rows ${rows.join(", ")}`);
 const count = (n: number) => n.toLocaleString("en-US");
 
-/** So many cards are named in one sentence. */
-const NAMED = 60;
+/** So many cards are named in one sentence, and so many different cells. */
+const NAMED = 60, CELLS = 12;
 
 /** Warnings in the order they came up. More than three rows with the same problem are one sentence. */
 class Problems {
-  private readonly all: { kind: string; row: number; text: string; card?: string }[] = [];
-  /** `kind`: the problem in words that go after "12 rows", or "" for one that always stands alone. `card`: named one by one in that sentence too. */
-  add(row: number, kind: string, text: string, card?: string) { this.all.push({ kind, row, text, card }); }
+  private readonly all: { kind: string; row: number; text: string; card?: string; cell?: string }[] = [];
+  /** `kind`: the problem in words that go after "12 rows", or "" for one that always stands alone. `card`: named one by one in that sentence too. `cell`: what stood there, each with its rows. */
+  add(row: number, kind: string, text: string, card?: string, cell?: string) { this.all.push({ kind, row, text, card, cell: cell?.slice(0, 40) }); }
   get flagged() { return this.all.length; }
   sentences(): string[] {
     const by = new Map<string, number[]>();
@@ -63,6 +67,8 @@ class Problems {
       if (!rows || rows.length <= 3) return `Row ${row}${text}`;
       if (said.has(kind)) return [];
       said.add(kind);
+      const cells = [...Map.groupBy(this.all.filter((p) => p.kind === kind && p.cell), (p) => p.cell!)].sort((a, b) => b[1].length - a[1].length);
+      if (cells.length) return `${count(rows.length)} rows ${kind}: ${cells.slice(0, CELLS).map(([cell, at]) => `“${cell}” (${list(at.map((p) => p.row))})`).join(", ")}${cells.length > CELLS ? ` and ${count(cells.length - CELLS)} more` : ""}`;
       const names = [...new Set(this.all.flatMap((p) => (p.kind === kind && p.card ? [p.card] : [])))];
       if (names.length) return `${count(rows.length)} rows ${kind}: ${names.slice(0, NAMED).join(", ")}${names.length > NAMED ? ` and ${count(names.length - NAMED)} more` : ""} (${list(rows)})`;
       return `${count(rows.length)} rows ${kind} (${list(rows)})`;
@@ -122,6 +128,16 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
   const cents = columns.market?.some((h) => rows.some((r) => /^\$?\d+\.\d\d?$/.test(clean(r[h]))));
   const amount = (v: string) => parseMoney(cents && /^\$?\d+\.\d{3,}$/.test(v) ? Number(v.replace("$", "")).toFixed(2) : v);
   const dates = undoDates(rows, columns.number, columns.set);
+  const given = (h: string) => rows.map((r) => clean(r[h])).filter(Boolean);
+  // "YR" was not read before, and nor was "'89": a card that was saved without its year is known by the key it had then.
+  const longYear = (columns.year ?? []).filter((h) => !/\byrs?\b|^years$/.test(normalizeHeader(h)));
+  const lone = (columns.year ?? []).some((h) => given(h).some((v) => parseYear(v) !== null || /^['’]?\d\d$/.test(v)));
+  // A column "BIN" with "$40" or "40.00" in it is what the cards cost to Buy It Now. Then "40" is no bin either.
+  const isMoney = (v: string) => /^[$€£]|^\d[\d,]*\.\d\d$/.test(v);
+  const priced = new Set((columns.place ?? []).filter((h) => { const all = given(h); return all.filter(isMoney).length * 10 > all.length; }));
+  // Lines between the cards say nothing but their name, in a sheet where most rows say more.
+  const says = (row: Row) => headers.some((h) => !columns.name!.includes(h) && row[h]?.trim());
+  const sheet = rows.filter(says).length * 2 > rows.length, dividers: { at: number; text: string }[] = (headingRows.get(rows) ?? []).map((at) => ({ at, text: "" }));
   const bare: ImportedCard[] = []; // "10", and nobody says who graded it
 
   rows.forEach((row, i) => {
@@ -133,6 +149,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     let name = get("name").replace(/\s+/g, " ");
     if (!name) return problems.add(at, "skipped: no card name", " skipped: no card name");
     if (name.length < 60 && /^(grand |sub ?)?totals?\b[^a-z]*(\d+ (cards?|items?))?$/i.test(name)) return; // the sum at the bottom is no card
+    if (sheet && !says(row) && isDivider(name)) return void dividers.push({ at, text: name });
     if (parseBool(get("watchlist"))) return problems.add(at, "skipped: on a watchlist, not owned", ` skipped: ${name} is on a watchlist, not owned`);
     // A sold column holds a yes/no, a price or a date; "no" and "$0.00" mean unsold.
     const isSold = all("sold").some((v) => parseBool(v) ?? (parseMoney(v) !== null || /[1-9]/.test(v)));
@@ -140,7 +157,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
 
     let quantity = parseQuantity(get("quantity"));
     if (quantity === null) {
-      problems.add(at, "have a quantity we could not read, so they count as 1", `: could not read quantity "${get("quantity")}" for ${name}, using 1`);
+      problems.add(at, "have a quantity we could not read, so they count as 1", `: could not read quantity "${get("quantity")}" for ${name}, using 1`, undefined, get("quantity"));
       quantity = 1;
     }
     if (quantity < 1) return problems.add(at, "skipped: quantity 0", ` skipped: ${name} has quantity ${quantity}`);
@@ -181,7 +198,10 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     if (parseBool(variant)) variant = "Foil"; // a column "Foil" that says yes
     const extra = [columns.variant?.filter((h) => /edition/i.test(h)).map((h) => brief(row[h], "variant")).find((v) => /^(1st|first|unlimited|shadowless)\b/i.test(v)) ?? "",
       /^(en(g(lish)?)?|us|)$/i.test(get("language")) ? "" : /^(jp|ja|jpn)$/i.test(get("language")) ? "Japanese" : get("language"), flaw && `(${flaw})`];
-    let year = parseYear(get("year")) ?? parseYear(setName) ?? (options.readTitle ? parseYear(name) : null);
+    const elsewhere = parseYear(setName) ?? (options.readTitle ? parseYear(name) : null);
+    let year = yearIn(get("year"), lone) ?? elsewhere;
+    if (year === null && !noYear(get("year"))) problems.add(at, "have a year we could not read, so those cards have no year", `: could not read the year “${get("year").slice(0, 40)}” for ${name}, so it has no year`, `${name} “${get("year").slice(0, 20)}”`);
+    const yearBefore = parseYear(longYear.map((h) => brief(row[h], "year")).find(Boolean) ?? "") ?? elsewhere;
 
     if (layout?.app === "PriceCharting") {
       const p = readPriceCharting(name, setName);
@@ -230,20 +250,22 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       external_id: get("externalId"),
       dedupe_key: "",
     };
-    const sku = get("sku"), place = get("place");
-    if (sku) card.sku = sku.slice(0, 60);
+    const sku = get("sku");
     // "$40" under "BIN" is a Buy It Now, and no place.
-    if (place && !/^[$€£]|^\d[\d,]*\.\d\d$/.test(place)) card.place = place.replace(/\s+/g, " ").slice(0, 60);
+    const place = [...new Set((columns.place ?? []).flatMap((h) => { const v = brief(row[h], "place"); return !v || isMoney(v) || (priced.has(h) && /^[\d,.]+$/.test(v)) ? [] : [placeName(normalizeHeader(h), v)]; }))].join(", ");
+    if (sku) card.sku = sku.slice(0, 60);
+    if (place) card.place = place.slice(0, 60);
     const skip = options.refine?.(card, row);
     if (skip) return problems.add(at, "", ` skipped: ${name} ${skip}`);
 
     if (card.market_cents === null) {
       const unread = all("market").find((v) => /[1-9]/.test(v));
-      if (unread) problems.add(at, "have a value we could not read, so those cards have no market value", `: could not read the value "${unread.slice(0, 40)}" for ${name}, so it has no market value`);
+      if (unread) problems.add(at, "have a value we could not read, so those cards have no market value", `: could not read the value "${unread.slice(0, 40)}" for ${name}, so it has no market value`, undefined, unread);
     }
 
     // Two rows can share a key (same card in two portfolios). Never lose one.
     const base = dedupeKey(card);
+    if (!card.cert_number && yearBefore !== card.year) { const old = dedupeKey({ ...card, year: yearBefore }); if (old !== base) card.old_key = old; }
     if (card.cert_number) card.bare_key = dedupeKey(card, true);
     const said = () => `${card.name} ${`${card.grader} ${card.grade}`.trim() || card.condition}`.trim();
     const n = (copies.get(base) ?? 0) + 1;
@@ -256,6 +278,11 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     if (other) {
       other.quantity += card.quantity;
       other.market_cents ??= card.market_cents;
+      // Copies in two bins are one entry, and both bins are on it.
+      if (card.place && card.place !== other.place) {
+        const both = [...new Set([other.place, card.place].flatMap((p) => p?.split(", ") ?? []))].join(", ");
+        if (both.length <= 60) other.place = both;
+      }
       return problems.add(at, "match an earlier row, so their quantities were added together", `: ${name} matches an earlier row, quantities were added together`, said());
     }
     card.dedupe_key = n === 1 ? base : `${base}#${n}`;
@@ -266,6 +293,10 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
   });
 
   const warnings = problems.sentences();
+  if (dividers.length) {
+    const said = [...new Set(dividers.map((d) => d.text && `“${d.text}”`))].sort((a, b) => Number(!a) - Number(!b)).map((t) => t || "the headings again"), at = dividers.map((d) => d.at).sort((a, b) => a - b);
+    warnings.push(`${dividers.length === 1 ? "One row is a heading" : `${count(dividers.length)} rows are headings or dividers`} and not saved as ${dividers.length === 1 ? "a card" : "cards"}: ${said.slice(0, CELLS).join(", ")}${said.length > CELLS ? ` and ${count(said.length - CELLS)} more` : ""} (${list(at)})`);
+  }
   const lost = [...dates.values()].filter((d) => !d.now || !answers.dates).length;
   const fixable = [...dates.values()].filter((d) => d.now);
   if (lost) {
@@ -287,11 +318,11 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       options: [...GRADED_BY.map((g) => ({ value: g, label: g })), { value: "", label: "Leave it open" }],
     };
   }
-  const filled = headers.filter((h) => rows.some((r) => r[h] && clean(r[h]))), used = new Set([...Object.values(columns).flat(), ...(options.alsoRead ?? [])]);
+  const filled = headers.filter((h) => rows.some((r) => r[h] && clean(r[h]))), used = new Set([...Object.values(columns).flat().filter((h) => !priced.has(h)), ...(options.alsoRead ?? [])]);
   const unused = filled.filter((h) => !used.has(h) && !isCostHeader(h) && !isPriceHeader(h)), marks = (f: Field) => filled.filter((h) => columns[f]?.includes(h));
   return {
-    cards, warnings, flagged: problems.flagged + lost, ...(question ? { question } : {}),
-    ...(unused.length ? { unused } : {}), ...(columns.sku || columns.place ? { marks: { sku: marks("sku"), place: marks("place") } } : {}),
+    cards, warnings, flagged: problems.flagged + dividers.length + lost, ...(question ? { question } : {}),
+    ...(unused.length ? { unused } : {}), ...(columns.sku || columns.place ? { marks: { sku: marks("sku"), place: marks("place").filter((h) => !priced.has(h)) } } : {}),
   };
 }
 

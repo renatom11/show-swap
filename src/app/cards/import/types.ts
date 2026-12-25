@@ -49,6 +49,8 @@ export interface ImportPreview {
   /** Headings that were used for nothing, and those only the vendor and their helpers see. */
   unused: string[];
   kept: string[];
+  /** What to type to find what lies in one place of theirs, "Bin 12". "" when the file has no places. */
+  find: string;
 }
 
 export interface ImportSaved {

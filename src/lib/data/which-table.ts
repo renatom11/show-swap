@@ -143,7 +143,3 @@ export function sayPlaces(userId: number, showVendorId: number, said: readonly {
     return n;
   });
 }
-
-/** Whether any of their cases names several tables: only then does the import speak of the places in a file. */
-export const hasSeveralTables = (userId: number): boolean =>
-  (getDb().prepare("SELECT booth FROM show_vendors WHERE user_id = ? AND removed_at = ''").all(userId) as { booth: string }[]).some((r) => tablesOf(r.booth).length > 0);

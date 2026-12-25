@@ -1,7 +1,7 @@
 // What a shop's own file says about a card and no visitor may read: its SKU, and the place it is kept in ("Case A", "Binder 2"). For the owner,
 // and for whoever helps at the owner's table. The place also tells which of several tables a card is on (./which-table).
 import { getDb } from "@/lib/db";
-import { askedSku, isSku } from "@/lib/search/sku";
+import { askedPlace, askedSku, isSku, placeWays } from "@/lib/search/sku";
 import { assertActive } from "./standing";
 
 export interface ShopMark { sku: string; place: string }
@@ -24,6 +24,16 @@ export function cardsBySku(ownerId: number, q: string | undefined): number[] {
   if (!asked) return [];
   return (getDb().prepare("SELECT card_id AS id, sku FROM shop_marks WHERE owner_id = ? AND sku <> ''").all(ownerId) as { id: number; sku: string }[]).filter((r) => isSku(r.sku, asked)).map((r) => r.id);
 }
+
+/** Their own cards that lie there, for "bin 12" and "bins 10 to 13". [] for any other search. */
+export function cardsByPlace(ownerId: number, q: string | undefined): number[] {
+  const there = askedPlace(q ?? "");
+  if (!there) return [];
+  return (getDb().prepare("SELECT card_id AS id, place FROM shop_marks WHERE owner_id = ? AND place <> ''").all(ownerId) as { id: number; place: string }[]).filter((r) => there(r.place)).map((r) => r.id);
+}
+/** What this person can type to see what lies in one place, in the words of their file. [] when no file gave a place. */
+export const waysToPlaces = (ownerId: number): string[] =>
+  placeWays((getDb().prepare("SELECT place FROM shop_marks WHERE owner_id = ? AND place <> '' LIMIT 20").all(ownerId) as { place: string }[]).map((r) => r.place));
 
 /** For an import: one statement for all of its cards. Says whether the card is kept in another place now. What a file leaves out stays as it was. */
 export function markKeeper(userId: number): (cardId: number, mark: ShopMark) => boolean {

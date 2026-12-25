@@ -208,6 +208,22 @@ function certRows(owned: ReadonlyMap<string, OwnedRow>, cards: readonly Entry[])
  * until the file has caught up. Anything else would bring the slab back that is gone.
  */
 export function asBefore(userId: number, source: CardSource, cards: readonly ImportedCard[]): ImportedCard[] {
+  return withOldYears(userId, source, asOne(userId, source, cards));
+}
+/** Cards that were saved while their year ("YR", "'89") was not read: each is still that row, and gets its year. */
+function withOldYears(userId: number, source: CardSource, cards: ImportedCard[]): ImportedCard[] {
+  if (!cards.some((c) => c.old_key)) return cards;
+  const rows = rowsByKey(userId, source), taken = new Set(cards.map((c) => c.dedupe_key));
+  const at = Map.groupBy([...rows.values()].filter((r) => !taken.has(r.dedupe_key)), (r) => NUMBERED.exec(r.dedupe_key)?.[1] ?? "");
+  return cards.map((c) => {
+    if (!c.old_key || rows.has(c.dedupe_key)) return c;
+    const free = (at.get(c.old_key) ?? []).filter((r) => !taken.has(r.dedupe_key)), row = free.find((r) => r.year === c.year) ?? free.find((r) => !r.year);
+    if (!row) return c;
+    taken.add(row.dedupe_key);
+    return { ...c, dedupe_key: row.dedupe_key };
+  });
+}
+function asOne(userId: number, source: CardSource, cards: readonly ImportedCard[]): ImportedCard[] {
   if (!cards.some((c) => c.bare_key)) return [...cards];
   const keys = handedKeys(userId, source), sold = soldCopies(userId);
   if (!keys.size && !sold.size) return [...cards];

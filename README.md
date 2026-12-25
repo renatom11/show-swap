@@ -483,6 +483,8 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
   `show_cards.at_table` says which one a card is on; empty is "not said" and reads "E01, E02 or E03, ask there". Read a card's booth with
   `CARD_BOOTH`, never `sv.booth`; whoever writes `show_vendors.booth` calls `settleTables`. A walk has a stop for each table: its number is `stop.id`
   (`stopAt`), and `shopOf` leads back to the vendor. `case_places` remembers "Case A is at E01" for the next file.
+  The place itself (`shop_marks.place`, "Bin 12") needs no second table: its vendor and whoever helps read it on every card, and "bin 12" or "bins 10 to 13"
+  (`askedPlace`, `src/lib/search/sku.ts`) brings what lies there and nothing else, in My cards, at the table and on the page that fills the case.
   Cards without a table are counted at the top of My case and after an import (`noTableYet`); both lead to `/tables`, which also asks about cards that no file gives a place.
 - **A booth that a table has is taken** for the short way, and on every form for accounts younger than three days. There is no proof who stands
   at a booth: the site owner takes a false table down from its report.

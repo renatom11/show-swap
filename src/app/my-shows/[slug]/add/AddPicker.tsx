@@ -16,7 +16,7 @@ export interface AddPickerProps {
   /** Whose ticks these are, on their phone. */
   who: number;
   /** The first of them; `total` says how many there are. None is in the case yet. */
-  cards: (CardTileData & { id: number; value: MarketValueData | null; /** People whose want list matches it, where there are enough of them. */ wantedBy?: number })[];
+  cards: (CardTileData & { id: number; value: MarketValueData | null; /** People whose want list matches it, where there are enough of them. */ wantedBy?: number; /** Where their file says it lies. */ place?: string })[];
   /** Every card that matches the search and is not in the case, shown here or not. */
   total: number;
   /** The search, sent along so "all of them" means the same to the server. */
@@ -114,7 +114,7 @@ export function AddPicker({ showId, who, cards, total, q, listId, graded, byValu
                     </span>
                   }
                   actions={
-                    card.wantedBy ? <Badge tone="trade">Wanted by {card.wantedBy} people</Badge> : undefined
+                    card.wantedBy || card.place ? <>{card.place && <span className="text-sm font-bold wrap-anywhere">{card.place}</span>}{card.wantedBy ? <Badge tone="trade">Wanted by {card.wantedBy} people</Badge> : null}</> : undefined
                   }
                 />
               </label>

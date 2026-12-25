@@ -14,7 +14,7 @@ export const ALIASES: Record<Field, string[]> = {
   category: ["category", "game", "sport", "tcg", "franchise", "product line"],
   set: ["set name", "set", "card set", "expansion", "series", "product set", "brand", "console name"],
   number: ["card number", "card no", "number", "no", "collector number", "num"], // never "item number": eBay's listing
-  year: ["year", "card year", "release year", "season"],
+  year: ["year", "card year", "release year", "season", "yr", "card yr", "years"],
   variant: ["variant", "variation", "variance", "parallel", "finish", "printing", "foil", "edition"],
   condition: ["card condition", "condition", "raw condition", "cond"],
   grade: ["grade", "card grade", "numeric grade", "grade value", "include string"], // the last is PriceCharting's
@@ -38,7 +38,7 @@ export const ALIASES: Record<Field, string[]> = {
   watchlist: ["watchlist", "watch list", "wishlist"],
   // A shop's own marks. Kept for the vendor and their helpers, never shown to visitors (src/lib/data/shop-marks.ts).
   sku: ["sku", "sku number", "stock number", "stock no", "inventory number", "custom label"],
-  place: ["loc", "location", "bin", "case"],
+  place: ["loc", "location", "bin", "case", "box", "binder", "shelf", "drawer", "bin number", "bin no", "box number", "box no", "storage location"],
 };
 
 /** Each "(" up to the next ")" becomes a space. Scans once: a regex is quadratic on a run of "(". */
@@ -91,6 +91,13 @@ export function exactHeadings(cells: string[]): number {
     if (norm) for (const f of Object.keys(ALIASES) as Field[]) if (ALIASES[f].includes(norm)) found.add(f);
   }
   return found.has("name") ? found.size : 0;
+}
+
+/** The heading once more, in the middle of a list: every cell that says something says what stands above it. Costs were taken out of it before it was sent. */
+export function repeats(cells: string[], headings: string[]): boolean {
+  let said = 0;
+  for (const [i, cell] of cells.entries()) if (cell.trim()) { if (normalizeHeader(cell) !== normalizeHeader(headings[i] ?? "")) return false; said++; }
+  return said > 1;
 }
 
 /** "Market Price (As of 2026-12-01)" -> "market price"; "Card #" -> "card number". */

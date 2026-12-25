@@ -331,7 +331,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                     {sent.notes > 0 && `${plural(sent.notes, "note")} ${sent.notes === 1 ? "says" : "say"} what you paid, so ${sent.notes === 1 ? "it stays" : "they stay"} with you too.`}
                   </li>
                 )}
-                {preview.kept.length > 0 && <li><strong>Only you and whoever helps at your table see {preview.kept.map((h) => `“${h}”`).join(" and ")}.</strong></li>}
+                {preview.kept.length > 0 && <li><strong>Only you and whoever helps at your table see {preview.kept.map((h) => `“${h}”`).join(" and ")}.</strong>{preview.find && ` Search “${preview.find}” in My cards or at your table to see what lies there.`}</li>}
                 {unused.length > 0 && <li className="wrap-anywhere">Not used: {unused.map((h) => `“${h}”`).join(", ")}.</li>}
                 {sent?.list && sent.list.prices > 0 && <li><strong>Prices stay with you: ShowSwap shows none.</strong> {plural(sent.list.prices, "line")} had one, and it was left out.</li>}
                 <li>

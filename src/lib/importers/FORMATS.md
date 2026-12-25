@@ -28,5 +28,7 @@ Traps in the real files: PriceCharting counts in pennies and its condition is al
 copies together; TCG Collector's "region" is a language, not a category; Collectr's market price can have four decimals, and its heading says the day.
 
 A shop's own spreadsheet: a condition under "Grade" ("NM", "LP", "Raw NM") is the condition, "SGC 9" stays a grade. `sku` and `place` (Loc,
-Location, Bin, Case) go to `shop_marks`, which only the owner and whoever helps at their table read. An amount under "Bin" is no place. Columns
+Location, Bin, Case) go to `shop_marks`, which only the owner and whoever helps at their table read. A bare
+"12" under "Bin" is "Bin 12"; an amount is no place, and in a column of amounts "40" is none either. A row that only says "POKEMON" or "--- hockey ---", and the
+headings again, are no cards; a name alone is one. "YR" is the year, and "'89", "89" and "4" (for "04") are read as one. Columns
 nothing was done with are in `ImportResult.unused`, and the check names them with the money that was left out.
