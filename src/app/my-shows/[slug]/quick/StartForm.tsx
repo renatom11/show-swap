@@ -11,13 +11,13 @@ import { startAction, type Start, type Started } from "./actions";
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
 /** Booth number, and for somebody without an account the three things an account needs. Nothing typed here is lost when the signal goes. */
-export function StartForm({ slug, signedIn, minPassword, labels, given = { booth: "", name: "" } }: { slug: string; signedIn: boolean; minPassword: number; /** On the show's map. */ labels?: string[]; /** What the invitation says: asked with one question, and to be changed. */ given?: { booth: string; name: string } }) {
+export function StartForm({ slug, signedIn, minPassword, labels, given = { booth: "", name: "" }, booth = "", invite = "" }: { slug: string; signedIn: boolean; minPassword: number; /** On the show's map. */ labels?: string[]; /** What the invitation says: asked with one question, and to be changed. */ given?: { booth: string; name: string }; /** What the field for the number starts with. */ booth?: string; /** The code of that invitation. */ invite?: string }) {
   const router = useRouter();
-  const [v, setV] = useState<Start>({ ...given, email: "", password: "" });
+  const [v, setV] = useState<Start>({ ...given, booth: given.booth || booth, invite, email: "", password: "" });
   const [told, setTold] = useState<Started>({}), [pending, setPending] = useState(false);
   // Another table has their name: from then on what stands in the field is the name they take.
   const [renames, setRenames] = useState(false), ask = isThatYou(given.booth, given.name), [other, setOther] = useState(false), busy = useRef(false);
-  const field = (name: Exclude<keyof Start, "rename">) => ({ name, value: v[name], onChange: (e: { target: { value: string } }) => setV((was) => ({ ...was, [name]: e.target.value })), error: told.field === name ? told.error : undefined });
+  const field = (name: Exclude<keyof Start, "rename" | "invite">) => ({ name, value: v[name], onChange: (e: { target: { value: string } }) => setV((was) => ({ ...was, [name]: e.target.value })), error: told.field === name ? told.error : undefined });
   const go = async (input: Start) => {
     if (busy.current) return;
     busy.current = true;

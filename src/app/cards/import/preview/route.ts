@@ -29,10 +29,13 @@ export async function POST(request: Request): Promise<Response> {
   const twins = req.answers.same === "add" ? new Set<string>() : keys;
   const seen = new Set<string>();
   let fresh = 0;
+  const forCase = { typed: 0, fresh: 0 };
   for (const c of cards) {
     if (seen.has(c.dedupe_key)) continue;
     seen.add(c.dedupe_key);
-    if (isNew(c.dedupe_key) && !handed.has(c.dedupe_key) && !twins.has(c.dedupe_key)) fresh++;
+    const added = isNew(c.dedupe_key) && !handed.has(c.dedupe_key) && !twins.has(c.dedupe_key);
+    if (added) fresh++;
+    if (c.intent !== "pc" && !handed.has(c.dedupe_key)) { forCase.typed++; if (added) forCase.fresh++; }
   }
   const example = cards.find((c) => keys.has(c.dedupe_key));
   const n = keys.size.toLocaleString("en-US");
@@ -56,6 +59,7 @@ export async function POST(request: Request): Promise<Response> {
     newCount: fresh,
     updateCount: seen.size - fresh - handed.size - twins.size,
     sameCount: twins.size,
+    forCase,
     question: question ?? null,
     notInFile: notInFile(owned, cards),
     handedOverCount: handed.size,

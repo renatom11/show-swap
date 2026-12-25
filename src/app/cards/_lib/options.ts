@@ -5,6 +5,8 @@ import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/typ
 export interface ActionResult {
   ok: boolean;
   message: string;
+  /** "Sold it" in My cards: what Undo takes back. */
+  sold?: { id: number; n: number };
 }
 
 export const INTENT_OPTIONS: { value: Intent; label: string; hint: string }[] = [

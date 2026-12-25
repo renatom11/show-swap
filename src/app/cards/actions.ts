@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, noticesForCards, settleNotes, updateCard, whyNothingChecked, withoutValue, type CardInput, type NoValue,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, withoutValue, type CardInput, type NoValue,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -15,6 +15,8 @@ import { refreshPricesLater } from "../_lib/prices";
 import { plural } from "@/components/format";
 import { oneOf, toId, toIds, type ActionResult } from "./_lib/options";
 import { SIGNED_OUT, failure, str } from "./_lib/server";
+import { askedToo, holdEffect } from "@/app/my-shows/_lib/holdWords";
+import { holdsForIds } from "@/app/my-shows/_lib/holds";
 
 function refresh() {
   revalidatePath("/cards", "layout");
@@ -219,6 +221,41 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
   const from = str(form.get("case"), 200);
   if (cardId !== null && /^[a-z0-9-]+$/.test(from)) redirect(`/my-shows/${from}#card-${card.id}`);
   redirect(cardId === null ? "/cards?saved=added" : "/cards?saved=updated");
+}
+
+/** What has to be answered before a card in a case, or one somebody has on hold, is marked sold from My cards. */
+export interface SoldAsk { question: string; effect: string; who: { id: number; name: string }[] }
+/** "Sold it" in My cards. `sure`: the question was answered, with the hold of whoever took it when it was one of them. */
+export async function soldItAction(cardId: number, n: number, saw: number, sure = false, hold?: number): Promise<ActionResult & { ask?: SoldAsk }> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  const id = toId(cardId) ?? 0, many = toId(n) ?? 0;
+  try {
+    const at = sure === true ? null : openEntry(user.id, id);
+    if (at) {
+      const holds = holdsForIds(user.id, [at.show_card_id]), who = many === 1 ? holds.flatMap((h) => h.holders ?? []).slice(0, 4) : [];
+      return { ok: false, message: "", ask: {
+        question: who.length ? "Who took it?" : `${many > 1 ? "They are" : "It is"} in your case at ${at.show}. Mark ${many > 1 ? `${many} of them` : "it"} sold there too?`,
+        effect: who.length ? askedToo(holds) : holdEffect(holds, "sold"), who,
+      } };
+    }
+    sellMine(user.id, id, many, toId(saw) ?? 0, toId(hold));
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  return { ok: true, message: many > 1 ? `${many} marked sold` : "Marked sold", sold: { id, n: many } };
+}
+export async function undoSoldAction(cardId: number, n: number): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  try {
+    unsell(user.id, toId(cardId) ?? 0, toId(n) ?? 1);
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  return { ok: true, message: "Not sold after all. It counts again" };
 }
 
 /** It was marked sold in a case that is gone: the card counts again. */

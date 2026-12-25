@@ -89,7 +89,7 @@ function PutBack({ line, op, showId }: { line: Compared; op: string; showId: num
   return (
     <ActionForm action={useLine(showId, line)} className="mt-2 font-normal">
       <p className="mb-2 wrap-anywhere"><b>{line.booth || "No number"}</b> {line.name}</p>
-      <SubmitButton variant="secondary" name="op" value={`${op} ${line.is ?? 0}`} pendingLabel="One moment…">Put it back</SubmitButton>
+      <SubmitButton variant="secondary" name="op" value={`${op} ${line.is ?? 0} ${line.used ?? 0} ${line.code ?? ""}`} pendingLabel="One moment…">Put it back</SubmitButton>
     </ActionForm>
   );
 }
@@ -128,7 +128,7 @@ function Line({ l, say, showId, base, past, invite }: About & { l: Listed; /** W
       {l.also && <p className="-mt-1 pb-2 text-sm font-semibold text-reserved-fg wrap-anywhere">Also at this booth on your list: {l.also}</p>}
       {on && (
         <div className="-mt-1 pb-2 text-sm wrap-anywhere">
-          {(l.by === "said" || !sameName(l.name, on.name) && !sameName(shopOn(l), on.name)) && <p className="text-muted">{l.by === "said" ? `You said this is ${on.name}` : `${on.name} on ShowSwap`}</p>}
+          {(l.by === "said" || !sameName(l.name, on.name) && !sameName(shopOn(l), on.name)) && <p className="text-muted">{l.used ? `${on.name} joined with your invitation` : l.by === "said" ? `You said this is ${on.name}` : `${on.name} on ShowSwap`}</p>}
           {other && <p className="font-semibold text-reserved-fg">{on.moved && on.booth ? `You moved them to booth ${on.booth}.` : on.booth ? `They typed booth ${on.booth}.` : "They have no booth number on ShowSwap."}</p>}
           {other && !on.moved && !past && <Link href={`${base}/edit/tables?table=${on.id}#table-${on.id}`} className={LINK}>Put the number right<span className="sr-only"> of {on.name}</span></Link>}
           {l.by === "said" && !past && <ActionForm action={act}><SubmitButton variant="ghost" name="op" value="is 0" pendingLabel="One moment…">Not the same vendor</SubmitButton></ActionForm>}

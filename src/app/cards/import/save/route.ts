@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SOURCES, addCardsToList, asBefore, createList, fillSame, listLists, listMyShows, matchImport, noTableYet, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
+import { INTENTS, SOURCES, addCardsToList, asBefore, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, matchImport, noTableYet, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
+import { addUnlessMissing } from "@/app/_lib/missing";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { showPhase } from "@/lib/format";
 import { oneOf, toId } from "../../_lib/options";
@@ -22,19 +23,24 @@ export async function POST(request: Request): Promise<Response> {
   if (result instanceof Response) return result;
   if (result.cards.length === 0) return json({ error: "There are no cards in that file to save." }, 400);
 
-  let saved, filled = 0;
+  // The show they come from, when they have a table there: the same tap puts the cards in its case.
+  const show = getShow(toId(req.body.show) ?? 0), reg = show && getRegistration(req.user.id, show.id), typed = req.body.typed === true;
+  let saved, filled = 0, mine: number[] = [];
   try {
     // A note in a file can be meant for nobody else ("at PSA, back jan"). Buyers read it when the vendor says so.
     let cards = asBefore(req.user.id, result.source, result.cards).map((c) => (req.body.showNotes === true || !c.notes ? c : { ...c, notes: "", file_note: c.notes }));
+    const owned = rowsByKey(req.user.id, result.source), before = new Set([...owned.values()].map((r) => r.id)), here: number[] = [];
     if (req.answers.same !== "add") {
-      const owned = rowsByKey(req.user.id, result.source);
       const keyed = matchImport(owned, cards);
       const { keys, rows } = sameCards(req.user.id, result.source, owned, keyed);
+      here.push(...rows.values());
       filled = fillSame(req.user.id, keyed, rows);
       cards = cards.filter((_, i) => !keys.has(keyed[i].dedupe_key));
     }
     noteSeen(req.user.id);
     saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom);
+    // Every card on a line that was typed. Of a file only what is new: the rest was in My cards, where they left it.
+    if (reg) mine = meantForCase(req.user.id, typed ? [...saved.cardIds, ...here] : saved.cardIds.filter((id) => !before.has(id)));
   } catch (e) {
     return json({ error: failure(e).message }, 400);
   }
@@ -42,9 +48,19 @@ export async function POST(request: Request): Promise<Response> {
   // Look the cards up on the price sources once the vendor has their answer.
   refreshPricesLater(saved.cardIds, true);
 
+  let put: ImportSaved["put"], putError: string | undefined;
+  if (show && mine.length) {
+    try {
+      if (req.body.put === true) put = addUnlessMissing(req.user.id, show.id, mine, "on_floor");
+    } catch (e) {
+      putError = failure(e).message;
+    }
+    if (typed && !put) noteWaiting(req.user.id, show.id, mine);
+  }
+
   const missing = [...noticesForCards(req.user.id, saved.cardIds).values()];
   sawMissing(req.user.id, missing.map((n) => n.id));
-  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, ...(saved.cardIds.length <= MOST_IDS && { ids: saved.cardIds }), sourceLabel: result.app ?? importerLabel(result.source), list: null,
+  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, ...(mine.length <= MOST_IDS && { ids: mine }), put, putError, sourceLabel: result.app ?? importerLabel(result.source), list: null,
     noTable: listMyShows(req.user.id).flatMap((s) => { const cards = showPhase(s) === "past" ? 0 : noTableYet(req.user.id, s.show_vendor_id); return cards ? [{ slug: s.slug, name: s.name, cards }] : []; }),
     leftOut: saved.leftOut.map((l) => ({ id: l.handover_id, title: l.title, where: l.show_name, copies: l.copies })) };
   const listId = toId(req.body.listId);
@@ -66,5 +82,6 @@ export async function POST(request: Request): Promise<Response> {
   }
   revalidatePath("/cards", "layout");
   revalidatePath("/my-shows", "layout");
+  if (put) revalidatePath("/shows", "layout");
   return json(out);
 }

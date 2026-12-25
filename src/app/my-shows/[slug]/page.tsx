@@ -17,7 +17,7 @@ import { Ring } from "@/components/ring/Ask";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, salesKept } from "@/lib/data";
+import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -31,6 +31,7 @@ import { BoothField } from "../_components/BoothField";
 import { SameName } from "@/components/SameName";
 import { FromOrganizer, OrganizerNotes } from "../_components/FromOrganizer";
 import { MoreTools, NowList, ToolRow } from "../_components/CaseTop";
+import { ReadBetter } from "../_components/ReadBetter";
 import { Invitation } from "../_components/Invitation";
 import { JoinForm } from "../_components/JoinForm";
 import { caseCount } from "../_lib/caseCount";
@@ -181,6 +182,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       )}
 
       {toId(first(sp.moved)) && <Notice tone="success" className="mb-4">{plural(toId(first(sp.moved))!, "card")} at the right table now.</Notice>}
+      <ReadBetter found={readAgainFor(user.id)} />
       <SendKept who={user.id} slug={show.slug} />
       {noticed.map((n) => <MissingNote key={n.id} notice={n} named forCase={show.slug} className="mb-4" />)}
 

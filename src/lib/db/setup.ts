@@ -2,6 +2,7 @@
 // better-sqlite3 (local, src/lib/db/index.ts) and Durable Object storage (Cloudflare, src/lib/db/durable.ts).
 // So only plain SQL that both accept: no custom functions, no BEGIN, at most 100 bound values per statement.
 import { DEFAULT_TIMEZONE } from "@/lib/format";
+import { readAgain } from "./read-again";
 import { SCHEMA } from "./schema";
 import { cardSearchText, type SearchableCard } from "./text";
 import { identify, SLOT_VERSION } from "@/lib/sets/identify";
@@ -126,6 +127,7 @@ export function slotWriter(db: Db): (cardId: number, card: SearchableCard) => vo
 export function setUpDb(db: Db): void {
   db.exec(SCHEMA);
   migrate(db);
+  readAgain(db);
   // A server on Cloudflare starts many times a day, and looking for cards that miss something reads all of them.
   const done = `${SLOT_VERSION}.1`, state = db.prepare("SELECT value FROM db_state WHERE key = 'indexed'").get() as { value: string } | undefined;
   if (state?.value === done && newestIsIndexed(db)) return;

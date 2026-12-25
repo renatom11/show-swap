@@ -64,11 +64,11 @@ export async function paperAction(showId: number, _prev: FormState, form: FormDa
 }
 /** One line of it, as it stood on their screen: changed, taken out, put back, or said to be a vendor who has joined. `way` of a line that went puts it back. */
 export async function lineAction(showId: number, booth: string, name: string, _prev: FormState, form: FormData): Promise<FormState> {
-  const seen = { booth: String(booth).slice(0, 200), name: String(name).slice(0, 200) }, op = String(form.get("op") ?? "").slice(0, 400), show = toId(showId) ?? 0, is = /^is (\d{1,15})$/.exec(op), back = /^back (\d{1,3}) (\d{1,15})$/.exec(op);
+  const seen = { booth: String(booth).slice(0, 200), name: String(name).slice(0, 200) }, op = String(form.get("op") ?? "").slice(0, 400), show = toId(showId) ?? 0, is = /^is (\d{1,15})$/.exec(op), back = /^back (\d{1,3}) (\d{1,15})(?: (\d{1,15}) ([0-9a-f]{16})?)?$/.exec(op);
   let went = -1;
   const done = await run(form, (me) => {
     if (is) return sayWhoLineIs(me, show, seen, Number(is[1])), Number(is[1]) ? "Then they count as joined." : "Then they do not count for this line.";
-    if (back) return putLineBack(me, show, { ...seen, is: Number(back[2]) }, Number(back[1])), "The line is back, with everything it said.";
+    if (back) return putLineBack(me, show, { ...seen, is: Number(back[2]), used: Number(back[3] ?? 0), code: back[4] }, Number(back[1])), "The line is back, with everything it said.";
     if (op === "remove") { went = changeLine(me, show, seen, null); return "Taken off your list. Nobody’s table changed."; }
     const swap = op.startsWith("swap ");
     changeLine(me, show, seen, { booth: str(form.get("booth"), 200), name: str(form.get("name"), 400) }, swap ? op.slice(5) : op.startsWith("both ") ? op : "");

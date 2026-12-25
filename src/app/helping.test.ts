@@ -35,7 +35,7 @@ const denied = (_why: string, files: Record<string, string>) => Object.assign(DE
 denied("a card, a list or an import: only who owns it", {
   "app/account/cards.csv/route.ts": "GET",
   "app/my-shows/[slug]/sold.csv/route.ts": "GET",
-  "app/cards/actions.ts": "quickEditCard settleNotesAction bulkIntent bulkAddToList bulkAddToShow bulkDelete refreshMarketValues saveCard removeCard notSoldAction",
+  "app/cards/actions.ts": "quickEditCard settleNotesAction bulkIntent bulkAddToList bulkAddToShow bulkDelete refreshMarketValues saveCard removeCard notSoldAction soldItAction undoSoldAction",
   "app/cards/import/preview/route.ts": "POST",
   "app/cards/import/save/route.ts": "POST",
   "app/cards/lists/actions.ts": "createListAction renameListAction deleteListAction removeFromListAction applyListAtShowAction",
@@ -64,7 +64,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
   "app/my-shows/[slug]/stamp/[showCardId]/code/route.ts": "GET",
   "app/my-shows/[slug]/who/actions.ts": "theyCameAction",
   "app/my-shows/[slug]/who/route.ts": "GET POST",
-  "app/my-shows/actions.ts": "joinShowAction updateBoothAction leaveShowAction sayPlacesAction addCardsAction lastCaseAction applyListAction setCardAction tookInAction tradeBackAction bulkCaseAction removeFromCaseAction",
+  "app/my-shows/actions.ts": "joinShowAction updateBoothAction leaveShowAction sayPlacesAction addCardsAction waitingAction readAgainAction lastCaseAction applyListAction setCardAction tookInAction tradeBackAction bulkCaseAction removeFromCaseAction",
   "app/my-shows/invite-actions.ts": "acceptInviteAction declineInviteAction setInvitesAction",
   "app/shows/[slug]/loops/actions.ts": "loopAction saveOffersAction pauseLoopsAction",
   "app/shows/[slug]/lots/actions.ts": "makeLotAction seekAction splitAction lotAction",

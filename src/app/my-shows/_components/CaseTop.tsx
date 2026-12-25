@@ -1,12 +1,28 @@
 import Link from "@/components/Link";
 import { cx } from "@/components/cx";
 import { WayList } from "@/components/WayList";
+import { SubmitButton } from "@/components/ui";
+import { ActionForm } from "../../cards/_components/ActionForm";
+import { waitingAction } from "../actions";
 import type { NowItem, Tool } from "../[slug]/caseTop";
 
 /** Lines shown before the rest folds away, so the cards stay within reach. */
 const SHOWN = 3;
 
 function Line({ item }: { item: NowItem }) {
+  if (item.puts) {
+    return (
+      <li className="px-3 py-2.5 md:px-4">
+        <ActionForm action={waitingAction.bind(null, item.puts)}>
+          <p className="mb-2 font-bold wrap-anywhere">{item.text}</p>
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton name="op" value="in" pendingLabel="Adding…">Put {item.text.startsWith("1 ") ? "it" : "them"} in my case</SubmitButton>
+            <SubmitButton name="op" value="out" variant="secondary" pendingLabel="One moment…">{item.text.startsWith("1 ") ? "It stays" : "They stay"} out</SubmitButton>
+          </div>
+        </ActionForm>
+      </li>
+    );
+  }
   return (
     <li>
       <Link href={item.href} prefetch={item.person ? false : undefined} className={cx("flex min-h-12 items-center gap-3 px-3 py-1.5 leading-tight md:px-4", item.person ? "bg-primary text-on-primary hover:bg-primary-hover" : "hover:bg-sunken")}>

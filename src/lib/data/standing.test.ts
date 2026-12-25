@@ -54,7 +54,7 @@ may("called by other functions of the data layer, after their own check",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:hideTable", "end-show:dropShow", "reports:putBack",
-  "taken-photos:dropPhotos", "tries:countTry", "which-table:settleTables", "which-table:moveTables", "paper-list:paperFollows", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
+  "taken-photos:dropPhotos", "tries:countTry", "which-table:settleTables", "which-table:moveTables", "paper-list:paperFollows", "paper-list:lineJoined", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
   "case-photo:sweepCasePhotos", "guess:sweepGuesses",
   "selling:sweepSelling", "got-away:sweepAway", "after-show:sweepPastShows",
@@ -70,6 +70,7 @@ may("takes them out of a group of friends", "hunt:leaveHunt");
 may("a page that is read, and says whose turn a table is now", "hunt:getHunt", "hunt:huntOnWalk", "hunt-share:arrange", "hunt-share:shareWalk",
   "best:bestRound", "eyes:eyesForWalk", "handshake:getOverlap", "last-call:getLastCall", "pocket:pocketMine", "walk:getWalk", "walk:walkOverview", "walk:boothsAhead", "walk:reasonsAt", "walk:ownStops", "walk:tablesAhead", "what-now:whatNow");
 may("a plan nobody else ever sees; the one tap that sends a trade is guarded", "trade-up:startTradeUp", "trade-up:keepTradeUp", "trade-up:refusedTradeUp", "trade-up:stopTradeUp", "trade-up:sweepTradeUps");
+may("their own list, which nobody else reads: a line without a code for its invitation gets one", "paper-list:paperOf");
 may("a number for a vendor: no account is asked for, or known", "kids:kidsHunt");
 may("a number without a name, which a paused person does not add to (guess.test.ts); their own list, which nobody else reads; and an end", "guess:giveGuess", "guess:keepGuesses", "guess:uncoverSlab");
 may("called by ./guess and ./leaving after their own check", "covers:writeCovers", "covers:leavingCovers");
@@ -100,7 +101,7 @@ may("throws away a list only they ever saw, or tidies up after a show", "paper-l
 may("called by ./organizer after its own check: a name and a number are closed at a show, or free again", "stops:closeName", "stops:openName");
 
 may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",
-  "copies:sellCopy", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone", "copies:countedOut");
+  "copies:sellCopy", "copies:takeCopy", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone", "copies:countedOut");
 
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);

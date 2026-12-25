@@ -3,8 +3,8 @@
 import { tablesOf } from "@/lib/booths";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 
-/** `booth`: every table of the line, "A4, A5". `name`: the shop first, then what else stood there: a person, "Not paid". `is`: the vendor the organizer said it is (show_vendors.id). */
-export interface PaperLine { booth: string; name: string; is?: number }
+/** `booth`: every table of the line, "A4, A5". `name`: the shop first, then what else stood there: a person, "Not paid". `is`: the vendor it is (show_vendors.id), said by the organizer or by its invitation. `code`: of that invitation. `used`: the account that joined with it. */
+export interface PaperLine { booth: string; name: string; is?: number; code?: string; used?: number }
 export interface OnSite { id: number; name: string; booth: string; cards: number; /** The organizer gave them the number they have now. */ moved?: boolean }
 /** One line, and the vendor it stands for, if one has signed up. `by`: what told so. "booth" only for a line without a name. */
 export interface Compared extends PaperLine { on: OnSite | null; by: "said" | "name" | "booth" | ""; sameBooth: boolean }
@@ -114,13 +114,10 @@ export function shortBooth(booth: string): string {
   const tight = booth.replace(/\s+/g, "");
   return tight.length <= FIELD ? tight : tight.slice(0, FIELD + 1).replace(/[^\p{L}\d][^,&+/-]*$/u, "");
 }
-/** Where a line's own invitation leads: the short way in, with the booth and the shop filled in. Nothing else of the list. */
-export function inviteTo(url: string, l: PaperLine): string {
-  const q = new URLSearchParams(), booth = shortBooth(l.booth), shop = shopOn(l);
-  if (booth) q.set("booth", booth);
-  if (shop) q.set("name", shop);
-  return q.size ? `${url}?${q}` : url;
-}
+/** Where a line's own invitation leads: the short way in, which reads the booth and the shop from the list by this code. Nothing of the list stands in the address. */
+export const inviteTo = (url: string, l: PaperLine): string => (l.code ? `${url}?i=${l.code}` : url);
+/** The booth of an older link (`?booth=`), when it is one, for the field. */
+export const boothIn = (typed: string): string => { const [l] = readPaper(`${typed}\t`); return l && !l.name ? shortBooth(l.booth) : ""; };
 /** "Booth S6, Slab City Hobby. Is that you?" "" when the line says neither. */
 export function isThatYou(booth: string, shop: string): string {
   const said = [booth && `${tablesOf(booth).length ? "Booths" : "Booth"} ${booth}`, shop].filter(Boolean).join(", ");

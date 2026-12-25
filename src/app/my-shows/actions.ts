@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  assertBoothFree, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
+  answerReadAgain, assertBoothFree, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
   lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, sayPlaces, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
@@ -123,6 +123,46 @@ export async function addCardsAction(showId: number, _prev: FormState, form: For
   }
   refresh();
   redirect(target);
+}
+
+/** "9 cards you typed are not in your case yet": they go in, or they stay out. Which ones is read here again. */
+export async function waitingAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  let target = "";
+  try {
+    const show = getShow(toId(showId) ?? 0), reg = show && getRegistration(user.id, show.id), ids = reg ? waitingCards(reg, user.id) : [];
+    if (!show) throw new ValidationError("That show is no longer listed");
+    if (form.get("op") === "in" && ids.length) {
+      const r = addUnlessMissing(user.id, show.id, ids, "on_floor");
+      refreshPricesLater(ids);
+      target = `/my-shows/${show.slug}${!r.notices.length && asksPlaces(user.id, show.id, r.added) ? "/tables" : ""}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}`;
+    }
+    endWaiting(user.id, show.id);
+  } catch (e) {
+    return { error: failure(e).message };
+  }
+  refresh();
+  if (target) redirect(target);
+  return { said: "They stay out of your case" };
+}
+
+/** "6 older cards can be read better", and that some moved to another kind. A yes is to the names that stood on the page. */
+export async function readAgainAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  let n: number;
+  const op = form.get("op");
+  try {
+    const changed = answerReadAgain(user.id, op === "yes" ? "yes" : op === "seen" ? "seen" : "no", form.getAll("card").map(String));
+    // A name that says less beside the card can find what it goes for.
+    refreshPricesLater(changed, true);
+    n = changed.length;
+  } catch (e) {
+    return { error: failure(e).message };
+  }
+  refresh();
+  return { said: op === "yes" ? `${plural(n, "card")} changed` : op === "seen" ? "All right" : "They stay as you wrote them" };
 }
 
 /** "Bring over my last case": what it holds is read here again, not taken from the page. */

@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Notice } from "@/components/ui";
 import { MIN_PASSWORD_LENGTH, getCurrentUser } from "@/lib/auth";
-import { getRegistration, getShowMap, getShowOnly, quickView, wishedHere, myDigBoxes, offByOrganizer } from "@/lib/data";
+import { boothHolder, getRegistration, invitedAs, getShowMap, getShowOnly, quickView, wishedHere, myDigBoxes, offByOrganizer } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
+import { boothIn } from "@/lib/paper-list";
 import { plainText } from "@/lib/plain-text";
 import { one } from "../../../_lib/form";
 import type { RouteProps } from "../../../cards/_lib/options";
@@ -51,16 +52,19 @@ export default async function QuickPage({ params, searchParams }: RouteProps<"sl
     );
   }
   if (!user || !reg) {
-    // An invitation of the organizer's can say which booth and which shop it is for (inviteTo in src/lib/paper-list). It fills in the form and holds nothing.
-    const sp = await searchParams, said = (v: string | string[] | undefined, max: number) => plainText(one(v)).replace(/\s+/g, " ").trim().slice(0, max), given = { booth: said(sp.booth, 20), name: said(sp.name, 60) };
-    const back = given.booth || given.name ? `${here}?${new URLSearchParams(given)}` : here;
+    // The organizer's invitation for one line of their list: booth and shop come from there, and from the address never a word (src/lib/data/invited.ts).
+    // An older link has the booth in it: that goes in the field while it is free.
+    const sp = await searchParams, code = one(sp.i).slice(0, 16), as = invitedAs(show, code, user?.id), given = as && as !== "used" ? as : { booth: "", name: "" };
+    const older = boothIn(plainText(one(sp.booth)).slice(0, 20)), booth = older && !boothHolder(show.id, older) ? older : "";
+    const back = given.booth || given.name ? `${here}?i=${code}` : booth ? `${here}?${new URLSearchParams({ booth })}` : here;
     return (
       <div className="page-narrow">
         <p className="text-sm"><Link href={`/shows/${show.slug}`} className={LINK}>{show.name}</Link></p>
         <h1 className="type-display text-2xl md:text-4xl">Your table in three minutes</h1>
         <p className="mt-2 mb-2 md:text-lg">{given.booth ? "Ten" : "Your booth number, then ten"} of your cards. {phase === "live" ? "Visitors here find you" : "Visitors can find you"} after the first one.{!given.booth && " Leave the number out if you do not have it yet."}</p>
         <p className="mb-5 text-muted">Your cards are in an app or a spreadsheet? You can bring the file in after this step.</p>
-        <StartForm given={given} labels={getShowMap(show.id)?.booths.map((b) => b.label)} slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
+        {as === "used" && <Notice className="mb-4">Somebody has joined with this link already. Was it you? Then sign in. If not, write to the organizer.</Notice>}
+        <StartForm given={given} booth={booth} invite={given.booth || given.name ? code : ""} labels={getShowMap(show.id)?.booths.map((b) => b.label)} slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
         {!user && <p className="mt-4 text-center">Have an account? <Link href={`${ROUTES.signIn}?next=${encodeURIComponent(back)}`} className={LINK}>Sign in</Link></p>}
       </div>
     );

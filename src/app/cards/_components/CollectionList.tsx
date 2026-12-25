@@ -12,6 +12,7 @@ import type { Card } from "@/lib/types";
 import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, quickEditCard } from "../actions";
 import { sellPickedAction } from "@/app/shows/[slug]/sell/actions";
 import { MissingForValue } from "./MissingForValue";
+import { SoldIt, UndoSold } from "./SoldIt";
 import { wentWords } from "../_lib/went";
 import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, type ActionResult } from "../_lib/options";
 
@@ -124,8 +125,9 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
       {(selected.length > 0 || result) && (
         <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
           {result && (
-            <Notice tone={result.ok ? "success" : "error"} className="flex items-center justify-between gap-3 shadow-case">
-              <span>{result.message}</span>
+            <Notice tone={result.ok ? "success" : "error"} className="flex flex-wrap items-center justify-between gap-x-3 shadow-case">
+              <span className="min-w-0 flex-1 basis-36 wrap-anywhere">{result.message}</span>
+              {result.sold && <UndoSold {...result.sold} onDone={setResult} />}
               <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => setResult(null)}>Dismiss</button>
             </Notice>
           )}
@@ -260,6 +262,7 @@ function QuickEdit({ card, onCancel, onDone }: { card: CollectionCard; onCancel:
         <Button variant="secondary" onClick={onCancel}>Close</Button>
         <Button variant="ghost" href={`/cards/${card.id}`}>All details</Button>
       </div>
+      <SoldIt card={card} onDone={onDone} />
     </form>
   );
 }
