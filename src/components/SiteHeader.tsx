@@ -5,6 +5,7 @@ import { BellIcon, BoothIcon, CardsIcon, InboxIcon, SearchIcon, ShowsIcon, UserI
 import { Logo } from "@/components/Logo";
 import { NavLink } from "@/components/NavLink";
 import { ROUTES } from "@/components/routes";
+import { SignUpButton } from "@/components/SignUpButton";
 import { Button } from "@/components/ui/Button";
 
 export interface SiteHeaderProps {
@@ -84,7 +85,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
               <>
                 {/* On a phone this lives in the tab bar. */}
                 <span className="hidden md:block"><Button href={ROUTES.signIn} variant="ghost" size="sm" className="no-underline!">Sign in</Button></span>
-                <Button href={ROUTES.signUp} size="sm" className="min-h-[min(2.5rem,56px)]! text-[min(0.875rem,4.6vw)]! whitespace-nowrap">Sign up</Button>
+                <SignUpButton />
               </>
             )}
           </div>

@@ -120,7 +120,7 @@ export default async function Home({ searchParams }: Props) {
           )}
         >
           <p>Opt your show in, and vendors add themselves with their booth numbers. You get a page to share and this sign for the door.</p>
-          <p>Afterwards you see what people looked for and nobody had. That tells you who to invite next time.</p>
+          <p>Afterwards you see what people looked for and nobody had. That tells you what your next tables should bring.</p>
         </Person>
       </div>
 

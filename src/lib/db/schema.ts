@@ -163,6 +163,13 @@ CREATE TABLE IF NOT EXISTS organizer_notes (
   at      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS organizer_notes_show ON organizer_notes(show_id, day);
+-- The organizer's own list of tables, for their eyes only (src/lib/data/paper-list.ts). Never read for a page somebody else can open.
+CREATE TABLE IF NOT EXISTS paper_lists (
+  show_id INTEGER PRIMARY KEY REFERENCES shows(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  lines   TEXT NOT NULL,                     -- JSON: [[booth, name], ...]
+  at      TEXT NOT NULL
+);
 
 -- "Your table in three minutes": which card came of which line on the phone, so that a line sent twice is one card (src/lib/data/quick.ts).
 -- One row per table and not per card: ten cards are ten updates of it, and no index to write.
