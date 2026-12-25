@@ -80,7 +80,7 @@ export class Outbox {
     };
   };
 
-  tick = (cardIds: readonly number[], what: PackDo | ((cardId: number) => PackDo), /** Of a row with several copies. */ copies?: { n?: number; held?: Held }) => {
+  tick = (cardIds: readonly number[], what: PackDo | ((cardId: number) => PackDo), /** Of a row with several copies. */ copies?: { n?: number; held?: Held; took?: number }) => {
     let queue = this.state.queue;
     for (const cardId of cardIds) {
       const clock = Math.max(Date.now(), ...queue.map((t) => t.clock + 1), ...this.state.saved.map((t) => t.clock + 1));

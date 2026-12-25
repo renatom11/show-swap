@@ -36,7 +36,7 @@ export const STATUS_OPTIONS: { value: ShowCardStatus; label: string }[] = [
 ];
 
 export const SOURCE_LABEL: Record<CardSource, string> = {
-  manual: "Added by hand",
+  manual: "Added by you",
   collectr: "Collectr",
   alt: "Alt",
   cardladder: "Card Ladder",

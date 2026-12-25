@@ -13,7 +13,7 @@ import { notSold } from "./kept-sales";
 import { assertNotLent } from "./lent-settle";
 import { settleLoops } from "./loop-settle";
 import { settleMissing } from "./missing-settle";
-import { completeReservation } from "./reservations";
+import { completeReservation, getReservation } from "./reservations";
 import { assertActive } from "./standing";
 import { nowIso, tx } from "./util";
 
@@ -43,8 +43,10 @@ export function sellMine(userId: number, cardId: number, n: number, saw: number,
     const at = openEntry(userId, cardId);
     if (at) {
       if (hold && !db.prepare("SELECT 1 FROM reservations WHERE id = ? AND show_card_id = ? AND status = 'confirmed'").get(hold, at.show_card_id)) throw new ValidationError("That hold has ended. Tap again");
-      if (hold) completeReservation(userId, hold, "sold", true);
-      for (let i = hold ? 1 : 0; i < n; i++) setStatus(userId, at.show_card_id, "sold", undefined, true, undefined, false, true);
+      // As many as were kept for them, and the rest went to others.
+      const theirs = hold ? Math.min(n, getReservation(hold)!.copies) : 0;
+      if (hold) completeReservation(userId, hold, "sold", true, theirs);
+      for (let i = theirs; i < n; i++) setStatus(userId, at.show_card_id, "sold", undefined, true, undefined, false, true);
       return;
     }
     const now = nowIso(), put = db.prepare("INSERT OR REPLACE INTO sales_kept (card_id, show_id, status, at, location, added_at) VALUES (?, NULL, 'sold', ?, 'off_site', ?)");

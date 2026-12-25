@@ -95,6 +95,8 @@ export interface Reservation {
   asked_with: number;
   /** "That wasn't me": the outcome they say was not theirs. */
   not_me: "" | "available" | "sold" | "traded" | "trade";
+  /** How many copies they asked for, and how many it is about: the same while it waits, then how many are kept for them, and at the end how many they took. */
+  asks: number; copies: number;
 }
 export interface Thread {
   id: number; show_id: number | null; show_card_id: number | null; starter_id: number; vendor_id: number; asks: number | null;

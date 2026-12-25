@@ -248,6 +248,13 @@ describe("it stays on the phone", () => {
 describe("bought", () => {
   const zard = { id: 1, key: "syl|raw#raw", name: "Sylveon", line: "Set · #1", label: "Near Mint", v: 7, vendor: "Vee", booth: "A1" }, want = { id: 5, query: "any sylveon", note: "Dana", copies: 1 };
   const AT = Date.parse("2026-12-20T15:00:00Z"), B = "abcdefgh1234", B2 = "abcdefgh5678";
+  it("several in one go: they count as several, end the want, and stand in the copied list", () => {
+    const four = { ...want, copies: 4 }, two = T.buy(start(), zard, { cents: 40_00, want: four, n: 2 }, B, AT), all = T.buy(start(), zard, { cents: 0, want: four, n: 4 }, B, AT);
+    expect([two.bought[0], all.bought[0].ends]).toEqual([expect.not.objectContaining({ ends: true }), true]);
+    expect([T.boughtWords(two, 3), T.stillWanted([four], two, []).map((w) => w.copies), T.stillWanted([four], all, []), T.stillWanted([four], two, [B])[0].copies]).toEqual(["2 bought, 3 left", [2], [], 4]);
+    expect(T.listText(two.bought, []).split("\n")[1]).toMatch(/^2 x Sylveon/);
+    expect(T.cleanBook(JSON.parse(JSON.stringify(T.inMyCards(two, B, 77))))!.bought[0]).toMatchObject({ n: 2, card: 77 });
+  });
   it("counts what was bought, what is left on the list, and the money", () => {
     const b = T.bring(T.buy(start(), zard, { cents: 200_00, want }, B, AT), 1500_00);
     expect(T.boughtWords(b, 59)).toBe("1 bought, 59 left, $1,300 left");
@@ -306,10 +313,13 @@ describe("bought", () => {
     expect(T.stillWanted([{ ...want, copies: 2 }], b, [])).toMatchObject([{ copies: 1 }]);
     expect(T.stillWanted([want], b, [B])).toEqual([want]);
   });
-  it("hands the sender the card, the want and the tap, and no amount", () => {
+  it("hands the sender the card, the want, the tap and how many, and no amount", () => {
     const ticks = readFileSync("src/components/walk/ticks.ts", "utf8");
     expect(ticks).not.toMatch(/told\/|cents|paid\b.*=/);
-    expect(ticks).toContain("body: ({ stop, say, tap, at, buy, want }) => (buy ? { bought: stop, say, tap: buy, want, ageMs: Date.now() - at }");
+    expect(ticks).toContain("body: ({ stop, say, tap, at, buy, want, n }) => (buy ? { bought: stop, say, tap: buy, want, n, ageMs: Date.now() - at }");
+    const add = readFileSync("src/components/walk/add-bought.ts", "utf8"), from = readFileSync("src/components/told/AddBought.tsx", "utf8");
+    expect(add).not.toMatch(/told\/|cents|paid\b.*=/);
+    expect(from).toContain("addBought(who, `/shows/${slug}`, { b, id, at, want, n })");
   });
 });
 

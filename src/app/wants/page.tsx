@@ -9,7 +9,7 @@ import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, Checkbox, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_ALONG, MAX_COPIES, MAX_NOTE, MAX_WANTS, MAX_WANT_LENGTH, alongNotes, copiesFound, getShow, listShowsOnly, listWants, marketValues, myHolds, type MyHold, noteSaid, plainWants, rookieUnsaid, setWords, sightingsOf, wantAnswers, wantLines, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantAnswer, type WantView } from "@/lib/data";
+import { copiesSay, copiesShown, MAX_ALONG, MAX_COPIES, MAX_NOTE, MAX_WANTS, MAX_WANT_LENGTH, alongNotes, copiesFound, getShow, listShowsOnly, listWants, marketValues, myHolds, type MyHold, noteSaid, plainWants, rookieUnsaid, setWords, sightingsOf, wantAnswers, wantLines, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantAnswer, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import type { Show, Want } from "@/lib/types";
@@ -219,7 +219,7 @@ function standing(want: WantView, answer?: WantAnswer): string {
 function WantBody({ want, values, now, seen, answer }: { want: WantView; values: MarketValues; now: string; seen?: Sighting; answer?: WantAnswer }) {
   const kind = want.min_grade ? `Graded ${want.min_grade}${want.min_grade < 10 ? " or better" : ""}` : { any: "", graded: "Graded only", raw: "Raw only" }[want.form];
   const over = want.show !== null && showPhase(want.show, now) === "past";
-  const groups = new Map<number, GlobalCaseEntry[]>(), holds = myHolds(want.user_id);
+  const groups = new Map<number, GlobalCaseEntry[]>(), holds = myHolds(want.user_id), several = copiesShown(want.matches);
   for (const m of want.matches) groups.set(m.show_id, [...(groups.get(m.show_id) ?? []), m]);
   const hidden = want.match_count - want.matches.length;
   return (
@@ -265,11 +265,11 @@ function WantBody({ want, values, now, seen, answer }: { want: WantView; values:
             </div>
             {setWords(want.query, ...entries) && <p className="px-4 pt-3 wrap-anywhere" data-set-unsaid>{setWords(want.query, ...entries)}</p>}
             {showPhase(s, now) === "live" && !over && <CopiesLine count={copiesFound(entries, want.user_id)} slug={s.show_slug} className="m-3" />}
-            {first > 0 && <Matches holds={holds} entries={entries.slice(0, first)} values={values} />}
+            {first > 0 && <Matches several={several} holds={holds} entries={entries.slice(0, first)} values={values} />}
             {rest > 0 && (
               <details className="border-t border-line">
                 <summary className="min-h-11 cursor-pointer px-4 py-2.5 font-bold">{first ? `Show ${rest} more at this show` : `Show ${plural(rest, "match", "matches")}`}</summary>
-                <Matches holds={holds} entries={entries.slice(first)} values={values} />
+                <Matches several={several} holds={holds} entries={entries.slice(first)} values={values} />
               </details>
             )}
           </section>
@@ -297,13 +297,13 @@ function WantBody({ want, values, now, seen, answer }: { want: WantView; values:
   );
 }
 
-function Matches({ entries, values, holds }: { holds: ReadonlyMap<number, MyHold>; entries: GlobalCaseEntry[]; values: MarketValues }) {
+function Matches({ entries, values, holds, several }: { several: ReturnType<typeof copiesShown>; holds: ReadonlyMap<number, MyHold>; entries: GlobalCaseEntry[]; values: MarketValues }) {
   return (
     <ul className="divide-y divide-line">
       {entries.map((e) => (
         <li key={e.show_card_id}>
           <CardRow
-            card={e} value={values[e.id]} location={e.location} status={e.status} mine={holds.get(e.show_card_id)} vendor_name={e.vendor_name} booth={e.booth}
+            card={e} value={values[e.id]} location={e.location} status={e.status} mine={holds.get(e.show_card_id)} vendor_name={e.vendor_name} booth={e.booth} copies={copiesSay(several.get(e.show_card_id))}
             href={`/shows/${e.show_slug}/cards/${e.show_card_id}`}
           />
         </li>

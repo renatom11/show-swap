@@ -49,7 +49,7 @@ export function tradeBack(userId: number, showCardId: number, status: Extract<Sh
   assertActive(userId);
   return tx(() => {
     const e = getCaseEntry(showCardId), came = e && e.vendor_id === userId && e.status === "traded" ? cameFor(userId, [e.id]).get(e.id) : undefined;
-    const back = setStatus(userId, showCardId, status);
+    const back = setStatus(userId, showCardId, status, undefined, false, undefined, false, false, true);
     if (out && came && !getDb().prepare("SELECT 1 FROM show_cards WHERE card_id = ? AND status <> 'available' LIMIT 1").get(came.card_id)) deleteCard(userId, came.card_id);
     return back;
   });

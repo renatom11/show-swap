@@ -3,6 +3,7 @@
 // and nowhere else. No code sends any of it: told.test.ts goes through the files that may touch it. Pure.
 import { agoText } from "@/lib/ago";
 import { formatMoney, todayIso } from "@/lib/format";
+import { MAX_COPIES } from "@/lib/several";
 import { plainText } from "@/lib/plain-text";
 import type { CardLocation, ShowCardStatus } from "@/lib/types";
 
@@ -63,6 +64,10 @@ export interface Buy extends Asked {
   /** The want it was for, and whether that is done with it. */
   want?: number;
   ends?: true;
+  /** Several of it in one go: how many. The amount is for all of them. */
+  n?: number;
+  /** Where it is in My cards, once they have added it. */
+  card?: number;
   /** The want would take another one just as well ("any Sylveon"), and nobody has said yet whether they still look. */
   any?: true;
 }
@@ -165,7 +170,7 @@ function cleanNote(x: unknown): Note | null {
 function cleanBuy(x: unknown): Buy | null {
   const r = x as Partial<Buy> | null;
   if (!r || typeof r !== "object" || typeof r.b !== "string" || !/^[a-z0-9]{12,40}$/.test(r.b) || !whole(r.id) || !whole(r.v) || !moment(r.at) || typeof r.key !== "string" || r.key.length > MAX_KEY) return null;
-  return { ...cleanAsked(r), b: r.b, cents: whole(r.cents) && r.cents <= MAX_CENTS ? r.cents : 0, at: r.at, whom: plain(r.whom, 100), ...(whole(r.want) && { want: r.want }), ...(whole(r.copied) && { copied: r.copied }), ...(r.ends === true && { ends: true }), ...(r.any === true && { any: true }) };
+  return { ...cleanAsked(r), b: r.b, cents: whole(r.cents) && r.cents <= MAX_CENTS ? r.cents : 0, at: r.at, whom: plain(r.whom, 100), ...(whole(r.want) && { want: r.want }), ...(whole(r.copied) && { copied: r.copied }), ...(r.ends === true && { ends: true }), ...(whole(r.n) && r.n > 1 && { n: Math.min(r.n, MAX_COPIES) }), ...(whole(r.card) && r.card > 0 && { card: r.card }), ...(r.any === true && { any: true }) };
 }
 /** What the phone has, without anything that is not ours. */
 export function cleanBook(x: unknown): Book | null {
@@ -226,9 +231,9 @@ export function merge(a: Book, b: Book): Book {
 /** "PSA 10" is no number of a card. */
 const ANY = /\d/, GRADES = /\b(psa|bgs|cgc|sgc|tag|graded|grade)\s*\d+(\.5)?\b/gi;
 /** `want`: which of theirs it was for. One that asks for several is not done with the first. */
-export function buy(book: Book, asked: Asked, o: { cents: number; want?: Wanted }, b: string, at: number): Book {
-  const { want } = o, ends = want !== undefined && want.copies < 2;
-  const it: Buy = { ...asked, b, cents: o.cents, at, whom: want?.note ?? "", ...(want && { want: want.id }), ...(ends && { ends: true as const, ...(!ANY.test(want.query.replace(GRADES, "")) && { any: true as const }) }) };
+export function buy(book: Book, asked: Asked, o: { cents: number; want?: Wanted; n?: number }, b: string, at: number): Book {
+  const { want, n = 1 } = o, ends = want !== undefined && want.copies <= n;
+  const it: Buy = { ...asked, b, cents: o.cents, at, whom: want?.note ?? "", ...(n > 1 && { n }), ...(want && { want: want.id }), ...(ends && { ends: true as const, ...(!ANY.test(want.query.replace(GRADES, "")) && { any: true as const }) }) };
   return cleanBook({ ...book, bought: [it, ...book.bought], done: want && !ends ? book.done : [...new Set([...book.done, asked.key])] })!;
 }
 /** Not bought after all. */
@@ -246,14 +251,18 @@ export const copiedNow = (book: Book): Book => ({ ...book, bought: book.bought.m
 /** Amounts that are on this phone and nowhere else. */
 export const onlyHere = (book: Book): number => book.bought.filter((x) => x.cents > 0 && x.copied !== x.cents).length;
 export const bring = (book: Book, cents: number): Book => ({ ...book, brought: cents });
+/** They added it to My cards. */
+export const inMyCards = (book: Book, b: string, card: number): Book => ({ ...book, bought: book.bought.map((x) => (x.b === b ? { ...x, card } : x)) });
+/** Cards, not purchases: four in one go are four. */
+export const countBought = (rows: readonly Pick<Buy, "n">[]): number => rows.reduce((n, x) => n + (x.n ?? 1), 0);
 /** What they were told last for this very copy: most likely what they paid. */
 export const lastTold = (book: Book, a: Asked): number => book.notes.find((n) => n.said === "number" && isFor(n, a))?.cents ?? 0;
 export const spent = (book: Book): number => book.bought.reduce((n, x) => n + x.cents, 0);
 const money = (cents: number) => (cents < 0 ? `${formatMoney(-cents)} more than you brought` : `${formatMoney(cents)} left`);
 /** "1 bought, 59 left, $1,300 left". `wants`: what is still on their list, as far as the page knows. */
-export const boughtWords = (book: Book, wants: number | null, n = book.bought.length): string => [`${n} bought`, wants === null ? "" : `${wants} left`, book.brought ? money(book.brought - spent(book)) : ""].filter(Boolean).join(", ");
+export const boughtWords = (book: Book, wants: number | null, n = countBought(book.bought)): string => [`${n} bought`, wants === null ? "" : `${wants} left`, book.brought ? money(book.brought - spent(book)) : ""].filter(Boolean).join(", ");
 /** "3 bought, $410 paid, $1,090 left" */
-export const paidWords = (book: Book, n = book.bought.length): string => [`${n} bought`, spent(book) ? `${formatMoney(spent(book))} paid` : "", book.brought ? money(book.brought - spent(book)) : ""].filter(Boolean).join(", ");
+export const paidWords = (book: Book, n = countBought(book.bought)): string => [`${n} bought`, spent(book) ? `${formatMoney(spent(book))} paid` : "", book.brought ? money(book.brought - spent(book)) : ""].filter(Boolean).join(", ");
 /** What the purchases for one person came to, "$400 in all": what each of them owes. "" where there is no amount, or only one, which stands beside its card. */
 export function sumOf(rows: readonly { cents: number }[]): string {
   const priced = rows.filter((r) => r.cents);
@@ -262,7 +271,7 @@ export function sumOf(rows: readonly { cents: number }[]): string {
 /** The wants that are left once the account has heard of every purchase. `heard`: the ones it knows of. */
 export function stillWanted(wants: readonly Wanted[], book: Book, heard: readonly string[]): Wanted[] {
   const news = book.bought.filter((x) => x.want && !heard.includes(x.b));
-  return wants.flatMap((w) => { const n = w.copies - news.filter((x) => x.want === w.id).length; return n > 0 ? [{ ...w, copies: n }] : []; });
+  return wants.flatMap((w) => { const n = w.copies - countBought(news.filter((x) => x.want === w.id)); return n > 0 ? [{ ...w, copies: n }] : []; });
 }
 const cell = (s: string) => { const t = s.replace(/\s+/g, " ").trim(); return /^[=+\-@]/.test(t) ? `'${t}` : t; };
 /** In this order on the page. */
@@ -280,7 +289,7 @@ export const beenAt = (book: Book, bought: readonly Pick<Buy, "v">[] = []): Set<
 export function listText(bought: readonly Omit<Buy, "key">[], wants: readonly Wanted[], been: ReadonlySet<number> = new Set()): string {
   const whoms = [...new Set([...bought.map((x) => x.whom), ...wants.map((w) => w.note)])].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b));
   const rows = whoms.flatMap((who) => [
-    ...bought.filter((x) => x.whom === who).map((x) => [[x.name, x.line.replace(/ · /g, " ")].filter(Boolean).join(" "), x.label, x.vendor, x.booth, x.cents ? (x.cents / 100).toFixed(2) : "", who]),
+    ...bought.filter((x) => x.whom === who).map((x) => [[x.n && `${x.n} x`, x.name, x.line.replace(/ · /g, " ")].filter(Boolean).join(" "), x.label, x.vendor, x.booth, x.cents ? (x.cents / 100).toFixed(2) : "", who]),
     ...wants.filter((w) => w.note === who).map((w) => { const { say, booths } = leftSays(w, been); return [w.copies > 1 ? `${w.query} (${w.copies})` : w.query, "", say, booths, "", who]; }),
   ]);
   return [["Card", "Condition", "Seller", "Booth", "Paid", "Customer"], ...rows].map((r) => r.map(cell).join("\t")).join("\n");

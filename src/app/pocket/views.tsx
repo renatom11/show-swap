@@ -49,6 +49,7 @@ import type { Tick, TickSay } from "@/lib/pocket/names";
 import { aloud } from "@/components/aloud";
 import { CAME_MS, tick, toldCame } from "@/components/walk/ticks";
 import { stopNumber, type PocketCard, type PocketMine, type PocketShow } from "@/lib/pocket/format";
+import { keptOf } from "@/lib/several";
 import { askAt } from "@/lib/booths";
 import { cardsShown, hallLine, isShopName, notHereLine } from "@/lib/tables/hall";
 import { NO_CARDS_TABLE, noCards } from "@/lib/tables/none";
@@ -410,7 +411,8 @@ export function CardView(props: ViewProps & { id: number }) {
           <ToldHere copy={copy} mine={mine} card={card} />
           {!gone && isHere(card) && showPhase(copy.show) === "live" && <AcrossLine side="visitor" />}
           <CopiesLink copy={copy} mine={mine} base={base} id={id} />
-          {hold && !hold.confirmed && <p>You asked them to hold this one. They had not answered when this copy was saved.</p>}
+          {hold?.confirmed && (hold.asks ?? 1) > 1 && <p>{keptOf({ asks: hold.asks!, copies: hold.copies ?? 1 })}.</p>}
+          {hold && !hold.confirmed && <p>You asked them to hold {(hold.asks ?? 1) > 1 ? hold.asks : "this one"}. They had not answered when this copy was saved.</p>}
           {!gone && <NeedsSignal>{card.lot ? "Splitting the lot with others needs" : "Asking for a hold and messaging the vendor need"} signal.{isHere(card) && " Without it, walk over and ask. "}{isHere(card) && showPhase(copy.show) !== "past" && !mine?.behind?.includes(card.show_vendor_id) && <SayLink />}</NeedsSignal>}
         </div>
       </div>

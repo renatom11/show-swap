@@ -18,7 +18,7 @@ import { arrange, crewOf, groupIdOf, hallOf, isWaiting, sharedHits, sharedSets, 
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
 import { getCaseEntries } from "./market";
-import { requestReservation } from "./reservations";
+import { copiesWanted, requestReservation } from "./reservations";
 import { ring } from "./ring";
 import { myBuiltSets, setNames } from "./sets";
 import { getShow } from "./shows";
@@ -258,7 +258,7 @@ export function replyHunt(userId: number, showId: number, showCardId: number, re
     const had = me.replies[showCardId];
     if (had?.[0] === reply && had[1] === look.says) return;
     if (look.says === "gone" && reply === "hold") throw new ValidationError("Your friend says that this card is gone");
-    if (reply === "hold") requestReservation(userId, showCardId);
+    if (reply === "hold") requestReservation(userId, showCardId, "", "", false, false, copiesWanted(userId, showCardId));
     put(userId, showId, "replies", JSON.stringify({ ...me.replies, [showCardId]: [reply, look.says] }));
     resettle(userId, showId, at, hall, "asked");
   });

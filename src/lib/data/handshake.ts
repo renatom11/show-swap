@@ -12,6 +12,7 @@ import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
 import { slotLabel } from "@/lib/sets/checklist";
 import type { Card, CardLocation, CaseEntry, Show, Want } from "@/lib/types";
+import { MAX_TOGETHER } from "@/lib/several";
 import { notBeforeDoors } from "./before-state";
 import { asideOf } from "./copies";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -19,7 +20,7 @@ import { msAt, openTable, openTables, type TableRow } from "./handshake-shown";
 import { assertLoose, lotTag } from "./lot-guard";
 import { getCaseEntries, type MarketValue } from "./market";
 import { ownValues } from "./own-values";
-import { completeReservation, confirmReservation, getMyOpenReservation, MAX_TOGETHER, requestReservation, requestTogether } from "./reservations";
+import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation, requestTogether } from "./reservations";
 import { cardsFilling, getRoom } from "./set-room";
 import { myBuiltSets } from "./sets";
 import { getShow } from "./shows";
@@ -468,7 +469,7 @@ function shownCard(userId: number, tableId: number, showCardId: number, at: Cloc
 }
 /** Every copy there is of it. */
 const heldByOther = (showCardId: number, visitorId: number, copies: number) =>
-  (getDb().prepare("SELECT COUNT(*) AS n FROM reservations WHERE show_card_id = ? AND requester_id <> ? AND status = 'confirmed'").get(showCardId, visitorId) as { n: number }).n >= Math.max(1, copies);
+  (getDb().prepare("SELECT COALESCE(SUM(copies), 0) AS n FROM reservations WHERE show_card_id = ? AND requester_id <> ? AND status = 'confirmed'").get(showCardId, visitorId) as { n: number }).n >= Math.max(1, copies);
 
 /** Hold a card on the list. The visitor asks, as on the card's page; the vendor, who has them in front of them, just does it. */
 export function holdAtTable(userId: number, tableId: number, showCardId: number, at: Clock = new Date()): void {

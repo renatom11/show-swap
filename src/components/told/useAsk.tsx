@@ -8,7 +8,7 @@ import { changeTold, readTold } from "./kept";
 import type { PadProps } from "./Pad";
 
 /** Whose notebook, and of which show. */
-export interface Whose { /** The account, or 0 while nobody is signed in. */ who: number; slug: string; show: { name: string; timezone: string; ends_on: string }; /** By card: the wants of theirs that it is one of. */ wants?: Wants; /** Cards that the account says are bought, on whatever phone that was. */ had?: readonly number[]; /** What a purchase did to their sets, by its tap: one sentence. */ ticked?: Record<string, string> }
+export interface Whose { /** The account, or 0 while nobody is signed in. */ who: number; slug: string; show: { name: string; timezone: string; ends_on: string }; /** By card: the wants of theirs that it is one of. */ wants?: Wants; /** Cards that the account says are bought, on whatever phone that was. */ had?: readonly number[]; /** What a purchase did to their sets, by its tap: one sentence. */ ticked?: Record<string, string>; /** By card: how many a table keeps for them, where that is more than one. */ held?: Readonly<Record<number, number>>; /** Of the purchases the account knows, by tap: where each is in My cards. */ added?: Readonly<Record<string, number | null>> }
 export type Wants = Readonly<Record<number, readonly Wanted[]>>;
 export type PadPart = ComponentType<PadProps>;
 
@@ -18,7 +18,7 @@ const fetchPad = () => (fetched ??= import("@/components/told/Pad").then((m) => 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
 
 export interface Ask { open: (cards: readonly Asked[], note?: Note, /** They have said that it is another one. */ again?: boolean) => void; /** The pad, and a word on how it went. */ ui: ReactNode }
-export function useAsk({ who, slug, show, wants, had }: Whose, brought?: PadPart): Ask {
+export function useAsk({ who, slug, show, wants, had, held }: Whose, brought?: PadPart): Ask {
   const [got, setGot] = useState<PadPart | null>(null);
   const [at, setAt] = useState<{ cards: readonly Asked[]; note?: Note; again?: boolean } | null>(null);
   const [said, setSaid] = useState<{ text: string; back?: Note } | null>(null);
@@ -53,14 +53,14 @@ export function useAsk({ who, slug, show, wants, had }: Whose, brought?: PadPart
           <Pad
             cards={at.cards} note={note} onClose={() => close()}
             onSave={(asked, answer) => close(word(change((b) => (note ? correct(b, note.n, answer) : tell(b, asked, answer, newId(), Date.now()))), "Saved on this phone."))}
-            wantsOf={(card) => wants?.[card] ?? []} toldFor={(asked) => lastTold(readTold(who, slug), asked)}
+            wantsOf={(card) => wants?.[card] ?? []} heldOf={(card) => held?.[card] ?? 0} toldFor={(asked) => lastTold(readTold(who, slug), asked)}
             hadOf={(asked) => !at.again && (had?.includes(asked.id) || readTold(who, slug).bought.some((x) => isFor(x, asked)))}
             onSame={(asked) => close(`${asked.name} was bought already, so it counts once.`)}
-            onBuy={(asked, cents, want) => {
-              const b = newId(), ok = change((book) => buy(book, asked, { cents, want }, b, Date.now()));
+            onBuy={(asked, cents, want, n) => {
+              const b = newId(), ok = change((book) => buy(book, asked, { cents, want, n }, b, Date.now()));
               // To the account goes which card it was and for which want, and nothing else that was written down here.
-              tickBought(who, `/shows/${slug}`, asked.id, "bought", b, want?.id);
-              aloud(`Bought: ${asked.name}.`);
+              tickBought(who, `/shows/${slug}`, asked.id, "bought", b, want?.id, n);
+              aloud(`Bought: ${n > 1 ? `${n} ` : ""}${asked.name}.`);
               // What comes of it stands above the walk, and on the card's page (./Bought): this line may go with its table.
               close(ok ? undefined : "This phone would not keep what you paid, so write it down somewhere else.");
             }}

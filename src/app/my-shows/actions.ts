@@ -232,9 +232,9 @@ function unseenHolds(userId: number, ids: number[], status: ShowCardStatus | und
 
 /**
  * One tap on a card's location or status switch. `sure`: the vendor confirmed what happens to open reservations. Several copies: `saw` is how
- * many the phone showed, `hold` the hold whose copy goes, "aside" for one put aside by hand, or "other" for somebody who had none, `patch.aside` how many are to be put aside, and `went` in the answer the row of the copy that went, for Undo.
+ * many the phone showed, `hold` the hold whose copy goes, "aside" for one put aside by hand, or "other" for somebody who had none, `took` how many they took, `patch.aside` how many are to be put aside, and `went` in the answer the row of the copy that went, for Undo, which says `whole`: all that went in that sale.
  */
-export async function setCardAction(showCardId: number, patch: { location?: string; status?: string; aside?: number }, sure = false, copies?: { saw: number; hold?: number | "aside" | "other" }): Promise<ActionResult & { went?: number }> {
+export async function setCardAction(showCardId: number, patch: { location?: string; status?: string; aside?: number }, sure = false, copies?: { saw: number; hold?: number | "aside" | "other"; took?: number }, whole = false): Promise<ActionResult & { went?: number }> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let went: number | undefined;
@@ -247,8 +247,8 @@ export async function setCardAction(showCardId: number, patch: { location?: stri
     const stop = unseenHolds(user.id, [id], status, sure === true);
     if (stop) return stop;
     if (location) setLocation(user.id, id, location);
-    if (hold && (status === "sold" || status === "traded")) went = completeReservation(user.id, hold, status).show_card_id;
-    else if (status) went = setStatus(user.id, id, status, undefined, false, saw, copies?.hold === "aside", copies?.hold === "other").id;
+    if (hold && (status === "sold" || status === "traded")) went = completeReservation(user.id, hold, status, false, toId(copies?.took)).show_card_id;
+    else if (status) went = setStatus(user.id, id, status, undefined, false, saw, copies?.hold === "aside", copies?.hold === "other", whole === true).id;
   } catch (e) {
     // Another phone was first: this one shows how it is now.
     if (copies) refresh();

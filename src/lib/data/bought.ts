@@ -3,20 +3,27 @@
 // has a place for an amount. And it is nobody else's business: the vendor's card is not marked sold by it, and no vendor, organizer or friend
 // reads any of this. Their own hold on that copy ends with it, and its vendor reads only that they no longer need it held. A want that was bought stays as it is with paused = 2, so that "Undo" brings it back: everything that looks for a want
 // looks for paused = 0. The number comes off the sets they build like one ticked by hand (./sets), so friends who hunt along are not sent for it
-// either. One bought for a want with a note ("For Tom") is not for their own set. Nothing is added to My cards.
+// either. One bought for a want with a note ("For Tom") is not for their own set.
+// Nothing goes into My cards by itself. "Add Lightning Bolt to my cards" puts it there (addBought), without a cert number and without a passport: only
+// whoever sold it can say whose slab it is. Once the vendor has marked it sold to this person, both come along (./handover.ts).
 import { getDb, keptHere } from "@/lib/db";
+import { cleanCopies } from "@/lib/several";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { showPhase, type Clock } from "@/lib/format";
 import { stopAt } from "@/lib/booths";
 import { slotLabel } from "@/lib/sets/checklist";
 import type { LeftAt, LeftIs } from "@/lib/told/told";
 import type { CaseEntry, Want } from "@/lib/types";
+import { deleteCard } from "./cards";
 import { getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { claimDeal, copyFor, isAsAdded, soldTo, type OnTheCard } from "./handover";
+import { countedBySale } from "./hold-want";
 import { isTapId } from "./once";
 import { endBoughtHold, holdAsBefore } from "./reservations";
 import { withdrawSightingAsks } from "./sightings";
 import { tickOwned, tickSlot } from "./sets";
+import { assertActive } from "./standing";
 import { getShow } from "./shows";
 import { nowIso, tx } from "./util";
 import { cardsIn, listedAt, openCases, type Listed } from "./sheets";
@@ -35,6 +42,7 @@ type Took = "" | "copy" | "want" | "paused";
 export interface BoughtRow {
   id: number; user_id: number; tap: string; show_id: number; show_card_id: number; want_id: number | null; took: Took;
   name: string; line: string; label: string; show_vendor_id: number; vendor: string; booth: string; whom: string; at: string; hold: string; /** The numbers it ticked off: "4 9" is #9 in the set 4. */ ticked: string; /** Where they were on their walk, before and after (./walk). */ walk: string;
+  copies: number; /** Where it is in My cards. */ card_id: number | null; facts: string;
 }
 
 const lean = ({ id, query, note, copies }: Want): WantMet => ({ id, query, note, copies });
@@ -80,6 +88,9 @@ export function tickedBy(userId: number, showId: number): Record<string, string>
   }
   return out;
 }
+/** By the tap of each: where it is in My cards, or null. */
+export const addedBy = (userId: number, showId: number): Record<string, number | null> =>
+  Object.fromEntries(keptHere<{ tap: string; card: number | null }>("SELECT tap, card_id AS card FROM bought WHERE user_id = ? AND show_id = ?", userId, showId).map((r) => [r.tap, r.card]));
 /** What they bought at a show, the last first. */
 export const boughtAt = (userId: number, showId: number): BoughtRow[] => getDb().prepare("SELECT * FROM bought WHERE user_id = ? AND show_id = ? ORDER BY at DESC, id DESC").all(userId, showId) as BoughtRow[];
 
@@ -89,22 +100,26 @@ const byTap = (userId: number, tap: string) => getDb().prepare("SELECT * FROM bo
  * They have it. `wantId`: which of their wants it was for; one that is gone, or somebody else's, ends nothing. The same tap twice counts once.
  * `at`: when they tapped, which can be a while ago in a hall without signal, or the day before.
  */
-export function buyIt(userId: number, showCardId: number, o: { tap: string; wantId?: number | null; another?: boolean }, at: Clock = new Date()): void {
+export function buyIt(userId: number, showCardId: number, o: { tap: string; wantId?: number | null; another?: boolean; /** How many. */ n?: number }, at: Clock = new Date()): void {
   if (!isTapId(o.tap)) throw new ValidationError("That tap was not understood");
   if (byTap(userId, o.tap)) return;
   const db = getDb(), e = getCaseEntry(showCardId);
   if (!e) throw new NotFoundError("That card is not listed any more. It is still written down on this phone");
   if (e.vendor_id === userId) throw new NotAllowedError("This is your own card");
-  const { n } = db.prepare("SELECT COUNT(*) AS n FROM bought WHERE user_id = ? AND show_id = ?").get(userId, e.show_id) as { n: number };
-  if (n >= MAX_BOUGHT) throw new ValidationError(`ShowSwap keeps ${MAX_BOUGHT} purchases for one show`);
+  const { rows } = db.prepare("SELECT COUNT(*) AS rows FROM bought WHERE user_id = ? AND show_id = ?").get(userId, e.show_id) as { rows: number };
+  if (rows >= MAX_BOUGHT) throw new ValidationError(`ShowSwap keeps ${MAX_BOUGHT} purchases for one show`);
   const want = o.wantId ? (db.prepare("SELECT * FROM wants WHERE id = ? AND user_id = ? AND paused <> ?").get(o.wantId, userId, WANT_BOUGHT) as Want | undefined) : undefined;
-  const took: Took = !want || o.another ? "" : want.copies > 1 ? "copy" : want.paused ? "paused" : "want";
+  // What the vendor marked sold to them is off the want already (./hold-want.ts): the same copies count once.
+  const n = e.cert_number ? 1 : cleanCopies(o.n ?? 1), sale = want && !o.another ? Math.min(n, countedBySale(userId, want.id, showCardId)) : 0, off = n - sale;
+  const took: Took = !want || o.another || !off ? "" : want.copies > off ? "copy" : want.paused ? "paused" : "want";
+  const facts: Facts = { name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number, year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, ...(off !== 1 && took && { off }), ...(sale && { sale }) };
   const when = new Date(at).toISOString();
   const walk = boughtOnWalk(userId, e, () => tx(() => {
     const hold = endBoughtHold(userId, showCardId, when);
-    db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at, hold, ticked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", when, hold, want?.note ? "" : tickOwned(userId, e.id).map((t) => t.join(" ")).join(","));
-    if (took === "copy") db.prepare("UPDATE wants SET copies = copies - 1, updated_at = ? WHERE id = ?").run(nowIso(), want!.id);
+    db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at, hold, ticked, copies, card_id, facts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", when, hold, want?.note ? "" : tickOwned(userId, e.id).map((t) => t.join(" ")).join(","),
+        n, soldTo(userId, showCardId, when)?.card_id ?? null, JSON.stringify(facts));
+    if (took === "copy") db.prepare("UPDATE wants SET copies = copies - ?, updated_at = ? WHERE id = ?").run(off, nowIso(), want!.id);
     else if (took) {
       // Nobody has to bring one any more.
       withdrawSightingAsks(userId, { wantId: want!.id });
@@ -114,9 +129,36 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
   if (walk) db.prepare("UPDATE bought SET walk = ? WHERE user_id = ? AND tap = ?").run(walk, userId, o.tap);
 }
 
+/** What is printed on it, and what it took off the want: `off` when that is not one, `sale` what the vendor's "Sold" had counted already. */
+type Facts = Omit<OnTheCard, "cert_number" | "image_url"> & { off?: number; sale?: number };
+const factsOf = (row: Pick<BoughtRow, "facts">): Partial<Facts> => { try { return JSON.parse(row.facts || "{}") as Partial<Facts>; } catch { return {}; } };
+
+/** "Add Lightning Bolt to my cards": the card in My cards that it is now. A second tap, here or under Holds, gives the same one. */
+export function addBought(userId: number, tap: string, at: Clock = new Date()): number {
+  assertActive(userId);
+  return tx(() => {
+    const row = byTap(userId, tap), db = getDb();
+    if (!row) throw new NotFoundError("That purchase is not written down any more");
+    if (row.card_id !== null) return row.card_id;
+    const sold = soldTo(userId, row.show_card_id, row.at);
+    let id = sold?.card_id ?? (sold?.deal ? claimDeal(userId, sold.deal, at).card_id : null);
+    if (id === null) {
+      const f = factsOf(row), e = f.name ? null : getCaseEntry(row.show_card_id), c = f.name ? (f as Facts) : e;
+      if (!c) throw new NotFoundError(`${row.name} is not listed any more, so its details are gone. Add it by hand under My cards`);
+      id = copyFor(userId, { ...c, cert_number: "", image_url: "" }, undefined, row.copies);
+    }
+    // Bought twice: the card is this purchase's, and the other one can be added too.
+    db.prepare("UPDATE bought SET card_id = NULL WHERE user_id = ? AND card_id = ?").run(userId, id);
+    db.prepare("UPDATE bought SET card_id = ? WHERE id = ?").run(id, row.id);
+    // They still look for more of it: having this one is no reason to stop (./have-now.ts).
+    if (row.want_id !== null) db.prepare("UPDATE wants SET updated_at = ? WHERE id = ? AND user_id = ? AND paused = 0").run(nowIso(), row.want_id, userId);
+    return id;
+  });
+}
+
 function lookOn(row: BoughtRow): void {
   if (!row.took || row.want_id === null) return;
-  const set = { copy: "copies = copies + 1", want: "paused = 0", paused: "paused = 1" }[row.took];
+  const set = { copy: `copies = copies + ${factsOf(row).off ?? 1}`, want: "paused = 0", paused: "paused = 1" }[row.took];
   // Taken up again by hand in the meantime: then it is as they left it.
   getDb().prepare(`UPDATE wants SET ${set}, updated_at = ? WHERE id = ? AND user_id = ?${row.took === "copy" ? "" : ` AND paused = ${WANT_BOUGHT}`}`).run(nowIso(), row.want_id, row.user_id);
 }
@@ -128,6 +170,8 @@ export function unbuyIt(userId: number, tap: string, at: Clock = new Date()): vo
     lookOn(row);
     if (row.hold) holdAsBefore(userId, row.hold);
     db.prepare("DELETE FROM bought WHERE id = ?").run(row.id);
+    // What they put into My cards for it goes too, unless they have done something with it, or its vendor handed it to them.
+    if (row.card_id !== null && isAsAdded(userId, row.card_id, row.copies) && !db.prepare("SELECT 1 FROM handovers WHERE new_card_id = ? AND status = 'done'").get(row.card_id)) deleteCard(userId, row.card_id);
     // Another copy of it may have been bought as well: then they still have the number.
     const other = db.prepare("SELECT id, whom FROM bought WHERE user_id = ? AND show_card_id = ? ORDER BY whom <> '' LIMIT 1").get(userId, row.show_card_id) as { id: number; whom: string } | undefined;
     if (other && !other.whom && row.ticked) db.prepare("UPDATE bought SET ticked = ? WHERE id = ?").run(row.ticked, other.id);

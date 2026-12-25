@@ -18,12 +18,12 @@ import { closedTo } from "./standing";
 import { cleanIds, nowIso } from "./util";
 
 type Row = Pick<Card, "name" | "grader" | "grade"> & Pick<Show, "starts_on" | "ends_on" | "timezone"> &
-  { id: number; asked_with: number; created_at: string; person: number; status: string; entry: number; location: CardLocation; vendor: string; vendor_id: number; booth: string; show_id: number; slug: string; show: string };
+  { id: number; asks: number; copies: number; asked_with: number; created_at: string; person: number; status: string; entry: number; location: CardLocation; vendor: string; vendor_id: number; booth: string; show_id: number; slug: string; show: string };
 export type HoldNews = "yes" | "no" | "released" | "sold" | "traded" | "out" | "left" | "again";
 
 function rowsOf(where: "r.id" | "r.show_card_id", ids: readonly number[]): Row[] {
   return getDb().prepare(
-    `SELECT c.name, c.grader, c.grade, r.id, r.asked_with, r.created_at, r.requester_id AS person, r.status, sc.id AS entry, sc.location, v.name AS vendor, v.id AS vendor_id, ${CARD_BOOTH} AS booth,
+    `SELECT c.name, c.grader, c.grade, r.id, r.asks, r.copies, r.asked_with, r.created_at, r.requester_id AS person, r.status, sc.id AS entry, sc.location, v.name AS vendor, v.id AS vendor_id, ${CARD_BOOTH} AS booth,
             s.id AS show_id, s.slug, s.name AS show, s.starts_on, s.ends_on, s.timezone
      FROM json_each(?) j CROSS JOIN reservations r ON ${where} = j.value JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
      JOIN shows s ON s.id = sv.show_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
@@ -31,6 +31,8 @@ function rowsOf(where: "r.id" | "r.show_card_id", ids: readonly number[]): Row[]
   ).all(JSON.stringify(cleanIds(ids))) as Row[];
 }
 const titled = (r: Row) => [r.name.trim(), r.grader, r.grade].filter(Boolean).join(" ");
+/** What is kept for them: "Lugia", "4 Lugia", "2 of the 4 Lugia you asked for". Never how many there are. */
+const keptOf = (r: Row) => (r.copies < r.asks ? `${r.copies} of the ${r.asks} ${titled(r)} you asked for` : r.copies > 1 ? `${r.copies} ${titled(r)}` : titled(r));
 const keyFor = (r: Pick<Row, "id" | "created_at" | "show_id">) => `hold:${rowKey(r)}:show:${r.show_id}:`;
 
 /** Copies of the same card at the show that this person could have instead. */
@@ -41,11 +43,11 @@ function others(r: Row): number {
 }
 
 function words(r: Row, how: HoldNews): { text: string; href: string } {
-  const it = titled(r), had = r.status === "confirmed", card = `/shows/${r.slug}/cards/${r.entry}`;
+  const it = titled(r), got = keptOf(r), had = r.status === "confirmed", card = `/shows/${r.slug}/cards/${r.entry}`;
   const was = had ? `${r.vendor} was holding ${it} for you at ${r.show}.` : `You asked ${r.vendor} to hold ${it} at ${r.show}.`, so = had ? "so your hold has ended." : "so nobody is holding it for you.";
   switch (how) {
-    case "yes": return { text: `${r.vendor} is holding ${it} for you: ${whereWhen(r.show, r)}.${r.location === "off_site" && showPhase(r) === "live" ? " It is not at the show now, so message them before you walk over." : ""}`, href: card };
-    case "again": return { text: had ? `${r.vendor} is holding ${it} for you after all: ${whereWhen(r.show, r)}.` : `${it} is not gone after all. ${r.vendor} has your question about it again: ${whereWhen(r.show, r)}.`, href: card };
+    case "yes": return { text: `${r.vendor} is holding ${got} for you: ${whereWhen(r.show, r)}.${r.location === "off_site" && showPhase(r) === "live" ? " It is not at the show now, so message them before you walk over." : ""}`, href: card };
+    case "again": return { text: had ? `${r.vendor} is holding ${got} for you after all: ${whereWhen(r.show, r)}.` : `${it} is not gone after all. ${r.vendor} has your question about it again: ${whereWhen(r.show, r)}.`, href: card };
     case "no": return { text: `${r.vendor} can’t hold ${it} for you: ${whereWhen(r.show, r)}.`, href: card };
     case "released": return { text: `${was} They have let it go, ${so}`, href: card };
     case "out": return { text: `${was} It is no longer in their case, ${so}`, href: "/reservations" };
@@ -64,7 +66,7 @@ export function forgetKey(person: number, key: string): void {
 }
 const keyTogether = (r: Pick<Row, "asked_with" | "show_id">) => `hold:with:${r.asked_with}:show:${r.show_id}:`;
 const both = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
-const held = (rows: Row[]) => `${rows[0].vendor} is holding ${both(rows.map(titled))} for you: ${whereWhen(rows[0].show, rows[0])}.`;
+const held = (rows: Row[]) => `${rows[0].vendor} is holding ${both(rows.map(keptOf))} for you: ${whereWhen(rows[0].show, rows[0])}.`;
 /** One answer to a request for several cards: one alert, with what they hold and what they can't. */
 export function tellTogether(yes: readonly number[], no: readonly number[]): void {
   const can = rowsOf("r.id", yes), not = rowsOf("r.id", no), [r] = [...can, ...not];
@@ -133,7 +135,7 @@ export function holdsBack(showCardIds: readonly number[], first = 0): void {
   const db = getDb(), now = nowIso();
   for (const entry of showCardIds) {
     const rows = db.prepare(
-      `SELECT r.id, r.was, r.status, r.outcome, r.requester_id AS person, sv.user_id AS vendor, s.starts_on, s.ends_on, s.timezone, MAX(c.quantity, 1) AS copies, sc.lent, sc.held
+      `SELECT r.id, r.was, r.status, r.outcome, r.asks, r.copies AS n, r.kept, r.requester_id AS person, sv.user_id AS vendor, s.starts_on, s.ends_on, s.timezone, MAX(c.quantity, 1) AS copies, sc.lent, sc.held
        FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
        WHERE r.show_card_id = ? AND r.was <> '' AND r.status IN ('completed','declined') AND sc.status IN ('available','reserved')
          AND NOT EXISTS (SELECT 1 FROM reservations o WHERE o.show_card_id = r.show_card_id AND o.requester_id = r.requester_id AND o.status IN ('pending','confirmed'))
@@ -141,19 +143,31 @@ export function holdsBack(showCardIds: readonly number[], first = 0): void {
          AND NOT EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.reservation_id = r.id AND t.status <> 'accepted')
          AND NOT EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.reservation_id = r.id AND l.status <> 'agreed')
        ORDER BY r.id = ? DESC, r.updated_at DESC, r.was = 'confirmed' DESC, r.id`,
-    ).all(entry, first) as (Pick<Show, "starts_on" | "ends_on" | "timezone"> & { id: number; was: "pending" | "confirmed"; status: string; outcome: string; person: number; vendor: number; copies: number; lent: number; held: number })[];
-    if (!rows.length) continue;
-    const several = rows[0].copies > 1 && !rows[0].lent, most = several ? rows[0].copies - rows[0].held : 1, back = new Set<number>();
-    let holds = (db.prepare("SELECT COUNT(*) AS n FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").get(entry) as { n: number }).n;
+    ).all(entry, first) as (Pick<Show, "starts_on" | "ends_on" | "timezone"> & { id: number; was: "pending" | "confirmed"; status: string; outcome: string; asks: number; n: number; kept: number; person: number; vendor: number; copies: number; lent: number; held: number })[];
+    // Kept for fewer because there were fewer: that hold goes on, and can have its own again.
+    const less = db.prepare("SELECT id, copies AS n, kept FROM reservations WHERE show_card_id = ? AND status = 'confirmed' AND kept > copies ORDER BY id").all(entry) as { id: number; n: number; kept: number }[];
+    const line = rows[0] ?? (less.length ? db.prepare("SELECT MAX(c.quantity, 1) AS copies, sc.lent, sc.held FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND sc.status IN ('available','reserved')").get(entry) as { copies: number; lent: number; held: number } | undefined : undefined);
+    if (!line) continue;
+    const several = line.copies > 1 && !line.lent, most = several ? line.copies - line.held : 1, back = new Set<number>();
+    let holds = (db.prepare("SELECT COALESCE(SUM(copies), 0) AS n FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").get(entry) as { n: number }).n;
     for (const r of rows) {
       if (showPhase(r) === "past" || back.has(r.person) || closedTo(r.person).has(r.vendor) || closedTo(r.vendor).has(r.person)) continue;
       if (r.was === "confirmed" && holds >= most) continue;
-      if (r.was === "confirmed") holds++;
+      // As many as were kept for them, if there are as many again.
+      const n = r.was === "confirmed" ? Math.min(r.kept || r.n, most - holds) : r.asks;
+      if (r.was === "confirmed") holds += n;
       back.add(r.person);
-      db.prepare("UPDATE reservations SET status = ?, was = '', outcome = '', updated_at = ? WHERE id = ?").run(r.was, now, r.id);
+      db.prepare("UPDATE reservations SET status = ?, was = '', outcome = '', copies = ?, updated_at = ? WHERE id = ?").run(r.was, n, now, r.id);
       if (r.was === "confirmed") ringHold(r.person, r.id);
       // Whoever was marked as the buyer was told nothing, so there is nothing to put right.
       if (!r.outcome) tellHold(r.id, "again");
+    }
+    for (const r of less) {
+      const n = Math.min(r.kept - r.n, most - holds);
+      if (n < 1) continue;
+      holds += n;
+      db.prepare("UPDATE reservations SET copies = copies + ? WHERE id = ?").run(n, r.id);
+      tellHold(r.id, "yes");
     }
     // Of several copies another may be undone next, and then the others get theirs.
     if (!several) db.prepare("UPDATE reservations SET was = '' WHERE show_card_id = ? AND was <> ''").run(entry);

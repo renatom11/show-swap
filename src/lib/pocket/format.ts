@@ -248,7 +248,7 @@ export interface MineDone { show_vendor_id: number; /** As `stop` of a MineStop.
 export const stopNumber = (s: MineStop | MineDone): number => ("items" in s ? s.stop : s.id) ?? s.show_vendor_id;
 /** A person's walk, holds and want list at one show. Private: it has its own address, its own cache and never goes near the public copy. */
 /** `with`: the request it came with, where several cards were asked for together. Missing in copies from before. */
-export interface MineHold { show_card_id: number; confirmed: boolean; eta: string; with?: number }
+export interface MineHold { show_card_id: number; confirmed: boolean; eta: string; with?: number; /** Several were asked for: how many, and how many are kept. Never how many there are. */ asks?: number; copies?: number }
 /** Cards asked for together stand together, where the first of them does, as on the page Holds. */
 export function heldTogether(holds: readonly MineHold[]): MineHold[][] {
   return [...Map.groupBy(holds, (h) => h.with || `card ${h.show_card_id}`).values()];

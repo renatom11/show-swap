@@ -1,6 +1,7 @@
 import { getDb, kept, keptHere } from "@/lib/db";
 import { CARD_BOOTH } from "@/lib/booths";
 import type { Card, CardLocation, Intent, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
+import { MAX_COPIES, MAX_TOGETHER, cleanCopies } from "@/lib/several";
 import { backAtTable } from "./away-end";
 import { HOLD_VIEW, holdsIn } from "./case-desk";
 import { nameAt } from "./old-names";
@@ -11,10 +12,14 @@ import { stir } from "./news";
 import { isNewTo } from "./strangers";
 import { onlyTime } from "@/lib/strangers";
 import { forgetHold, tellHold, tellTogether } from "./hold-news";
+import { getCaseEntry } from "./case";
+import { holdsFor } from "./copies";
+import { backOnWant, severalWanted, takeOffWant } from "./hold-want";
 import { settleLoops } from "./loop-settle";
 import { assertLoose, lotTags } from "./lot-guard";
+import { sellSeveral } from "./playset";
 import { isRinger, ringAsked, ringClosing, ringHold } from "./ring";
-import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
+import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { showPhase } from "@/lib/format";
 
@@ -77,7 +82,7 @@ function setReservationStatus(id: number, status: ReservationStatus): void {
 
 /** SQL, for a row of show_cards: how many there are to hold, and how many are held, by hand too where there are several. */
 const COPIES = "(CASE WHEN lent > 0 THEN 1 ELSE (SELECT MAX(1, quantity) FROM cards WHERE id = card_id) END)";
-const HELD_NOW = `((SELECT COUNT(*) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed') + (CASE WHEN ${COPIES} > 1 THEN held ELSE 0 END))`;
+const HELD_NOW = `((SELECT COALESCE(SUM(copies), 0) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed') + (CASE WHEN ${COPIES} > 1 THEN held ELSE 0 END))`;
 /**
  * Put a 'reserved' show card back to 'available' unless other confirmed reservations still hold every copy of it.
  * Call it only when a reservation that was itself confirmed ends: a pending request never held the card, so
@@ -94,7 +99,7 @@ function release(showCardId: number): void {
 /** Requests that nobody has answered, by one person: at one table, where several cards asked for together are one, and at one show, where each card counts, as under Holds. */
 export const MAX_WAITING_TABLE = 5, MAX_WAITING_SHOW = 15;
 /** Cards in one request. */
-export const MAX_TOGETHER = 10;
+export { MAX_TOGETHER } from "@/lib/several";
 /** SQL and code for the same: which request a hold came with. */
 const REQUEST = "CASE r.asked_with WHEN 0 THEN r.id ELSE r.asked_with END";
 export const countRequests = (rows: readonly Pick<Reservation, "id" | "asked_with">[]): number => new Set(rows.map((r) => r.asked_with || r.id)).size;
@@ -120,17 +125,18 @@ function assertRoom(userId: number, at: AskAt): void {
  * reservation on the card, that one is returned with its note and eta updated instead of creating a second. A card that is not for sale has none.
  * After MAX_UNANSWERED messages without an answer it goes without a note, and so does one from somebody new to a table that takes no messages from
  * new people (./strangers): then the coming time is a time and no other words.
+ * `asks`: how many copies. It is taken as it is said, however many there are: only the vendor learns of it, and only the vendor says how many are kept (stockFor).
  * `agreed`: both sides have said yes already (a trade, a loop, a lot, at the table), so nobody is asked and no limit counts.
  */
-export function requestReservation(userId: number, showCardId: number, note = "", eta = "", agreed = false, /** One of several asked for together: whether there is room was asked for the first. */ more = false): ReservationView {
+export function requestReservation(userId: number, showCardId: number, note = "", eta = "", agreed = false, /** One of several asked for together: whether there is room was asked for the first. */ more = false, asks?: number): ReservationView {
   assertActive(userId);
   const db = getDb();
   const sc = db
     .prepare(
-      `SELECT sc.status AS status, sv.user_id AS vendor_id, sv.show_id, (SELECT intent FROM cards WHERE id = sc.card_id) AS intent, sv.id AS reg, ${CARD_BOOTH} AS booth, (SELECT name FROM users WHERE id = sv.user_id) AS vendor, (SELECT called_off FROM shows WHERE id = sv.show_id) AS called_off, sc.lent > 0 AND (SELECT owner_id FROM cards WHERE id = sc.card_id) = ? AS own FROM show_cards sc
+      `SELECT sc.status AS status, sv.user_id AS vendor_id, sv.show_id, (SELECT intent FROM cards WHERE id = sc.card_id) AS intent, (SELECT cert_number FROM cards WHERE id = sc.card_id) AS cert, sv.id AS reg, ${CARD_BOOTH} AS booth, (SELECT name FROM users WHERE id = sv.user_id) AS vendor, (SELECT called_off FROM shows WHERE id = sv.show_id) AS called_off, sc.lent > 0 AND (SELECT owner_id FROM cards WHERE id = sc.card_id) = ? AS own FROM show_cards sc
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ? AND sv.removed_at = ''`,
     )
-    .get(userId, showCardId) as { status: ShowCardStatus; vendor_id: number; show_id: number; intent: Intent; own: number; reg: number; booth: string; vendor: string; called_off: string } | undefined;
+    .get(userId, showCardId) as { status: ShowCardStatus; vendor_id: number; show_id: number; intent: Intent; cert: string; own: number; reg: number; booth: string; vendor: string; called_off: string } | undefined;
   if (!sc) throw new NotFoundError("That card is not in a case");
   if (sc.vendor_id === userId || sc.own) throw new NotAllowedError("You cannot hold your own card for yourself");
   assertReach(userId, sc.vendor_id);
@@ -142,8 +148,12 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   // Who has five messages waiting there gets no further one through as a note. One that stands stays as it is.
   if (!agreed && (note ?? "").trim() && (noNoteTo(userId, sc.vendor_id) || isNewTo(userId, sc.vendor_id))) note = open?.note ?? "";
   if (!agreed && (eta ?? "").trim() && !onlyTime(eta) && isNewTo(userId, sc.vendor_id)) throw new ValidationError("Write only a time, like “In 20 minutes” or “Saturday around 2”. This table takes no other words from new people");
+  // A slab with a number of its own is one card.
+  const n = sc.cert ? 1 : cleanCopies(asks ?? 1);
   if (open) {
     db.prepare("UPDATE reservations SET note = ?, eta = ?, updated_at = ? WHERE id = ?").run(note.trim(), eta.trim(), nowIso(), open.id);
+    // Once there is an answer it is the vendor's number that counts.
+    if (asks !== undefined) db.prepare("UPDATE reservations SET asks = ?, copies = ? WHERE id = ? AND status = 'pending'").run(n, n, open.id);
     return load(open.id);
   }
   if (!agreed) {
@@ -153,14 +163,31 @@ export function requestReservation(userId: number, showCardId: number, note = ""
     if (!more) assertRoom(userId, sc);
   }
   const info = db
-    .prepare("INSERT INTO reservations (show_card_id, requester_id, note, eta) VALUES (?, ?, ?, ?)")
-    .run(showCardId, userId, (note ?? "").trim(), (eta ?? "").trim());
+    .prepare("INSERT INTO reservations (show_card_id, requester_id, note, eta, asks, copies, want_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(showCardId, userId, (note ?? "").trim(), (eta ?? "").trim(), n, n, agreed || sc.cert ? 0 : wantedOf(userId, showCardId)?.id ?? 0);
   stir(userId);
   if (isRinger(sc.vendor_id)) ringAsked(sc.vendor_id, sc.show_id, Number(info.lastInsertRowid));
   return load(Number(info.lastInsertRowid));
 }
 
-/** Several cards of one table in one request. What went or was put in a lot meanwhile is left out, and what they have asked for already stays as it is. Each card has its own hold. */
+/** The want of theirs for two or more that this card is one of. */
+function wantedOf(userId: number, showCardId: number): { id: number; copies: number } | null {
+  const e = getCaseEntry(showCardId);
+  return e && !e.cert_number ? severalWanted(userId, e) : null;
+}
+/** By card: how many the tables of a show keep for them, or have just sold them, where that is more than one. Nothing once they have written that they bought it. */
+export function heldForMe(userId: number, showId: number): Record<number, number> {
+  const rows = keptHere<{ id: number; line: number | null; n: number }>(
+    `SELECT r.show_card_id AS id, r.copies AS n, (SELECT l.id FROM show_cards l WHERE l.card_id = c.copy_of AND l.show_vendor_id = sc.show_vendor_id) AS line
+     FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+     WHERE r.requester_id = ? AND r.copies > 1 AND r.not_me = '' AND (r.status = 'confirmed' OR (r.status = 'completed' AND r.outcome IN ('sold','traded'))) AND sv.show_id = ?
+       AND NOT EXISTS (SELECT 1 FROM bought b JOIN show_cards o ON o.id = b.show_card_id WHERE b.user_id = r.requester_id AND o.card_id IN (c.id, c.copy_of)) ORDER BY r.id`, userId, showId);
+  return Object.fromEntries(rows.flatMap((r) => (r.line ? [[r.id, r.n], [r.line, r.n]] : [[r.id, r.n]])));
+}
+/** The number the form starts with, from their own want list. 1: one, or not on it. */
+export const copiesWanted = (userId: number, showCardId: number): number => Math.min(MAX_COPIES, wantedOf(userId, showCardId)?.copies ?? 1);
+
+/** Several cards of one table in one request. Of each as many as their want list says. What went or was put in a lot meanwhile is left out, and what they have asked for already stays as it is. Each card has its own hold. */
 export function requestTogether(userId: number, showCardIds: readonly number[]): ReservationView[] {
   assertActive(userId);
   const ids = cleanIds(showCardIds);
@@ -171,7 +198,7 @@ export function requestTogether(userId: number, showCardIds: readonly number[]):
     let why: unknown;
     for (const id of ids) {
       if (getMyOpenReservation(userId, id)) continue;
-      try { out.push(requestReservation(userId, id, "", "", false, out.length > 0)); } catch (err) {
+      try { out.push(requestReservation(userId, id, "", "", false, out.length > 0, copiesWanted(userId, id))); } catch (err) {
         if (!(err instanceof ValidationError || err instanceof NotFoundError)) throw err;
         why ??= err;
       }
@@ -190,14 +217,14 @@ export function requestTogether(userId: number, showCardIds: readonly number[]):
  * Vendor only: one answer to a request for several cards. `yes`: those to hold. The others of `asked`, as they stood on the screen, get a no.
  * What was answered or taken back meanwhile stays as it is. Whoever asked hears it once, with both by name.
  */
-export function answerTogether(userId: number, asked: readonly number[], yes: readonly number[]): { held: number; not: number } {
+export function answerTogether(userId: number, asked: readonly number[], yes: readonly number[], /** How many of each, where the vendor said another number. */ many: Readonly<Record<number, number>> = {}): { held: number; not: number } {
   assertActive(userId);
   return tx(() => {
     const rows = cleanIds(asked).slice(0, MAX_TOGETHER).map((id) => getReservation(id)).filter((r) => r !== null && r.status === "pending" && r.vendor_id === userId) as ReservationView[];
     if (!rows.length) throw new ValidationError("This request is not there any more");
     if (new Set(rows.map((r) => r.asked_with || r.id)).size > 1) throw new ValidationError("Answer one request at a time");
     const ticked = new Set(cleanIds(yes)), held = rows.filter((r) => ticked.has(r.id)), not = rows.filter((r) => !ticked.has(r.id));
-    for (const r of held) confirmReservation(userId, r.id, "together");
+    for (const r of held) confirmReservation(userId, r.id, "together", many[r.id]);
     for (const r of not) declineReservation(userId, r.id, "together");
     tellTogether(held.map((r) => r.id), not.map((r) => r.id));
     ringHold(rows[0].requester_id, (held[0] ?? not[0]).id);
@@ -205,8 +232,22 @@ export function answerTogether(userId: number, asked: readonly number[], yes: re
   });
 }
 
-/** Vendor only. pending -> confirmed; the show card becomes 'reserved'. One hold is for one copy: of several, when all of them are held. `quiet`: a deal made the hold, and tells it; "together": it is one of several in one answer. */
-export function confirmReservation(userId: number, reservationId: number, quiet: boolean | "together" = false): ReservationView {
+/** For the vendor: how many copies the list says, how many of those are free, and how many can be kept for this one with one tap. */
+export interface Stock { list: number; free: number; offer: number; /** One card, whatever the list says: a slab with its number, or somebody else's. */ one?: true }
+/** Vendor only, and never on a visitor's page. */
+export function stockFor(r: Pick<ReservationView, "id" | "show_card_id" | "asks">): Stock {
+  const c = getDb().prepare(`SELECT MAX(1, c.quantity) AS list, sc.held AS aside, sc.lent > 0 OR c.cert_number <> '' AS one, (SELECT COALESCE(SUM(copies), 0) FROM reservations WHERE show_card_id = sc.id AND status = 'confirmed' AND id <> ?) AS asked
+    FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?`).get(r.id, r.show_card_id) as { list: number; aside: number; one: number; asked: number };
+  if (c.one) return { list: 1, free: 1, offer: 1, one: true };
+  const free = Math.max(0, c.list - c.asked - (c.list > 1 ? c.aside : 0));
+  return { list: c.list, free, offer: Math.min(r.asks, Math.max(1, free)) };
+}
+
+/**
+ * Vendor only. pending -> confirmed; the show card becomes 'reserved', and of several copies when all of them are held. `copies`: how many are kept,
+ * otherwise what stockFor offers. More than the list says means that there are more, so the list goes up: nobody has to count beforehand. `quiet`: a deal made the hold, and tells it; "together": it is one of several in one answer.
+ */
+export function confirmReservation(userId: number, reservationId: number, quiet: boolean | "together" = false, copies?: number): ReservationView {
   assertActive(userId);
   return tx(() => {
     const r = load(reservationId);
@@ -217,11 +258,17 @@ export function confirmReservation(userId: number, reservationId: number, quiet:
       throw new ValidationError("That card is already sold or traded");
     }
     assertLoose([r.show_card_id], true);
+    const stock = stockFor(r), n = quiet === true || stock.one ? 1 : copies === undefined ? stock.offer : cleanCopies(copies), over = n > 1 ? n + heldFor(r.show_card_id) - stock.list : 0;
+    if (over > 0) {
+      getDb().prepare("UPDATE cards SET quantity = ?, mine_at = ?, updated_at = ? WHERE id = ?").run(stock.list + over, nowIso(), nowIso(), r.card_id);
+      holdsFor(r.card_id, stock.list, stock.list + over);
+    }
     setReservationStatus(reservationId, "confirmed");
+    getDb().prepare("UPDATE reservations SET copies = ? WHERE id = ?").run(n, reservationId);
     // Every copy put aside already: one of those is theirs now, and no copy is held twice.
     getDb().prepare(
       `UPDATE show_cards SET updated_at = ?, status = CASE WHEN ${HELD_NOW} >= ${COPIES} THEN 'reserved' ELSE status END,
-         held = CASE WHEN ${COPIES} > 1 THEN MIN(held, MAX(0, ${COPIES} - (SELECT COUNT(*) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed'))) ELSE held END WHERE id = ?`,
+         held = CASE WHEN ${COPIES} > 1 THEN MIN(held, MAX(0, ${COPIES} - (SELECT COALESCE(SUM(copies), 0) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed'))) ELSE held END WHERE id = ?`,
     ).run(nowIso(), r.show_card_id);
     settleLoops([r.card_id]);
     if (quiet !== "together") ringHold(r.requester_id, reservationId);
@@ -230,6 +277,8 @@ export function confirmReservation(userId: number, reservationId: number, quiet:
     return load(reservationId);
   });
 }
+
+const heldFor = (showCardId: number) => (getDb().prepare("SELECT COALESCE(SUM(copies), 0) AS n FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").get(showCardId) as { n: number }).n;
 
 /** Vendor only: "No to all". These requests, as they stood on the screen. One that was answered or taken back meanwhile stays as it is. Returns how many got a no. */
 export function declineAll(userId: number, reservationIds: readonly number[]): number {
@@ -260,6 +309,7 @@ export function declineReservation(userId: number, reservationId: number, quiet:
 /**
  * Vendor only. confirmed -> completed (the person came by).
  * `outcome` says what happened to the card: 'sold' or 'traded' marks it gone; 'available' (default) releases the hold.
+ * `took`: how many of the copies they took, otherwise as many as were kept for them. The rest is free again. A hold that is part of a deal is for one.
  * It is kept: only somebody who bought it here may add it to their cards later (./handover.ts).
  */
 export function completeReservation(
@@ -268,6 +318,7 @@ export function completeReservation(
   outcome: "available" | "sold" | "traded" = "available",
   /** As in setStatus (./case). */
   elsewhere = false,
+  took?: number,
 ): ReservationView {
   if (!["available", "sold", "traded"].includes(outcome)) throw new ValidationError("Invalid outcome");
   return tx(() => {
@@ -275,15 +326,20 @@ export function completeReservation(
     if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can complete a reservation");
     if (r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be completed`);
     assertLoose([r.show_card_id], true);
+    const db = getDb(), gone = outcome !== "available", stock = stockFor(r);
+    const n = !gone ? r.copies : stock.one || db.prepare(OF_A_DEAL).get(r.id, r.id, r.id) ? 1 : took === undefined ? Math.max(1, r.copies) : cleanCopies(took);
     setReservationStatus(reservationId, "completed");
-    getDb().prepare("UPDATE reservations SET outcome = ?, was = ? WHERE id = ?").run(outcome, outcome === "available" ? "" : "confirmed", reservationId);
+    db.prepare("UPDATE reservations SET outcome = ?, was = ?, kept = CASE WHEN ? THEN copies ELSE kept END, copies = ? WHERE id = ?").run(outcome, gone ? "confirmed" : "", Number(gone), n, reservationId);
+    // They took more than the list says: then there were more.
+    if (gone && n > stock.list && n > 1) db.prepare("UPDATE cards SET quantity = ?, updated_at = ? WHERE id = ?").run(n + heldFor(r.show_card_id), nowIso(), r.card_id);
     forgetHold(r);
     if (outcome === "available") {
       release(r.show_card_id);
       backAtTable(r.show_card_id); // they came by, so the vendor is there
     } else {
       // This reservation is the buyer; any other hold on the card is declined.
-      applyShowCardStatus(r.show_card_id, outcome, { exceptReservationId: reservationId, confirmedTo: "declined", elsewhere });
+      sellSeveral(r.show_card_id, outcome, n, { exceptReservationId: reservationId, confirmedTo: "declined", elsewhere });
+      takeOffWant(reservationId, n);
     }
     settleLoops([r.card_id]);
     return load(reservationId);
@@ -324,9 +380,12 @@ export function holdAsBefore(userId: number, was: string): void {
   if (!r || r.requester_id !== userId || r.status !== "cancelled" || r.not_me || r.show_card_status === "sold" || r.show_card_status === "traded" || showPhase(r) === "past") return;
   const closed = closedTo(userId); // themselves too, while their account is paused
   if (getMyOpenReservation(userId, r.show_card_id) || closed.has(userId) || closed.has(r.vendor_id) || lotTags([r.show_card_id]).size) return;
-  const db = getDb(), full = db.prepare(`SELECT 1 FROM show_cards WHERE id = ? AND (status = 'reserved' OR ${HELD_NOW} >= ${COPIES})`);
+  const db = getDb(), full = db.prepare(`SELECT 1 FROM show_cards WHERE id = ? AND (status = 'reserved' OR ${HELD_NOW} >= ${COPIES})`), room = db.prepare(`SELECT ${COPIES} - ${HELD_NOW} AS n FROM show_cards WHERE id = ?`);
   const back = status === "confirmed" && !full.get(r.show_card_id);
+  // As many of theirs as there still are.
+  const n = back ? Math.min(r.copies, Math.max(1, (room.get(r.show_card_id) as { n: number }).n)) : r.asks;
   setReservationStatus(r.id, back ? "confirmed" : "pending");
+  db.prepare("UPDATE reservations SET copies = ? WHERE id = ?").run(n, r.id);
   if (back && full.get(r.show_card_id)) db.prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ?").run(nowIso(), r.show_card_id);
   stir(userId);
   settleLoops([r.card_id]);
@@ -363,12 +422,14 @@ export function notMyHold(userId: number, reservationId: number, mine = false): 
     if (r.not_me === "trade") throw new ValidationError("This hold was part of a trade. Say it on the page of that trade");
     if (mine) {
       if (r.not_me) db.prepare("UPDATE reservations SET status = 'completed', outcome = not_me, was = CASE not_me WHEN 'available' THEN '' ELSE 'confirmed' END, not_me = '' WHERE id = ?").run(r.id);
+      if (r.not_me === "sold" || r.not_me === "traded") takeOffWant(r.id, r.copies);
       return load(r.id);
     }
     if (r.not_me) return r;
     if (r.status !== "completed" || !r.outcome) throw new ValidationError("Nobody has said that you came for this one");
     if (db.prepare("SELECT 1 FROM trade_cards WHERE reservation_id = ? UNION ALL SELECT 1 FROM loop_legs WHERE reservation_id = ?").get(r.id, r.id)) throw new ValidationError("This hold was part of a trade. Say it on the page of that trade");
     if (db.prepare("SELECT 1 FROM handovers WHERE status = 'done' AND to_id = ? AND (deal = ? OR (deal = '' AND show_card_id = ?))").get(userId, `r:${r.id}`, r.show_card_id)) throw new ValidationError("You have added this card to your cards. If you never had it, write to the vendor");
+    backOnWant(r.id);
     // The time stays: this is no news about the card.
     db.prepare("UPDATE reservations SET status = 'cancelled', not_me = outcome, outcome = '', was = '' WHERE id = ?").run(r.id);
     return load(r.id);

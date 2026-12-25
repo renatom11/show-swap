@@ -103,7 +103,7 @@ function taken(userId: number, show: Show): Taken[] {
   const handed = db.prepare(
     `SELECT h.id AS hid, h.deal AS deal, h.status AS status, h.sold_at AS sold_at, COALESCE(h.desk_id, h.from_id) AS from_id, h.booth AS booth, h.show_card_id AS show_card_id, h.new_card_id AS new_card_id, c.id AS card_id, ${FIELDS.map((f) => `COALESCE(n.${f}, c.${f}) AS ${f}`).join(", ")}
      FROM handovers h LEFT JOIN cards c ON c.id = h.card_id LEFT JOIN cards n ON n.id = h.new_card_id
-     WHERE h.to_id = ? AND h.show_id = ? AND h.status IN ('done','back') AND h.to_name = '' ORDER BY h.id`,
+     WHERE h.to_id = ? AND h.show_id = ? AND h.status IN ('done','back') AND h.to_name = '' AND h.deal NOT LIKE 'c:%' ORDER BY h.id`,
   ).all(userId, show.id) as (Subject & { hid: number; deal: string; status: string; sold_at: string; from_id: number; booth: string; show_card_id: number | null; new_card_id: number | null })[];
   const keyed = (deal: string) => deal.replace(/^([rtl]):(\d+).*$/, "$1$2");
   for (const h of handed) {

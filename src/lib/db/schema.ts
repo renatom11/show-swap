@@ -267,6 +267,7 @@ CREATE TABLE IF NOT EXISTS show_cards (
   held           INTEGER NOT NULL DEFAULT 0, -- several copies: how many the vendor put aside by hand (src/lib/data/copies.ts). Of one that went: 1 = it was put aside. A single card is just 'reserved'
   gone_at        TEXT NOT NULL DEFAULT '',   -- when it was marked sold or traded in this case. '' = it is there, it was marked in another case, or before this was written down
   gone_by        INTEGER REFERENCES users(id) ON DELETE SET NULL, -- the helper who marked it. NULL = the vendor
+  gone_with      INTEGER NOT NULL DEFAULT 0, -- several copies in one sale: the entry that stands for all of them (src/lib/data/playset.ts). 0 = it went alone, or it is that entry
   UNIQUE (show_vendor_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
@@ -313,6 +314,11 @@ CREATE TABLE IF NOT EXISTS reservations (
   was          TEXT NOT NULL DEFAULT '',     -- a sale ended it: 'pending' or 'confirmed' before that, for "Undo" (src/lib/data/hold-news.ts)
   asked_with   INTEGER NOT NULL DEFAULT 0,   -- several cards in one request: the id of its first hold, on every one of them. 0 = asked for alone
   not_me       TEXT NOT NULL DEFAULT '',     -- "That wasn't me": the outcome the vendor had said, or 'trade' when it is trades.says. The hold is 'cancelled' then, and counts for nobody
+  asks         INTEGER NOT NULL DEFAULT 1,   -- how many copies they asked for
+  copies       INTEGER NOT NULL DEFAULT 1,   -- how many it is about now: asked for while it waits, kept once the vendor said yes, taken once it is completed
+  kept         INTEGER NOT NULL DEFAULT 0,   -- how many were kept before a sale took some or all of them, for "Undo"
+  want_id      INTEGER NOT NULL DEFAULT 0,   -- the want of theirs that needs several of it. For its owner's list alone, no vendor reads it
+  want_took    INTEGER NOT NULL DEFAULT 0,   -- how many the sale took off that want
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -378,6 +384,9 @@ CREATE TABLE IF NOT EXISTS bought (
   hold           TEXT NOT NULL DEFAULT '',   -- their hold on it that ended with this: '12 pending'
   ticked         TEXT NOT NULL DEFAULT '',   -- the numbers of their sets it ticked off: '4 9,7 9' is #9 in the sets 4 and 7
   walk           TEXT NOT NULL DEFAULT '',   -- their place and first stop before and after it, for "Undo": '[["A08",12],["A08",30]]'
+  copies         INTEGER NOT NULL DEFAULT 1, -- how many they bought
+  card_id        INTEGER REFERENCES cards(id) ON DELETE SET NULL,  -- "Add to my cards": where it is in My cards
+  facts          TEXT NOT NULL DEFAULT '',   -- what is printed on it, as JSON, because it can leave the case. No cert number: only its seller can say whose slab it is
   UNIQUE (user_id, tap)
 );
 CREATE INDEX IF NOT EXISTS bought_show ON bought(user_id, show_id);

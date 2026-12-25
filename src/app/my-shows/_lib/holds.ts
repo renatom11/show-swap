@@ -26,7 +26,8 @@ export function holdsFor(userId: number, entries: readonly HoldTarget[]): Map<nu
         if (r.status === "confirmed") {
           h.confirmed++;
           h.heldFor ||= r.requester_name;
-          h.holders?.push({ id: r.id, name: r.requester_name });
+          h.holders?.push({ id: r.id, name: r.requester_name, ...(e.quantity > 1 && r.copies > 1 && { n: r.copies }) });
+          if (e.quantity > 1) h.kept = (h.kept ?? 0) + r.copies;
         } else {
           h.pending++;
         }

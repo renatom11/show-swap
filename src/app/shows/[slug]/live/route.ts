@@ -20,7 +20,8 @@ import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { keptFor } from "@/lib/pocket/names";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser, sessionToken } from "@/lib/auth";
-import { lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, giveNumber, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeBackNumber, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { refreshPricesLater } from "@/app/_lib/prices";
+import { addBought, lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, giveNumber, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeBackNumber, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -111,8 +112,10 @@ export async function POST(request: Request): Promise<Response> {
     // Their own purchase: which card, for which want. An amount is never sent, and would go nowhere (src/lib/data/bought.ts).
     else if (b.bought) {
       const tap = word(b.tap) ?? "";
-      if (b.say === "bought") buyIt(user.id, count(b.bought), { tap, wantId: count(b.want) }, new Date(Date.now() - Math.min(Math.max(Number(b.ageMs) || 0, 0), keptFor("bought"))));
-      else if (b.say === "unbought") unbuyIt(user.id, tap);
+      // "add": to My cards. The purchase comes first, if it has not arrived by itself yet.
+      if (b.say === "bought" || b.say === "add") buyIt(user.id, count(b.bought), { tap, wantId: count(b.want), n: count(b.n) }, new Date(Date.now() - Math.min(Math.max(Number(b.ageMs) || 0, 0), keptFor("bought"))));
+      if (b.say === "add") { const card = addBought(user.id, tap); refreshPricesLater([card]); return answer({ ok: true, card }); }
+      if (b.say === "unbought") unbuyIt(user.id, tap);
       else if (b.say === "another") wantAnother(user.id, tap);
     }
     else if (b.dig) tickSlot(user.id, count(b.dig), String(b.slot ?? "").slice(0, 20), b.on === true);

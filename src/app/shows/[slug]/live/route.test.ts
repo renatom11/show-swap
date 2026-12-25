@@ -1,10 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { confirmReservation, newsOf, requestReservation, type News, addCardsToCase, carryAlong, getCaseEntry, helpDesk, helpNews, joinHelp, myHelp, openHelp, createShow, createWant, getAlong, getCase, getRegistration, myTable, sentToMe, showTable, tableNews, tableVersion, tablesAt, registerForShow, saveImport, sendAlong, todayIso } from "@/lib/data";
+import { boughtAt, listMyCards, confirmReservation, newsOf, requestReservation, type News, addCardsToCase, carryAlong, getCaseEntry, helpDesk, helpNews, joinHelp, myHelp, openHelp, createShow, createWant, getAlong, getCase, getRegistration, myTable, sentToMe, showTable, tableNews, tableVersion, tablesAt, registerForShow, saveImport, sendAlong, todayIso } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import type { User } from "@/lib/types";
 
 const auth = vi.hoisted(() => ({ user: null as User | null }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => auth.user }));
+vi.mock("@/app/_lib/prices", () => ({ refreshPricesLater: () => {} }));
 import { GET, POST } from "./route";
 
 let casey: User, dee: User, vendor: User, slug: string, show: number, list: number, card: number;
@@ -140,4 +141,17 @@ it("tells a phone what is new for its owner with what it asks anyway, nothing wh
   expect((await post({ who: dee.id, seen: [id] })).status).not.toBe(200);
   expect((await post({ who: casey.id, seen: [id, "x", -1] })).status).toBe(200);
   expect(newsOf(casey.id)).toMatchObject({ holds: [], alerts: 0 });
+});
+it("“Add to my cards” writes the purchase down first when it has not arrived yet, and adds the card once", async () => {
+  auth.user = casey;
+  const add = { who: casey.id, bought: card, say: "add", tap: "abcdefgh1234", n: 3, ageMs: 60_000 };
+  const a = (await (await post(add)).json()) as { card: number }, b = (await (await post(add)).json()) as { card: number };
+  expect((await post({ ...add, say: "bought" })).status).toBe(200);
+  expect([a.card > 0, b.card === a.card, boughtAt(casey.id, show).map((x) => [x.copies, x.card_id])]).toEqual([true, true, [[3, a.card]]]);
+  expect(listMyCards(casey.id).map((c) => [c.name, c.quantity, c.cert_number])).toEqual([["Lugia", 3, ""]]);
+  auth.user = dee;
+  expect((await post({ ...add, who: dee.id })).status).toBe(200);
+  expect(listMyCards(dee.id)).toHaveLength(1);
+  auth.user = null;
+  expect((await post(add)).status).toBe(401);
 });

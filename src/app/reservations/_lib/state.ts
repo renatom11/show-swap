@@ -1,3 +1,4 @@
+import { keptOf } from "@/lib/several";
 import type { BadgeTone } from "@/components/ui";
 import { cardTable, whereWhen } from "@/lib/booths";
 import type { ReservationView } from "@/lib/data";
@@ -52,14 +53,15 @@ export function reservationState(r: Held, side: Side): ReservationState {
   switch (r.status) {
     case "pending":
       return mine
-        ? { tone: "reserved", label: "Waiting for an answer", detail: `Not kept for you yet. ${noAnswer(r)}` }
-        : { tone: "reserved", label: "Needs your answer", detail: `${r.requester_name} wants to see this card.` };
+        ? { tone: "reserved", label: "Waiting for an answer", detail: `${r.asks > 1 ? `You asked for ${r.asks}. ` : ""}Not kept for you yet. ${noAnswer(r)}` }
+        : { tone: "reserved", label: "Needs your answer", detail: `${r.requester_name} wants ${r.asks > 1 ? `${r.asks} of this card` : "to see this card"}.` };
     case "confirmed":
-      if (!mine) return { tone: "sale", yes: true, label: "On hold", detail: `You are holding this for ${r.requester_name}.` };
+      if (!mine) return { tone: "sale", yes: true, label: "On hold", detail: r.copies > 1 || r.asks > 1 ? `You are holding ${r.copies} for ${r.requester_name}${r.copies < r.asks ? `, who asked for ${r.asks}` : ""}.` : `You are holding this for ${r.requester_name}.` };
       return {
         tone: "sale", yes: true,
         label: "On hold for you",
         detail:
+          keptOf(r) ? keptOf(r) + (phase === "upcoming" ? `: ${whereWhen(r.show_name, r)}.` : phase === "past" ? ". The show is over." : r.location === "off_site" ? ". They are not at the show. Message the vendor to arrange seeing them." : r.booth ? ` at ${cardTable(r.booth)}.` : ` at ${r.vendor_name}’s table.`) :
           // Nobody can walk to a table that is not there yet.
           phase === "upcoming"
             ? `${r.vendor_name} is holding it for you: ${whereWhen(r.show_name, r)}.`
@@ -81,6 +83,6 @@ export function reservationState(r: Held, side: Side): ReservationState {
       if (!r.outcome) return { tone: "neutral", label: "Closed", detail: mine ? "This hold has ended." : `Your hold for ${r.requester_name} has ended.` };
       // The vendor says so. In a trade the other person is asked whether it is right.
       if (mine && r.outcome === "traded") return { tone: "trade", label: "Marked traded", detail: `${r.vendor_name} says you traded for this card.` };
-      return { tone: "trade", label: "Completed", detail: mine ? "You went to see this card." : `${r.requester_name} came to see this card.` };
+      return { tone: "trade", label: "Completed", detail: mine ? r.copies > 1 && r.outcome === "sold" ? `${r.vendor_name} says you took ${r.copies}.` : "You went to see this card." : r.copies > 1 && r.outcome !== "available" ? `${r.requester_name} took ${r.copies}.` : `${r.requester_name} came to see this card.` };
   }
 }

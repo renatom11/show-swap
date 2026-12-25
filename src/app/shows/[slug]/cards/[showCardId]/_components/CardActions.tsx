@@ -5,7 +5,7 @@ import { SayLink } from "@/components/say/Say";
 import { Ring } from "@/components/ring/Ask";
 import Link from "@/components/Link";
 import { Button, Notice, Panel } from "@/components/ui";
-import { copiesLeft, getMyOpenReservation, getReservation, getShowHours, isNewTo, listForVendor, otherWay, minuteAt, noNoteTo, type listThreads, type ReservationView, listBlocked, myOpenReports } from "@/lib/data";
+import { copiesLeft, copiesWanted, getMyOpenReservation, getReservation, getShowHours, isNewTo, listForVendor, otherWay, minuteAt, noNoteTo, type listThreads, type ReservationView, listBlocked, myOpenReports } from "@/lib/data";
 import { emptyWords, isNotToday } from "@/lib/away";
 import { cardTable } from "@/lib/booths";
 import { showPhase, showToday } from "@/lib/format";
@@ -33,10 +33,12 @@ export interface CardActionsProps {
   look?: string;
   /** The vendor takes no messages from new people, and this may be one (src/lib/data/strangers.ts). */
   quiet?: boolean;
+  /** The page says that there is more than one, or how many. */
+  several?: boolean;
 }
 
 /** What the person looking at the card can do about it: reserve and message, or manage it when it is theirs. */
-export function CardActions({ entry, show, user, ended = null, askedAbove = false, back, threads, say, look, quiet }: CardActionsProps) {
+export function CardActions({ entry, show, user, ended = null, askedAbove = false, back, threads, say, look, quiet, several = false }: CardActionsProps) {
   if (user?.id === entry.vendor_id) return <OwnerActions entry={entry} show={show} user={user} />;
 
   const here = `/shows/${show.slug}/cards/${entry.show_card_id}`;
@@ -51,6 +53,9 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
   const hours = open && later?.length ? { ...open, days: later } : null;
   const openId = user && getMyOpenReservation(user.id, entry.show_card_id)?.id;
   const mine = openId ? getReservation(openId) : null;
+  // Asked where the page says that there are several, or where they look for several. For one card the form stays as it is.
+  const wanted = user && !gone && !over && !entry.cert_number && !entry.lent ? copiesWanted(user.id, entry.show_card_id) : 1;
+  const many = mine ? (mine.status === "pending" && !entry.cert_number && (several || mine.asks > 1 || wanted > 1) ? mine.asks : undefined) : several || wanted > 1 ? wanted : undefined;
   const thread = threads?.find((t) => t.show_card_id === entry.show_card_id && t.vendor_id === entry.vendor_id);
 
   // Asked only where the last word was theirs.
@@ -92,7 +97,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
       <Panel as="section" title={waiting ? "You asked for a hold" : "Your hold"}>
         <div id="my-hold"><Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
           {/* Whoever sent it by accident has the way back right here. */}
-          {waiting && <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4"><p>Hold asked, not answered yet.</p><ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel", variant: "ghost" }]} /></div>}
+          {waiting && <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4"><p>{mine.asks > 1 ? `You asked for ${mine.asks}. No answer yet.` : "Hold asked, not answered yet."}</p><ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel", variant: "ghost" }]} /></div>}
           {waiting ? <><b>Not kept for you yet.</b> The answer shows here.{live && back && entry.location !== "off_site" && !empty && ` They are back at the table about ${back}.`} {shut ? empty && `${empty}.` : noAnswer({ ...entry, empty })}</> : <>{state.label}. {state.detail}</>}
         </Notice></div>
         {waiting && live && <Ring who={user!.id} why="hold" className="mt-3" />}
@@ -108,9 +113,9 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
         {!isGone(mine) && !over && (
           <details className="mt-3">
             <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">
-              {shut ? "Change the time" : "Change the time or note"}
+              {many !== undefined ? "Change how many, or when" : shut ? "Change the time" : "Change the time or note"}
             </summary>
-            <div className="pt-2 pb-3"><ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} showCardId={entry.show_card_id} submitLabel="Save changes" current={mine} /></div>
+            <div className="pt-2 pb-3"><ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} many={many} showCardId={entry.show_card_id} submitLabel="Save changes" current={mine} /></div>
           </details>
         )}
         <div className="mt-3 space-y-3">
@@ -139,7 +144,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
         {!gone && !over && entry.intent !== "pc" && (
           <details className="mt-3">
             <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">Ask again</summary>
-            <div className="pt-2 pb-3"><ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /></div>
+            <div className="pt-2 pb-3"><ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} many={many} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /></div>
           </details>
         )}
       </Panel>
@@ -165,7 +170,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
             <summary className="flex min-h-12 items-center font-bold">Ask for a hold as well</summary>
             <div className="pt-1 pb-4">
               <p className="mb-4 text-muted">Only if you mean to come for it. {entry.vendor_name} has to say yes, and then decides how long to keep it. It is free, and you still don’t have to buy it.</p>
-              <ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" />
+              <ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} many={many} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" />
             </div>
           </details>
         )}
@@ -183,7 +188,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
         <b className="text-ink">Free, and you don’t have to {entry.intent === "for_trade" ? "trade for it" : "buy it"}.</b> If they say yes, they decide how long to keep it.
       </p>
       <div className="space-y-3">
-        {user ? <ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join(`${here}#hold`)} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
+        {user ? <ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} many={many} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join(`${here}#hold`)} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
         {message}
       </div>
     </Panel>

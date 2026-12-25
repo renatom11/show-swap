@@ -13,6 +13,7 @@ import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
 import { cardsAfterAll } from "./no-cards";
 import { assertStill, putAside } from "./copies";
+import { undoSale } from "./playset";
 import { completeReservation } from "./reservations";
 import { asShown, assertOwnEntries, lentNow } from "./lent-settle";
 import { assertLoose } from "./lot-guard";
@@ -22,7 +23,7 @@ import { shownWith, touchShown } from "./shown";
 import { inTurn, firstOf, searchNeedles } from "@/lib/search/match";
 import type { Clock } from "@/lib/format";
 import {
-  INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
+  INTENTS, LOCATIONS, SHOW_CARD_STATUSES, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
   nowIso, placeholders, showTodaySql, shownClauses, tx,
 } from "./util";
 import { assertActive } from "./standing";
@@ -168,14 +169,14 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
  * One of several copies sold or traded is one copy: what comes back is that copy's own entry, and the line stays on show (./copies.ts).
  * Use openReservationCounts to warn before a tap that ends someone's reservation.
  */
-export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false, /** How many copies the phone showed that was tapped (./copies.ts). */ saw?: number, /** Several copies: the one that went is one put aside by hand. */ aside = false, /** Somebody else took it, not whoever had it on hold. */ other = false): ShowCard {
+export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false, /** How many copies the phone showed that was tapped (./copies.ts). */ saw?: number, /** Several copies: the one that went is one put aside by hand. */ aside = false, /** Somebody else took it, not whoever had it on hold. */ other = false, /** Back on sale: everything that went in that one sale (./playset.ts). */ whole = false): ShowCard {
   assertActive(userId);
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
   return tx(() => {
     const sc = ownShowCard(userId, showCardId);
     assertLoose([showCardId], true);
     if (saw && saw > 1 && (status === "sold" || status === "traded")) assertStill(sc.card_id, saw);
-    return ownShowCard(userId, applyShowCardStatus(showCardId, status, { at: tappedAt, elsewhere, aside, holdsToo: true, ...(other && { confirmedTo: "declined" as const }) }));
+    return ownShowCard(userId, undoSale(showCardId, status, whole, { at: tappedAt, elsewhere, aside, holdsToo: true, ...(other && { confirmedTo: "declined" as const }) }));
   });
 }
 
@@ -235,7 +236,7 @@ export function bulkUpdateCase(
       for (const id of free) {
         const held = patch.to === "holder" && (status === "sold" || status === "traded") ? (holds.all(id) as { id: number }[]) : [];
         if (held.length === 1) completeReservation(userId, held[0].id, status as "sold" | "traded");
-        else applyShowCardStatus(id, status, { holdsToo: true, ...(patch.to === "other" && { confirmedTo: "declined" as const }) });
+        else undoSale(id, status, false, { holdsToo: true, ...(patch.to === "other" && { confirmedTo: "declined" as const }) });
       }
       return location === undefined ? free.length : ids.length;
     }

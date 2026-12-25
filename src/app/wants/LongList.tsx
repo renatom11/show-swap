@@ -52,7 +52,7 @@ export function LongList({ lines: { show, live, here, look, home, other, none },
 }
 
 function Line({ line: { want: w, count, places, answer, elsewhere, unsaid }, kind, open, whom, at }: { line: WantLine; kind: string; open?: number; whom: string; at?: string }) {
-  const about = [w.copies > 1 && `${w.copies} copies`, w.min_grade ? `graded ${w.min_grade}${w.min_grade < 10 ? " or better" : ""}` : w.form !== "any" && w.form, !whom && w.note, w.paused === 1 && "paused, no alerts"].filter(Boolean).join(" · ");
+  const about = [w.copies > 1 && `you need ${w.copies}`, w.min_grade ? `graded ${w.min_grade}${w.min_grade < 10 ? " or better" : ""}` : w.form !== "any" && w.form, !whom && w.note, w.paused === 1 && "paused, no alerts"].filter(Boolean).join(" · ");
   return (
     <li className="flex flex-wrap items-center gap-x-4 px-4 py-1.5" data-want-line>
       <Link href={open === w.id ? url({ for: whom }, "#list") : url({ open: w.id, for: whom, at }, `#want-${w.id}`)} aria-expanded={open === w.id} className="flex min-h-11 min-w-0 flex-1 basis-40 items-center leading-snug">

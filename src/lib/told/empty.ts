@@ -9,6 +9,7 @@ export const rowsOf = (): Row[] => [];
 export const isFor = (): boolean => false;
 const words = (): string => "";
 export { words as heard, words as saidWords, words as termsOf, words as boughtWords };
+export const countBought = (): number => 0;
 export const onlyHere = (): number => 0;
 export const lastTold = (): number => 0;
 const book = (): Book => emptyBook();

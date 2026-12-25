@@ -16,7 +16,7 @@ import type { BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import { whichOfMine } from "@/lib/booths";
 import type { Place } from "@/lib/boxes/types";
-import type { DealCard, ReservationView } from "@/lib/data";
+import { stockFor, type DealCard, type ReservationView, type Stock } from "@/lib/data";
 import { isGone, isOpen, reservationState, type Held, type Side } from "../_lib/state";
 import { MessageButton, ReservationActions, type ReservationOp } from "./ReservationActions";
 
@@ -30,14 +30,16 @@ const BAND: Record<BadgeTone, string> = {
   sold: "bg-sold-bg text-sold-fg",
 };
 
-function opsFor(r: ReservationView, side: Side, /** The card is in their cards, so it was them. */ added = false): { ops: ReservationOp[]; legend?: string } {
+/** For the vendor: "Judy asks for 4. Your list says 6, 2 on hold." */
+export const askSays = (r: Pick<ReservationView, "requester_name" | "asks">, s: Stock): string => `${r.requester_name} asks for ${r.asks}. Your list says ${s.list}${s.free < s.list ? `, ${s.list - s.free} on hold` : ""}.`;
+function opsFor(r: ReservationView, side: Side, /** The card is in their cards, so it was them. */ added = false, /** They ask for several. */ offer?: number): { ops: ReservationOp[]; legend?: string } {
   if (side === "requester" && r.not_me) return r.not_me === "trade" ? { ops: [] } : { ops: [{ op: "was_me", label: "It was me after all", variant: "ghost" }] };
   if (side === "requester" && r.status === "completed" && r.outcome && !added) return { ops: [{ op: "not_me", label: "That wasn’t me", variant: "ghost" }] };
   if (!isOpen(r)) return { ops: [] };
   if (side === "requester") return { ops: [{ op: "cancel", label: "Cancel hold" }] };
   if (r.status === "pending") {
     const decline: ReservationOp = { op: "decline", label: "Decline" };
-    return { ops: isGone(r) ? [decline] : [{ op: "confirm", label: "Hold it for them", variant: "primary" }, decline] };
+    return { ops: isGone(r) ? [decline] : [{ op: "confirm", label: offer ? `Hold ${offer} for them` : "Hold it for them", variant: "primary" }, decline] };
   }
   if (isGone(r)) return { ops: [{ op: "available", label: "Close as completed" }, { op: "decline", label: "Decline" }] };
   return {
@@ -81,6 +83,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
   const open = isOpen(r), not = side === "vendor" && !r.requester_runs && holdNot(r);
   const other = side === "vendor" ? r.requester_name : r.vendor_name;
   const own = side === "vendor" ? whichOfMine(r.booth, r.at_table, { sku, place: kept }) : "";
+  const stock = side === "vendor" && r.status === "pending" && !isGone(r) && r.asks > 1 ? stockFor(r) : null, asks = stock && !stock.one ? stock : null;
   const details = [cardGradeLine(r), cardSetLine(r)].filter(Boolean).join(" · ");
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
@@ -123,9 +126,10 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
           <p className="text-sm font-bold wrap-anywhere">You are also holding this card for {heldFor}.</p>
         )}
         {side === "vendor" && place && <PlaceText place={place} className="rounded-lg bg-sunken p-3 text-sm" />}
+        {asks && <p className="font-bold wrap-anywhere" data-asks>{askSays(r, asks)}</p>}
         <AddDealCard cards={deals} />
         <div className="mt-auto flex flex-wrap items-end gap-2">
-          <ReservationActions reservationId={r.id} {...opsFor(r, side, deals.some((d) => d.card_id !== null))} />
+          <ReservationActions key={r.status} reservationId={r.id} {...opsFor(r, side, deals.some((d) => d.card_id !== null), asks?.offer)} offer={asks ? { copies: asks.offer, less: asks.offer < r.asks } : undefined} kept={side === "vendor" && r.status === "confirmed" && !isGone(r) ? r.copies : undefined} />
           <MessageButton reservationId={r.id} label={`Message ${other}`} />
         </div>
         {side === "vendor" && person && <Person r={r} {...person} />}
@@ -147,5 +151,5 @@ function Person({ r, reported, blocked, above }: { r: ReservationView } & NonNul
 /** For a vendor's list: who else already has a confirmed hold on each reservation's card. */
 export function otherHolder(all: ReservationView[], r: ReservationView): string | undefined {
   const o = all.find((x) => x.show_card_id === r.show_card_id && x.id !== r.id && x.status === "confirmed");
-  return o && (o.eta ? `${o.requester_name} (${o.eta})` : o.requester_name);
+  return o && `${o.requester_name}${o.copies > 1 ? `, ${o.copies} of them` : ""}${o.eta ? ` (${o.eta})` : ""}`;
 }

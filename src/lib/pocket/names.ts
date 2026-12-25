@@ -39,7 +39,7 @@ export type TickSay = "done" | "skip" | "reopen" | "next" | BuySay;
 /** "I bought it" (src/lib/data/bought.ts): then `stop` is the card. Never what was paid: that is written down with what they were told, and stays there. */
 export type BuySay = "bought" | "unbought" | "another";
 /** `maybe`: tapped on the live page, and no answer came: it may have arrived. `came`: that is known now, from the next signal on. */
-export interface Tick { stop: number; say: TickSay; at: number; unsent?: boolean; maybe?: boolean; came?: boolean; /** Of a purchase: which one, and which want it was for. */ buy?: string; want?: number }
+export interface Tick { stop: number; say: TickSay; at: number; unsent?: boolean; maybe?: boolean; came?: boolean; /** Of a purchase: which one, and which want it was for. */ buy?: string; want?: number; /** How many, when more than one. */ n?: number }
 /** A tick is about today's walk. */
 export const TICK_FOR_MS = 12 * 3600_000;
 /** What somebody bought is still true the week after. */

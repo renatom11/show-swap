@@ -3,7 +3,7 @@
 import { AskIcon } from "@/components/icons";
 import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
-import { boughtWords, forCard, heard, isFor, rowsOf, saidWords, termsOf, type Asked, type Copy } from "@/lib/told/told";
+import { boughtWords, countBought, forCard, heard, isFor, rowsOf, saidWords, termsOf, type Asked, type Copy } from "@/lib/told/told";
 import { NO_SHAPE } from "@/lib/told/from";
 import { useNow, useTold } from "./kept";
 import { MarketLine } from "./MarketLine";
@@ -99,7 +99,7 @@ export function JustBought(p: Whose & { card?: number }) { return <Bought {...p}
 export function ToldLink({ who, slug, left, top, className }: { who: number; slug: string; top?: boolean; left?: { n: number; /** Null: all of them. */ heard: readonly string[] | null }; className?: string }) {
   const book = useTold(who, slug), n = book.notes.length;
   // Bought with another phone of theirs counts as well; what was paid there is not here.
-  const have = book.bought.length + (left?.heard?.filter((b) => !book.bought.some((x) => x.b === b)).length ?? 0);
+  const have = countBought(book.bought) + (left?.heard?.filter((b) => !book.bought.some((x) => x.b === b)).length ?? 0);
   if (top === undefined ? !n && !have : top ? !have : !n || have > 0) return null;
   const words = have ? boughtWords(book, left ? Math.max(0, left.n - (left.heard ? book.bought.filter((x) => x.ends && !left.heard!.includes(x.b)).length : 0)) : null, have) : `What they told you: ${plural(n, "answer")}`;
   return <p className={className}><a href={`/shows/${slug}/told`} className={SMALL_LINK} data-told-link>{words}</a></p>;

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser } from "@/lib/auth";
-import { getCaseEntry, getMyOpenReservation, getShow, isNewTo, once, requestReservation } from "@/lib/data";
+import { copiesWanted, getCaseEntry, getMyOpenReservation, getShow, isNewTo, once, requestReservation } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH, TIME_GONE } from "./limits";
 import { showIsOver } from "./show-over";
@@ -34,6 +34,8 @@ export async function reserveCard(prev: ReserveState, formData: FormData): Promi
   const eta = formText(formData, "eta");
   const note = formText(formData, "note");
   const typed = { eta, note };
+  // Without the question it is as many as their want list says: one, for nearly everybody.
+  const said = formText(formData, "copies");
   if (showIsOver(show)) return { ...typed, error: "This show has ended" };
   if (eta.length > MAX_ETA_LENGTH) return { ...typed, etaError: `Keep this under ${MAX_ETA_LENGTH} characters` };
   if (note.length > MAX_NOTE_LENGTH) return { ...typed, noteError: `Keep this under ${MAX_NOTE_LENGTH} characters` };
@@ -43,7 +45,7 @@ export async function reserveCard(prev: ReserveState, formData: FormData): Promi
     // `left`: the vendor has several messages waiting, or takes no words from new people, so what was typed as a note stayed behind.
     ({ had, left, timeGone } = once(user.id, tap, () => {
       const open = getMyOpenReservation(user.id, entry.show_card_id);
-      return { had: open !== null, timeGone: Boolean(open?.eta) && !eta, left: requestReservation(user.id, entry.show_card_id, note, eta).note !== note };
+      return { had: open !== null, timeGone: Boolean(open?.eta) && !eta, left: requestReservation(user.id, entry.show_card_id, note, eta, false, false, said ? Number(said) : open ? undefined : copiesWanted(user.id, entry.show_card_id)).note !== note };
     }));
   } catch (err) {
     return { ...typed, error: errorMessage(err) };

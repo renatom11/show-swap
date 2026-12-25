@@ -26,7 +26,8 @@ function wantsBy(mine: PocketMine | null, items: readonly MineItem[]): Wants {
 export const BoughtHere = ({ copy, mine }: { copy: PocketShow; mine: PocketMine }) => <><Counts copy={copy} mine={mine} top /><JustBought {...whose(copy, mine)} /></>;
 const Counts = ({ copy, mine, top }: { copy: PocketShow; mine: PocketMine; top: boolean }) => <ToldLink who={mine.owner} slug={copy.show.slug} left={{ n: wantsOf(mine).length, heard: null }} top={top} className={top ? undefined : "mt-4"} />;
 export const ToldHereLink = (p: { copy: PocketShow; mine: PocketMine }) => <Counts {...p} top={false} />;
-const whose = (copy: PocketShow, mine: PocketMine | null) => ({ who: mine?.owner ?? 0, slug: copy.show.slug, show: copy.show, pad: Pad });
+const heldOf = (mine: PocketMine | null): Record<number, number> => Object.fromEntries((mine?.holds ?? []).flatMap((h) => (h.confirmed && (h.copies ?? 1) > 1 ? [[h.show_card_id, h.copies!]] : [])));
+const whose = (copy: PocketShow, mine: PocketMine | null) => ({ held: heldOf(mine), who: mine?.owner ?? 0, slug: copy.show.slug, show: copy.show, pad: Pad });
 
 export function ToldHere({ copy, mine, card }: { copy: PocketShow; mine: PocketMine | null; card: PocketCard }) {
   const live = showPhase(copy.show) === "live";

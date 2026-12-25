@@ -90,6 +90,15 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "cards", column: "gone_qty", ddl: "ALTER TABLE cards ADD COLUMN gone_qty INTEGER NOT NULL DEFAULT 0" },
   { table: "table_lines", column: "feet", ddl: "ALTER TABLE table_lines ADD COLUMN feet TEXT NOT NULL DEFAULT ''" },
   { table: "passport_pages", column: "disputed", ddl: "ALTER TABLE passport_pages ADD COLUMN disputed INTEGER NOT NULL DEFAULT 0" },
+  { table: "reservations", column: "asks", ddl: "ALTER TABLE reservations ADD COLUMN asks INTEGER NOT NULL DEFAULT 1" },
+  { table: "reservations", column: "copies", ddl: "ALTER TABLE reservations ADD COLUMN copies INTEGER NOT NULL DEFAULT 1" },
+  { table: "reservations", column: "kept", ddl: "ALTER TABLE reservations ADD COLUMN kept INTEGER NOT NULL DEFAULT 0" },
+  { table: "reservations", column: "want_id", ddl: "ALTER TABLE reservations ADD COLUMN want_id INTEGER NOT NULL DEFAULT 0" },
+  { table: "reservations", column: "want_took", ddl: "ALTER TABLE reservations ADD COLUMN want_took INTEGER NOT NULL DEFAULT 0" },
+  { table: "show_cards", column: "gone_with", ddl: "ALTER TABLE show_cards ADD COLUMN gone_with INTEGER NOT NULL DEFAULT 0" },
+  { table: "bought", column: "copies", ddl: "ALTER TABLE bought ADD COLUMN copies INTEGER NOT NULL DEFAULT 1" },
+  { table: "bought", column: "card_id", ddl: "ALTER TABLE bought ADD COLUMN card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL" },
+  { table: "bought", column: "facts", ddl: "ALTER TABLE bought ADD COLUMN facts TEXT NOT NULL DEFAULT ''" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */
