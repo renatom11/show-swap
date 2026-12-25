@@ -14,6 +14,7 @@ import { CardTile } from "@/components/CardTile";
 import { NotThePrice } from "@/components/MarketValue";
 import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
+import { SoldLately } from "@/components/search/SoldLately";
 import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
 import { serves } from "@/lib/search/place";
@@ -37,6 +38,7 @@ import { linkPreview } from "@/app/_lib/preview";
 import { askingAt, boxesFor, casesSay, myHolds, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, titleAsk, titleWords, typeAtShow } from "@/lib/data";
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
+import { isOneCard, otherGrades } from "@/lib/search/worth";
 import { standingLine, hallLine, isFull, isShopName, notHereLine } from "@/lib/tables/hall";
 import { noCards } from "@/lib/tables/none";
 import { needsVendors } from "@/lib/tables/needs";
@@ -436,7 +438,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                 <span className="min-w-0 wrap-anywhere">Showing <b>{[about, ...wishWords(wishes)].filter(Boolean).join(", ")}</b>.{u.named && ONLY_NAMED}</span>
                 <Link href={href({ exact: "1" })} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</Link>
               </p>
-            ) : meant?.found && !table && <Instead q={q} meant={meant.q} named={u.named} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
+            ) : meant?.found && !table && <Instead q={q} meant={meant.q} named={u.named} grades={u.grade && otherGrades(u.grade, entries, total)} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
             {u.named && u.any && !wish && <Instead q={q} meant={words} named back={href({ exact: "1" })} className="-mt-2 mb-3" />}
             {table && total > 0 && <AtTable vendor={table.name} what={what} elsewhere={elsewhere} href={href({ q: what })} />}
             {u.any && total > 0 && <EachAlone parts={u.any} href={(one) => href({ q: table && !elsewhere ? `${table.name} ${one}` : one })} />}
@@ -458,6 +460,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             <div className="mt-5">
               {(total === 0 || goneAll) && surnames}
               {total === 0 && spot ? null : total === 0 ? (
+                <>
                 <EmptyState
                   title={shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : narrowed.length ? "Nothing listed here fits all of that" : q && (digs.length || only) ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
@@ -478,6 +481,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
                     ? `${hallLine(hall!, phase)} Or try fewer words, just the name.`
                     : "Take a filter off to see more cards."}
                 </EmptyState>
+                {!lost && !shop && !language && !filtered && isOneCard(q) && <SoldLately q={q} className="mt-4 max-w-2xl text-lg leading-snug" />}
+                </>
               ) : (
                 <>
                   {/* Available cards come first, so a first card that is gone means they all are. */}
@@ -485,6 +490,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                     <Panel className="mb-5 flex flex-wrap items-center justify-between gap-3">
                       <p className="font-bold">{goneAll && only ? `With the full name: ${total === 1 ? "this one is" : "these are all"} gone.` : total === 1 ? "This one is gone." : "These are all gone."}</p>
                       {!u.any && <TellMe q={filters.q ?? ""} user={user} showId={show.id} here={here} />}
+                      {goneAll && isOneCard(q) && <SoldLately q={q} className="w-full leading-snug" />}
                     </Panel>
                   )}
                   {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}

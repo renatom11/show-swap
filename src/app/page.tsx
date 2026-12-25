@@ -7,8 +7,9 @@ import { ROUTES } from "@/components/routes";
 import { FullFace } from "@/components/signs/Sign";
 import { Button } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { homeHall, homeShowFor, homeShows } from "@/lib/data";
+import { doorsNow, homeHall, homeShowFor, homeShows } from "@/lib/data";
 import { isDemoSite } from "@/lib/demo/site";
+import { showPhase } from "@/lib/format";
 import { ask } from "@/lib/home/scene";
 import { siteOrigin } from "@/lib/origin";
 import { AskTheHall } from "./_home/AskTheHall";
@@ -68,6 +69,9 @@ export default async function Home({ searchParams }: Props) {
 
   const scene = homeHall();
   const shows = homeShows();
+  const live = shows.filter((s) => showPhase(s) === "live"), doors = live.length === 1 ? doorsNow(live[0]) : null;
+  /** For somebody with an attic full of cards: the one show that is on, or else the choice of all of them. */
+  const box = !shows.length ? null : live.length === 1 && !(doors?.state === "closed" && doors.day >= live[0].ends_on) ? `/shows/${live[0].slug}/sell/box` : `${ROUTES.search}?q=inherited`;
   const origin = siteOrigin(await headers());
   const to = (path: string) => (user ? path : `${ROUTES.signUp}?next=${encodeURIComponent(path)}`);
   return (
@@ -81,6 +85,7 @@ export default async function Home({ searchParams }: Props) {
               Ask a whole card show at once, even for what is behind the case. Then go over and talk.
             </p>
           </AskTheHall>
+          {!user && box && <p className="mt-3 leading-snug"><Link href={box} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Found or inherited cards? See which tables to ask.</Link></p>}
         </div>
       </section>
       {isDemoSite() && <DemoDoors slug={scene.show?.slug ?? null} user={user} />}
@@ -99,7 +104,6 @@ export default async function Home({ searchParams }: Props) {
           <p><b>Your cards are in an app?</b> Bring them in once, as a file from that app, such as Collectr.</p>
           <p><b>No app?</b> Type a few cards and say what is in your boxes.</p>
           <p>For each show, pick what comes along and give your booth number.</p>
-          <p>Put in the cards that are not for sale, too. People can ask to see them.</p>
           <p className="text-sm text-muted">ShowSwap only reads the file. It is not connected to any of those apps.</p>
         </Person>
         <Person

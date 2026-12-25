@@ -1207,8 +1207,8 @@ No advice, no price field, and nothing about who offered it. Rules: `src/lib/off
 ### I found a box
 
 `/shows/<slug>/sell/box`, the easy door into "Sell or trade my cards" for somebody with a box from an attic, no account and no word for any of it.
-Five or six questions, one on a screen, then up to three tables in walking order, why each, a sentence to say there, and a page to turn
-round to the vendor. The way in is the "Sell or trade my cards" line and the top of its page. Somebody with a list there does not see it.
+Five or six questions, one on a screen, then three tables in walking order (up to five with more kinds in the box), why each and which part of the box it
+is for, a sentence to say there, and a page to turn round to the vendor. The first question is ticked: everything that is in the box. One line on the front page leads here. The way in is the "Sell or trade my cards" line and the top of its page. Somebody with a list there does not see it.
 
 - `src/lib/found/box.ts` turns answers into what `src/lib/sell/match.ts` matches, and `words.ts` has every word. `found.test.ts` goes through
   all combinations of answers and refuses words about money and words of the trade. Add an answer there, and it is read too.
@@ -1217,6 +1217,10 @@ round to the vendor. The way in is the "Sell or trade my cards" line and the top
   behind the `#` of the address, which browsers keep to themselves. No count is kept, and no vendor is told.
 - **No table can be bought or favoured.** Fits are counted in steps of a quarter, and between equals a number decides that the phone drew with
   the first answer (`lotOf`). The order on the page is the walk from the entrance.
+- **"Ask them before you go"** opens a message that is written already. The phone keeps it in the memory of the tab (`src/lib/found/note.ts`), past a sign-up, and only Send
+  sends it. A table that takes no first messages has no such link (`to` in `foundHall`).
+- **No figure of our own.** "If somebody names a sum" (`src/lib/say/sum.ts`) has four sentences and no verdict. `src/lib/search/worth.ts` says what a number on a card's page is
+  for, shows the same card in other grades for what it is, and leads to recent sales when nobody has the card that was typed.
 - Left out: tables that say "not today", that say they buy other things, that take only hard cases when there are none, and those that are taken
   down, paused or blocked. Before the doors open it says when to come, and sends nobody in.
 - A table that has not said what it buys is only there for its cards, and the page says so.

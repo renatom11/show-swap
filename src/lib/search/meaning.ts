@@ -128,6 +128,14 @@ export function codeAt(tokens: readonly string[]): Span | null {
   return { typed, ways, proper: [...(set?.proper ?? [code]), n] };
 }
 
+/** "SWSH 123": the number of a promo, printed "SWSH123". With the space it is also card 123 of that series. */
+function promoAt(tokens: readonly string[]): Span | null {
+  const [code, n] = tokens;
+  if (!/^(swsh|svp|sm|xy|bw|hgss|dp)$/.test(code) || !/^\d{2,3}$/.test(n ?? "")) return null;
+  const set = table.get(code);
+  return { typed: [code, n], ways: [[` ${code}${n} `], ...(set?.ways ?? []).map((w) => [...w, ` ${n} `])], proper: [...(set?.proper ?? [code]), n] };
+}
+
 /** "ltr", "evs", "pal": the code of a set in ./words.ts. */
 export const isSetCode = (t: string): boolean => t in SETS || t in SETS_WITH_NUMBER || t === "ltr";
 
@@ -135,7 +143,7 @@ export const isSetCode = (t: string): boolean => t in SETS || t in SETS_WITH_NUM
 export function spansOf(tokens: readonly string[]): Span[] {
   const out: Span[] = [];
   for (let i = 0; i < tokens.length; ) {
-    const t = tokens[i], code = codeAt(tokens.slice(i, i + 3));
+    const t = tokens[i], code = codeAt(tokens.slice(i, i + 3)) ?? promoAt(tokens.slice(i, i + 2));
     if (code) { out.push(code); i += code.typed.length; continue; }
     let taken = 0;
     const foreign = startsName(t) || startsName(nameKey(t));

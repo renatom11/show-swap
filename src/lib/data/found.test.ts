@@ -3,12 +3,12 @@ import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import { routeFor, type Answers } from "@/lib/found/box";
 import type { User } from "@/lib/types";
-import { addCardsToCase, blockPerson, createCard, createShow, foundHall, getShow, registerForShow, saveBuying, setBuyingFull, setDealerDoors, setShowHours } from ".";
+import { addCardsToCase, blockPerson, createCard, createShow, foundHall, getOrCreateThread, getShow, registerForShow, saveBuying, setFirstFrom, setBuyingFull, setDealerDoors, setShowHours } from ".";
 import { freshDb, makeUser } from "./testkit";
 
 let org: User, ann: User, bo: User, cy: User, show: number;
 const day = (n: number) => new Date(Date.parse(showToday(null)) + n * 86_400_000).toISOString().slice(0, 10);
-const old: Answers = { what: "sports", which: "baseball", year: "old", cases: "no", many: "box", plan: "sell" };
+const old: Answers = { what: "baseball", year: "old", cases: "no", many: "box", plan: "sell" };
 const s = () => getShow(show)!, names = (user = 0) => routeFor(foundHall(user, s())!, old, 5).stops.map((x) => x.table.name).sort();
 const fill = (u: User, category: string, year: number, n = 10) => addCardsToCase(u.id, show, Array.from({ length: n }, (_, i) => createCard(u.id, { name: `${u.name} ${i}`, category, set_name: "Topps", year }).id));
 beforeEach(() => {
@@ -40,6 +40,19 @@ describe("the hall for somebody with a box", () => {
     expect(names()).toEqual(["Ann"]);
     getDb().prepare("INSERT INTO accounts_off (user_id, why, at) VALUES (?, 'paused', '2026-01-01')").run(ann.id);
     expect(names()).toEqual([]);
+  });
+  it("says whom to write to, and not at a table that takes no first messages from this person", () => {
+    const to = (user = 0) => Object.fromEntries(foundHall(user, s())!.tables.map((t) => [t.name, t.to]));
+    const all = { Ann: ann.id, Bo: bo.id, Cy: cy.id };
+    expect(to()).toEqual(all);
+    setFirstFrom(bo.id, "known");
+    expect(to()).toEqual({ ...all, Bo: undefined });
+    const fan = makeUser("Fan");
+    expect(to(fan.id)).toEqual({ ...all, Bo: undefined });
+    // The table asked this person for something itself, so they know each other.
+    const t = getOrCreateThread(fan.id, bo.id, { showId: show, wordless: true });
+    getDb().prepare("INSERT INTO messages (thread_id, sender_id, body, created_at) VALUES (?, ?, 'Hi', '2026-01-01')").run(t.id, bo.id);
+    expect(to(fan.id)).toEqual(all);
   });
   it("sees a table that has just taken its cards out or said something else", () => {
     saveBuying(ann.id, { says: { kinds: ["hockey"] } });

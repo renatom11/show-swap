@@ -31,7 +31,7 @@ export default async function NewThreadPage({ searchParams }: PageProps<"/inbox/
     if (ids[key] === null) notFound();
     next.set(key, String(ids[key]));
   }
-  if (query.ask === "condition") next.set("ask", "condition");
+  if (query.ask === "condition" || (query.ask === "box" && ids.card === null)) next.set("ask", query.ask);
   const user = await requireUser(`/inbox/new?${next}`);
   const { vendor, show, card } = ids;
   // Only people with a case can be written to first. Anyone else's name stays private.
@@ -39,7 +39,7 @@ export default async function NewThreadPage({ searchParams }: PageProps<"/inbox/
 
   let threadId: number;
   try {
-    threadId = getOrCreateThread(user.id, vendor, { showId: show, showCardId: card, wordless: next.has("ask") && card !== null && !getCaseEntry(card)?.grader }).id;
+    threadId = getOrCreateThread(user.id, vendor, { showId: show, showCardId: card, wordless: next.get("ask") === "condition" && card !== null && !getCaseEntry(card)?.grader }).id;
   } catch (err) {
     if (err instanceof NotFoundError) notFound();
     return (
@@ -48,6 +48,6 @@ export default async function NewThreadPage({ searchParams }: PageProps<"/inbox/
       </div>
     );
   }
-  // With the question about a raw card in the field (/inbox/[threadId]).
-  redirect(`/inbox/${threadId}${next.has("ask") ? "?ask=condition" : ""}`);
+  // With the question about a raw card in the field, or what "Found a box of cards?" wrote on this phone (/inbox/[threadId]).
+  redirect(`/inbox/${threadId}${next.has("ask") ? `?ask=${next.get("ask")}` : ""}`);
 }

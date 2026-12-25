@@ -141,8 +141,10 @@ describe("the ways to it", () => {
 describe("a fair number", () => {
   const quote = { source: "tcgplayer", cents: 4100, basis: "Market price", url: "", fetched_at: "2031-01-19T16:00:00Z" } as never;
   const draw = (p: object) => renderToStaticMarkup(createElement(MarketQuotes, { quotes: [], links: [], now: "2031-01-19T17:00:00Z", fold: true, ...p }));
-  it("is explained inside the fold of a card without a figure, to its owner and to whoever is asked to buy it", async () => {
-    for (const audience of ["vendor", "buying"]) expect(draw({ audience })).toMatch(/<details(?! open)[^>]*>[^]*data-fair[^]*<\/details>/);
+  it("is explained in the fold of a card without a figure, open for its owner and closed for whoever is asked to buy it", async () => {
+    expect(draw({ audience: "buying" })).toMatch(/<details(?! open)[^>]*>[^]*data-fair[^]*<\/details>/);
+    for (const own of [{ audience: "vendor" }, { fair: true }]) expect(draw(own)).toMatch(/<details open[^>]*>[^]*data-fair[^]*<\/details>/);
+    for (const audience of ["vendor", "attendee"]) expect(draw({ audience, quotes: [quote] })).not.toMatch(/<details open/);
     expect(draw({})).not.toContain("data-fair");
     expect(await html(CardPage, zoe, {}, { id: String(cards[0]) })).toContain("data-fair");
   });

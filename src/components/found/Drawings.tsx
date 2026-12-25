@@ -1,18 +1,12 @@
 // Small drawings for "I found a box": what to look for, and where. No real card, no real logo. Everything they show is also said in words.
 import type { ReactNode } from "react";
-import type { Answers, Step } from "@/lib/found/box";
+import { isGameYear, isGuess, ticked, type Answers, type Step } from "@/lib/found/box";
 
 const LINE = { fill: "none", stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const Small = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 40 52" aria-hidden="true" className="h-13 w-10 shrink-0" {...LINE}>{children}</svg>;
-const card = <rect x="2" y="2" width="36" height="48" rx="4" />;
 
 /** Next to an answer. */
 const ICONS: Record<string, ReactNode> = {
-  sports: <>{card}<circle cx="17" cy="15" r="5" /><path d="M7 38c0-9 4-14 10-14s10 5 10 14M26 24l7-14" /><path d="M8 44h24" /></>,
-  pokemon: <>{card}<path d="M11 20 9 9l8 6h6l8-6-2 11c2 8-2 13-9 13s-11-5-9-13Z" /><path d="M16 23h.1M24 23h.1M18 28h4M8 44h24" /></>,
-  magic: <>{card}<path d="m8 28 8-12 6 8 4-5 6 9M8 28h24M27 11h.1M8 35h24M8 40h24M8 45h14" /></>,
-  other: <>{card}<path d="m20 11 4 8 9 1-6.500 6 1.500 9-8-4.500-8 4.500 1.500-9L7 20l9-1Z" /></>,
-  mix: <><rect x="2" y="10" width="26" height="36" rx="4" /><path d="M14 10V7a4 4 0 0 1 4-4h16a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4h-6" /></>,
   few: <><rect x="4" y="12" width="20" height="28" rx="3" /><path d="m24 14 9 3a3 3 0 0 1 2 4l-7 19-4-1" /></>,
   box: <><path d="M3 22h34v20H3zM3 22l4-8h26l4 8M9 14V9h5v5M18 14V7h5v7M27 14v-5h4v5" /></>,
   lots: <><path d="M3 30h34v16H3zM3 14h34v16H3zM3 14l4-7h26l4 7M15 21h10M15 37h10" /></>,
@@ -29,7 +23,7 @@ const front = (x: number) => <g transform={`translate(${x} 0)`}><rect x="0" y="1
 
 /** Above the answers: where to look. */
 export function Hint({ step, a }: { step: Step; a: Answers }) {
-  if (step === "year") return a.what === "pokemon" || a.what === "magic" ? <Large>{front(56)}</Large> : a.what === "sports" || a.which === "screen" ? <Large>{back(56)}</Large> : <Large>{back(8)}{front(104)}</Large>;
+  if (step === "year") return isGameYear(a) ? <Large>{front(56)}</Large> : !isGuess(a) && !ticked(a).some((t) => t === "pokemon" || t === "magic") ? <Large>{back(56)}</Large> : <Large>{back(8)}{front(104)}</Large>;
   if (step !== "cases") return null;
   return (
     <Large>
