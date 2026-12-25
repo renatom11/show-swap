@@ -19,7 +19,8 @@ import { doorsNow } from "./hours";
 import { lineAtNobody } from "./line";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
-import { boothHolder } from "./quick";
+import { paperFollows } from "./paper-list";
+import { boothHolder, boothHolders } from "./quick";
 import { hideTable, type ReportKind, type Shown } from "./reports";
 import { openCases } from "./sheets";
 import { getShow } from "./shows";
@@ -28,7 +29,7 @@ import { leavingTables } from "./leaving";
 import { closeName, openName, stopsAt } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { minuteAt } from "./walk";
-import { settleTables } from "./which-table";
+import { moveTables, settleTables } from "./which-table";
 
 /** The same table, on one day. More than that is a quarrel, not a correction. */
 export const MAX_FIXES = 3;
@@ -73,6 +74,20 @@ const tellOrganizer = (reg: Reg, show: Show, key: string, text: string) =>
 
 // ---------------------------------------------------------------- the booth number
 
+/** Somebody else has that number. `swap`: the two can change places in one tap (swapBooths), and where each of them is then. */
+export class TakenError extends ValidationError {
+  constructor(message: string, readonly swap?: { id: number; booth: string; note: string }) { super(message); }
+}
+/** Who had a quarrel about this number today, or three changes, is not moved again. Returns today's row. */
+function assertMayMove(reg: Reg, day: string): Fix | undefined {
+  const had = fixOf(reg.id), today = had?.day === day ? had : undefined;
+  if (today && (today.said === "back" || reg.booth !== today.now)) throw new ValidationError(`${reg.name} has changed it back today. Settle this one at the table`);
+  if (today && today.times >= MAX_FIXES) throw new ValidationError(`You have changed the number of ${reg.name} ${MAX_FIXES} times today. Settle this one at the table`);
+  return today;
+}
+const noteFix = (reg: Reg, was: string, now: string, day: string, at: Clock, times: number, said: Fix["said"]) =>
+  getDb().prepare("INSERT OR REPLACE INTO booth_fixes (show_vendor_id, was, now, day, at, times, said) VALUES (?, ?, ?, ?, ?, ?, ?)").run(reg.id, was, now, day, iso(at), times, said);
+
 /** Organizer only: 47 is really 17. `seen`: the number that stood on their screen, so that a vendor who has just put it right is not overwritten. */
 export function fixBooth(userId: number, showVendorId: number, booth: string, seen: string, at: Clock = new Date()): void {
   assertActive(userId);
@@ -83,17 +98,50 @@ export function fixBooth(userId: number, showVendorId: number, booth: string, se
     if (next.length > MAX_BOOTH) throw new ValidationError(`Keep the number under ${MAX_BOOTH} characters`);
     if (reg.booth.trim() !== seen.trim()) throw new ValidationError(`${reg.name} has changed it meanwhile. It is ${named(reg.booth)} now`);
     if (next === reg.booth.trim()) return;
-    const had = fixOf(reg.id), today = had?.day === day ? had : undefined;
-    if (today && (today.said === "back" || reg.booth !== today.now)) throw new ValidationError(`${reg.name} has changed it back today. Settle this one at the table`);
-    if (today && today.times >= MAX_FIXES) throw new ValidationError(`You have changed this number ${MAX_FIXES} times today. Settle this one at the table`);
-    const holder = boothHolder(show.id, next, reg.user_id);
-    if (holder) throw new ValidationError(`Booth ${holder.booth} is taken by ${holder.name}. Put that one right first`);
+    const today = assertMayMove(reg, day), taken = boothHolders(show.id, next, reg.user_id), [holder] = taken;
+    if (taken.length > 1) throw new TakenError(`Booth ${next} is taken by ${taken.map((t) => `${t.name} (${t.booth})`).join(" and ")}. Swap with one of them at a time`);
+    if (holder) {
+      if (isNoBooth(reg.booth)) throw new TakenError(`Booth ${holder.booth} is taken by ${holder.name}, and ${reg.name} has no number to swap. Put that one right first`);
+      throw new TakenError(`Booth ${holder.booth} is taken by ${holder.name}. Swap the two?`, { id: holder.show_vendor_id, booth: holder.booth, note: `${reg.name} goes to ${holder.booth}, and ${holder.name} to ${reg.booth}. Both are told.` });
+    }
     // What the vendor themselves had is what they can put back, also after a second correction they have not answered.
     const was = today && today.said === "" ? today.was : reg.booth;
+    paperFollows(show, new Map([[reg.id, next]]));
     getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(next, reg.id);
     settleTables(reg.id);
-    getDb().prepare("INSERT OR REPLACE INTO booth_fixes (show_vendor_id, was, now, day, at, times, said) VALUES (?, ?, ?, ?, ?, ?, '')").run(reg.id, was, next, day, iso(at), (today?.times ?? 0) + 1);
+    noteFix(reg, was, next, day, at, (today?.times ?? 0) + 1, "");
     tellVendor(reg, show, `booth:${iso(at)}`, `The organizer of ${show.name} changed your booth number from ${named(reg.booth)} to ${next} at ${clock(show, iso(at))}. Not right? Put it back with one tap on My case.`);
+  });
+}
+
+/**
+ * Organizer only: these two change places, each with every number of the other, or nothing happens at all. `seen`: the numbers on their screen. One
+ * message each. Nobody puts a swap back alone, because somebody else is at the old number now: they write to the organizer.
+ */
+export function swapBooths(userId: number, oneId: number, otherId: number, seen: readonly [string, string], at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const { show, reg: a, day } = tableOf(userId, oneId, at), b = regOf(otherId);
+    if (!b || b.show_id !== show.id || b.removed_at || b.id === a.id) throw new NotFoundError("That table is not at this show any more");
+    [a, b].forEach((r, i) => { if (r.booth.trim() !== seen[i].trim()) throw new ValidationError(`${r.name} has changed it meanwhile. It is ${named(r.booth)} now`); });
+    if (isNoBooth(a.booth) || isNoBooth(b.booth)) throw new ValidationError("One of the two has no number to swap");
+    for (const r of [a, b]) {
+      const third = boothHolders(show.id, r.booth, r.user_id).find((h) => h.show_vendor_id !== a.id && h.show_vendor_id !== b.id);
+      if (third) throw new ValidationError(`Booth ${third.booth} is ${third.name}’s too. Put that one right first`);
+    }
+    const today = [a, b].map((r) => (r.user_id === userId ? undefined : assertMayMove(r, day)));
+    paperFollows(show, new Map([[a.id, b.booth], [b.id, a.booth]]));
+    const put = getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?");
+    put.run(b.booth, a.id); put.run(a.booth, b.id);
+    [[a, b], [b, a]].forEach(([me, them], i) => {
+      const cards = moveTables(me.id, me.booth), when = iso(at);
+      if (me.user_id === userId) return;
+      noteFix(me, me.booth, them.booth, day, at, (today[i]?.times ?? 0) + 1, "ok");
+      notify(me.user_id, {
+        kind: "organizer", dedupeKey: `organizer:${me.id}:booth:${when}`, href: `/my-shows/${show.slug}`,
+        text: `Your booth at ${show.name} is ${them.booth} now. The organizer swapped you with ${them.name} at ${clock(show, when)}; you were at ${me.booth}.${cards === "along" ? " Your cards went along, table for table." : cards === "ask" ? " Say on My case which table your cards are on." : ""} A sign you have printed shows the old number, and its code still works. Not right? Write to the organizer.`,
+      });
+    });
   });
 }
 

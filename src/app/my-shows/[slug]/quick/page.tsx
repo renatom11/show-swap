@@ -7,6 +7,8 @@ import { MIN_PASSWORD_LENGTH, getCurrentUser } from "@/lib/auth";
 import { getRegistration, getShowMap, getShowOnly, quickView, wishedHere, myDigBoxes, offByOrganizer } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
+import { plainText } from "@/lib/plain-text";
+import { one } from "../../../_lib/form";
 import type { RouteProps } from "../../../cards/_lib/options";
 import { SpareLine } from "../../../_home/SpareLine";
 import { QuickTable } from "./QuickTable";
@@ -20,7 +22,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
 /** As many as somebody reads with a customer waiting, and some to follow. */
 const WISHES = 12;
 
-export default async function QuickPage({ params }: RouteProps<"slug">) {
+export default async function QuickPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const show = getShowOnly(slug);
   if (!show) notFound();
@@ -49,14 +51,17 @@ export default async function QuickPage({ params }: RouteProps<"slug">) {
     );
   }
   if (!user || !reg) {
+    // An invitation of the organizer's can say which booth and which shop it is for (inviteTo in src/lib/paper-list). It fills in the form and holds nothing.
+    const sp = await searchParams, said = (v: string | string[] | undefined, max: number) => plainText(one(v)).replace(/\s+/g, " ").trim().slice(0, max), given = { booth: said(sp.booth, 20), name: said(sp.name, 60) };
+    const back = given.booth || given.name ? `${here}?${new URLSearchParams(given)}` : here;
     return (
       <div className="page-narrow">
         <p className="text-sm"><Link href={`/shows/${show.slug}`} className={LINK}>{show.name}</Link></p>
         <h1 className="type-display text-2xl md:text-4xl">Your table in three minutes</h1>
-        <p className="mt-2 mb-2 md:text-lg">Your booth number, then ten of your cards. {phase === "live" ? "Visitors here find you" : "Visitors can find you"} after the first one. Leave the number out if you do not have it yet.</p>
+        <p className="mt-2 mb-2 md:text-lg">{given.booth ? "Ten" : "Your booth number, then ten"} of your cards. {phase === "live" ? "Visitors here find you" : "Visitors can find you"} after the first one.{!given.booth && " Leave the number out if you do not have it yet."}</p>
         <p className="mb-5 text-muted">Your cards are in an app or a spreadsheet? You can bring the file in after this step.</p>
-        <StartForm labels={getShowMap(show.id)?.booths.map((b) => b.label)} slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
-        {!user && <p className="mt-4 text-center">Have an account? <Link href={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} className={LINK}>Sign in</Link></p>}
+        <StartForm given={given} labels={getShowMap(show.id)?.booths.map((b) => b.label)} slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
+        {!user && <p className="mt-4 text-center">Have an account? <Link href={`${ROUTES.signIn}?next=${encodeURIComponent(back)}`} className={LINK}>Sign in</Link></p>}
       </div>
     );
   }

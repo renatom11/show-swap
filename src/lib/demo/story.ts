@@ -106,8 +106,8 @@ export const STORIES: readonly Story[] = [
       {
         title: "Your hall", href: `${show}/map`,
         say: [
-          ["\\d+ booths, (\\d+) with a case[^]*Packed: ", "Your hall right now. Green booths can be searched, dots show where it is full, and walks go round that."],
-          ["\\d+ booths, (\\d+) with a case", "Your hall. The {1} green booths have their cards on ShowSwap: tap one to see who is there."],
+          ["\\d+ tables, (\\d+) ha(?:s|ve) put[^]*Packed: ", "Your hall right now. Green booths can be searched, dots show where it is full, and walks go round that."],
+          ["\\d+ tables, (\\d+) ha(?:s|ve) put", "Your hall. The {1} green booths have their cards on ShowSwap: tap one to see who is there."],
           ["Floor map", "Your hall, booth by booth."],
         ],
       },

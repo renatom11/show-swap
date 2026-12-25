@@ -3,7 +3,7 @@ import { cardWords } from "@/lib/sell/typed";
 import { conditionCode, isWorn, sameCondition } from "@/lib/shape";
 import { readWhole } from "./card";
 import { conditionsFor, lineHasPrice, readCard, readLine, withName } from "./line";
-import { cardsShown, hallLine, isFull, lookedForLine } from "./hall";
+import { cardsShown, hallLine, isFull, isShopName, lookedForLine, notHereLine, tablesLine } from "./hall";
 import { kindCards, knockLine } from "./words";
 import { KINDS } from "@/lib/sell/kinds";
 
@@ -152,5 +152,16 @@ describe("lines that dealers typed at the table", () => {
     expect(card("MC Hammer psa 9")).toBe("MC Hammer|PSA 9");
     expect(card("mega charizard x")).toBe("Mega Charizard X");
     expect(card("Bryce Young PSA authentic auto")).toBe("Bryce Young PSA authentic auto");
+  });
+});
+
+describe("a vendor who is not here", () => {
+  it.each(["Slab City Hobby", "Wax Pack Cards Co", "Gold Label Card Shop", "Hat Trick Breaks", "Old School Hobby II", "Grandpa's Sports Cards & Son", "Third Base Collectibles"])("%s is a shop", (q) => expect(isShopName(q)).toBe(true));
+  it.each(["charizard", "Mewtwo cards", "pokemon cards", "card shop", "hobby shop", "vintage sports cards", "2023 Prizm hobby", "where is the card shop", "Slab", ""])("%s is not", (q) => expect(isShopName(q)).toBe(false));
+  it("says how much of the hall is here, and whom to ask", () => {
+    expect(notHereLine({ joined: 33, tables: 192 }, "live")).toBe("33 of about 192 tables are, so it may well be in the hall. Ask at the entrance.");
+    expect(notHereLine({ joined: 1, tables: 300 }, "upcoming")).toBe("1 of about 300 tables is, so it may well come. Ask the organizer.");
+    expect(notHereLine({ joined: 5, tables: 0 }, "live")).not.toMatch(/\d/);
+    expect([tablesLine(300, 1), tablesLine(300, 0), tablesLine(192, 33)]).toEqual(["300 tables, 1 has put its cards here.", "300 tables, none has put its cards here yet.", "192 tables, 33 have put their cards here."]);
   });
 });

@@ -19,7 +19,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   </> },
   { id: "name", what: "Your name", who: <>
     <p><b>The people you deal with see it:</b> those you ask, write to or trade with. With a table at a show, everybody sees it. It can be any name you like.</p>
-    <p>An organizer can keep their own list of booths and names, also of vendors who have no account. Only that organizer reads it here, and it shows on no other page. It is deleted {PAPER_KEPT_DAYS} days after the show.</p>
+    <p>An organizer can keep their own list of booths and names, also of vendors who have no account. Only that organizer reads it here, and it shows on no other page. An invitation they send can say the booth and the shop it is for, and nothing else of the list. The list is deleted {PAPER_KEPT_DAYS} days after the show.</p>
     <p>If an organizer takes a table off a show, its name and booth number stay closed at that show until the organizer frees them. Only that organizer reads the note, and it is deleted {STOP_KEPT_DAYS} days after the show.</p>
   </> },
   { id: "searches", what: "What you search for", who: <>

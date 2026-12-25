@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
-import { PAPER_KEPT_DAYS, addCardsToCase, createCard, createShow, deleteAccount, deletePaper, getRegistration, letBack, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, takeLastPaper, takeOff, todayIso, updateProfile, updateShow } from ".";
+import { PAPER_KEPT_DAYS, addCardsToCase, changeLine, sayWhoLineIs, createCard, createShow, deleteAccount, deletePaper, getRegistration, letBack, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, takeLastPaper, takeOff, todayIso, updateProfile, updateShow } from ".";
 import { createUser } from "./accounts";
 import { freshDb, makeUser } from "./testkit";
 
@@ -58,6 +58,33 @@ describe("the organizer's paper list", () => {
     savePaper(organizer.id, show.id, PAPER);
     expect(organizerDesk(organizer.id, show.id).tables).toHaveLength(2);
     expect(JSON.stringify(getDb().prepare("SELECT name FROM users").all())).not.toContain("Zebra");
+  });
+  it("has one of 300 lines changed or taken out, and the other 299 are as they were", () => {
+    const shops = Array.from({ length: 300 }, (_, i) => `${"ABCDEFGHIJKLMNOPQRST"[i % 20]}${Math.floor(i / 20) + 1}\tShop ${i} Hobby\tPerson ${i}\t(313) 555-0${100 + i}\t${i % 3 ? "Paid" : "Not paid"}`);
+    savePaper(organizer.id, show.id, `Booth\tBusiness name\tContact name\tPhone\tPaid\n${shops.join("\n")}`);
+    const all = () => paperOf(organizer.id, show.id).text.split("\n"), before = all(), seen = { booth: "A2", name: "Shop 20 Hobby, Person 20, Paid" };
+    changeLine(organizer.id, show.id, seen, { booth: "a2, a3", name: "3 Brothers, Person 20, paid at the door (313) 555-0120" });
+    expect(all().filter((l, i) => l !== before[i])).toEqual(["A2, A3, 3 Brothers, Person 20, paid at the door"]);
+    expect(() => changeLine(organizer.id, show.id, seen, null)).toThrow("not on your list any more");
+    changeLine(organizer.id, show.id, { booth: "A1", name: "Shop 0 Hobby, Person 0, Not paid" }, null);
+    expect(all()).toEqual(before.slice(1).map((l) => (l.startsWith("A2, ") ? "A2, A3, 3 Brothers, Person 20, paid at the door" : l)));
+    const one = { booth: "B1", name: "Shop 1 Hobby, Person 1, Paid" };
+    for (const who of [other, dot]) { expect(() => changeLine(who.id, show.id, one, null)).toThrow("Only the organizer"); expect(() => sayWhoLineIs(who.id, show.id, one, 1)).toThrow("Only the organizer"); }
+    expect(() => changeLine(organizer.id, show.id, one, { booth: "by the door", name: "X" })).toThrow("Type the booth like A4");
+    expect(() => changeLine(organizer.id, show.id, one, { booth: "", name: " " })).toThrow("Type a booth or a name");
+  });
+  it("does not count a stranger on somebody's number, until the organizer says it is the same vendor", () => {
+    savePaper(organizer.id, show.id, "47 Linda Garcia Cards\n12 Slabs");
+    const at = getRegistration(dot.id, show.id)!.id, p = () => paperOf(organizer.id, show.id), linda = { booth: "47", name: "Linda Garcia Cards" };
+    expect(p()).toMatchObject({ missing: [linda], extra: [{ id: at, at: linda }], ready: [{ on: { name: "Slabs" } }] });
+    sayWhoLineIs(organizer.id, show.id, linda, at);
+    expect(p()).toMatchObject({ missing: [], extra: [], bare: [{ on: { id: at }, by: "said" }] });
+    // It stays with the line when the whole list is pasted again.
+    savePaper(organizer.id, show.id, "12 Slabs\n47 Linda Garcia Cards\n50 New");
+    expect(p().bare).toMatchObject([{ by: "said" }]);
+    expect(() => sayWhoLineIs(organizer.id, show.id, linda, 999)).toThrow("not at this show");
+    sayWhoLineIs(organizer.id, show.id, linda, 0);
+    expect(p().extra).toMatchObject([{ id: at }]);
   });
   it("can be deleted, goes with the account, and goes by itself after the show", () => {
     savePaper(organizer.id, show.id, PAPER);

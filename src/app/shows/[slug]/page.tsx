@@ -35,7 +35,7 @@ import { linkPreview } from "@/app/_lib/preview";
 import { askingAt, boxesFor, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, typeAtShow } from "@/lib/data";
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
-import { standingLine, hallLine, isFull } from "@/lib/tables/hall";
+import { standingLine, hallLine, isFull, isShopName, notHereLine } from "@/lib/tables/hall";
 import { needsVendors } from "@/lib/tables/needs";
 import { WISH_PARAMS, hasWish, moneyWish, readWishes, wishParams, wishWords, type Wishes } from "@/lib/search/wishes";
 import { hoursLine } from "@/lib/hours";
@@ -160,6 +160,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
   }
   // Boxes with that set on a divider, whose cards nobody lists.
   const digs = words && !spot && phase !== "past" ? boxesFor(show.id, boxWords(u)) : [];
+  /** "Slab City Hobby": a vendor who is not here, and no card that nobody has. */
+  const shop = !found.total && !spot && isShopName(q);
   /** They asked something and got what is typed next to it, or nothing. Not one of the cards people look for. */
   const lost = !found.total && !spot && (u.lost || (literal && isQuestion(q)));
   const language = q && !spot && !found.total && phase !== "past" ? languageIn(words) : null;
@@ -340,7 +342,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   return (
     <>
       {/* Opened from a vendor's phone, the question was counted there. */}
-      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) || u.any || (spot && (spot.whole || !total)) || lost ? "" : words} literal={literal} />}
+      {phase !== "past" && <AskBeacon showId={show.id} q={shop || one(sp.asked) || u.any || (spot && (spot.whole || !total)) || lost ? "" : words} literal={literal} />}
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           {stands && <div className="-mt-6 mb-6">{whatNext}</div>}
@@ -416,12 +418,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
                 {/* On a phone the closed control right below says it. */}
                 {isOn && <span className="block text-base font-bold max-md:sr-only"> {isOn}</span>}
               </h2>
-              <SayAloud at={spot && page === 1 ? "in-the-hall" : "results-title"} text={`${spot && page === 1 ? `${placeSays(spot)}. ` : ""}${total === 0 && q && !spot ? (lost ? `Nothing here for “${q}”` : language ? noLanguage : `Nobody has listed “${about}” here`) : count}${isOn && `: ${isOn}`}.${page > 1 ? ` Page ${page} of ${pages}.` : ""}`} />
+              <SayAloud at={spot && page === 1 ? "in-the-hall" : "results-title"} text={`${spot && page === 1 ? `${placeSays(spot)}. ` : ""}${total === 0 && q && !spot ? (shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : `Nobody has listed “${about}” here`) : count}${isOn && `: ${isOn}`}.${page > 1 ? ` Page ${page} of ${pages}.` : ""}`} />
               <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
                 {q || filtered ? `Clear ${q && filtered ? "search and filters" : q ? "search" : "filters"}` : `Back to ${phase === "live" ? "the show" : show.name}`}
               </Link>
             </div>
-            {wish ? (
+            {wish && !shop ? (
               <p className="-mt-2 mb-3 flex flex-wrap items-center gap-x-3 leading-snug" data-wishes>
                 <span className="min-w-0 wrap-anywhere">Showing <b>{[about, ...wishWords(wishes)].filter(Boolean).join(", ")}</b>.</span>
                 <Link href={href({ exact: "1" })} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</Link>
@@ -431,7 +433,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             {u.any && total > 0 && <EachAlone parts={u.any} href={(one) => href({ q: table && !elsewhere ? `${table.name} ${one}` : one })} />}
             {type && typeCount > 0 && <TypeFirst type={type} count={typeCount} href={`${base}?type=${type}`} />}
             {total === 0 && <DigFound found={digs} base={base} none={about} live={phase === "live"} className="mb-4 max-w-2xl" />}
-            {(total > FEW_CARDS || filtered || sort || byTaste) && filterBar}
+            {!shop && (total > FEW_CARDS || filtered || sort || byTaste) && filterBar}
             {(moneyWish(wishes) || wishes.type || narrow.noYear > 0) && (
               <p className="mt-3 max-w-2xl text-sm text-muted" data-narrowed>
                 {wishes.type && "By the types in the games. A card can show another one. "}
@@ -444,19 +446,19 @@ export default async function ShowPage({ params, searchParams }: Props) {
               {total === 0 && surnames}
               {total === 0 && spot ? null : total === 0 ? (
                 <EmptyState
-                  title={lost ? `Nothing here for “${q}”` : language ? noLanguage : narrowed.length ? "Nothing listed here fits all of that" : q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
+                  title={shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : narrowed.length ? "Nothing listed here fits all of that" : q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
                     <>
-                      {filtered && words && <Button href={href({ category: "", intent: "", location: "", min: "", max: "", from: "", to: "", graded: "", buy: "", type: "" })}>Search “{about}” without filters</Button>}
+                      {filtered && words && !shop && <Button href={href({ category: "", intent: "", location: "", min: "", max: "", from: "", to: "", graded: "", buy: "", type: "" })}>Search “{about}” without filters</Button>}
                       {language?.rest && <Button href={href({ q: language.rest, exact: "" })}>Search “{language.rest}”</Button>}
-                      {q && !filtered && !lost && phase !== "past" && <TellMe q={meant?.q ?? q} user={user} showId={show.id} here={here} />}
+                      {q && !filtered && !lost && !shop && phase !== "past" && <TellMe q={meant?.q ?? q} user={user} showId={show.id} here={here} />}
                       {q && !lost && <Button href={`/search?q=${encodeURIComponent(meant?.q ?? q)}`} variant="secondary">Search other shows</Button>}
                       <Button href={base} variant="secondary">See every vendor</Button>
                     </>
                   }
                 >
-                  {meant && !filtered && <>You typed “{q}”. </>}
-                  {lost ? "This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name."
+                  {!shop && meant && !filtered && <>You typed “{q}”. </>}
+                  {shop ? notHereLine(hall!, phase) : lost ? "This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name."
                     : language ? "A vendor may have one all the same: few of them write down the language. Ask at the table."
                     : q && !narrowed.length
                     ? `${hallLine(hall!, phase)} Or try fewer words, just the name.`

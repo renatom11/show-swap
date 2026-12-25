@@ -1,11 +1,12 @@
 // The organizer's own list of who has which table, pasted once and laid next to who has signed up. The people on it were never asked, so:
 // - Only the organizer who wrote it can read it. No other page, picture, count, search or alert reads this table, and nobody is told.
+// - An invitation says the booth and the shop of its own line, and nothing else that stands on it (shopOn).
 // - Booth and name, nothing else: phone numbers and emails that come along with the paste are left out (src/lib/paper-list).
 // - It can be deleted at any time, goes with the account, and goes by itself PAPER_KEPT_DAYS after the show.
 import { getDb } from "@/lib/db";
 import type { Clock } from "@/lib/format";
 import { sameVendorName } from "@/lib/look-alike";
-import { comparePaper, readPaper, sameBooth, writePaper, type Compared, type OnSite, type PaperLine } from "@/lib/paper-list";
+import { comparePaper, readPaper, sameBooth, writePaper, type Compared, type Extra, type OnSite, type PaperLine } from "@/lib/paper-list";
 import { plainText } from "@/lib/plain-text";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -13,7 +14,7 @@ import { openCases } from "./sheets";
 import { getShow } from "./shows";
 import { stopsAt } from "./stops";
 import { assertActive } from "./standing";
-import { nowIso } from "./util";
+import { nowIso, tx } from "./util";
 
 export const PAPER_KEPT_DAYS = 60;
 export const MAX_PAPER_LINES = 500;
@@ -29,8 +30,11 @@ const linesOf = (userId: number, showId: number): PaperLine[] => rowOf(userId, s
 /** Null: there is no row. An empty list: they did not want the one of last time. */
 const rowOf = (userId: number, showId: number): PaperLine[] | null => {
   const row = getDb().prepare("SELECT lines FROM paper_lists WHERE show_id = ? AND user_id = ?").get(showId, userId) as { lines: string } | undefined;
-  return row ? (JSON.parse(row.lines) as [string, string][]).map(([booth, name]) => ({ booth, name })) : null;
+  return row ? (JSON.parse(row.lines) as [string, string, number?][]).map(([booth, name, is]) => ({ booth, name, ...(is && { is }) })) : null;
 };
+const keep = (userId: number, showId: number, lines: readonly PaperLine[]) =>
+  getDb().prepare("INSERT OR REPLACE INTO paper_lists (show_id, user_id, lines, at) VALUES (?, ?, ?, ?)").run(showId, userId, JSON.stringify(lines.map((l) => [l.booth, l.name, ...(l.is ? [l.is] : [])])), nowIso());
+const same = (a: PaperLine, b: PaperLine) => a.booth === b.booth && a.name === b.name;
 
 /** The whole list at once, in place of the one that was there. Returns how many lines it has. */
 export function savePaper(userId: number, showId: number, text: string): number {
@@ -43,9 +47,55 @@ export function savePaper(userId: number, showId: number, text: string): number 
   if (lines.length > MAX_PAPER_LINES) throw new ValidationError(`${MAX_PAPER_LINES} lines is the most, and this has ${lines.length}`);
   const long = lines.find((l) => l.name.length > MAX_NAME);
   if (long) throw new ValidationError(`This line is too long for a name: “${long.name.slice(0, 40)}…”`);
-  getDb().prepare("INSERT OR REPLACE INTO paper_lists (show_id, user_id, lines, at) VALUES (?, ?, ?, ?)").run(showId, userId, JSON.stringify(lines.map((l) => [l.booth, l.name])), nowIso());
+  // Who they said a line is stays with a line that is still the same.
+  const said = linesOf(userId, showId).filter((l) => l.is);
+  keep(userId, showId, said.length ? lines.map((l) => ({ ...l, is: said.find((x) => same(x, l))?.is })) : lines);
   return lines.length;
 }
+const GONE = "That line is not on your list any more. Load the page again";
+/** One line as it stood on their screen, changed or taken out (`to` null). Every other line stays as it is. */
+export function changeLine(userId: number, showId: number, seen: PaperLine, to: PaperLine | null): void {
+  assertActive(userId);
+  tx(() => {
+    ownShow(userId, showId);
+    const lines = linesOf(userId, showId), i = lines.findIndex((l) => same(l, seen));
+    if (i < 0) throw new ValidationError(GONE);
+    if (!to) return void keep(userId, showId, lines.filter((_, k) => k !== i));
+    // The two fields as two columns: a shop can be called "3 Brothers".
+    const flat = (s: string) => plainText(String(s ?? "")).replace(/[\s"]+/g, " ").trim(), booth = flat(to.booth), typed = flat(to.name), read = booth ? readPaper(`${booth}\t`)[0]?.booth ?? "" : "", name = readPaper(`\t${typed}`)[0]?.name ?? "";
+    if (booth && !read) throw new ValidationError("Type the booth like A4, or A4, A5 for several tables");
+    if (!read && !name) throw new ValidationError("Type a booth or a name. To take the line out, use “Remove this line”");
+    if (name.length > MAX_NAME) throw new ValidationError(`Keep the name and your notes under ${MAX_NAME} characters`);
+    keep(userId, showId, lines.map((l, k) => (k === i ? { booth: read, name, ...(l.is && { is: l.is }) } : l)));
+  });
+}
+/** "It is the same vendor": this line is that table from now on, whatever name or number it has. 0 takes it back. */
+export function sayWhoLineIs(userId: number, showId: number, seen: PaperLine, showVendorId: number): void {
+  assertActive(userId);
+  tx(() => {
+    ownShow(userId, showId);
+    const lines = linesOf(userId, showId), i = lines.findIndex((l) => same(l, seen));
+    if (i < 0) throw new ValidationError(GONE);
+    if (showVendorId && !openCases(showId).some((c) => c.id === showVendorId)) throw new NotFoundError("That table is not at this show any more");
+    keep(userId, showId, lines.map(({ is, ...l }, k) => ({ ...l, ...(k === i ? showVendorId && { is: showVendorId } : is && is !== showVendorId && { is }) })));
+  });
+}
+/** Called by ./organizer before it gives tables another number, after its own check: the list follows. `moves`: table -> its new number. Two that swap also swap what the list has for them. */
+export function paperFollows(show: Show, moves: ReadonlyMap<number, string>): void {
+  const lines = linesOf(show.organizer_id, show.id);
+  if (!lines.length) return;
+  const at = new Map(comparePaper(lines, onSite(show.id)).lines.flatMap((l, i) => (l.on && moves.has(l.on.id) ? [[l.on.id, { i, right: l.sameBooth }] as const] : [])));
+  const [a, b] = [...at.values()], swap = moves.size === 2 && a?.right && b?.right, now = [...lines];
+  for (const [id, { i }] of at) {
+    const to = swap ? lines[i === a.i ? b.i : a.i].booth : readPaper(`${moves.get(id)!}\t`)[0]?.booth ?? moves.get(id)!;
+    if (swap || !sameBooth(lines[i].booth, to)) now[i] = { ...lines[i], booth: to };
+  }
+  if (now.some((l, i) => l !== lines[i])) keep(show.organizer_id, show.id, now);
+}
+const onSite = (showId: number): OnSite[] => {
+  const by = new Map((getDb().prepare("SELECT f.show_vendor_id AS id, f.now FROM show_vendors sv JOIN booth_fixes f ON f.show_vendor_id = sv.id WHERE sv.show_id = ? AND f.said <> 'back'").all(showId) as { id: number; now: string }[]).map((f) => [f.id, f.now]));
+  return openCases(showId).map((c) => ({ id: c.id, name: c.name, booth: c.booth, cards: c.cards.length, moved: by.get(c.id) === c.booth }));
+};
 /** "Use last time's list", in one tap, or "No thanks". The list of the show before stays as it is. */
 export function takeLastPaper(userId: number, showId: number, yes: boolean): number {
   assertActive(userId);
@@ -74,8 +124,8 @@ export interface Paper {
   /** The organizer took that table off the show. */
   off: Compared[];
   missing: Compared[]; bare: Compared[]; ready: Compared[];
-  /** Signed up, and on no line. */
-  extra: OnSite[];
+  /** Signed up, and on no line. Not counted as joined. */
+  extra: Extra[];
 }
 /** Off by the organizer, with the name they had then: the account may have another one since. */
 const offTables = (showId: number): OnSite[] => {
@@ -87,8 +137,8 @@ export function paperOf(userId: number, showId: number): Paper {
   const show = ownShow(userId, showId), kept = rowOf(userId, showId), own = kept ?? [];
   const before = !kept && show.from_show ? linesOf(userId, show.from_show) : [];
   const order = new Intl.Collator("en", { numeric: true }).compare;
-  const cases = own.length ? openCases(showId) : [], mine = cases.find((c) => c.user_id === userId)?.id;
-  const { lines, extra } = comparePaper(own, cases.map((c) => ({ id: c.id, name: c.name, booth: c.booth, cards: c.cards.length })));
+  const mine = own.length ? openCases(showId).find((c) => c.user_id === userId)?.id : undefined;
+  const { lines, extra } = comparePaper(own, own.length ? onSite(showId) : []);
   lines.sort((a, b) => Number(!a.booth) - Number(!b.booth) || order(a.booth, b.booth));
   // A table that was taken off is not one that has not joined. Only by its name: whoever stands on the list at the number it had may still come.
   const gone = own.length ? offTables(showId) : [], waits = lines.filter((l) => !l.on);

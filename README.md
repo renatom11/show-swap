@@ -84,7 +84,8 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 At `/shows/<slug>/edit/tables` (`src/lib/data/organizer.ts`), at their own show only: put a wrong booth number right, mark a table "not here today", and send a
 note to all vendors (two a day, alerts only, each vendor can mute it). They cannot touch cards, or read holds or messages. The vendor is told who changed what
 and when, and puts it back with one tap on My case; the organizer then reads that the two disagree. A number is changed at most three times a day at one table, and never to
-one another table has. "Not here" ends when the vendor says they are here, when their table does anything, and at midnight. Visitors only read "Not at the table today". In a search
+one another table has: that asks "Swap the two?", and one tap exchanges both booth fields in one transaction (`swapBooths`). Each vendor gets one alert with the booth they have now, and
+nobody can put half of a swap back. `moveTables` keeps which card is on which table when both have as many tables, otherwise it is "Not said" again. "Not here" ends when the vendor says they are here, when their table does anything, and at midnight. Visitors only read "Not at the table today". In a search
 its cards come last, and it is no booth to walk to.
 Nothing of it rings a phone.
 
@@ -96,7 +97,10 @@ The picture, its text, the door sign, the big board and every link's picture the
 organizer takes the normal one or the show begins (`shows.back_on`).
 
 On the same page an organizer can paste their own list, a booth and a name on each line (`src/lib/data/paper-list.ts`, reading and comparing in `src/lib/paper-list`), and
-reads who has joined with cards, joined without, or not joined. The people on it were never asked, so only the organizer can read it and no other page, count or picture uses it.
+reads who has joined with cards, joined without, or not joined. A line can name several booths ("A4, A5", "O5–O7"), and one vendor fills one line at most: booth and name together first, then a name
+that only one line and one vendor have. A vendor at somebody else's number is "Not on your list" and not counted until the organizer says it is the same one (kept as the third part of the line).
+One field finds lines ("not paid"), and a line opens to be changed or taken out alone (`changeLine`). When the organizer moves a table, its line follows (`paperFollows`), so "They typed" is only said of a number a vendor typed.
+Each line that has not joined has its own invitation, a link to the short way in with `?booth=` and `?name=`: the booth and the shop (`shopOn`), never the person, who has paid or a note. It fills in the form, holds nothing, and looks nothing up. The people on it were never asked, so only the organizer can read it and no other page, count or picture uses it.
 Phone numbers and emails pasted along are left out. It can be deleted at any time, and goes 60 days after the show. For a show made with "Same show, next date" the page offers the lines of
 the last one: one tap saves them here, "No thanks" is kept, and nothing is saved by itself. Deleting one of the two lists leaves the other. Tables on it without a name are counted apart from who has not joined.
 

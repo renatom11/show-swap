@@ -109,9 +109,9 @@ export { callOffShow, deleteShow, endingOf, putShowOn, usualPicture } from "./en
 export { offByOrganizer } from "./util";
 export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {
-  MAX_NOTE, MAX_NOTES, answerFix, fixBooth, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, freeTable, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
+  MAX_NOTE, MAX_NOTES, TakenError, answerFix, fixBooth, swapBooths, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, freeTable, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
 } from "./organizer";
-export { MAX_PAPER_LINES, PAPER_KEPT_DAYS, deletePaper, hasPaper, paperOf, savePaper, takeLastPaper, type Paper } from "./paper-list";
+export { MAX_PAPER_LINES, PAPER_KEPT_DAYS, changeLine, deletePaper, hasPaper, paperOf, savePaper, sayWhoLineIs, takeLastPaper, type Paper } from "./paper-list";
 export { STOP_KEPT_DAYS } from "./stops";
 export { assertNameFree, askAboutName, nameTwins, type NameTwins } from "./own-line";
 export { sweepPastShows } from "./after-show";
