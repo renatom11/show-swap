@@ -176,12 +176,23 @@ export function holeNotes(userId: number, showId: number): Map<number, string> {
   return holesAt(userId, showId).notes;
 }
 /** The notes together with holesHere, for whoever needs both. */
-export function holesAt(userId: number, showId: number): { notes: Map<number, string>; here: number } {
-  const found = hits(userId, [showId], myBuiltSets(userId));
+export function holesAt(userId: number, showId: number): { notes: Map<number, string>; here: number; sets: BuiltSet[] } {
+  const sets = myBuiltSets(userId), found = hits(userId, [showId], sets);
   return {
+    sets,
     notes: new Map(found.map(({ hit, set }) => [hit.show_card_id, `Fills ${slotLabel(hit.slot)} in your ${set.name}.${set.note ? ` ${noteSaid(set.note)}` : ""}`])),
     here: countHoles(found),
   };
+}
+/** Which of these show cards are a number that they are missing right now. */
+export function fillsHole(userId: number, showCardIds: readonly number[]): Set<number> {
+  const db = getDb(), chases = db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND status = 'on'").all(userId) as SetChase[];
+  if (!chases.length) return new Set();
+  const cards = db
+    .prepare("SELECT sc.id, k.set_key, k.slot, k.total, c.variant FROM show_cards sc JOIN card_slots k ON k.card_id = sc.card_id JOIN cards c ON c.id = sc.card_id WHERE sc.id IN (SELECT value FROM json_each(?))")
+    .all(JSON.stringify(showCardIds)) as { id: number; set_key: string; slot: string; total: number | null; variant: string }[];
+  const keys = new Set(cards.map((c) => c.set_key)), sets = builtSetsOf(chases.filter((c) => keys.has(c.set_key)));
+  return new Set(cards.filter((c) => sets.some((s) => s.key === c.set_key && s.missing.includes(c.slot) && fitsPrinting(c.variant, s.printing) && (c.total === null || s.total === null || c.total === s.total))).map((c) => c.id));
 }
 const countHoles = (found: ReturnType<typeof hits>) => new Set(found.filter(({ hit }) => hit.location !== "off_site").map(({ hit, set }) => `${set.id}:${hit.slot}`)).size;
 /**

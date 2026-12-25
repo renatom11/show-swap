@@ -3,8 +3,8 @@ import { getDb } from "@/lib/db";
 import { refreshPrices, setPricingFetch } from "@/lib/pricing";
 import { fakeNetwork, json } from "@/lib/pricing/testkit";
 import type { User } from "@/lib/types";
-import { addToSell, createCard, createShow, listTrades, marketValues, ownValues, sellPlan, whyNothingChecked, withoutValue, type CardInput } from ".";
-import { freshDb, makeUser } from "./testkit";
+import { addToSell, createCard, createShow, listTrades, marketValues, ownValues, saveImport, sellPlan, updateCard, whyNothingChecked, withoutValue, type CardInput } from ".";
+import { freshDb, imported, makeUser } from "./testkit";
 
 let jin: User, vendor: User;
 const latias = { name: "Latias ex", category: "Pokemon", set_name: "Surging Sparks", card_number: "239/191", condition: "NM" };
@@ -65,7 +65,33 @@ describe("a value for a card of one's own", () => {
     ]);
     expect(withoutValue(jin.id, [has])).toEqual([]);
     // No site is asked about an ungraded card of no kind.
-    expect(withoutValue(jin.id, [card(jin, { name: "Mewtwo ex", category: "" })])[0].gap).toEqual({ fill: "category", words: "Add the category" });
+    expect(withoutValue(jin.id, [card(jin, { name: "Mewtwo ex", category: "", set_name: "Miami Exclusives" })])[0].gap).toEqual({ fill: "category", words: "Add the category" });
+  });
+  it("fills in the category by itself when only Pokemon has that set, typed, fixed by hand or out of a file, and never asks for it", () => {
+    const db = getDb(), kind = (id: number) => (db.prepare("SELECT category FROM cards WHERE id = ?").get(id) as { category: string }).category;
+    const of = (name: string, set_name: string) => kind(card(jin, { name, set_name, category: "" }));
+    expect([of("Gengar VMAX", "Fusion Strike"), of("Mewtwo ex", "151"), of("Umbreon ex", "Prismatic Evolutions"), of("Boss's Orders", "SWSH07: Evolving Skies"), of("Charizard", "Base Set")]).toEqual(Array(5).fill("Pokemon"));
+    // Other games and sports have sets of these names too.
+    expect([of("Mike Trout", "Platinum"), of("Shohei Ohtani", "Base Set"), of("Blue-Eyes White Dragon", "Legendary Collection"), of("Erika's Invitation", "151"), of("Mewtwo ex", "")]).toEqual(Array(5).fill(""));
+    // What somebody wrote stays.
+    expect(kind(card(jin, { set_name: "Fusion Strike", category: "Pokemon Japan" }))).toBe("Pokemon Japan");
+    const later = card(jin, { name: "Gengar VMAX", set_name: "", category: "" });
+    expect([kind(later), kind(updateCard(jin.id, later, { set_name: "Fusion Strike", category: "" }).id)]).toEqual(["", "Pokemon"]);
+    const line = { ...imported({ name: "Umbreon ex", set_name: "Prismatic Evolutions", card_number: "161/131", dedupe_key: "u" }), category: "" }, [id] = saveImport(jin.id, "generic", [line]).cardIds;
+    expect(kind(id)).toBe("Pokemon");
+    db.prepare("UPDATE cards SET category = 'Pokemon Japan' WHERE id = ?").run(id);
+    saveImport(jin.id, "generic", [line]);
+    expect(kind(id)).toBe("Pokemon Japan");
+    // One that was there before nobody has to open, and the sources are asked about it.
+    const old = card(jin, { name: "Mewtwo ex", set_name: "151", card_number: "150/165" });
+    db.prepare("UPDATE cards SET category = '' WHERE id = ?").run(old);
+    expect(withoutValue(jin.id, [old])[0]).toMatchObject({ gap: null, looked: "waiting" });
+  });
+  it("finds the figure of a card that has no category written on it", async () => {
+    const id = card(jin);
+    getDb().prepare("UPDATE cards SET category = '' WHERE id = ?").run(id);
+    await quoted(id, 15042);
+    expect(marketValues([id])[id]).toEqual({ cents: 15042, source: "tcgplayer" });
   });
   it("says that a source did not answer, and no price only when all were asked", async () => {
     let down = true;

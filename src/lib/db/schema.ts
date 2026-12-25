@@ -494,6 +494,7 @@ CREATE TABLE IF NOT EXISTS walk_cards (
   saved_at     TEXT,
   done_at      TEXT,
   for_show     INTEGER,                      -- added by a vendor to buy for this later show (src/lib/data/shopping.ts)
+  hole         INTEGER NOT NULL DEFAULT 0,   -- 1: it was a number missing from a set of theirs when they added it (src/lib/data/have-now.ts)
   PRIMARY KEY (user_id, show_card_id)
 );
 CREATE INDEX IF NOT EXISTS walk_cards_show_card ON walk_cards(show_card_id);

@@ -90,7 +90,7 @@ its cards come last, and it is no booth to walk to.
 Nothing of it rings a phone.
 
 They can also take a table off the show (`takeOff`, `letBack`): `show_vendors.removed_at` hides it from visitors and nothing is deleted. The vendor reads who did it,
-keeps cards, holds, messages and notes, and cannot join again until let back. If the number went to somebody else meanwhile, the organizer reads who has it and that this table needs a new one (`lost`). The name and the booth number stay closed at that show for
+keeps cards, holds, messages and notes, and cannot join again until let back. If the number went to somebody else meanwhile, the organizer reads who has it and that this table needs a new one (`lost`). When the two do not agree about a number, the line about it goes once both have the same one, once the organizer's number is somebody else's, or with "D21 is right" (`disagree`); the vendor keeps the last word that day. The name and the booth number stay closed at that show for
 every other account until the organizer frees them (`table_stops`, `stops.ts`; gone 60 days after the show). A show where nobody else has a table can be deleted; one with tables can be called off
 (`shows.called_off`, `end-show.ts`): its pages say so, vendors and visitors are told, nobody can join or ask for a hold, and it can be put back on.
 The picture, its text, the door sign, the big board and every link's picture then say "Called off", and the invitation link says it before any field. Put back on, the picture to post and its text say "It takes place after all" until the
@@ -100,8 +100,8 @@ On the same page an organizer can paste their own list, a booth and a name on ea
 reads who has joined with cards, joined without, or not joined. A line can name several booths ("A4, A5", "O5–O7"), and one vendor fills one line at most: booth and name together first, then a name
 that only one line and one vendor have. A vendor at somebody else's number is "Not on your list" and not counted until the organizer says it is the same one (kept as the third part of the line).
 One field finds lines ("not paid"), and a line opens to be changed or taken out alone (`changeLine`). When the organizer moves a table, its line follows (`paperFollows`), so "They typed" is only said of a number a vendor typed.
-A line moved to a number that another line has is refused with "Swap the two?" and "Keep both" (`LineTakenError`): that swap changes the list only. When a third line has the number, `paperFollows` leaves the line as it was and says so. "Same booth twice" at the top opens the lines that share a number (`twiceOn`).
-**The hall on paper** (`/shows/<slug>/slips?what=hall`, `HallPaper.tsx`, `src/lib/paper-list/print.ts`): the plan with booth numbers, on as many sheets as it takes to read them, and the tables by booth and by name. Only booth and shop; a person or "Paid" is printed only when the organizer picks "My own notes too".
+A line moved to a number that another line has is refused with "Swap the two?" and "Keep both" (`LineTakenError`): that swap changes the list only. When a third line has the number, `paperFollows` leaves the line as it was and says so. A line with that number and no name is nobody: the vendor gets it, and it takes the number that is free now. "Same booth twice" at the top opens the lines that share a number (`twiceOn`).
+**The hall on paper** (`/shows/<slug>/slips?what=hall`, `HallPaper.tsx`, `src/lib/paper-list/print.ts`): the plan with booth numbers, on as many sheets as it takes to read them, and the tables by booth and by name. Only booth and shop; a person or "Paid" is printed only when the organizer picks "My own notes too". Booths with several names are listed before printing and marked on the paper (`doubles`); "Not on your list" is printed with the notes only.
 A line taken out can be put back with one tap, until the page is left or the next change (`putLineBack`).
 Each line that has not joined has its own invitation (`src/lib/data/invited.ts`), a link to the short way in with a random code, `?i=`. The page reads the booth and the shop (`shopOn`) from the list, never the person, who has paid or a note, and no word from the address. The code stays with its line when the list changes and works for one account; once its table is off the show the line gets a new one.
 Whoever comes with it gets the booth, also from a table that only typed that number: that one keeps its cards, has no number, and is told, and so is the organizer. A table the organizer moved there, or has on another line with that number, stays. An older link (`?booth=&name=`) fills in the booth while it is free, and nothing else.
@@ -292,6 +292,8 @@ in it; nothing is taken away. Before adding a line, find its row here.
 reservations, agreed trades and cards added with "Add to my walk". Stops are worked out on every request
 (`src/lib/data/walk.ts`); only what the person did is stored. `src/lib/route` holds the pathfinding, the turn-by-turn
 wording and the reading of free-text arrival times ("Saturday around 2"). A time that is not plain is shown, not used.
+
+- A card they have now leaves the walk however it came onto it, and nobody they hunt with looks for it (`have-now.ts`): a copy in My cards that came after they asked, in the same printing, or a number that is ticked or off their missing list (`walk_cards.hole`: it was a missing number then). Only a card with a set and a number can be told; holds and trades stay.
 
 - A hold for another day of the show stands under the walk as "Also asked, for another day", with "Put on this walk". One whose time cannot be read as a day is on the walk.
 - While a number of theirs is next or called, that table leads the page and the answer to "I'm here" (`turnAhead`), and the order of the walk stays.
@@ -1274,7 +1276,7 @@ go into a case, after a card is added or edited, and when a show, a vendor's
 case or a card page is viewed. Vendors also have a "Refresh market values"
 button on My cards and on their case, and "14 cards have no value" below it opens them, each with a link to the field that is empty (`valueGap`), or that
 there is nothing to add. "No price found" is said only when every source that can be asked has answered (`looked`); otherwise it says "Couldn’t check the price yet". A card of one's own without a stored quote takes the newest one of the same card in the same
-condition from anybody's copy, never a value out of somebody's file (`own-values.ts`). The `cards.price_cents` column is left
+condition from anybody's copy, never a value out of somebody's file (`own-values.ts`). A card without a category gets it from a set that only Pokemon has (`src/lib/sets/kind.ts`). The `cards.price_cents` column is left
 in the schema for old databases; the application never reads or writes it.
 
 - **A figure does not change under somebody who looks at it.** A view is what makes us ask the sources, so what it brings in is shown from the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addNumbers, EMPTY_MAP, MAP_LIMITS } from "@/lib/floormap";
-import { NUMBER_PART, byName, hallRows, planSheets } from "./print";
+import { NUMBER_PART, byName, doubleWords, doubles, hallRows, planSheets } from "./print";
 
 describe("who is at which booth, on paper", () => {
   const rows = hallRows([{ booth: "A10", name: "Dot’s Cards, Dot Kowalski, Paid" }, { booth: "A2", name: "Slab City - not paid" }, { booth: "", name: "Kings" }, { booth: "A3", name: "(Ann Lee), Paid" }], [{ booth: "A9", name: "Al’s" }]);
@@ -11,6 +11,14 @@ describe("who is at which booth, on paper", () => {
   it("keeps the person and who has paid apart, for whoever ticks it", () => {
     expect(JSON.stringify(rows.map(({ booth, name }) => ({ booth, name })))).not.toMatch(/paid|Kowalski|Lee/i);
     expect(rows.map((r) => r.note)).toEqual(["not paid", "(Ann Lee), Paid", "", "Dot Kowalski, Paid", ""]);
+  });
+  it("says which booths have two names, and who is not on the list, but not the organizer's own table", () => {
+    const at = hallRows([{ booth: "C5", name: "Al’s, Paid" }, { booth: "D1, D2", name: "Kings" }, { booth: "D2", name: "" }, { booth: "E1", name: "Dot" }], [{ id: 1, name: "Fly By Night", booth: "C5" }, { id: 2, name: "The Club", booth: "F1" }, { id: 3, name: "None", booth: "" }], 2);
+    expect(doubles(at).map(doubleWords)).toEqual(["C5: Al’s and Fly By Night (not on your list)", "Kings (D1, D2) and a line without a name (D2)"]);
+    expect(at.filter((r) => r.twice).map((r) => r.name)).toEqual(["Al’s", "Fly By Night", "Kings", ""]);
+    expect(at.filter((r) => r.extra).map((r) => r.name)).toEqual(["Fly By Night", "None"]);
+    // Without a list of their own nobody is missing from it.
+    expect(hallRows([], [{ id: 1, name: "Fly By Night", booth: "C5" }])[0]).not.toHaveProperty("extra");
   });
 });
 

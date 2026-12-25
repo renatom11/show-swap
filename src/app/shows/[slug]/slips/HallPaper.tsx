@@ -4,11 +4,11 @@ import { plural } from "@/components/format";
 import Link from "@/components/Link";
 import { PAPERS, sheetCss, signOptions, type Paper as PaperSize } from "@/components/signs/Sign";
 import { PrintButton } from "@/components/signs/PrintButton";
-import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { getShowMap, listVendors, type Paper } from "@/lib/data";
 import { LANDMARK_LABEL, type FloorMap } from "@/lib/floormap";
 import { formatDateRange } from "@/lib/format";
-import { NUMBER_PART, byName, hallRows, planSheets, type HallRow, type PlanSheet } from "@/lib/paper-list/print";
+import { NUMBER_PART, byName, doubleWords, doubles, hallRows, planSheets, type HallRow, type PlanSheet } from "@/lib/paper-list/print";
 import type { Show } from "@/lib/types";
 
 const WHAT = { plan: "The plan", booth: "By booth", name: "By name" } as const;
@@ -29,7 +29,8 @@ export function HallPaper({ show, p, what: asked, paper, notes }: { show: Show; 
   const href = (o: { what?: What; paper?: PaperSize; notes?: boolean }) => `${here}?${new URLSearchParams({ what: o.what ?? what, ...((o.paper ?? of) !== "letter" && { paper: o.paper ?? of }), ...((o.notes ?? notes) && { notes: "1" }) })}`;
   // Tables that were taken off the show are on no paper either.
   const lines = [...p.missing, ...p.nameless.map((booth) => ({ booth, name: "" })), ...p.bare, ...p.ready], on = new Set([...p.bare, ...p.ready].map((l) => l.on!.id));
-  const rows = hallRows(lines, listVendors(show.id).filter((v) => !on.has(v.id))), noted = rows.some((r) => r.note);
+  const vendors = listVendors(show.id), rows = hallRows(lines, vendors.filter((v) => !on.has(v.id)), vendors.find((v) => v.user_id === show.organizer_id)?.id);
+  const noted = rows.some((r) => r.note || r.extra), twice = what === "plan" ? [] : doubles(rows);
   const title = `${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}`;
   const { width, height, unit } = PAPERS[of], pt = unit === "in" ? 72 : 72 / 25.4;
   const plan = what === "plan" && drawn ? planSheets(drawn, width * pt - EDGE * 2, height * pt - EDGE * 2 - HEAD) : null;
@@ -44,6 +45,14 @@ export function HallPaper({ show, p, what: asked, paper, notes }: { show: Show; 
           <ChipRow label="Print" current={what} chips={(Object.keys(WHAT) as What[]).map((k) => ({ key: k, label: WHAT[k], href: href({ what: k }) }))} />
           <ChipRow label="Paper" current={of} chips={(Object.keys(PAPERS) as PaperSize[]).map((k) => ({ key: k, label: PAPERS[k].label, href: href({ paper: k }) }))} />
           {what !== "plan" && noted && <ChipRow label="On it" current={notes ? "all" : "names"} chips={[{ key: "names", label: "Booth and name only", href: href({ notes: false }) }, { key: "all", label: "My own notes too, like “Paid”", href: href({ notes: true }) }]} />}
+          {twice.length > 0 && (
+            <Notice>
+              <p className="font-bold">{twice.length > 1 ? `${twice.length} booths have` : "One booth has"} more than one name. Put that right before you print.</p>
+              <ul className="mt-1 list-disc pl-5">{twice.map((g, i) => <li key={i} className="wrap-anywhere">{doubleWords(g)}</li>)}</ul>
+              <Link href={`${base}/edit/tables`} className={LINK}>Go to your tables</Link>
+              <p>On the paper they say “more than one name”.{!notes && rows.some((r) => r.extra) && " Who is not on your list stands there only with your own notes, so that a list for the wall does not say it."}</p>
+            </Notice>
+          )}
           {!empty && <PrintButton>{plan ? `Print the plan${plan.sheets.length > 1 ? `, ${plan.sheets.length} sheets` : ""}` : "Print the list"}</PrintButton>}
           <p className="text-sm text-muted">
             {what === "plan" ? "Keep the scale at 100%." : p.total ? `Your own list and everybody on ShowSwap: ${plural(rows.length, "table")}.${notes ? " Your notes are on it, so keep it to yourself." : ""}` : <>Everybody on ShowSwap: {plural(rows.length, "table")}. For the others, <Link href={`${base}/edit/tables`} className="font-bold underline underline-offset-4">bring your own list</Link>.</>}
@@ -73,6 +82,8 @@ function Row({ r, name, notes }: { r: HallRow; name: boolean; notes: boolean }) 
   return (
     <li className="break-inside-avoid border-b border-[#bbb] py-[0.2em] leading-snug wrap-anywhere">
       {name ? <><span className="font-semibold">{who}</span>, {booth}</> : <>{booth} {who}</>}
+      {r.twice && <>{" "}<b className="border border-black px-1 text-[0.85em]">more than one name</b></>}
+      {notes && r.extra && <span className="block text-[0.85em] font-bold">Not on your list</span>}
       {notes && r.note && <span className="block text-[0.85em]">{r.note}</span>}
     </li>
   );

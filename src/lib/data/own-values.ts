@@ -7,6 +7,7 @@
 import { getDb } from "@/lib/db";
 import { getQuotes, headlineQuote, looked, type Looked, type PriceableCard, type PriceQuote } from "@/lib/pricing";
 import { baseName, finishOf, isSealed, norm, sameName, specialsDiffer } from "@/lib/pricing/cardtext";
+import { categoryOf } from "@/lib/sets/kind";
 import { sameCondition } from "@/lib/shape";
 import type { Card } from "@/lib/types";
 import { cardGradeLine, cardSetLine } from "@/components/format";
@@ -58,7 +59,7 @@ export function valueGap(c: PriceableCard): { fill: Gap; words: string } | null 
   if (!c.card_number.trim() && !isSealed(c)) gaps.push("number");
   if (!c.condition.trim() && !c.grade.trim() && !isSealed(c)) gaps.push("condition");
   // The price sites are asked by the kind of card: without one no site is asked about an ungraded card.
-  if (!gaps.length && !c.category.trim() && !c.grade.trim()) gaps.push("category");
+  if (!gaps.length && !categoryOf(c) && !c.grade.trim()) gaps.push("category");
   if (!gaps.length) return null;
   const the = gaps.map((g) => `the ${g}`);
   return { fill: gaps[0], words: `Add ${the.length > 1 ? `${the.slice(0, -1).join(", ")} and ${the.at(-1)}` : the[0]}` };

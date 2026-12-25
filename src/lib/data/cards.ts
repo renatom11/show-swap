@@ -13,6 +13,7 @@ import { settleMissing } from "./missing-settle";
 import { noteDeleted } from "./case-out";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
+import { categoryOf } from "@/lib/sets/kind";
 import { INTENTS, SOURCES, assertOneOf, cardIndexer, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
 import { assertNotLent, lentIntent, lentLocked } from "./lent-settle";
 import { assertActive } from "./standing";
@@ -157,7 +158,7 @@ export function createCard(userId: number, input: CardInput): Card {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')`,
     )
     .run(
-      userId, name, (input.category ?? "").trim(), (input.set_name ?? "").trim(), (input.card_number ?? "").trim(),
+      userId, name, categoryOf({ name, category: input.category ?? "", set_name: input.set_name ?? "" }), (input.set_name ?? "").trim(), (input.card_number ?? "").trim(),
       yearOrNull(input.year), (input.variant ?? "").trim(), (input.condition ?? "").trim(), (input.grader ?? "").trim(),
       (input.grade ?? "").trim(), (input.cert_number ?? "").trim(), quantity(input.quantity),
       centsOrNull(input.market_cents, "Market value"),
@@ -179,6 +180,10 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   if (isHandedOver(cardId)) throw new ValidationError(HANDED_MESSAGE);
   if (ON_THE_CARD.some((f) => patch[f] !== undefined && String(patch[f] ?? "").trim() !== String(before[f] ?? ""))) assertNotLent(userId, [cardId]);
   if (patch.intent !== undefined) lentIntent(userId, [cardId], patch.intent);
+  if ((["name", "category", "set_name"] as const).some((f) => patch[f] !== undefined)) {
+    const said = { name: patch.name ?? before.name, category: patch.category ?? before.category, set_name: patch.set_name ?? before.set_name };
+    if (!said.category.trim()) patch = { ...patch, category: categoryOf(said) };
+  }
   const sets: string[] = [];
   const params: (string | number | null)[] = [];
   for (const f of TEXT_FIELDS) {
@@ -374,6 +379,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         dedupe_key: c.dedupe_key,
       };
       const existing = owned.get(row.dedupe_key), sold = existing && copies.get(existing.id);
+      row.category ||= existing?.category || categoryOf(row);
       if (sold) {
         const inFile = row.quantity;
         row.quantity = countedOut(existing.id, existing.handed ? 1 : existing.quantity!, sold, inFile);
