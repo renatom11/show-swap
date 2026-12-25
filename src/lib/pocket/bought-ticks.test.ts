@@ -28,6 +28,11 @@ describe("bought without signal", () => {
     expect(look(mine(), tick(10, "bought", { buy: "x", want: 5 }), tick(10, "unbought", { buy: "x" }))).toEqual(look(mine()));
     expect(look(mine(), tick(10, "bought", { buy: "x", want: 5 }), tick(10, "another", { buy: "x" }))).toMatchObject({ stops: ["A1: Lugia", "B2: Sylveon", "C3: Sylveon"], wants: ["1x sylveon", "1x lugia"] });
   });
+  it("takes the hold on that copy with it", () => {
+    const holds = (...ticks: Tick[]) => withTicks(mine({ holds: [{ show_card_id: 10, confirmed: true, eta: "" }, { show_card_id: 20, confirmed: false, eta: "" }] }), null, ticks, NOW + 1000).holds.map((h) => h.show_card_id);
+    expect(holds(tick(10, "bought", { buy: "x" }))).toEqual([20]);
+    expect(holds(tick(10, "bought", { buy: "x" }), tick(10, "unbought", { buy: "x" }))).toEqual([10, 20]);
+  });
   it("still counts the day after", () => {
     expect(look(mine(), tick(10, "bought", { buy: "x", want: 5, at: NOW - 20 * 3600_000 }))).toMatchObject({ wants: ["1x lugia"] });
   });

@@ -1,7 +1,7 @@
 // "I bought it", from the one who bought: a visitor with a want list, at a table or on the way home. It ends that want on the list, on the
 // walk and in the alerts, or takes one off when they need several. What they paid is on their phone only (src/lib/told/told.ts): nothing here
 // has a place for an amount. And it is nobody else's business: the vendor's card is not marked sold by it, and no vendor, organizer or friend
-// reads any of this. A want that was bought stays as it is with paused = 2, so that "Undo" brings it back: everything that looks for a want
+// reads any of this. Their own hold on that copy ends with it, and its vendor reads only that they no longer need it held. A want that was bought stays as it is with paused = 2, so that "Undo" brings it back: everything that looks for a want
 // looks for paused = 0.
 import { getDb, keptHere } from "@/lib/db";
 import { cardGradeLine, cardSetLine } from "@/components/format";
@@ -10,6 +10,7 @@ import type { CaseEntry, Want } from "@/lib/types";
 import { getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isTapId } from "./once";
+import { endBoughtHold, holdAsBefore } from "./reservations";
 import { withdrawSightingAsks } from "./sightings";
 import { nowIso, tx } from "./util";
 import { boughtOnWalk } from "./walk";
@@ -23,10 +24,10 @@ const MAX_BOUGHT = 300;
 export type WantMet = Pick<Want, "id" | "query" | "note" | "copies">;
 /** What it did to the want: took one off, ended it, ended one that was paused, or nothing (they still look for another). */
 type Took = "" | "copy" | "want" | "paused";
-/** `tap`: of the tap that said so, "Undo" names it. `want_id`: null when it was for nothing on the list. The rest is the card as it was, because it can leave the case. `whom`: the note of the want. */
+/** `tap`: of the tap that said so, "Undo" names it. `want_id`: null when it was for nothing on the list. The rest is the card as it was, because it can leave the case. `whom`: the note of the want. `hold`: their hold on it that ended with this, and what it was: "12 pending". */
 export interface BoughtRow {
   id: number; user_id: number; tap: string; show_id: number; show_card_id: number; want_id: number | null; took: Took;
-  name: string; line: string; label: string; show_vendor_id: number; vendor: string; booth: string; whom: string; at: string;
+  name: string; line: string; label: string; show_vendor_id: number; vendor: string; booth: string; whom: string; at: string; hold: string;
 }
 
 const lean = ({ id, query, note, copies }: Want): WantMet => ({ id, query, note, copies });
@@ -59,9 +60,11 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
   if (n >= MAX_BOUGHT) throw new ValidationError(`ShowSwap keeps ${MAX_BOUGHT} purchases for one show`);
   const want = o.wantId ? (db.prepare("SELECT * FROM wants WHERE id = ? AND user_id = ? AND paused <> ?").get(o.wantId, userId, WANT_BOUGHT) as Want | undefined) : undefined;
   const took: Took = !want || o.another ? "" : want.copies > 1 ? "copy" : want.paused ? "paused" : "want";
+  const when = new Date(at).toISOString();
   boughtOnWalk(userId, e, () => tx(() => {
-    db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", new Date(at).toISOString());
+    const hold = endBoughtHold(userId, showCardId, when);
+    db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at, hold) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", when, hold);
     if (took === "copy") db.prepare("UPDATE wants SET copies = copies - 1, updated_at = ? WHERE id = ?").run(nowIso(), want!.id);
     else if (took) {
       // Nobody has to bring one any more.
@@ -83,6 +86,7 @@ export function unbuyIt(userId: number, tap: string): void {
   if (!row) return;
   tx(() => {
     lookOn(row);
+    if (row.hold) holdAsBefore(userId, row.hold);
     db.prepare("DELETE FROM bought WHERE id = ?").run(row.id);
     // Another copy of it may have been bought as well.
     if (db.prepare("SELECT 1 FROM bought WHERE user_id = ? AND show_card_id = ?").get(userId, row.show_card_id)) return;

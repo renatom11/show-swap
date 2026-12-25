@@ -28,11 +28,11 @@ export function WhomChips({ wants, whom }: { wants: readonly Want[]; whom: strin
   );
 }
 
-export function LongList({ lines: { show, live, here, other, none }, open, whom }: { lines: WantLines; open?: number; whom: string }) {
+export function LongList({ lines: { show, live, here, look, other, none }, open, whom }: { lines: WantLines; open?: number; whom: string }) {
   const parts: [string, string, readonly WantLine[]][] = [
-    [live ? "Here" : show ? `At ${show.name}` : "", "here", here], ["Here, but in another condition", "other", other], [show ? "Not here" : "Not listed at any show right now", "none", none],
+    [live ? "Here" : show ? `At ${show.name}` : "", "here", here], ["Here, but not for sale", "look", look], ["Here, but in another condition", "other", other], [show ? "Not here" : "Not listed at any show right now", "none", none],
   ];
-  const elsewhere = new Map([...here, ...other, ...none].flatMap((l) => (l.elsewhere ? [[l.elsewhere.id, l.elsewhere] as const] : [])));
+  const elsewhere = new Map([...here, ...look, ...other, ...none].flatMap((l) => (l.elsewhere ? [[l.elsewhere.id, l.elsewhere] as const] : [])));
   return (
     <div id="list" className="scroll-mt-20 space-y-6">
       {show && (

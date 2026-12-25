@@ -39,10 +39,11 @@ export default async function WantsPage({ searchParams }: RouteProps) {
   const asked = one(sp.q).replace(/\s+/g, " ").trim(), q = asked.length > MAX_WANT_LENGTH ? asked.slice(0, MAX_WANT_LENGTH + 1).replace(/\s?\S*$/, "") : asked;
   const user = await requireUser(q ? `/wants?q=${encodeURIComponent(q)}` : "/wants");
   const now = nowIso();
-  const all = plainWants(user.id), bought = plainWants(user.id, true), long = all.length >= LONG_LIST;
+  const all = plainWants(user.id), long = all.length >= LONG_LIST;
   const editing = toId(one(sp.edit)), savedId = toId(one(sp.saved));
   // On a long list only the want that is open is looked at closely.
   const open = long ? editing ?? savedId ?? toId(one(sp.open)) : undefined, whom = long ? one(sp.for).slice(0, MAX_NOTE) : "";
+  const bought = plainWants(user.id, true).filter((w) => !whom || w.note === whom);
   const wants = listWants(user.id, now, long ? all.filter((w) => w.id === open) : all);
   const shows = listShowsOnly({ upcoming: true, today: now });
   // A want waits for exactly what it says. One with a slip would wait for ever, and one for another grade may be passed by.
@@ -207,7 +208,7 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
 
 /** Where a want stands, in a line. "Not listed" is said only when that is so. */
 function standing(want: WantView, answer?: WantAnswer): string {
-  if (want.match_count) return `${plural(want.match_count, "match", "matches")} right now`;
+  if (want.match_count) return `${plural(want.match_count, "match", "matches")} right now${want.matches.length === want.match_count && want.matches.every((m) => m.intent === "pc") ? ", not for sale" : ""}`;
   if (answer?.slip) return "One word may be a slip";
   if (answer?.count) return `Listed, but not as “${answer.not}”`;
   return want.show ? "Not listed at this show right now" : "Not listed at any show right now";

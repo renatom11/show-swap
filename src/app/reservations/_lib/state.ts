@@ -68,7 +68,7 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
     case "declined":
       return { tone: "sold", label: "Declined", detail: mine ? `${r.vendor_name} can’t hold this one.` : "You declined this request." };
     case "cancelled":
-      return { tone: "neutral", label: "Cancelled", detail: mine ? "You cancelled this." : `${r.requester_name} cancelled this.` };
+      return { tone: "neutral", label: "Cancelled", detail: mine ? "You no longer need it held." : `${r.requester_name} no longer needs it held.` };
     case "completed":
       // Closed by marking the card sold or traded in the case. Whether this person ever came is not known.
       if (!r.outcome) return { tone: "neutral", label: "Closed", detail: mine ? "This hold has ended." : `Your hold for ${r.requester_name} has ended.` };

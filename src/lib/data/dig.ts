@@ -30,10 +30,10 @@ function write(userId: number, boxes: readonly DigBox[]): void {
   else getDb().prepare("INSERT INTO dig_boxes (user_id, boxes, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET boxes = excluded.boxes, updated_at = excluded.updated_at").run(userId, JSON.stringify(boxes), nowIso());
 }
 
-/** One box, new or changed. `says`: as they typed it. */
-export function saveDigBox(userId: number, input: { key: string; name?: string; kind?: string; says: string; sort: string; from?: string }): DigBox {
+/** One box, new or changed. `says`: as they typed it, or, for one that is put back, the list as it was; `at`: where it stood then. */
+export function saveDigBox(userId: number, input: { key: string; name?: string; kind?: string; says: string | string[]; sort: string; from?: string; at?: number }): DigBox {
   assertActive(userId);
-  const says = readSays(input.says.slice(0, 2_000)), long = says.find((s) => s.length > MAX_SAY);
+  const says = typeof input.says === "string" ? readSays(input.says.slice(0, 2_000)) : input.says.filter(Boolean), long = says.find((s) => s.length > MAX_SAY);
   if (!says.length) throw new ValidationError("Write what stands on the dividers, for example: Evolving Skies, Neo Genesis, 90s basketball");
   if (long) throw new ValidationError(`“${long.slice(0, 30)}…” is long for a divider. Put a comma between two sets.`);
   if (says.length > MAX_SAYS) throw new ValidationError(`That is more than ${MAX_SAYS}. Name the biggest ones, or make a second box.`);
@@ -42,13 +42,13 @@ export function saveDigBox(userId: number, input: { key: string; name?: string; 
   assertOwnWords(userId, { words: [input.name ?? "", ...says].join(". ") });
   const box = cleanDigBox({ ...input, says });
   if (!box) throw new ValidationError("That box could not be saved. Load the page again.");
-  return put(userId, box);
+  return put(userId, box, input.at);
 }
-function put(userId: number, box: DigBox): DigBox {
+function put(userId: number, box: DigBox, to?: number): DigBox {
   return tx(() => {
     const boxes = myDigBoxes(userId), at = boxes.findIndex((b) => b.key === box.key);
     if (at < 0 && boxes.length >= MAX_DIG_BOXES) throw new ValidationError(`${MAX_DIG_BOXES} boxes is as many as there is room for. Put two of them together.`);
-    const next = at < 0 ? [...boxes, box] : boxes.map((b, i) => (i === at ? { ...box, from: box.from || b.from } : b));
+    const next = at < 0 ? boxes.toSpliced(to ?? boxes.length, 0, box) : boxes.map((b, i) => (i === at ? { ...box, from: box.from || b.from } : b));
     if (JSON.stringify(next) !== JSON.stringify(boxes)) write(userId, next);
     return box;
   });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useAloud } from "@/components/aloud";
 import { Button, Input, Notice, SubmitButton } from "@/components/ui";
 import type { FormState } from "../_lib/options";
@@ -36,6 +36,8 @@ function refill(form: HTMLFormElement, values: Record<string, string>) {
 export function ActionForm({ action, className, children }: ActionFormProps) {
   const [state, formAction] = useAloud(action, {});
   const ref = useRef<HTMLFormElement>(null);
+  // "Saved" is about what was saved: it goes as soon as something is changed after it.
+  const [changed, setChanged] = useState<FormState | null>(null);
   useLayoutEffect(() => {
     if (state.error && state.values && ref.current) refill(ref.current, state.values);
     // On a phone the button can be a screen below the message.
@@ -45,13 +47,13 @@ export function ActionForm({ action, className, children }: ActionFormProps) {
     if (state.message && !state.at) ref.current?.querySelector("[data-done]")?.scrollIntoView({ block: "nearest" });
   }, [state]);
   return (
-    <form ref={ref} action={formAction} className={className}>
+    <form ref={ref} action={formAction} className={className} onInput={() => { if (state.message) setChanged(state); }}>
       {state.error && <Notice tone="error" className="mb-3 [grid-column:1/-1]">{state.error}</Notice>}
       {state.error && [state.way, state.way?.or].map((w) => w && <div key={w.op} className="mb-3 [grid-column:1/-1]"><SubmitButton name="op" value={w.op} variant="secondary" pendingLabel="Saving…">{w.label}</SubmitButton>{w.note && <p className="mt-1 text-sm wrap-anywhere">{w.note}</p>}</div>)}
       {state.error && state.organizer && <Button href={`/inbox/new?organizer=${state.organizer}`} variant="secondary" className="mb-3 [grid-column:1/-1]">Write to the organizer</Button>}
       {state.rename !== undefined && <Input label="Your name or your shop’s" name="name" defaultValue={state.rename} required maxLength={80} autoComplete="off" hint="This becomes your name on ShowSwap. You can change it under Account." />}
       {children}
-      {state.message && <div className="w-full pt-3 [grid-column:1/-1]" data-done><Notice tone="success" quiet>{state.message}</Notice></div>}
+      {state.message && changed !== state && <div className="w-full pt-3 [grid-column:1/-1]" data-done><Notice tone="success" quiet>{state.message}</Notice></div>}
     </form>
   );
 }

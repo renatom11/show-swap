@@ -8,7 +8,7 @@ import { isBuy, keptFor, type Tick } from "./names";
 export function withTicks(mine: PocketMine, map: FloorMap | null, ticks: readonly Tick[], now = Date.now()): PocketMine {
   const news = undone(ticks).filter((t) => now - t.at < keptFor(t.say) && (t.unsent || t.at >= (mine.savedAt ?? 0)));
   if (!news.length) return mine;
-  let stops: MineStop[] = [...mine.stops], wants = mine.wants, done = [...(mine.done ?? [])], start = mine.start;
+  let stops: MineStop[] = [...mine.stops], wants = mine.wants, done = [...(mine.done ?? [])], start = mine.start, holds = mine.holds;
   const index = map && boothIndex(map.booths.map((b) => b.label));
   const seen = (stop: MineStop, t: Tick) => {
     stops = stops.filter((s) => s !== stop);
@@ -18,6 +18,7 @@ export function withTicks(mine: PocketMine, map: FloorMap | null, ticks: readonl
   };
   for (const t of news) {
     if (isBuy(t.say)) {
+      holds = holds?.filter((h) => h.show_card_id !== t.stop);
       const want = wants?.find((w) => w.id === t.want), ends = want && (want.copies ?? 1) < 2;
       if (want) wants = ends ? wants!.filter((w) => w !== want) : wants!.map((w) => (w === want ? { ...w, copies: w.copies! - 1 } : w));
       const lefts = (s: MineStop) => s.items.filter((i) => i.show_card_id !== t.stop && !(ends && i.just && i.wants?.every((id) => !wants!.some((w) => w.id === id))));
@@ -45,7 +46,7 @@ export function withTicks(mine: PocketMine, map: FloorMap | null, ticks: readonl
     if (leg) from = leg.booth;
     return { ...s, number: done.length + i + 1, directions: leg ? leg.steps : s.directions, path: leg ? leg.path.map((c): [number, number] => [c.x, c.y]) : s.path };
   });
-  return { ...mine, stops, done, start, ...(wants && { wants }) };
+  return { ...mine, stops, done, start, holds, ...(wants && { wants }) };
 }
 /** Without the purchases that were taken back since. "Still looking for another?" leaves the card bought and the want as it was. */
 function undone(ticks: readonly Tick[]): Tick[] {

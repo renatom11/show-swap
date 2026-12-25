@@ -16,6 +16,7 @@ import type { Card, CardLocation, CaseEntry, Intent, Reservation, Show, ShowCard
 import type { Carried } from "@/lib/along/words";
 import { carriedOn } from "./along";
 import { breaksAt, noteCame, reminded, type BoothBreak } from "./away";
+import { buyerPlaces } from "./boxes";
 import { calledCards, matchCalled, type CalledCard } from "./called";
 import { getCaseEntry } from "./case";
 import { crowdFor, noteRoute } from "./crowd";
@@ -691,6 +692,9 @@ function startsAt(userId: number, showId: number, state: WalkRow | null, map: Fl
 /** The person's whole walk at a show, ready to be shown. `news`: what came in, when the caller has read that already. */
 export function getWalk(userId: number, showId: number, at: Clock = new Date(), lastCall?: readonly CalledCard[], news?: CameIn): Walk {
   const walk = walkFrom(userId, showId, at, new Read(), lastCall);
+  // A card that lies in a box is asked for as its own page says, and not looked for in the glass.
+  const inCase = walk.stops.flatMap((s) => s.items.filter((i) => i.ask.includes(WHERE.on_floor))), lies = buyerPlaces(inCase.flatMap((i) => i.cards as CaseEntry[]));
+  for (const i of inCase) { const line = lies.get(i.cards[0].show_card_id); if (line) i.ask = i.ask.replace(WHERE.on_floor, `${line}.`); }
   if (walk.phase !== "live") return walk;
   const { since } = news ?? cameIn(getShow(showId)!, userId, at);
   // A new card brings a stop back only when it is on it: then it is one of theirs. Anything else new there is said where the stop is done.

@@ -4,7 +4,7 @@
 import { layOut, type Layout } from "@/lib/boxes/layout";
 import { applyOp, buyerLine, cleanBoxes, type BoxOp } from "@/lib/boxes/plan";
 import type { Box, BoxCard, Place } from "@/lib/boxes/types";
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { cardTitle } from "@/lib/format";
 import type { CaseEntry } from "@/lib/types";
 import { getCase } from "./case";
@@ -69,14 +69,21 @@ export function pullAt(userId: number, showId: number, showCardIds: readonly num
 }
 
 /** Public: "Ask for the white box, row 2", or "". Only from a box the vendor has switched it on for; the rest of the rules is buyerLine(). */
-export function buyerPlace(e: Pick<CaseEntry, "id" | "vendor_id" | "show_card_id" | "show_vendor_id" | "location" | "status" | "grader" | "grade" | "intent">): string {
-  if (e.location !== "on_floor" || e.status !== "available" || e.grader || e.grade || e.intent === "pc") return "";
-  const { boxes } = myBoxes(e.vendor_id);
+export const buyerPlace = (e: InBox): string => buyerPlaces([e]).get(e.show_card_id) ?? "";
+type InBox = Pick<CaseEntry, "id" | "vendor_id" | "show_card_id" | "show_vendor_id" | "location" | "status" | "grader" | "grade" | "intent">;
+/** The same for cards of several tables, with each case looked at once. Without those that have no such line. */
+export function buyerPlaces(entries: readonly InBox[]): Map<number, string> {
+  const out = new Map<number, string>(), may = entries.filter((e) => e.location === "on_floor" && e.status === "available" && !e.grader && !e.grade && e.intent !== "pc");
+  if (!may.length) return out;
   // Reading a whole case for a card page is for the few who asked for it.
-  if (!boxes.some((b) => b.tell)) return "";
-  const cards = boxCards(e.show_vendor_id);
-  const card = cards.find((c) => c.show_card_id === e.show_card_id);
-  const place = card && layOut(boxes, cards).where(card.show_card_id);
-  const box = place && boxes.find((b) => b.key === place.box);
-  return card && box ? buyerLine(box, card, place) : "";
+  const tells = new Set(kept<{ user_id: number }>("SELECT user_id FROM box_plans WHERE instr(boxes, '\"tell\":true') > 0").map((r) => r.user_id));
+  for (const [reg, some] of Map.groupBy(may.filter((e) => tells.has(e.vendor_id)), (e) => e.show_vendor_id)) {
+    const { boxes } = myBoxes(some[0].vendor_id), cards = boxCards(reg), layout = layOut(boxes, cards);
+    for (const e of some) {
+      const card = cards.find((c) => c.show_card_id === e.show_card_id), place = card && layout.where(card.show_card_id), box = place && boxes.find((b) => b.key === place.box);
+      const line = card && box ? buyerLine(box, card, place) : "";
+      if (line) out.set(e.show_card_id, line);
+    }
+  }
+  return out;
 }

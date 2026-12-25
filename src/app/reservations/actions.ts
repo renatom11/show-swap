@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
-  answerTogether, cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, notMyHold, offerCards, once, setStatus, ValidationError,
+  answerTogether, cancelReservation, cancelThese, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, notMyHold, offerCards, once, setStatus, ValidationError,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 import type { FormState } from "../cards/_lib/options";
@@ -66,6 +66,19 @@ export async function declineAllAction(ids: number[], _prev: FormState, _form: F
   }
   revalidatePath("/", "layout");
   return {};
+}
+
+/** "Take it back", at the table they are done with (My walk). */
+export async function cancelTheseAction(ids: number[], _prev: FormState, _form: FormData): Promise<FormState> {
+  void _form;
+  const user = await requireUser("/reservations"), tap = await tapId();
+  try {
+    once(user.id, tap, () => cancelThese(user.id, Array.isArray(ids) ? ids.map(Number) : []));
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  revalidatePath("/", "layout");
+  return { said: "Taken back. They no longer hold it for you.", at: "stop-title" };
 }
 
 /** One request for several cards: the ticked ones are held, the others of those that stood there get a no. */

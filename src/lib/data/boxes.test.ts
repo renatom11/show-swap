@@ -4,7 +4,7 @@ import type { Box } from "@/lib/boxes/types";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, boxesAt, buyerPlace, changeBoxes, confirmReservation, createShow, getCase, getCaseEntry, getRegistration, makeLot, myBoxes, pullAt, registerForShow, requestReservation, saveImport,
+  addCardsToCase, addToWalk, boxesAt, buyerPlace, changeBoxes, confirmReservation, createShow, getCase, getCaseEntry, getRegistration, getWalk, makeLot, myBoxes, pullAt, registerForShow, requestReservation, saveImport,
   setLocation, setStatus, todayIso,
 } from "./index";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -96,5 +96,19 @@ describe("what buyers read", () => {
     setLocation(vendor.id, id("N5"), "on_floor");
     getDb().prepare("UPDATE cards SET intent = 'pc' WHERE name = 'N5'").run();
     expect(line("N5")).toBe("");
+  });
+});
+
+describe("My walk", () => {
+  it("says the same place as the card's own page, and “take a look” only for what is in the glass", () => {
+    save(box({ tell: true }));
+    for (const n of ["N5", "Slab", "Dear"]) addToWalk(fan.id, id(n));
+    const ask = () => Object.fromEntries(getWalk(fan.id, show.id).stops[0].items.map((i) => [i.cards[0].name, i.ask]));
+    expect(line("N5")).toBe("Ask for the white box");
+    expect(ask()).toMatchObject({ N5: expect.stringMatching(/^Ask for the white box\./), Slab: expect.stringMatching(/^In the case: take a look\./), Dear: expect.stringMatching(/^In the case: take a look\./) });
+    requestReservation(fan.id, id("N5"));
+    expect(ask().N5).toContain("have not answered yet. Ask for the white box.");
+    save(box({ tell: false }));
+    expect(ask().N5).toContain("In the case: take a look.");
   });
 });

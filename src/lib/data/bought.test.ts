@@ -3,9 +3,10 @@ import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import type { Show, User } from "@/lib/types";
 import {
-  MAX_WANTS, addCardsToCase, boughtAt, buyIt, createShow, createWant, createWants, getCase, getRegistration, getWalk, plainWants, pocketMine, registerForShow, saveImport,
+  MAX_WANTS, addCardsToCase, boughtAt, buyIt, cancelThese, confirmReservation, finishStop, getReservation, listForVendor, listNotifications, openHoldsOn, requestReservation, setStatus, createShow, createWant, createWants, getCase, getRegistration, getWalk, plainWants, pocketMine, registerForShow, saveImport,
   setWantPaused, unbuyIt, updateWant, wantAnother, wantLines, wantsLeft, wantsMet,
 } from ".";
+import { reservationState } from "@/app/reservations/_lib/state";
 import { getCaseEntry } from "./case";
 import { alertWants } from "./want-match";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -92,6 +93,63 @@ describe("I bought it", () => {
   });
 });
 
+describe("their own hold on what they bought", () => {
+  const hold = (id: number) => getReservation(id)!, state = (id: number) => hold(id).status;
+  const bought = () => {
+    const a = vendor("Vee", "A1", ["Sylveon", "Lugia"]), want = createWant(fan.id, { query: "sylveon" });
+    const r = requestReservation(fan.id, a.id.Sylveon, "", "Saturday around 11"), other = requestReservation(fan.id, a.id.Lugia);
+    return { a, r, other, buy: () => buyIt(fan.id, a.id.Sylveon, { tap: TAP, wantId: want.id }) };
+  };
+  it("ends with the purchase, and Undo puts it back as it was", () => {
+    const { r, other, buy } = bought();
+    buy();
+    expect([state(r.id), state(other.id)]).toEqual(["cancelled", "pending"]);
+    unbuyIt(fan.id, TAP);
+    expect(hold(r.id)).toMatchObject({ status: "pending", eta: "Saturday around 11" });
+  });
+  it("tells the vendor that nobody needs it held any more, and not that it was bought", () => {
+    const { a, r, buy } = bought();
+    confirmReservation(a.user.id, r.id);
+    buy();
+    expect(getCaseEntry(a.id.Sylveon)!.status).toBe("available");
+    const says = reservationState(listForVendor(a.user.id).find((x) => x.id === r.id)!, "vendor");
+    expect(says.detail).toBe(`${fan.name} no longer needs it held.`);
+    expect(JSON.stringify([says, listForVendor(a.user.id), listNotifications(a.user.id)])).not.toMatch(/bought|\$/i);
+    unbuyIt(fan.id, TAP);
+    expect([state(r.id), getCaseEntry(a.id.Sylveon)!.status]).toEqual(["confirmed", "reserved"]);
+  });
+  it("is asked for anew when somebody else has the card on hold by then, and stays ended when it is gone", () => {
+    const { a, r, buy } = bought(), other = makeUser("Other");
+    confirmReservation(a.user.id, r.id);
+    buy();
+    confirmReservation(a.user.id, requestReservation(other.id, a.id.Sylveon).id);
+    unbuyIt(fan.id, TAP);
+    expect(state(r.id)).toBe("pending");
+    buyIt(fan.id, a.id.Sylveon, { tap: TAP2 });
+    setStatus(a.user.id, a.id.Sylveon, "sold");
+    unbuyIt(fan.id, TAP2);
+    expect(state(r.id)).toBe("cancelled");
+  });
+  it("leaves a hold they asked for after it, one on another copy, and somebody else's", () => {
+    const { a, r } = bought(), b = vendor("Bob", "B2", ["Sylveon"]), other = makeUser("Other"), theirs = requestReservation(other.id, a.id.Sylveon), copy = requestReservation(fan.id, b.id.Sylveon);
+    buyIt(fan.id, a.id.Sylveon, { tap: TAP }, new Date(Date.now() - 3600_000));
+    expect(state(r.id)).toBe("pending");
+    buyIt(fan.id, a.id.Sylveon, { tap: TAP2 });
+    expect([r, theirs, copy].map((x) => state(x.id))).toEqual(["cancelled", "pending", "pending"]);
+  });
+  it("is named after “Done here”, and taken back with one tap", () => {
+    const { a, r, other } = bought(), ids = [a.id.Sylveon, a.id.Lugia];
+    finishStop(fan.id, show.id, a.reg);
+    const seen = getWalk(fan.id, show.id).done[0].seen!.cards.map((c) => c.show_card_id);
+    expect(openHoldsOn(fan.id, seen)).toMatchObject([{ id: r.id, name: "Sylveon", status: "pending" }, { id: other.id, name: "Lugia" }]);
+    expect(openHoldsOn(a.user.id, ids)).toEqual([]);
+    cancelThese(a.user.id, [r.id]);
+    expect(state(r.id)).toBe("pending");
+    cancelThese(fan.id, [r.id, other.id, 999]);
+    expect([state(r.id), state(other.id), openHoldsOn(fan.id, ids)]).toEqual(["cancelled", "cancelled", []]);
+  });
+});
+
 describe("a list of sixty", () => {
   const list = (n: number, at = 0) => Array.from({ length: n }, (_, i) => ({ query: `card number ${at + i}`, note: i % 2 ? "Dana" : "Shop" }));
   it("holds 150, and says of each of the others that it did not fit", () => {
@@ -125,6 +183,14 @@ describe("a list of sixty", () => {
     expect([l.live, l.here.map((x) => x.want.query), l.other.map((x) => x.want.query), l.none.map((x) => x.want.query)]).toEqual([true, ["lugia"], ["sylveon"], ["mewtwo"]]);
     expect(l.here[0].places).toMatchObject([{ booth: "A1" }]);
     expect(l.other[0].places[0].label).toContain("PSA 9");
+  });
+  it("keeps apart what is only there to be seen, and names the table that sells it before one that does not", () => {
+    vendor("Vee", "A1", [{ name: "Lugia", intent: "pc" }, { name: "Umbreon", intent: "pc" }]);
+    vendor("Bob", "B2", [{ name: "Lugia" }, { name: "Mew", grader: "PSA", grade: "9", intent: "pc" }]);
+    createWants(fan.id, [{ query: "lugia" }, { query: "umbreon" }, { query: "mew psa 10" }]);
+    const l = wantLines(plainWants(fan.id), new Date()), says = (x: (typeof l.here)[number]) => [x.want.query, x.count, ...x.places.map((p) => p.booth)];
+    expect([l.here.map(says), l.look.map(says), l.other.map(says)]).toEqual([[["lugia", 1, "B2"]], [["umbreon", 1, "A1"]], [["mew psa 10", 1, "B2"]]]);
+    expect(l.other[0].places[0].label).toBe("PSA 9, not for sale");
   });
   it("walks 150 wants past 40 tables, and the copy for the phone holds all of them", () => {
     for (let v = 0; v < 40; v++) vendor(`V${v}`, `A${v + 1}`, [`Card${v}x`, `Card${v + 40}x`]);
