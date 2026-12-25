@@ -4,7 +4,7 @@
 // Accepting holds the vendor's cards with ordinary reservations (./reservations), and finishing marks them traded with
 // the ordinary status functions: there is no second set of rules for either.
 import { tookOne, wentAs } from "./copies";
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, ShowCardStatus, Thread, TradeStatus } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
@@ -420,6 +420,9 @@ function onTheTable(trade: TradeRow, side: TradeSide): Set<number> {
 export function openToTrade(intent: Card["intent"]): boolean {
   return intent === "for_trade" || intent === "sale_or_trade";
 }
+
+/** Whether anything of theirs is marked for trade. For the menus, so it is kept. */
+export const hasTradeCards = (userId: number): boolean => kept("SELECT 1 AS n FROM cards WHERE owner_id = ? AND intent IN ('for_trade','sale_or_trade') LIMIT 1", userId).length > 0;
 
 /** The vendor's cards at one show as options. For an attendee only the cards open to trade; a vendor may offer any of their own. */
 function caseOptions(vendorId: number, showId: number, viewer: TradeSide, attendeeId: number, table: Set<number>): TradeOption[] {

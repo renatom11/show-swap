@@ -38,7 +38,7 @@ export default async function DayAtShowPage({ params, searchParams }: RouteProps
       <div className="page-narrow">
         {back}
         <h1 className="sr-only">Your day at {show.name}</h1>
-        <EmptyState title={upcoming ? "Your day has yet to come" : "There is nothing to draw from yet"} action={<Button href={upcoming ? base : `${base}/trail`}>{upcoming ? "See the show" : "Cards just to see"}</Button>}>
+        <EmptyState title={upcoming ? "Your day has yet to come" : "There is nothing to draw from yet"} action={<Button href={base}>See the show</Button>}>
           {upcoming ? `When the doors have closed, this page has a picture of what you did at the show, ${formatDateRange(show.starts_on, show.ends_on)}.`
             : "The picture is made from what happens on ShowSwap at the show: stops you finish on your walk, stamps, trades, and cards you bring home. We know of none of yours here."}
         </EmptyState>

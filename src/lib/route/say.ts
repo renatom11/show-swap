@@ -5,7 +5,7 @@
 // (rows that run different ways, booths without a row) it falls back to them, rather than saying something that is nearly right.
 import { boothIndex, matchBooths, rowOf, type Booth, type FloorMap, type LandmarkKind } from "@/lib/floormap";
 import { Grid } from "./grid";
-import { planRoute } from "./index";
+import { planRoute, type Leg, type RoutePlan } from "./index";
 import { stepsFrom } from "./steps";
 
 export interface Way {
@@ -89,9 +89,9 @@ export function waysFrom(map: FloorMap, from: string, to: readonly string[], at 
 }
 
 /** Turn by turn from one place to another, each a booth's label or a place as in ./spot. `from` "": the entrance. Null: the map shows no way. */
-export function wayTo(map: FloorMap, from: string, to: string): { steps: string[]; paces: number | null } | null {
+export function wayTo(map: FloorMap, from: string, to: string): { steps: string[]; paces: number | null; /** For the drawing. */ path: Leg["path"]; start: NonNullable<RoutePlan["start"]> } | null {
   const plan = planRoute({ map, here: from || null, stops: [{ id: 1, booths: [to] }] }), leg = plan.legs[0];
   // Somebody who is walled in, on the map, is not at the entrance.
   if (!leg || !plan.start || (from && plan.start.kind === "entrance")) return null;
-  return { steps: leg.steps, paces: stepsFrom(map, from ? [from] : null)([to]) };
+  return { steps: leg.steps, paces: stepsFrom(map, from ? [from] : null)([to]), path: leg.path, start: plan.start };
 }

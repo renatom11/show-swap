@@ -1,7 +1,7 @@
 import { plural } from "@/components/format";
 import { senderTag } from "@/components/sender";
 import { Button } from "@/components/ui";
-import { listForVendor } from "@/lib/data";
+import { countRequests, listForVendor } from "@/lib/data";
 import { isGone } from "../_lib/state";
 
 export interface PendingRequestsBannerProps {
@@ -15,7 +15,7 @@ export interface PendingRequestsBannerProps {
 export function PendingRequestsBanner({ userId, showId, className }: PendingRequestsBannerProps) {
   const waiting = listForVendor(userId, { showId, status: "pending" }).filter((r) => !isGone(r));
   if (waiting.length === 0) return null;
-  const [first] = waiting;
+  const [first] = waiting, n = countRequests(waiting), more = first.asked_with ? waiting.filter((r) => r.asked_with === first.asked_with).length - 1 : 0;
   return (
     <section
       aria-label="Requests waiting for your answer"
@@ -23,10 +23,10 @@ export function PendingRequestsBanner({ userId, showId, className }: PendingRequ
     >
       <div className="min-w-0">
         <p className="type-title text-lg">
-          {waiting.length === 1 ? "1 request is waiting" : `${plural(waiting.length, "request")} are waiting`} for your answer
+          {n === 1 ? "1 request is waiting" : `${plural(n, "request")} are waiting`} for your answer
         </p>
         <p className="mt-0.5 text-sm wrap-anywhere">
-          Latest: {first.requester_name} ({senderTag(first.requester_booth)}) wants to see {first.name}{first.eta && ` (${first.eta})`}
+          Latest: {first.requester_name} ({senderTag(first.requester_booth)}) wants to see {first.name}{more > 0 && ` and ${more} more`}{first.eta && ` (${first.eta})`}
         </p>
       </div>
       <Button href="/reservations?tab=requests" size="sm">Answer requests</Button>

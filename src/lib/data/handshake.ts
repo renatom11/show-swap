@@ -19,12 +19,10 @@ import { msAt, openTable, openTables, type TableRow } from "./handshake-shown";
 import { assertLoose, lotTag } from "./lot-guard";
 import { getCaseEntries, type MarketValue } from "./market";
 import { ownValues } from "./own-values";
-import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation } from "./reservations";
+import { completeReservation, confirmReservation, getMyOpenReservation, MAX_TOGETHER, requestReservation, requestTogether } from "./reservations";
 import { cardsFilling, getRoom } from "./set-room";
 import { myBuiltSets } from "./sets";
 import { getShow } from "./shows";
-import { listedIn } from "./sheets";
-import { stampedCardIds, stampsClosed } from "./stamps";
 import { openToTrade, unavailableCollectionCards } from "./trades";
 import { applyShowCardStatus, chunks, cleanIds, placeholders, tx } from "./util";
 import { getRegistration, getVendor, type VendorSummary } from "./vendors";
@@ -34,11 +32,10 @@ import { assertActive, assertReach } from "./standing";
 
 /** How long a list stays on the vendor's phone. */
 export const TABLE_MINUTES = 30;
-/** Cards of one side on a list. More than this is not a short list. */
-export const MAX_TABLE_CARDS = 6;
-export const MAX_TABLE_EXHIBITS = 4;
+/** Cards of one side on a list, and in one request to hold them. */
+export const MAX_TABLE_CARDS = MAX_TOGETHER;
 
-export type TalkReason = WalkReason | "hole" | "exhibit";
+export type TalkReason = WalkReason | "hole";
 type Side = "booth" | "bag";
 
 /** What a list shows of a card. Never its notes, certificate number, quantity or intent. */
@@ -58,6 +55,8 @@ export type TalkCard = TalkFields & {
   location: CardLocation | null;
   value: MarketValue | null;
   reason: TalkReason;
+  /** They could ask for a hold on it: it is free, for sale or trade, and they have not asked yet. */
+  hold: boolean;
   /** Why it is here, to the visitor. */
   why: string;
   /** What the vendor would read next to it. */
@@ -72,8 +71,6 @@ export interface Overlap {
   here: TalkCard[];
   /** The visitor's own cards that this vendor is looking for. */
   bag: TalkCard[];
-  /** Personal collection cards here they have no stamp of. */
-  exhibits: TalkCard[];
   /** Matches left out because the list is full. */
   more: number;
   /** Null when "Show them" can be tapped now; otherwise why not. */
@@ -95,7 +92,6 @@ const WHY: Record<Side, Partial<Record<TalkReason, [visitor: string, vendor: str
     want: ["On your want list", "On their want list"],
     call: ["They would like to talk about it", "On your last call"],
     hole: ["Fills a gap in your set", "Fills a gap in a set they are building"],
-    exhibit: ["You don’t have its stamp yet", "Would like its stamp"],
   },
   bag: {
     trade: ["In your agreed trade", "In your agreed trade"],
@@ -168,13 +164,14 @@ function pairTrades(visitorId: number, vendorId: number, showId: number): PairTr
     .all(visitorId, vendorId, showId) as PairTrade[];
 }
 
-interface Found { here: TalkCard[]; bag: TalkCard[]; exhibits: TalkCard[] }
+interface Found { here: TalkCard[]; bag: TalkCard[] }
 
-const RANK: TalkReason[] = ["loop", "trade", "held", "asked", "offer", "saved", "want", "call", "hole", "exhibit"];
+const RANK: TalkReason[] = ["loop", "trade", "held", "asked", "offer", "saved", "want", "call", "hole"];
 const strongest = (a: TalkCard, b: TalkCard) =>
   RANK.indexOf(a.reason) - RANK.indexOf(b.reason) || (b.value?.cents ?? 0) - (a.value?.cents ?? 0) || a.card_id - b.card_id;
 
-/** Every card the two could talk about, uncut. */
+const canAsk = (e: CaseEntry, reason: TalkReason) => e.status === "available" && e.intent !== "pc" && !["loop", "trade", "held", "asked", "offer"].includes(reason);
+/** Every card the two could talk about, uncut. A card that is not for sale is there when it is on their list, and never by itself. */
 function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): Found {
   const db = getDb();
   const atBooth = new Map<number, { entry: CaseEntry; reason: TalkReason; why: string }>();
@@ -187,12 +184,6 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
   }
   for (const o of getRoom(userId, show.id, myBuiltSets(userId), vendor.user_id).booths.find((b) => b.show_vendor_id === vendor.id)?.offers ?? []) {
     if (!atBooth.has(o.entry.show_card_id)) atBooth.set(o.entry.show_card_id, { entry: o.entry, reason: "hole", why: `Fills #${slotLabel(o.slot)} in your ${o.set_name}` });
-  }
-  const stamped = new Set(stampedCardIds(userId, show.id));
-  const pc = listedIn(vendor.id, vendor.user_id).filter((c) => c.intent === "pc" && (c.status === "available" || c.status === "reserved"));
-  for (const entry of getCaseEntries(pc.map((r) => r.id))) {
-    if (atBooth.has(entry.show_card_id) || stamped.has(entry.id) || stampsClosed(entry, show, at)) continue;
-    atBooth.set(entry.show_card_id, { entry, reason: "exhibit", why: words("booth", "exhibit")[0] });
   }
 
   const inBag = new Map<number, "trade" | "offer" | "want" | "hole">();
@@ -208,18 +199,18 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
   );
   const values = ownValues([...[...atBooth.values()].map((b) => b.entry.id), ...own.map((c) => c.id)]);
   const booth = [...atBooth.values()].map(({ entry: e, reason, why }): TalkCard => ({
-    ...fieldsOf(e), card_id: e.id, show_card_id: e.show_card_id, location: e.location, value: values[e.id] ?? null, reason, why, tells: words("booth", reason)[1],
+    ...fieldsOf(e), card_id: e.id, show_card_id: e.show_card_id, location: e.location, value: values[e.id] ?? null, reason, hold: canAsk(e, reason), why, tells: words("booth", reason)[1],
   })).sort(strongest);
   const bag = own.map((c): TalkCard => {
     const reason = inBag.get(c.id)!;
-    return { ...fieldsOf(c), card_id: c.id, show_card_id: null, location: null, value: values[c.id] ?? null, reason, why: words("bag", reason)[0], tells: words("bag", reason)[1] };
+    return { ...fieldsOf(c), card_id: c.id, show_card_id: null, location: null, value: values[c.id] ?? null, reason, hold: false, why: words("bag", reason)[0], tells: words("bag", reason)[1] };
   }).sort(strongest);
-  return { here: booth.filter((c) => c.reason !== "exhibit"), exhibits: booth.filter((c) => c.reason === "exhibit"), bag };
+  return { here: booth, bag };
 }
 
 function cut(found: Found): Found & { more: number } {
   const here = found.here.slice(0, MAX_TABLE_CARDS), bag = found.bag.slice(0, MAX_TABLE_CARDS);
-  return { here, bag, exhibits: found.exhibits.slice(0, MAX_TABLE_EXHIBITS), more: found.here.length - here.length + found.bag.length - bag.length };
+  return { here, bag, more: found.here.length - here.length + found.bag.length - bag.length };
 }
 
 /**
@@ -261,8 +252,8 @@ export function showTable(userId: number, showVendorId: number, picked: { booth:
   const booth = new Set(cleanIds(picked.booth)), bag = new Set(cleanIds(picked.bag));
   const atBooth = (c: TalkCard) => booth.has(c.show_card_id!);
   // Picked first, cut after: a ticked card is not lost because a stronger match came in since the page was loaded.
-  const found = cut({ here: all.here.filter(atBooth), exhibits: all.exhibits.filter(atBooth), bag: all.bag.filter((c) => bag.has(c.card_id)) });
-  const cards = [...found.here, ...found.exhibits, ...found.bag];
+  const found = cut({ here: all.here.filter(atBooth), bag: all.bag.filter((c) => bag.has(c.card_id)) });
+  const cards = [...found.here, ...found.bag];
   if (!cards.length) throw new ValidationError("Leave at least one card ticked to show them something");
   const db = getDb();
   const now = msAt(at);
@@ -283,6 +274,15 @@ export function showTable(userId: number, showVendorId: number, picked: { booth:
     for (const c of cards) add.run(id, c.card_id, c.show_card_id, c.reason);
     return id;
   });
+}
+
+/** "Ask them to hold these": the ticked cards from their own list with this vendor, as one request. It needs no list on the vendor's screen, and no open doors. */
+export function askAtTable(userId: number, showVendorId: number, showCardIds: readonly number[], at: Clock = new Date()): number {
+  assertActive(userId);
+  const vendor = getVendor(showVendorId), show = vendor && getShow(vendor.show_id);
+  if (!vendor || !show || showPhase(show, at) === "past") throw new NotFoundError("That vendor is no longer at this show");
+  const picked = new Set(cleanIds(showCardIds));
+  return requestTogether(userId, findAll(userId, show, vendor, at).here.filter((c) => c.hold && picked.has(c.show_card_id!)).map((c) => c.show_card_id!)).length;
 }
 
 /** Lists whose time ran out are deleted, not kept. */
@@ -313,7 +313,7 @@ export function quietAt(userId: number, showId: number): boolean {
 // ---------------------------------------------------------------- the list both look at
 
 /** open: nothing agreed yet. The rest say what became of it between these two, or that it is gone. */
-export type TableState = "open" | "asked" | "held" | "offer" | "agreed" | "done" | "stamped" | "other" | "gone";
+export type TableState = "open" | "asked" | "held" | "offer" | "agreed" | "done" | "other" | "gone";
 export type TableCard = TalkFields & {
   card_id: number;
   show_card_id: number | null;
@@ -323,7 +323,7 @@ export type TableCard = TalkFields & {
   state: TableState;
   /** In words for whoever is looking. "" while it is open. */
   says: string;
-  can: { trade: boolean; hold: boolean; sell: boolean; stamp: boolean };
+  can: { trade: boolean; hold: boolean; sell: boolean };
 };
 export interface TableView {
   id: number;
@@ -340,7 +340,7 @@ export interface TableView {
   trades: { id: number; thread_id: number; status: "pending" | "accepted"; i_proposed: boolean }[];
 }
 
-function toView(t: TableRow, viewerId: number, at: Clock): TableView {
+function toView(t: TableRow, viewerId: number): TableView {
   const db = getDb();
   const show = getShow(t.show_id)!;
   const iAmVendor = t.vendor_id === viewerId;
@@ -361,7 +361,6 @@ function toView(t: TableRow, viewerId: number, at: Clock): TableView {
     ).all(t.visitor_id, t.vendor_id) as { id: number }[]).map((r) => r.id),
   );
   const reasons = new Map(rows.flatMap((r) => (r.show_card_id === null ? [] : [[r.show_card_id, r] as const])));
-  const stamped = new Set(stampedCardIds(t.visitor_id, t.show_id));
   const case_cards = getCaseEntries([...reasons.keys()]).map((e): TableCard => {
     const row = reasons.get(e.show_card_id)!;
     const last = db.prepare("SELECT status, outcome, updated_at FROM reservations WHERE show_card_id = ? AND requester_id = ? ORDER BY id DESC LIMIT 1").get(e.show_card_id, t.visitor_id) as { status: string; outcome: string; updated_at: string } | undefined;
@@ -380,7 +379,6 @@ function toView(t: TableRow, viewerId: number, at: Clock): TableView {
     else if (e.status === "reserved") set("other", iAmVendor ? "You are holding it for someone else" : "Held for someone else right now");
     else if (trades.includes("pending")) set("offer", "In the open proposal");
     else if (last?.status === "pending") set("asked", iAmVendor ? "They asked you to hold it" : "You asked them to hold it");
-    else if (e.intent === "pc" && stamped.has(e.id)) set("stamped", iAmVendor ? "They have its stamp" : "You have its stamp");
     const mine = state === "open" || state === "asked" || state === "held";
     return {
       ...fieldsOf(e), card_id: e.id, show_card_id: e.show_card_id, location: e.location, value: values[e.id] ?? null, why: why("booth", row.reason), state, says,
@@ -388,7 +386,6 @@ function toView(t: TableRow, viewerId: number, at: Clock): TableView {
         trade: mine && !waiting.has(e.show_card_id) && (iAmVendor ? e.intent !== "pc" : openToTrade(e.intent)),
         hold: e.intent !== "pc" && (state === "open" || (iAmVendor && state === "asked")),
         sell: iAmVendor && mine && e.intent !== "pc",
-        stamp: state !== "stamped" && !stamped.has(e.id) && stampsClosed(e, show, at) === null,
       },
     };
   });
@@ -417,7 +414,7 @@ function toView(t: TableRow, viewerId: number, at: Clock): TableView {
     const reason = bagRows.get(c.id)!.reason;
     return {
       ...fieldsOf(c), card_id: c.id, show_card_id: null, location: null, value: values[c.id] ?? null, why: wanted?.get(c.id)?.own ?? why("bag", reason), state, says,
-      can: { trade: state === "open" && c.intent !== "pc", hold: false, sell: false, stamp: false },
+      can: { trade: state === "open" && c.intent !== "pc", hold: false, sell: false },
     };
   });
 
@@ -437,13 +434,13 @@ function toView(t: TableRow, viewerId: number, at: Clock): TableView {
 /** The list this visitor is showing at this booth, or null. */
 export function myTable(userId: number, showVendorId: number, at: Clock = new Date()): TableView | null {
   const [t] = openTables("h.visitor_id = ? AND h.show_vendor_id = ?", [userId, showVendorId], at);
-  return t ? toView(t, userId, at) : null;
+  return t ? toView(t, userId) : null;
 }
 
 /** Everybody showing this vendor a list at this show, first come first. Whoever is signed in to the account sees the same. */
 export function tablesAt(userId: number, showId: number, at: Clock = new Date()): TableView[] {
   forgetOld(at);
-  return openTables("sv.user_id = ? AND sv.show_id = ?", [userId, showId], at).map((t) => toView(t, userId, at));
+  return openTables("sv.user_id = ? AND sv.show_id = ?", [userId, showId], at).map((t) => toView(t, userId));
 }
 
 /** Changes whenever anything on these lists does. A phone asks for this every few seconds and reloads only when it is new. */

@@ -12,6 +12,7 @@ import { breakAt } from "./away";
 import { doorsNow, rowOn } from "./hours";
 import { huntMeeting } from "./hunt";
 import { offersOpen } from "./offered";
+import { countRequests } from "./reservations";
 import { getShow } from "./shows";
 import { closedTo } from "./standing";
 import { minuteAt } from "./walk";
@@ -84,9 +85,9 @@ function table(r: RingRow, now: number): Had {
 }
 
 function asked(r: RingRow): Had {
-  const ids = all<{ id: number }>("SELECT id FROM reservations WHERE id IN (SELECT value FROM json_each(?)) AND status = 'pending' ORDER BY id", r.hint).map((x) => x.id), show = getShow(r.about);
+  const rows = all<{ id: number; asked_with: number }>("SELECT id, asked_with FROM reservations WHERE id IN (SELECT value FROM json_each(?)) AND status = 'pending' ORDER BY id", r.hint), ids = rows.map((x) => x.id), show = getShow(r.about);
   if (!show || !ids.length || ids[ids.length - 1] <= Number(r.ref)) return null;
-  return { ref: String(ids[ids.length - 1]), show, words: { ...SAID.asks(ids.length), u: "/reservations?tab=requests" } };
+  return { ref: String(ids[ids.length - 1]), show, words: { ...(countRequests(rows) === 1 && rows.length > 1 ? SAID.asksMany(rows.length) : SAID.asks(countRequests(rows))), u: "/reservations?tab=requests" } };
 }
 
 function hold(r: RingRow): Had {

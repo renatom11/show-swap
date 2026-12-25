@@ -1,10 +1,11 @@
 // Every way into a show besides searching and "What now?", behind one control, grouped by what people want to do.
 // ADDING A PAGE TO A SHOW? Give it a line in waysIn(), and nothing on the page itself. When it needs something on the tables, say what in
 // src/lib/tables/needs.ts: a line that leads to an empty page is not offered. In sight is what most people come for and what holds something for this
-// person now (`mine`); anything else is `rest`, under "More" at the end of its group.
+// person now (`mine`); anything else is `rest`, under "More" at the end of its group. What belongs to one card or one table has its link there and none
+// here: trading up, comparing copies, a slab to hold a card next to, two binders, a covered label, a card that is not for sale (their stamps: /seen).
 import { plural } from "@/components/format";
 import {
-  AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, TradeUpIcon, WarmUpIcon,
+  AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, TableIcon, WarmUpIcon,
 } from "@/components/icons";
 import { WayList, type Way } from "@/components/WayList";
 import type { WhatNow } from "@/lib/data";
@@ -33,16 +34,14 @@ export interface WaysInput {
   copies?: { id: number; count: number } | null;
   /** Cards of theirs in somebody else's case here. */
   lent?: { n: number; booths: string[]; sold: number } | null;
+  /** They have a card marked for trade. */
+  swaps?: boolean;
   /** Entries on their own list of cards to sell. */
   selling?: number | null;
   /** The friends they walk this show with, and how many answers wait for theirs. */
   hunt?: { others: string[]; waiting: number } | null;
   /** Cards they came close to and did not get, once the show has closed for good. */
   away?: number;
-  /** Tables with a slab whose label is covered. */
-  guess?: number;
-  /** There are slabs here to hold a raw card next to, and the doors are open. */
-  beside?: boolean;
   /** Tables that say they are glad to see kids. */
   kind?: number;
   /** What lies on the tables. Left out: enough for everything. */
@@ -59,7 +58,7 @@ export interface WaysInput {
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest, asked, lent, kind, organizer, off }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, swaps, floor, guest, asked, lent, kind, organizer, off }: WaysInput): Way[] {
   const ways: Way[] = [], can = (what: Feature) => !floor || works(what, floor);
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
@@ -73,16 +72,12 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
     ways.push({ group: "find", title: "Last call", note: has.called ? `${plural(has.called, "card")} for you` : `Cards vendors want to talk about before closing${left ? `, ${spanText(left)} left` : ""}`, href: `${base}/last-call`, icon: ClockIcon, mine: has.called > 0 });
   }
   if (lots) ways.push({ group: "find", title: "Share a lot", note: has.splits ? answers(has.splits) : "Want only a few cards of a lot? Buy it with others", rest: true, href: `${base}/lots`, icon: LotIcon, mine: has.splits > 0 });
-  if (copies) ways.push({ group: "find", title: "The best copy", note: `You have looked at ${plural(copies.count, "copy", "copies")}`, href: `${base}/cards/${copies.id}/copies`, icon: CardsIcon });
-  if (beside) ways.push({ group: "find", title: "Next to one in a slab", note: "A raw card in your hand? Hold it beside a graded one before you decide", rest: !copies, href: `${base}/beside`, icon: CardsIcon });
   // Opens over the page: src/components/say. Not before there is a table to go to. Whoever has a table, a list to sell or copies to compare has talked at one before.
   if (open && can("walk") && !registered && !selling && !copies) ways.push({ group: "find", title: "What do I say?", note: "Words for talking to a vendor, and a minute of practice", rest: true, href: "#say", icon: AskIcon });
   if (away) ways.push({ group: "find", title: "The ones that got away", note: `${plural(away, "card")} you came close to`, href: `${base}/got-away`, icon: CardsIcon, mine: true });
   // ---- Sell or trade mine ----
   if (open && (selling || can("sell"))) ways.push({ group: "trade", title: "Sell my cards", note: selling ? `The tables for the ${plural(selling, "entry", "entries")} on your list` : "Know your cards, or found a box of them? The tables to go to", href: `${base}/sell`, icon: CartIcon, mine: Boolean(selling), outside: selling ? undefined : "Found a box of cards?" });
-  if (open && (has.loops || can("loops"))) ways.push({ group: "trade", title: "Three-way trades", note: has.loops ? answers(has.loops) : "Your card goes to one person, and theirs gets you yours", rest: true, href: `${base}/loops`, icon: LoopIcon, mine: has.loops > 0 });
-  if (open && can("tradeUp")) ways.push({ group: "trade", title: "Trade up", note: "From your cards to the one you dream of, one trade at a time", rest: true, href: `${base}/trade-up`, icon: TradeUpIcon });
-  if (open && phase === "live") ways.push({ group: "trade", title: "Two binders", note: "Sitting with another collector? See what you could swap", rest: true, href: `${base}/binders`, icon: BinderIcon });
+  if (open && (has.loops || (swaps && can("loops")))) ways.push({ group: "trade", title: "Three-way trades", note: has.loops ? answers(has.loops) : "Your card goes to one person, and theirs gets you yours", rest: true, href: `${base}/loops`, icon: LoopIcon, mine: has.loops > 0 });
   // Opens over the page: src/components/across.
   if (open && phase === "live") ways.push({ group: "trade", title: "Across the table", note: "Loud, or no language in common? Your phone shows the questions, turned round for them", href: "#across", icon: AcrossIcon, outside: "Can’t talk? Show it" });
   if (night) ways.push({ group: "trade", title: "Trade night", note: night.note, rest: true, href: `${base}/trade-night`, icon: TableIcon, mine: night.mine });
@@ -97,14 +92,10 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
     const friends = hunt?.others.length ? `With ${hunt.others.length < 3 ? hunt.others.join(" and ") : `${hunt.others.slice(0, -1).join(", ")} and ${hunt.others.at(-1)}`}` : hunt ? "Your link is ready to share" : "Came with friends? Split the hall and look for each other";
     ways.push({ group: "hall", title: "Hunt together", rest: true, note: hunt?.waiting ? `${friends}, ${hunt.waiting === 1 ? "one answer" : `${hunt.waiting} answers`} for you` : friends, href: `${base}/together`, icon: PeopleIcon, mine: Boolean(hunt) });
   }
-  if (guess) ways.push({ group: "hall", title: "Guess the grade", note: `${guess === 1 ? "One table has" : `${guess} tables have`} a slab with its label covered`, rest: true, href: `${base}/guess`, icon: EyeIcon });
   const hunts = phase === "live" && !closed && can("kids");
   if (hunts) ways.push({ group: "hall", title: "Kids’ hunt", note: "For a child: a few cards to spot at the tables", href: `${base}/kids`, icon: EyeIcon, outside: "For a child" });
   // A parent plans the day before it comes: until the doors open the line is there for every show, also while no table has said so.
   if (open && (kind || phase === "upcoming" || closed === "today")) ways.push({ group: "hall", title: hunts ? "Tables glad to see kids" : "For a child", note: kind ? `${plural(kind, "table")} where a beginner is welcome, and which of them trade` : "Which tables are glad to see kids, and when the kids’ hunt starts", href: `${base}/kids?tables=1`, icon: PeopleIcon });
-  if (has.exhibits) {
-    ways.push({ group: "hall", title: "Cards just to see", note: has.stamps ? `You have seen ${has.stamps} of ${has.exhibits}` : `${has.exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, rest: true, href: `${base}/trail`, icon: StampIcon });
-  }
   if (has.day) ways.push({ group: "hall", title: "Your day, as a picture", note: "Where you went and what came of it, to keep or to share", href: `${base}/day${has.day}`, icon: PictureIcon, mine: phase === "past" });
   // For everybody, also the day after. src/app/shows/[slug]/help.
   ways.push({ group: "hall", title: LOST, note: "Where to go, and whom to ask first", href: `${base}/help`, icon: SignIcon, outside: "Lost something?" });

@@ -11,20 +11,24 @@ import { ON_TOP, type SellCard } from "@/lib/sell/plan";
 export interface ShowCardsProps {
   vendor: string;
   cards: SellCard[];
+  /** Those they may see at once. None: they said nothing about any of them, and the best are on top. */
+  first?: readonly string[];
   /** Back to the round. Nothing was sold, or nothing is said about it. */
   onClose: () => void;
   onSold: (things: { key: string; n: number }[]) => void;
   /** They were there and sold nothing. */
   onNothing: () => void;
 }
-export function ShowCards({ vendor, cards, onClose, onSold, onNothing }: ShowCardsProps) {
+export function ShowCards({ vendor, cards, first = [], onClose, onSold, onNothing }: ShowCardsProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [part, setPart] = useState<"show" | "sold">("show");
   const [all, setAll] = useState(false);
   const [took, setTook] = useState<ReadonlyMap<string, number>>(new Map());
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
   useEffect(() => { ref.current?.scrollTo(0, 0); }, [part]);
-  const shown = all ? cards : cards.slice(0, ON_TOP);
+  const chosen = cards.filter((c) => first.includes(c.key)), some = chosen.length ? chosen : cards.slice(0, ON_TOP);
+  // What was shown first stays on top.
+  const shown = all ? [...some, ...cards.filter((c) => !some.includes(c))] : some;
   const tick = (c: SellCard) => setTook((t) => { const n = new Map(t); if (!n.delete(c.key)) n.set(c.key, c.count); return n; });
   const n = [...took.values()].reduce((a, b) => a + b, 0);
   return (
@@ -48,7 +52,7 @@ export function ShowCards({ vendor, cards, onClose, onSold, onNothing }: ShowCar
               </li>
             ))}
           </ul>
-          {cards.length > shown.length && <Button variant="secondary" className="mt-4 self-start" onClick={() => setAll(true)}>{cards.length - shown.length} more</Button>}
+          {cards.length > shown.length && <Button variant="secondary" className="mt-4 self-start" onClick={() => setAll(true)}>{chosen.length ? `Show the other${cards.length - shown.length === 1 ? "" : "s"} too` : `${cards.length - shown.length} more`}</Button>}
           <p className="mt-4 text-sm text-muted">These values are a reference, not an asking price. Agree a price between you.</p>
           <div className="sticky bottom-0 mt-auto -mx-4 border-t border-line bg-bg px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:-mx-6 md:px-6">
             <Button block size="lg" onClick={() => setPart("sold")}>Done</Button>
@@ -79,7 +83,7 @@ export function ShowCards({ vendor, cards, onClose, onSold, onNothing }: ShowCar
             {n > 0 ? <Button block size="lg" onClick={() => onSold([...took].map(([key, m]) => ({ key, n: m })))}>I sold {n === 1 ? "this one" : `these ${n}`}</Button>
               : <Button block size="lg" onClick={onNothing}>They bought nothing</Button>}
             <div className="flex flex-wrap justify-between gap-x-4">
-              <Button variant="ghost" size="sm" className="min-h-11!" onClick={() => setPart("show")}>Show {plural(cards.length, "card")} again</Button>
+              <Button variant="ghost" size="sm" className="min-h-11!" onClick={() => setPart("show")}>Show {plural(shown.length, "card")} again</Button>
               <Button variant="ghost" size="sm" className="min-h-11!" onClick={onClose}>Back to my round</Button>
             </div>
           </div>

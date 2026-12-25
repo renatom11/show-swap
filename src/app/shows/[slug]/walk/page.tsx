@@ -35,7 +35,7 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, guessAtStop, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, turnAhead, walkCopy, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, turnAhead, walkCopy, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { cardTitle, showPhase } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
 import { turnSays } from "@/lib/line/words";
@@ -297,7 +297,6 @@ function CurrentStop({ who, told, say, stop, leads, show, live, canSkip, eyes, a
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
   const own = stop.items.filter((i) => i.reason !== "friend"), theirs = stop.items.filter((i) => i.reason === "friend");
   const bring = [...new Set(stop.items.filter((i) => i.reason === "trade" || i.reason === "loop").flatMap((i) => i.bring))];
-  const guess = live && !away && guessAtStop(show, stop.show_vendor_id, who);
   const lies = live ? inCasePhoto(show, stop.show_vendor_id, stop.items.flatMap((i) => i.cards.map((c) => c.show_card_id))) : null;
   return (
     // With large text (fewer than 17rem on a line) nothing stays put over the steps: "Done here" stands where the stop ends.
@@ -343,7 +342,6 @@ function CurrentStop({ who, told, say, stop, leads, show, live, canSkip, eyes, a
             <Button href={`/shows/${show.slug}/dig/${stop.show_vendor_id}`} variant="secondary">My numbers, to dig with</Button>
           </div>
         )}
-        {guess && <p className={cx("leading-snug", (own.length > 0 || stop.digs.length > 0) && "mt-4 border-t border-line pt-2")}>A slab here has a note over its label. <Link href={`/shows/${show.slug}/guess/${stop.show_vendor_id}`} className={cx(link, "inline-flex min-h-11 items-center")}>Guess the grade</Link></p>}
         {theirs.length > 0 && (
           <div className={own.length || stop.digs.length ? "mt-4 border-t border-line pt-4" : undefined}>
             <ul className="space-y-4">{theirs.slice(0, FOR_FRIENDS).map((i) => <Item key={i.key} item={i} timed={false} showId={show.id} live={live} who={who} base={`/shows/${show.slug}`} />)}</ul>

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { GROUP_TITLE, sorted, type WayGroup } from "@/components/WayList";
 import { organizerWays, waysIn, type WaysInput } from "./WaysIn";
 
-const has: WaysInput["has"] = { booths: 4, stops: [1], loops: 0, splits: 0, holes: 3, called: 0, exhibits: 7, stamps: 1, canWarmUp: true, map: true, fresh: { today: 12, since: 0, tables: 0, at: "", mine: 0 }, day: "?day=all" };
-const all = (o: Partial<WaysInput> = {}) => waysIn({ base: "/shows/x", slug: "x", phase: "live", has, hasTaste: true, called: 9, left: 40, lots: 2, registered: false, night: { note: "", mine: false }, copies: { id: 1, count: 2 }, selling: 2, hunt: { others: ["Sam"], waiting: 0 }, away: 0, ...o });
+const has: WaysInput["has"] = { booths: 4, stops: [1], loops: 0, splits: 0, holes: 3, called: 0, canWarmUp: true, map: true, fresh: { today: 12, since: 0, tables: 0, at: "", mine: 0 }, day: "?day=all" };
+const all = (o: Partial<WaysInput> = {}) => waysIn({ base: "/shows/x", slug: "x", phase: "live", has, hasTaste: true, called: 9, left: 40, lots: 2, registered: false, night: { note: "", mine: false }, copies: { id: 1, count: 2 }, selling: 2, swaps: true, hunt: { others: ["Sam"], waiting: 0 }, away: 0, ...o });
 const titles = (o?: Partial<WaysInput>) => all(o).map((w) => w.title);
 
 describe("everything at a show", () => {
@@ -35,11 +35,11 @@ describe("everything at a show", () => {
   });
   it("sends nobody to the tables on the evening of the last day", () => {
     const evening = titles({ closed: "over", called: 0, left: 0 });
-    for (const t of ["My walk", "Hunt together", "Kids’ hunt", "Sell my cards", "Three-way trades", "Trade up", "Set up my case"]) {
+    for (const t of ["My walk", "Hunt together", "Kids’ hunt", "Sell my cards", "Three-way trades", "Set up my case"]) {
       expect(titles()).toContain(t);
       expect(evening).not.toContain(t);
     }
-    expect(evening).toEqual(expect.arrayContaining(["Your day, as a picture", "Cards just to see", "Floor map"]));
+    expect(evening).toEqual(expect.arrayContaining(["Your day, as a picture", "Floor map"]));
   });
   it("tells somebody with a box from an attic, on the closed list too, and not whoever has a list of their own", () => {
     const line = (selling: number | null) => all({ selling }).find((w) => w.title === "Sell my cards")!;
@@ -79,8 +79,16 @@ describe("everything at a show", () => {
     expect(line({ lent: lent(1), closed: "over" })!.note).toBe("1 card of yours is in a case at A12. Pick it up");
     expect(line({ lent: lent(0, 1), phase: "past" })!.note).toBe("1 card of yours went. See the vendor");
   });
-  it("offers Two binders only while people are at the show", () => {
-    expect([titles(), titles({ closed: "today" }), titles({ closed: "over" }), titles({ phase: "upcoming" }), titles({ phase: "past" })].map((t) => t.includes("Two binders"))).toEqual([true, true, false, false, false]);
+  it("has no line for what belongs to one card or one table: those have their link there", () => {
+    for (const o of [{}, { closed: "today" as const }, { closed: "over" as const }, { phase: "upcoming" as const }, { phase: "past" as const }, { registered: true }])
+      for (const t of ["Trade up", "Two binders", "Guess the grade", "Next to one in a slab", "The best copy", "Cards just to see"]) expect(titles(o), t).not.toContain(t);
+  });
+  it("offers three-way trades to whoever has a card marked for trade or an answer to give", () => {
+    const line = (title: string, o: Partial<WaysInput>) => all(o).find((w) => w.title === title);
+    expect(line("Three-way trades", { swaps: false })).toBeUndefined();
+    expect(line("Three-way trades", {})).toMatchObject({ rest: true, mine: false });
+    expect(line("Three-way trades", { swaps: false, has: { ...has, loops: 1 } })).toMatchObject({ mine: true });
+    expect(line("Trade night", { night: null })).toBeUndefined();
   });
   it("says what to say to somebody who may be new, and not to whoever has talked at a table before", () => {
     const line = (o: Partial<WaysInput>) => all({ copies: null, selling: null, ...o }).find((w) => w.title === "What do I say?");
@@ -90,7 +98,7 @@ describe("everything at a show", () => {
   });
   it("still plans for tomorrow when another day is to come", () => {
     const evening = titles({ closed: "today", called: 0, left: 0 });
-    expect(evening).toEqual(expect.arrayContaining(["My walk", "Hunt together", "Trade up", "Sell my cards"]));
+    expect(evening).toEqual(expect.arrayContaining(["My walk", "Hunt together", "Sell my cards"]));
     expect(evening).not.toContain("Kids’ hunt");
   });
   it("keeps the way to my own case until the show is in the past", () => {
@@ -100,13 +108,13 @@ describe("everything at a show", () => {
   it("keeps in sight what most people come for and what holds something for them, and puts nothing away that they are in", () => {
     const see = (ways: ReturnType<typeof waysIn>) => (Object.keys(GROUP_TITLE) as WayGroup[]).map((g) => sorted(ways.filter((w) => w.group === g)));
     const inSight = (ways: ReturnType<typeof waysIn>) => see(ways).flatMap((g) => g.main.map((w) => w.title));
-    const nobody = { ...has, booths: 0, holes: 0, stamps: 0, day: "" as WaysInput["has"]["day"] };
-    const first = all({ has: nobody, hasTaste: false, asked: true, copies: null, selling: null, hunt: null, guest: true, guess: 2, beside: true });
-    expect(inSight(first)).toEqual(["My walk", "Last call", "Sell my cards", "Across the table", "New on the tables", "Floor map", "Kids’ hunt", "Lost something, or a problem?", "Set up my case"]);
-    // Folded, not gone.
-    expect(see(first).flatMap((g) => g.rest.map((w) => w.title))).toEqual(["Share a lot", "Next to one in a slab", "What do I say?", "Three-way trades", "Trade up", "Two binders", "Trade night", "Hunt together", "Guess the grade", "Cards just to see"]);
-    const busy = all({ organizer: 7, has: { ...has, loops: 1, splits: 1 }, guess: 2, beside: true, night: { note: "", mine: true } });
-    expect(inSight(busy)).toEqual(expect.arrayContaining(["Three-way trades", "Share a lot", "Trade night", "Hunt together", "Next to one in a slab"]));
+    const nobody = { ...has, booths: 0, holes: 0, day: "" as WaysInput["has"]["day"] };
+    const first = all({ has: nobody, hasTaste: false, asked: true, copies: null, selling: null, swaps: false, hunt: null, guest: true });
+    expect(inSight(first)).toEqual(["My walk", "Last call", "Sell my cards", "Across the table", "Trade night", "New on the tables", "Floor map", "Hunt together", "Kids’ hunt", "Lost something, or a problem?", "Set up my case"]);
+    // Folded, not gone. One line alone is not folded.
+    expect(see(first).flatMap((g) => g.rest.map((w) => w.title))).toEqual(["Share a lot", "What do I say?"]);
+    const busy = all({ organizer: 7, has: { ...has, loops: 1, splits: 1 }, night: { note: "", mine: true } });
+    expect(inSight(busy)).toEqual(expect.arrayContaining(["Three-way trades", "Share a lot", "Trade night", "Hunt together"]));
     // Somebody who has something in all of them has one line more.
     // Vendors to invite are promised only where there are some: on the page itself.
     for (const p of ["upcoming", "live", "past"] as const) expect(JSON.stringify(organizerWays("/shows/x", p).map((w) => w.note))).not.toMatch(/vendors? to invite/i);

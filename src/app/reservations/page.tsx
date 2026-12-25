@@ -3,12 +3,13 @@ import { PullList } from "@/app/my-shows/[slug]/boxes/PullList";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView } from "@/lib/data";
+import { countRequests, dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView } from "@/lib/data";
 import { HoldsSeen } from "@/components/pocket/Seen";
 import type { PocketMine } from "@/lib/pocket/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { FromOne } from "./_components/FromOne";
+import { Together } from "./_components/Together";
 import { otherHolder, ReservationCard } from "./_components/ReservationCard";
 import { isGone, isOpen, tabFor, type Side } from "./_lib/state";
 
@@ -25,7 +26,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const loose = (r: ReservationView) => !lotOf.has(r.id) || r.status === "completed";
   const mine = allMine.filter(loose);
   const requests = allRequests.filter(loose);
-  const waiting = requests.filter((r) => r.status === "pending" && !isGone(r)).length;
+  const waiting = countRequests(requests.filter((r) => r.status === "pending" && !isGone(r)));
   const myOpen = mine.filter(isOpen).length + new Set(allMine.flatMap((r) => (lotOf.get(r.id)?.status === "held" ? [lotOf.get(r.id)!.lot_id] : []))).size;
   const tab = tabFor(asked, { mine: myOpen, requests: waiting });
   const side: Side = tab === "requests" ? "vendor" : "requester";
@@ -109,12 +110,15 @@ function Group({ title, list, all, side, values, deals, places }: { places?: Rea
     </li>
   );
   // One person who asks for many cards is one block, where the newest of them would stand.
-  const asks = (r: ReservationView) => side === "vendor" && r.status === "pending" && !isGone(r), many = Map.groupBy(list.filter(asks), (r) => r.requester_id);
+  const asks = (r: ReservationView) => side === "vendor" && r.status === "pending" && !isGone(r), together = Map.groupBy(list.filter((r) => asks(r) && r.asked_with), (r) => r.asked_with);
+  const oneRequest = (r: ReservationView) => (asks(r) && r.asked_with ? together.get(r.asked_with)! : []), many = Map.groupBy(list.filter((r) => asks(r) && oneRequest(r).length < 2), (r) => r.requester_id);
   return (
     <section>
       <h2 className="type-title mb-3 text-xl">{title}</h2>
       <ul className="panel-grid">
         {list.map((r) => {
+          const cards = oneRequest(r);
+          if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
           const theirs = asks(r) ? many.get(r.requester_id)! : [];
           if (theirs.length < 2) return card(r);
           return theirs[0] === r && <li key={`from-${r.requester_id}`} className="col-span-full min-w-0"><FromOne requests={theirs}><ul className="panel-grid">{theirs.map(card)}</ul></FromOne></li>;

@@ -133,7 +133,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
 
   const overlap = user && !mine && phase !== "past" ? getOverlap(user.id, vendor.id) : null;
   // No list to match with: what they said in the warm-up, or the way there.
-  const listless = !mine && canWarmUp(show) && (!overlap || (!overlap.known && !overlap.sharing && !overlap.exhibits.length));
+  const listless = !mine && canWarmUp(show) && (!overlap || (!overlap.known && !overlap.sharing));
   const taste = listless ? await tasteFor(user?.id ?? null) : [];
 
   const gone = entries.filter((e) => e.status === "sold" || e.status === "traded");

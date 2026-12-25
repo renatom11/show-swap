@@ -289,7 +289,7 @@ export function goneFromOwnCases(cardId: number, status: "sold" | "traded", toId
   if (!open.length) return;
   const close = db.prepare("UPDATE reservations SET status = 'completed', updated_at = ? WHERE show_card_id = ? AND requester_id = ? AND status = 'confirmed'");
   for (const id of open) {
-    const r = db.prepare("SELECT r.id, r.created_at, r.requester_id, sv.show_id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.show_card_id = ? AND r.requester_id = ? AND r.status = 'confirmed'").get(id, toId) as Parameters<typeof forgetHold>[0] | undefined;
+    const r = db.prepare("SELECT r.id, r.asked_with, r.created_at, r.requester_id, sv.show_id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.show_card_id = ? AND r.requester_id = ? AND r.status = 'confirmed'").get(id, toId) as Parameters<typeof forgetHold>[0] | undefined;
     if (r) forgetHold(r);
     close.run(nowIso(), id, toId);
   }

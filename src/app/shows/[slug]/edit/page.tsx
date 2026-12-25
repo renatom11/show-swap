@@ -73,11 +73,9 @@ export default async function EditShowPage({ params }: Props) {
         <p className="mb-4 text-muted">{past ? "Every card search at your show: what the room was after, and what no case had. For the tables of your next show." : "Every card search at your show: what the room is after and what no case has. And where the crowd goes: the rows it misses and the aisles that jam."}</p>
         <Button href={`/shows/${show.slug}/edit/asks`} variant="secondary">See what people ask for</Button>
       </Panel>
-      {(!past || trail.stamps > 0) && <Panel title="Cards just to see" className="mt-6">
+      {trail.stamps > 0 && <Panel title="Cards just to see" className="mt-6">
         <p className="mb-4 text-muted">
-          {trail.stamps > 0
-            ? <><b className="text-ink">{plural(trail.stamps, "stamp")} collected</b>, by {plural(trail.people, "person", "people")} who went to see {plural(trail.cards, "card")} that {trail.cards === 1 ? "was" : "were"} not for sale.</>
-            : "Vendors bring cards that are not for sale, too. People can go and see them, and collect a stamp for each. Nothing to do here before the show but print the poster."}
+          <b className="text-ink">{plural(trail.stamps, "stamp")} collected</b>, by {plural(trail.people, "person", "people")} who went to see {plural(trail.cards, "card")} that {trail.cards === 1 ? "was" : "were"} not for sale.
         </p>
         {!past && <Button href={`/shows/${show.slug}/trail/poster`} variant="secondary">Print the poster</Button>}
       </Panel>}

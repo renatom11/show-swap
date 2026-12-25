@@ -3,16 +3,27 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { endTable, getShow, getVendor, holdAtTable, sellAtTable, setQuiet, showTable } from "@/lib/data";
+import { askAtTable, endTable, getShow, getVendor, holdAtTable, once, sellAtTable, setQuiet, showTable } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 import { toId, toIds, type FormState } from "../../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str } from "../../../../../cards/_lib/server";
 
-/** "Show them": exactly the ticked cards. This tap is the consent; nothing before it reaches the vendor. */
+/** "Show them": exactly the ticked cards. This tap is the consent; nothing before it reaches the vendor. With `op` "hold" the ticked ones of the case are one request to hold them. */
 export async function showTableAction(showVendorId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message };
   const vendor = getVendor(toId(showVendorId) ?? 0);
   if (!vendor) return { error: "That vendor is no longer at this show" };
+  if (str(form.get("op"), 10) === "hold") {
+    const tap = await tapId();
+    try {
+      once(user.id, tap, () => askAtTable(user.id, vendor.id, toIds(form.getAll("booth"))));
+    } catch (e) {
+      return { error: failure(e).message };
+    }
+    revalidatePath("/", "layout");
+    return { said: `Asked. ${vendor.name} has your request.`, at: "asked" };
+  }
   try {
     showTable(user.id, vendor.id, { booth: toIds(form.getAll("booth")), bag: toIds(form.getAll("bag")) });
   } catch (e) {

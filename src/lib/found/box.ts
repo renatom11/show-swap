@@ -156,3 +156,15 @@ export function routeFor(hall: FoundHall, a: Answers, draw: number): FoundRoute 
     }),
   };
 }
+
+/**
+ * One more table, outside the round. "jp": the cards are old Pokemon by their year, and may be Japanese all the same: both answers are true then.
+ * "second": only one table asks for Japanese ones, and one that buys old Pokemon cards is somebody else to ask before selling.
+ */
+export function alsoAsk(hall: FoundHall, a: Answers, stops: readonly FoundStop[], draw: number): { table: FoundTable; why: "jp" | "second" } | null {
+  const why = isJapanese(a) ? stops.length === 1 ? "second" : null : a.what === "pokemon" && a.year === "old" ? "jp" : null;
+  if (!why) return null;
+  const buys = why === "jp" ? "pokemon:jp" : "pokemon:old";
+  const [table] = hall.tables.filter((t) => !t.full && t.says?.kinds.includes(buys) && (t.says.form !== "slab" || a.cases === "yes") && (why === "jp" || t.id !== stops[0].table.id)).sort((x, y) => lotOf(x.id, draw) - lotOf(y.id, draw) || x.id - y.id);
+  return table ? { table, why } : null;
+}

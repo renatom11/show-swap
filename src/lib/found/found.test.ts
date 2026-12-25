@@ -71,8 +71,9 @@ describe("every combination of answers", () => {
       expect(t, at).not.toMatch(MONEY);
       expect(t.replace(/Table \d+/g, ""), at).not.toMatch(TRADE);
       expect(t, at).toMatch(/Do not clean, wipe or press/);
-      if (stops.length) for (const w of [/Nobody has to sell today/, /Ask at two tables/, /You could say: “Hello\./, /Hold them by the edges/]) expect(t, at).toMatch(w);
+      if (stops.length) for (const w of [/Nobody has to sell today/, stops.length > 1 ? /Ask at two tables/ : /Do not sell at the first number/, /You could say: “Hello\./, /Hold them by the edges/]) expect(t, at).toMatch(w);
       else for (const w of [/No table here stands out/, /Ask at the entrance/, /There is no hurry/]) expect(t, at).toMatch(w);
+      if (stops.length === 1) expect(t, at).not.toMatch(/two tables/i);
       expect(stops.length, at).toBeLessThanOrEqual(MOST_TABLES);
       // The one table for basketball takes nothing but hard cases.
       if (hall === busy && (a.which !== "basketball" || a.cases === "yes" || a.year === "mixed")) expect(stops.length, at).toBeGreaterThan(0);
@@ -123,6 +124,22 @@ describe("which tables", () => {
     // Nobody else is asked anything more, and only Pokemon has the answer.
     for (const a of every) expect(stepsFor(a).length).toBe(stepsFor({ ...a, year: a.year && "old" }).length);
     for (const what of ["sports", "magic", "other", "mix", "unsure"]) expect(choices("year", { what }), what).not.toContain("jp");
+  });
+  it("name the table for Japanese cards after both true answers: the writing, and the year that is on them too", () => {
+    const box = (year: string): Answers => ({ what: "pokemon", year, cases: "no", many: "few", plan: "sell" });
+    expect(ids(busy, box("jp"))).toEqual([10]);
+    expect(page(busy, box("old"))).toMatch(/If yours have Japanese writing: Table 10 , Booth A10/i);
+    for (const year of ["mid", "new", "mixed", "unsure"]) expect(page(busy, box(year)), year).not.toMatch(/Japanese writing/);
+    expect(page(hallOf(busy.tables.filter((t) => t.id !== 10)), box("old"))).not.toMatch(/Japanese/);
+    expect(page(hallOf(busy.tables.map((t) => (t.id === 10 ? { ...t, full: true } : t))), box("old"))).not.toMatch(/Japanese/);
+  });
+  it("name somebody else to ask when only one table asks for Japanese cards, and say so when there is nobody", () => {
+    const jp: Answers = { what: "pokemon", year: "jp", cases: "no", many: "few", plan: "sell" }, two = page(busy, jp), one = page(hallOf(busy.tables.filter((t) => t.id !== 3)), jp);
+    expect(two).toMatch(/For a second opinion, ask Table 3 , Booth A3/i);
+    expect(two).toMatch(/Do not sell at the first number\. Ask the second table too/);
+    expect(one).not.toMatch(/second opinion|second table/);
+    expect(one).toMatch(/Only one table here asks for these\. Do not sell at the first number\./);
+    for (const t of [one, two]) expect(t).not.toMatch(/two tables/i);
   });
   it("send cards in hard cases, and nothing else, to a table that takes only those", () => {
     const ball: Answers = { ...old, which: "basketball", year: "new" };

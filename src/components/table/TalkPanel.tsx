@@ -69,7 +69,7 @@ export function TalkPanel({ overlap: o, here, vendorName }: { overlap: Overlap |
       </section>
     );
   }
-  if (!n && !o.exhibits.length) {
+  if (!n) {
     return (
       <p className={line}>
         {o.known ? <>Nothing in this case matches your want list, sets or walk right now.</>
@@ -77,23 +77,24 @@ export function TalkPanel({ overlap: o, here, vendorName }: { overlap: Overlap |
       </p>
     );
   }
-  const exhibits = `${plural(o.exhibits.length, "exhibit")} here you have no stamp for: ${o.exhibits.map((e) => e.name).join(", ")}`;
+  const free = o.here.some((c) => c.hold);
   return (
     <section aria-labelledby="talk-title" className="mb-6 rounded-xl border-2 border-line-strong bg-surface p-4 md:p-5">
       <h2 id="talk-title" className="type-title text-xl leading-tight md:text-2xl">
-        {n ? <>You and {o.vendor.name} {live ? "should talk" : "will want to talk"} about {n === 1 ? "this card" : `these ${n} cards`}</>
-          : <>{o.exhibits.length === 1 ? "One card" : `${o.exhibits.length} cards`} here to see and get a stamp for</>}
+        You and {o.vendor.name} {live ? "should talk" : "will want to talk"} about {n === 1 ? "this card" : `these ${n} cards`}
       </h2>
-      {n > 0 && (
-        <div className="mt-4 grid gap-5 md:grid-cols-2 md:gap-8">
-          <Rows title="In their case" cards={o.here} />
-          <Rows title={live ? "In your bag? Have these ready" : "Bring these from your collection"} cards={o.bag} />
-        </div>
-      )}
-      {o.exhibits.length > 0 && <p className="mt-4 text-sm wrap-anywhere">{n ? `And ${exhibits}.` : `${o.exhibits.map((e) => e.name).join(", ")}. Not for sale: ask to see ${o.exhibits.length === 1 ? "it" : "them"}.`}</p>}
+      <div className="mt-4 grid gap-5 md:grid-cols-2 md:gap-8">
+        <Rows title="In their case" cards={o.here} />
+        <Rows title={live ? "In your bag? Have these ready" : "Bring these from your collection"} cards={o.bag} />
+      </div>
       {o.more > 0 && <p className="mt-2 text-sm text-muted">{plural(o.more, "more card")} between you two {o.more === 1 ? "matches" : "match"}, left out to keep this short.</p>}
       <div className="mt-4 border-t border-line pt-4">
-        {o.closed ? <p className="text-sm text-muted">Only you can see this. {o.closed}.</p> : (
+        {o.closed ? (
+          <>
+            <p className="text-sm text-muted">Only you can see this. {o.closed}.</p>
+            {free && <Button href={`${here}/table`} prefetch={false} variant="secondary" className="mt-3 w-full md:w-auto">Ask them to hold some</Button>}
+          </>
+        ) : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Button href={`${here}/table`} prefetch={false} className="w-full md:w-auto">Show them</Button>
             <p className="min-w-0 flex-1 basis-56 text-sm text-muted">Only you can see this so far. You pick what {o.vendor.name} sees on the next screen.</p>
