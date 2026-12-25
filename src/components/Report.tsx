@@ -9,6 +9,9 @@ import type { ReportKind } from "@/lib/data";
 
 const QUIET = "flex min-h-11 w-fit cursor-pointer items-center text-sm text-muted underline underline-offset-4";
 
+/** For whoever is bothered by somebody who stands in front of them. `at`: hallHelp(show), null when there is no hall to be in. */
+export const InTheHall = ({ at, className }: { at?: string | null; className?: string }) => (at ? <Link href={at} className={cx("flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4", className)}>They bother you here, in the hall?</Link> : null);
+
 export interface ReportProps {
   kind: ReportKind;
   /** The row's own id, see REPORT_KINDS. */
@@ -22,13 +25,15 @@ export interface ReportProps {
   reported?: boolean | { words: string; both: boolean } | null;
   /** At a table of a show: they can choose that its organizer reads it too. Not offered when it is the organizer's own table, or they are the organizer. */
   organizer?: boolean;
+  /** Said once it is reported: hallHelp(show). */
+  hall?: string | null;
   className?: string;
 }
 /** A quiet "Report", with room for a few words. What happens then: src/lib/data/reports.ts. */
-export function Report({ kind, id, label = "Report", hides, signInFrom, reported, organizer, className }: ReportProps) {
+export function Report({ kind, id, label = "Report", hides, signInFrom, reported, organizer, hall, className }: ReportProps) {
   if (signInFrom) return <Link href={`/signin?next=${encodeURIComponent(signInFrom)}`} rel="nofollow" className={cx(QUIET, className)}>{label}</Link>;
   const said = typeof reported === "object" && reported ? reported : null;
-  if (reported && !said) return <p role="status" className={cx("flex min-h-11 items-center text-sm text-muted", className)}>You reported this. Only the people who run ShowSwap read it.</p>;
+  if (reported && !said) return <div className={className}><p role="status" className="flex min-h-11 items-center text-sm text-muted">You reported this. Only the people who run ShowSwap read it.</p><InTheHall at={hall} /></div>;
   if (said) {
     return (
       <div className={cx("max-w-md text-sm", className)}>
@@ -67,12 +72,13 @@ function Form({ kind, id, label, hides, organizer, said, className }: Pick<Repor
 }
 
 /** "Block Casey", with what that means before it happens. */
-export function BlockPerson({ id, name, blocked, className }: { id: number; name: string; blocked: boolean; className?: string }) {
+export function BlockPerson({ id, name, blocked, hall, className }: { id: number; name: string; blocked: boolean; /** hallHelp(show), or null where they do not meet at one. */ hall: string | null; className?: string }) {
   if (blocked) {
     return (
       <ActionForm action={unblockAction.bind(null, id)} className={className}>
         <p id={blockedAt(id)} className="mb-2 max-w-md font-bold wrap-anywhere">You blocked {name}. They are not told.</p>
         <SubmitButton variant="secondary" size="sm" pendingLabel="One moment…">Unblock {name}</SubmitButton>
+        <InTheHall at={hall} />
       </ActionForm>
     );
   }
@@ -82,6 +88,7 @@ export function BlockPerson({ id, name, blocked, className }: { id: number; name
       <p className="mb-3">
         Neither of you can message the other, ask for a hold or propose a trade, and ShowSwap will not bring you together in a trade loop or a split lot. Holds and trades that are open between you end now. {name} is not told.
       </p>
+      <InTheHall at={hall} className="mb-3" />
       <ActionForm action={blockAction.bind(null, id)} className="pb-3">
         <SubmitButton variant="danger" size="sm" pendingLabel="Blocking…">Yes, block {name}</SubmitButton>
       </ActionForm>

@@ -75,14 +75,17 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const [listName, setListName] = useState("Show stock");
   const heading = useRef<HTMLLegendElement & HTMLHeadingElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const firstStep = useRef(true);
+  const lastStep = useRef(step);
 
   // Each step replaces the last, so move focus (and the screen reader) to its heading.
   useEffect(() => {
-    if (firstStep.current) { firstStep.current = false; return; }
+    if (lastStep.current === step) return;
+    lastStep.current = step;
+    // Back to the list: that field takes the focus itself, above the heading for a file.
+    if (typing && step === 1) return;
     heading.current?.focus();
     heading.current?.scrollIntoView({ block: "start" });
-  }, [step]);
+  }, [step, typing]);
 
   const active = choices.find((c) => c.key === choice) ?? choices[0];
   const text = pasted.trim() ? pasted : csv, isSample = sample !== undefined && text === sample;

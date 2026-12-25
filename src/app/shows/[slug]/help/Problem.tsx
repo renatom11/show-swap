@@ -4,7 +4,7 @@ import { Button, Panel } from "@/components/ui";
 import { getShowMap, helpingAt } from "@/lib/data";
 import type { FloorMap } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
-import { URGENT } from "@/lib/search/place";
+import { BOTHERED, URGENT } from "@/lib/search/place";
 import type { ReactNode } from "react";
 import type { Show, User } from "@/lib/types";
 import { LOST } from "./words";
@@ -38,6 +38,21 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
               <p>Nobody is missing? Agree now on a place where you all go if you lose each other.</p>
             </div>
           </Panel>
+        )}
+        {!past && (
+          <div id={BOTHERED} className="scroll-mt-20">
+            <Panel as="section">
+              <h2 className="type-title text-xl">{URGENT.bothered.title}</h2>
+              <div className="mt-2 space-y-2 wrap-anywhere">
+                <p>{show.help_desk || desk.drawn ? <><b>Go to</b> {where}. Or to the nearest staff, or the table next to you.</> : <><b>Go to the nearest staff, or the entrance.</b> Or to the table next to you.</>}</p>
+                <p>Say: <b>“This person is bothering me. Please stay with me.”</b></p>
+                <p>{URGENT.bothered.more}</p>
+                <p>Under 18? Tell the grown-up you came with, too. In danger, call the emergency number.</p>
+                <p>Blocking stops messages. It does not stop somebody in the hall.</p>
+                <p className="text-base text-muted">Nothing is sent to anybody when you open this page.</p>
+              </div>
+            </Panel>
+          </div>
         )}
         {!past && (
           <Panel as="section">

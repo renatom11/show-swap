@@ -3,6 +3,7 @@ import { senderTag } from "@/components/sender";
 import { NotWho } from "@/components/NotWho";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { BlockPerson } from "@/components/Report";
+import { hallHelp } from "@/app/shows/[slug]/help/words";
 import { SubmitButton } from "@/components/ui";
 import type { ReservationView } from "@/lib/data";
 import { declineAllAction } from "../actions";
@@ -33,7 +34,7 @@ export function FromOne({ requests, children }: { requests: readonly Reservation
             <SubmitButton variant="danger" size="sm" pendingLabel="One moment…">Say no to all {n}</SubmitButton>
           </ActionForm>
         </details>
-        <BlockPerson id={requester_id} name={name} blocked={false} />
+        <BlockPerson id={requester_id} name={name} blocked={false} hall={hallHelp({ ...requests[0], slug: requests[0].show_slug })} />
       </div>
     </section>
   );

@@ -103,13 +103,30 @@ describe("one absence", () => {
   });
 });
 
+describe("what a vendor can pick", () => {
+  it("is 5, 15, 30 or 45 minutes, and half an hour is what visitors read", () => {
+    go("12:00");
+    expect(mine().forecast!.options.map((o) => o.minutes)).toEqual([5, 15, 30, 45]);
+    tap({ op: "away", minutes: 30 });
+    expect(breakAt(show, vault.at)!.about).toBe("12:30");
+  });
+  it("still takes 10 and 20 from a phone that tapped them on an older page, and nothing else", () => {
+    go("12:00");
+    tap({ op: "away", minutes: 20 });
+    expect(breakAt(show, vault.at)!.about).toBe("12:20");
+    tap({ op: "back" });
+    go("13:00");
+    expect(() => tap({ op: "away", minutes: 25 })).toThrow("Choose how long");
+  });
+});
+
 describe("the doors and the day", () => {
   it("does not start outside opening hours or run past them", () => {
     go("08:00");
     expect(() => tap({ op: "away", minutes: 5 })).toThrow("while the doors are open");
     expect(myAway(vault.user.id, show.id)).toBeNull();
     go("16:45");
-    expect(mine().forecast!.options.map((o) => o.minutes)).toEqual([5, 10]);
+    expect(mine().forecast!.options.map((o) => o.minutes)).toEqual([5, 15]);
     expect(() => tap({ op: "away", minutes: 20 })).toThrow("The doors close in 15 min");
     tap({ op: "away", minutes: 10 });
     expect(mine().more).toEqual([5]);
@@ -142,7 +159,7 @@ describe("the doors and the day", () => {
     tap({ op: "away", minutes: 45 });
     go("15:00");
     expect(() => tap({ op: "away", minutes: 45 })).toThrow("You have 20 minutes of breaks left today");
-    expect(mine().forecast!.options.map((o) => o.minutes)).toEqual([5, 10, 20]);
+    expect(mine().forecast!.options.map((o) => o.minutes)).toEqual([5, 15]);
     tap({ op: "away", minutes: 20 });
     go("15:40");
     expect(mine()).toMatchObject({ forecast: null, closed: expect.stringContaining("away a lot today") });

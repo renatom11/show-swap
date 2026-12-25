@@ -6,6 +6,7 @@ import { YesNo } from "@/components/icons";
 import { cx } from "@/components/cx";
 import { PlaceText } from "@/components/boxes/PlaceText";
 import { cardGradeLine, cardSetLine } from "@/components/format";
+import { hallHelp } from "@/app/shows/[slug]/help/words";
 import { BlockPerson, Report } from "@/components/Report";
 import { senderTag } from "@/components/sender";
 import { NotWho } from "@/components/NotWho";
@@ -134,11 +135,11 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
 }
 
 function Person({ r, reported, blocked, above }: { r: ReservationView } & NonNullable<ReservationCardProps["person"]>) {
-  const words = Boolean(r.note || r.eta) && (isOpen(r) || r.status === "declined" || reported), block = blocked || isOpen(r) && !above;
+  const words = Boolean(r.note || r.eta) && (isOpen(r) || r.status === "declined" || reported), block = blocked || isOpen(r) && !above, hall = hallHelp({ ...r, slug: r.show_slug });
   return (words || block) && (
     <div className="-my-2 flex flex-wrap items-start gap-x-6">
-      {words && <Report kind="hold_note" id={r.id} label={r.note ? "Report the note" : "Report what they wrote"} reported={reported} />}
-      {block && <BlockPerson id={r.requester_id} name={r.requester_name} blocked={blocked} className="wrap-anywhere" />}
+      {words && <Report kind="hold_note" id={r.id} label={r.note ? "Report the note" : "Report what they wrote"} reported={reported} hall={hall} />}
+      {block && <BlockPerson id={r.requester_id} name={r.requester_name} blocked={blocked} hall={hall} className="wrap-anywhere" />}
     </div>
   );
 }

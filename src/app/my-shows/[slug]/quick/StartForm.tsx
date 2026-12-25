@@ -59,7 +59,7 @@ export function StartForm({ slug, signedIn, minPassword, labels, given = { booth
       </div>}
       {showName && (
         <div>
-          <Input label="Your name or your shop’s" {...field("name")} autoComplete="organization" required maxLength={80} hint={signedIn ? "This becomes your name on ShowSwap. You can change it under Account." : undefined} />
+          <Input label="Your name or your shop’s" {...field("name")} autoComplete="organization" required maxLength={80} hint={signedIn ? "This becomes your name on ShowSwap. You can change it under Account." : "It does not have to be your full name."} />
           {told.field === "name" && told.taken && <Link href={told.taken} className={LINK}>See their table</Link>}
           {told.field === "name" && told.organizer && <Link href={`/inbox/new?organizer=${told.organizer}`} className={LINK}>Write to the organizer</Link>}
         </div>

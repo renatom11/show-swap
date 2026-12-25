@@ -16,7 +16,7 @@ export function SignUpForm({ next, minPassword }: { next: string; minPassword: n
         autoComplete="name"
         required
         maxLength={80}
-        hint="Your name, or your shop’s name if you vend."
+        hint="Your name, or your shop’s name if you vend. It does not have to be your full name."
         defaultValue={state.values?.name}
         error={state.errors?.name}
       />

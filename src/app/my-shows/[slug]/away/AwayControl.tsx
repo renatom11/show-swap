@@ -67,7 +67,7 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
             <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={Boolean(waiting)} className="min-h-11! shrink-0">{waiting ? "Sending…" : "Stepping away"}</Button>
           </div>
           {open && (
-            <div className="mt-2.5 grid grid-cols-4 gap-1.5 md:max-w-xl md:gap-2" role="group" aria-label="For how long?">
+            <div className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(4rem,100%),1fr))] gap-1.5 md:max-w-xl md:gap-2" role="group" aria-label="For how long?">
               {view.forecast.options.map((o) => (
                 <button
                   key={o.minutes} type="button" onClick={() => send({ op: "away", minutes: o.minutes })}

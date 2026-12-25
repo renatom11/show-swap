@@ -16,8 +16,8 @@ describe("when to go", () => {
     expect(f.good).toBe(false);
     expect(f.options).toEqual([
       { minutes: 5, clear: true, cost: "nobody due" },
-      { minutes: 10, clear: false, cost: "Casey + 2" },
-      { minutes: 20, clear: false, cost: "Casey + 2" },
+      { minutes: 15, clear: false, cost: "Casey + 2" },
+      { minutes: 30, clear: false, cost: "Casey + 2" },
       { minutes: 45, clear: false, cost: "Casey + 2" },
     ]);
   });
@@ -33,7 +33,7 @@ describe("when to go", () => {
     expect(line([{ minute: at(13, 30) }, { minute: at(16) }])).toBe("Good time: nobody is due for the next hour.");
   });
   it("offers only what still fits", () => {
-    expect(forecast([], at(13), 12).options.map((o) => o.minutes)).toEqual([5, 10]);
+    expect(forecast([], at(13), 29).options.map((o) => o.minutes)).toEqual([5, 15]);
   });
   it("rounds the time people are told up", () => {
     expect([at(14, 11), at(14, 15), at(12, 58), at(0, 2)].map(aboutTime)).toEqual(["2:15", "2:15", "1:00", "12:05"]);

@@ -33,6 +33,15 @@ describe("who sees what", () => {
     expect(html).toContain(`once ${MIN_ASKERS} different people did`);
     expect(renderToStaticMarkup(SiteFooter())).toContain('href="/who-sees-what"');
   });
+  it("begins with what a table shows and what nobody sees, and has everything else under its own heading", () => {
+    const html = renderToStaticMarkup(Page()), short = html.slice(html.indexOf("data-short"), html.indexOf("<details"));
+    for (const t of ["With a table, anybody can see", "The name you chose", "booth", "how many are sold", "When you are away, and until when", "Nobody at a show can see", "Your email", "What you search for", "What you paid", "Your walk", "The site never asks your age", "Use a shop name, not your full name"]) expect(short).toContain(t);
+    expect(html.match(/<details(?=[ >])/g)).toHaveLength(10);
+    expect(html).not.toMatch(/<details[^>]* open/);
+  });
+  it("asks nobody's age: there is no place for one", () => {
+    expect((getDb().prepare("SELECT name FROM pragma_table_info('users')").all() as { name: string }[]).filter((c) => /age$|birth|born/.test(c.name) && !/image|page|message|language/.test(c.name))).toEqual([]);
+  });
   it("searches: no account is kept, words are told from three people on, and all of it goes", () => {
     const columns = (getDb().prepare("SELECT name FROM pragma_table_info('show_asks')").all() as { name: string }[]).map((c) => c.name);
     expect(columns.sort()).toEqual(["asked_at", "asker", "category", "found", "id", "key", "show_id", "words"].filter((c) => columns.includes(c)).sort());

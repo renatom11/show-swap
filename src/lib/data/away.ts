@@ -4,7 +4,7 @@
 // - An absence ends by itself when its time is up, when the doors close, and when the vendor does something at the table (./away-end).
 //   That is worked out when it is read, so nothing has to run for it. sweepBreaks only writes it down and tells people.
 // - Vendors see numbers. A name only of people they have an agreement with: a confirmed hold, a loop or a lot that meets at their table.
-import { aboutTime, forecast, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
+import { aboutTime, forecast, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, isAwayChoice, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
@@ -293,7 +293,7 @@ export function tapAway(userId: number, showId: number, tap: AwayTap, at: Clock 
       return { ok: true };
     }
 
-    if (!(AWAY_CHOICES as readonly number[]).includes(tap.minutes)) throw new ValidationError("Choose how long you will be away");
+    if (!isAwayChoice(tap.minutes)) throw new ValidationError("Choose how long you will be away");
     if (showPhase(show, at) !== "live" || !d.open) throw new ValidationError("You can step away while the doors are open");
     if (row && on) throw new ValidationError(`You are already marked as away, back about ${asBreak(row, show).about}. Add time if you need longer`);
     if (row?.ended_at && when < Date.parse(row.ended_at)) return { ok: true, note: "You have been back at your table since you tapped that, so nothing was changed." };

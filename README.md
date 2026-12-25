@@ -552,7 +552,7 @@ a permission, and the estimate is held in memory, not stored.
 
 ## Back in ten
 
-A vendor who works alone taps "Stepping away" at the top of their case page and picks 5, 10, 20 or 45 minutes. Before the tap the page says who is on the way: people with a confirmed time by name, everybody whose walk is heading there as a number. Until they are back the booth reads "Back about 2:15" on the walk, the map, the vendor page, card pages and in search; walks go to other booths first and say so, but the stop somebody is already walking to only changes when they say so. Whoever had a time with the vendor can answer "I'll wait" or "I'll come after 2:45".
+A vendor who works alone taps "Stepping away" at the top of their case page and picks 5, 15, 30 or 45 minutes. Before the tap the page says who is on the way: people with a confirmed time by name, everybody whose walk is heading there as a number. Until they are back the booth reads "Back about 2:15" on the walk, the map, the vendor page, card pages and in search; walks go to other booths first and say so, but the stop somebody is already walking to only changes when they say so. Whoever had a time with the vendor can answer "I'll wait" or "I'll come after 2:45".
 
 A break ends when the vendor says so, when its time is up, when the doors close, and when something happens at the table (a sale, a completed hold, a stamp). One break is at most 60 minutes, a day 120 minutes and 8 breaks (`src/lib/away.ts`). The rules are in `src/lib/data/away.ts`, the routing in `src/lib/route`.
 
@@ -848,7 +848,7 @@ whatever the setting says.
   down. `USER_COLUMNS` says what happens to every column that names a person, and a test fails when a new one is missing. "Download my
   cards" (`/account/cards.csv`) is a file that the importer reads again.
 - **Who sees what** (`/who-sees-what`, at the foot of every page) says it to visitors: email, searches, want list, cards, walk, holds, messages, children,
-  leaving. Every line is a promise, so whoever changes who can see something changes the line too. What a test can try is in its `page.test.ts`.
+  leaving. On top stand two short lists, what a table shows and what nobody sees: what a table's page shows anew goes in there too. Every line is a promise, so whoever changes who can see something changes the line too. What a test can try is in its `page.test.ts`.
 
 ## A second pair of eyes
 
@@ -906,7 +906,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **Slips of the thumb** (`correct.ts`): only when nothing was found, only towards words on cards in the same place, and always with the line
   "Nothing for “charzard”. Showing Charizard." and a way back. Numbers are never changed, nor real names: Jordon does not become Jordan.
   Wants are never corrected on their own; the want list asks "Did you mean Charizard?" and shows where that one is.
-- **A missing child** (`src/lib/search/missing.ts`) is read before anything else a search can mean: "Missing a child? Go to the nearest staff at once", and no kids' tables or cards above it. What was stolen, lost or damaged leads to the help page (`sentence.ts`).
+- **A missing child** (`src/lib/search/missing.ts`) is read before anything else a search can mean: "Missing a child? Go to the nearest staff at once", and no kids' tables or cards above it. So are a child found alone, somebody hurt and "somebody is bothering me" (`BOTHERED`): that one leads to `/shows/<slug>/help#bothered`, which `hallHelp()` also gives to Report and Block, and to My case. What was stolen, lost or damaged leads to the help page (`sentence.ts`).
 - **A line of a want list** is read as a search is: "2x" and "x2" are no words of a card. `want-match.ts` decides which cards a want means, everywhere, with two differences (`line.ts`): "PSA 10" is the grade and never the number,
   and "rookie" need not be on the card when the line names a maker or a number. Then only cards of the rookie year match: the year of the cards here that say rookie, or else the first year of that card here. The page and the alert say that the card does not say so.
   A want without a match gets one of three answers (`want-answer.ts`): a slip, "Listed, but not as “LP”" with the cards, or "Not listed at any show right now" with the word that is on no card. Such cards send no alert and are on no walk.

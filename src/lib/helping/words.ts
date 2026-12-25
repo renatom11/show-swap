@@ -42,7 +42,7 @@ export const replyWords = (ask: HelpAsk, reply: HelpReply) => (reply === "coming
 export const low = (s: string) => (/^I\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
 /** How long the table can be empty from here. For longer the vendor says so. */
-export const EMPTY_FOR = [5, 10, 20] as const;
+export const EMPTY_FOR = [5, 15, 30] as const;
 /** A question that did not get through for this long is not asked any more: whoever wanted to know has walked on. */
 export const ASK_FOR_MS = 10 * 60_000;
 

@@ -35,11 +35,26 @@ const HURT = [
 /** Asked for, not lost: "my son" alone and "for my son" are about what a child likes, and a "looking for" with cards in it is about cards. */
 const NOT = /^(?:my|our|mon|ma|notre) \S+(?: \S+)?$|\bfor (?:my|our|a|the) (?:\S+ )*(?:cards?|gift|present)\b|\b(?:cards?|packs?|deck) for\b/;
 
-/** What comes before any card: a child that somebody found, a person that is missing, somebody sick or hurt. "" for everything else. */
-export function urgent(q: string): "" | "found" | "missing" | "hurt" {
+/** Somebody in the hall bothers them. "Creepy Crawlies", "Following" and "Stalker" are cards, and "follow me on Instagram" is on a sign. */
+const ME = String.raw`(?:me|us|(?:my|our|a|this|the) (?:little |young |\d{1,2} year old )?(?:sons?|daughters?|kids?|child(?:ren)?|boys?|girls?|friends?|sister|brother|wife|husband|mom|grandson|granddaughter|helper))`;
+const WHOEVER = String.raw`(?:guys?|m[ae]n|dudes?|persons?|people|wom[ae]n|vendors?|visitors?|customers?|sellers?|dealers?|kids?|boys?|teenagers?|somebody|someone)`, ODD = String.raw`(?:creepy|weird|drunk|aggressive)`;
+const BOTHERED = [
+  new RegExp(String.raw`\b(?:bother(?:s|ed|ing)?|harass(?:es|ed|ing)?|follow(?:s|ed|ing)|stalk(?:s|ed|ing)?|threaten(?:s|ed|ing)?|bull(?:y|ies|ied|ying)|touch(?:es|ed|ing)|grab(?:s|bed|bing)|scar(?:es|ing)|grop(?:es|ed|ing)|hit(?:s|ting) on|star(?:es|ing) at|yell(?:s|ed|ing) at|scream(?:s|ed|ing) at) ${ME}\b(?! on (?:instagram|insta|twitter|x|tiktok|facebook|youtube|whatnot)\b)`),
+  /^(?:(?:being|getting|im|i am) )?(?:creepy|creeps?|harass(?:ing|ment|ed)|stalk(?:ing|ed)|unsafe|bother(?:ed|ing)|bull(?:ied|ying)|threatened)(?: (?:here|help|please|at (?:the|this|my) (?:show|table|booth)))*$/,
+  new RegExp(String.raw`\b${ODD} (?:old |young |drunk )?${WHOEVER}\b(?! (?:cards?|al)\b)`),
+  new RegExp(String.raw`\b(?:${WHOEVER}|he|she|they|hes|shes|theyre)(?: (?:here|there|at \S+|is|are|was|were|being|acting|getting|so|very|really|a bit))* (?:creepy|weird|drunk|aggressive|a (?:creep|stalker)|harassing|stalking)\b(?! (?:cards?|pokemon)\b)`),
+  /\b(?:feel|feels|feeling|am|im|are|getting|being) (?:(?:so|very|really|a bit|being|getting) )*(?:unsafe|not safe|threatened|harassed|bothered|followed|stalked|bullied|uncomfortable|(?:scared|afraid) of (?:him|her|them|a|this|that|the|some) \S)/,
+  /\b(?:dont|do not|not|doesnt) feel(?:ing)? (?:(?:so|very|really|at all) )*safe\b/,
+  /\b(?:wont|will not|doesnt|does not|not|dont) (?:leave|leaving) (?:me|us|my \S+) alone\b/,
+  /\bask(?:s|ed|ing)?(?: (?:me|us|my \S+))?(?: (?:for|about))? (?:how old (?:i am|we are|she is|he is|are you)|(?:my|her|his) (?:age|phone number|address)|where (?:i|we) live|if (?:i am|im|we are) alone)\b/,
+  /\b(?:quelquun|il|elle|homme|type|mec) (?:me|nous) (?:suit|harcele|derange|embete|touche)\b/,
+];
+
+/** What comes before any card: a child that somebody found, a person that is missing, somebody sick or hurt, somebody who is bothered. "" for everything else. */
+export function urgent(q: string): "" | "found" | "missing" | "hurt" | "bothered" {
   const said = (q.normalize("NFKD").replace(/[\p{M}'’‘]/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ");
   if (said.length < 3 || said.length > 200) return "";
   if (HURT.some((r) => r.test(said))) return "hurt";
   if (FOUND.some((r) => r.test(said))) return "found";
-  return said.length > 5 && RULES.some((r, i) => r.test(said) && !(i !== 2 && NOT.test(said))) ? "missing" : "";
+  return said.length > 5 && RULES.some((r, i) => r.test(said) && !(i !== 2 && NOT.test(said))) ? "missing" : BOTHERED.some((r) => r.test(said)) ? "bothered" : "";
 }

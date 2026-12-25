@@ -85,3 +85,20 @@ describe("a child is found, or somebody is sick", () => {
     expect(read(q)?.hurt).toBeUndefined();
   });
 });
+
+describe("somebody is bothered", () => {
+  it.each(["Somebody is bothering me", "bothering me", "harassing", "harassment", "a man is following me", "following me", "creepy", "creepy guy", "there is a creepy man at my table", "I feel unsafe", "I don't feel safe", "he won't leave me alone", "this guy is weird", "someone keeps touching me", "a customer is threatening my daughter", "he asked how old I am", "a visitor asked for my phone number", "I am being followed", "I'm scared of that man", "quelqu'un me suit"])("%s", (q) => {
+    expect(read(q)).toEqual({ booth: "", mark: null, exit: false, kids: false, help: true, bothered: true, vendors: [], whole: true });
+    expect(placeLine(read(q)!, map)).toBe("Somebody bothers you? Go to the nearest staff");
+  });
+  it.each(["Creepy Crawlies", "Following", "The Following", "Creepy Doll", "Marble Stalker", "Stalker", "Weird Al", "Scary Spice", "follow me on Instagram", "Doctor Strange", "Drunken Master", "Scream", "Bully Ray", "Man-Thing", "The Grabber", "is this card creepy", "touch", "following cards"])("not: %s", (q) => expect(read(q)?.bothered).toBeUndefined());
+  it("does not take a missing child or somebody hurt away", () => {
+    expect(read("I can't find my daughter, somebody was bothering me")).toMatchObject({ child: true });
+    expect(read("a man hit me, I am bleeding")).toMatchObject({ hurt: true });
+  });
+});
+
+describe("what a card is worth", () => {
+  it.each(["what is my card worth", "What's my card worth?", "How much is my card worth?", "what are my cards worth", "fair offer", "is this a fair offer?", "a fair price", "low offer", "card value"])("%s", (q) => expect(read(q)).toMatchObject({ worth: true, whole: true, help: false }));
+  it.each(["what is my charizard worth", "Charizard", "fair", "worthington", "Offerdahl", "value box", "Market Fresh"])("not: %s", (q) => expect(read(q)?.worth).toBeUndefined());
+});

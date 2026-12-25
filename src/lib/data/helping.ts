@@ -42,7 +42,7 @@ import { nowIso, tx } from "./util";
 import type { OfferAnswer } from "@/lib/offered/match";
 import { offeredCard, type OfferAsk } from "./offered";
 import { getRegistration } from "./vendors";
-import { plainTime } from "@/lib/away";
+import { isAwayChoice, plainTime } from "@/lib/away";
 import { minuteAt } from "./walk";
 
 export const MAX_HELPERS = 2;
@@ -219,11 +219,11 @@ function table(t: Acting, tap: HelpTap, ageMs: number, tapped: string, at: Clock
     return;
   }
   const minutes = Number(tap.say);
-  if (!(EMPTY_FOR as readonly number[]).includes(minutes)) throw new ValidationError("Choose for how long the table is empty");
+  if (!isAwayChoice(minutes) || minutes > EMPTY_FOR[2]) throw new ValidationError("Choose for how long the table is empty");
   if (one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND last_tap = ?", t.reg.id, name)) return;
   if (now && now.state !== "here") throw new ValidationError(`People read already that the table is empty, until about ${now.about}`);
   // The doors are closed or about to, or it was empty a lot today.
-  if (!now?.forecast?.options.some((o) => o.minutes === minutes)) throw new ValidationError(`The table can’t be marked empty for ${minutes} minutes now`);
+  if (!now?.forecast?.options.some((o) => o.minutes >= minutes)) throw new ValidationError(`The table can’t be marked empty for ${minutes} minutes now`);
   tapAway(t.owner, t.show.id, { op: "away", minutes, tap: name, ageMs }, at);
   if (myAway(t.owner, t.show.id, at)?.state === "away") write(t, "away", null, tapped);
 }

@@ -288,6 +288,7 @@ describe("what a helper does", () => {
     tap("here"); tap("here");
     expect(myAway(dana.id, show.id)!.state).toBe("here");
     for (const say of ["45", "0", "x", ""]) expect(() => tap("away", 0, { say })).toThrow(/how long/);
+    expect(helpDesk(sam.id, show.id)!.minutes).toEqual([5, 15, 30]);
     expect(did()).toEqual(["Sam here", "Sam away", "Sam floor Lugia", "Sam behind Lugia"]);
   });
   it("does not end the vendor’s own break with a sale, but does end its own", () => {
