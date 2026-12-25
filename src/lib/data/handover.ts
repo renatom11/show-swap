@@ -320,6 +320,8 @@ interface DealRow {
   host_id: number | null;
   /** When the deal started: a code this person took for the same card since then was for this very purchase. */
   since: string;
+  /** A trade that the giver says did not happen (./trade-happened.ts). */
+  denied?: number;
 }
 
 /** Every card a finished deal brought this person in the last weeks, whether they have added it or not. */
@@ -331,9 +333,9 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
     ...(db
       .prepare(
         `SELECT 't:' || tc.id AS deal, t.id AS ref, 'trade' AS kind, CASE tc.side WHEN 'vendor' THEN t.vendor_id ELSE t.attendee_id END AS from_id, ? AS to_id,
-                tc.card_id AS card_id, tc.show_card_id AS show_card_id, t.show_id AS show_id, t.updated_at AS at, t.created_at AS since, t.vendor_id AS host_id
+                tc.card_id AS card_id, tc.show_card_id AS show_card_id, t.show_id AS show_id, t.updated_at AS at, t.created_at AS since, t.vendor_id AS host_id, t.status = 'cancelled' AS denied
          FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id
-         WHERE t.status = 'completed' AND t.updated_at >= ? AND tc.card_id IS NOT NULL
+         WHERE (t.status = 'completed' OR t.status = 'cancelled' AND t.says = 'no' AND tc.side = 'attendee') AND t.updated_at >= ? AND tc.card_id IS NOT NULL
            AND ((tc.side = 'vendor' AND t.attendee_id = ?) OR (tc.side = 'attendee' AND t.vendor_id = ?))
            -- 'available' on a finished deal: the vendor put the card back on sale afterwards.
            AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.id = tc.reservation_id AND r.outcome = 'available') ORDER BY t.updated_at DESC, tc.id`,
@@ -385,7 +387,7 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
 }
 
 /** Another receiver of the same single copy got there first (or the giver used a code). */
-const goneByNow = (r: { card: Card; taken: HandoverRow | undefined }) => r.taken?.status !== "done" && r.card.quantity <= 1 && isHandedOver(r.card.id);
+const goneByNow = (r: { card: Card; denied?: number; taken: HandoverRow | undefined }) => !r.denied && r.taken?.status !== "done" && r.card.quantity <= 1 && isHandedOver(r.card.id);
 
 /** For the reservation, trade and loop pages: cards to add with one tap, and cards added already. Newest deal first. */
 export function dealCards(userId: number, at: Clock = new Date()): DealCard[] {
@@ -436,6 +438,14 @@ export function claimDeal(userId: number, deal: string, at: Clock = new Date()):
         // 'open' only inside this transaction. Without the show card: a code may be waiting on it.
         .run(r.from_id, desk, r.card.id, null, r.show_id, deal, place?.show_name ?? "", place?.booth ?? "", named(desk ?? r.from_id), named(userId), r.at, iso(msOf(at))).lastInsertRowid,
     );
+    if (r.denied) {
+      // Two people say two things, and each has the card in their own list. The giver's stays as it is, and the entry is a new one, from what the
+      // trade showed. The row is as if it had been added first and denied then (haveItAgain).
+      const shown = db.prepare("SELECT name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, image_url FROM trade_cards WHERE id = ?").get(Number(deal.slice(2))) as Partial<Card>;
+      const card_id = copyFor(userId, { ...r.card, ...shown });
+      db.prepare("UPDATE handovers SET status = 'back', to_id = ?, new_card_id = ?, title = ?, done_at = ? WHERE id = ?").run(userId, card_id, cardTitle(r.card), iso(msOf(at)), id);
+      return { card_id, fresh: true };
+    }
     const card_id = finish({ ...load(id)!, show_card_id: r.show_card_id }, r.card, userId, at);
     db.prepare("UPDATE handovers SET show_card_id = ? WHERE id = ?").run(r.show_card_id, id);
     return { card_id, fresh: true };

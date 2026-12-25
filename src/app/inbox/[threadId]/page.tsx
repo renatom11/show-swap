@@ -3,7 +3,7 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { parseId } from "@/app/reservations/_lib/forms";
-import { reservationState } from "@/app/reservations/_lib/state";
+import { isOpen, reservationState } from "@/app/reservations/_lib/state";
 import { LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
@@ -18,7 +18,7 @@ import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
   answersForNote, dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
   canProposeIn, getCaseEntry, getRegistration, getShow, getThread, shopMarksOf, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
-  threadTrades, unreadCount, type ThreadSummary, marketValues, ownValues,
+  threadTrades, unreadCount, type ThreadSummary, type TradeView, marketValues, ownValues,
   fixedAsk, whyNoWords,
 } from "@/lib/data";
 import { NoNew, RestToday } from "@/components/FirstFrom";
@@ -27,7 +27,8 @@ import { showPhase } from "@/lib/format";
 import { conditionAsk } from "@/lib/condition-ask";
 import type { Message } from "@/lib/types";
 import { TradeCard } from "@/app/trades/_components/TradeCard";
-import { tradeEventText } from "@/app/trades/_lib/state";
+import { tradeEventText, tradeState } from "@/app/trades/_lib/state";
+import { YesNo } from "@/components/icons";
 import { AutoRefresh } from "../_components/AutoRefresh";
 import { RunsShow } from "../_components/RunsShow";
 import { NotWho } from "@/components/NotWho";
@@ -79,6 +80,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   const reported = more ? myOpenReports(user.id, "message") : undefined, hall = more && thread.show_id !== null ? hallHelp(getShow(thread.show_id)) : null;
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
+  const trade = Object.values(steps).map((s) => s.trade).sort((a, b) => b.id - a.id)[0];
   const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
   // "Ask about corners…" on a raw card: the question is in the field every time, also in a conversation that has messages.
   const start = query.ask === "condition" && entry && !entry.grader && !thread.i_am_vendor ? conditionAsk(entry.name) : undefined;
@@ -98,7 +100,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
           {canProposeIn(user.id, thread) && <Button href={`/trades/new?thread=${thread.id}`} variant="secondary" size="sm" className="shrink-0">Propose a trade</Button>}
         </div>
         {thread.runs_show === 1 ? <p className="-mt-1 mb-1"><RunsShow /></p> : not ? <NotWho text={not} className="mb-1" /> : thread.i_am_vendor && thread.show_id !== null && <p className="-mt-1 mb-1 text-sm font-semibold first-letter:uppercase">{senderTag(thread.other_booth)}</p>}
-        <Context thread={thread} me={user.id} />
+        <Context thread={thread} me={user.id} trade={trade} />
       </header>
 
       <div role="log" aria-label={`Messages with ${thread.other_name}`} className="px-4 pt-5 pb-2 @max-[17rem]:px-3">
@@ -166,14 +168,28 @@ function Bubble({ message: m, mine, otherName, endsRun, reported, hall, note, no
   );
 }
 
-/** What the conversation is about: the card and any reservation on it, or the vendor's case at the show. */
-function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
+const STATE_LINE = "-mx-2 mt-1 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2 py-1 text-sm hover:bg-sunken";
+/** How the newest trade of this conversation stands. It is in sight wherever the conversation is scrolled to. */
+function TradeNow({ trade: t }: { trade: TradeView }) {
+  const state = tradeState(t);
+  return (
+    <a href={`#trade-${t.id}`} className={STATE_LINE} data-trade-now>
+      <Badge tone={state.tone} icon={<YesNo yes={state.yes} />}>{state.short ?? state.label}</Badge>
+      <span className="underline decoration-line-strong underline-offset-4">Your trade</span>
+    </a>
+  );
+}
+/** What the conversation is about: the card and any reservation on it, or the vendor's case at the show. And the newest trade in it. */
+function Context({ thread, me, trade }: { thread: ThreadSummary; me: number; trade?: TradeView }) {
   const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
   if (entry && thread.show_slug) {
     const reservations = thread.i_am_vendor ? listForVendor(me, { showId: entry.show_id }) : listForRequester(me, { showId: entry.show_id });
     // Open ones come first in the list, so this is the one that matters now.
     const r = reservations.find((x) => x.show_card_id === entry.show_card_id && x.requester_id === thread.starter_id);
-    const state = r && reservationState(r, thread.i_am_vendor ? "vendor" : "requester");
+    // An older hold that was refused is no answer to the trade. What became of it is on the page of holds. A hold asked for since is what matters now.
+    const since = r && trade && trade.status !== "pending" && trade.status !== "accepted" && r.updated_at > trade.updated_at;
+    const hold = r && (!trade || since || (isOpen(r) && trade.status !== "accepted"));
+    const state = hold && reservationState(r, thread.i_am_vendor ? "vendor" : "requester");
     const gone = entry.status !== "available";
     // The customer reads none of this.
     const which = thread.i_am_vendor ? [thread.card_condition, whichOfMine(thread.card_booth ?? "", thread.at_table ?? "", shopMarksOf(me, [entry.id]).get(entry.id))].filter(Boolean).join(" · ") : "";
@@ -192,10 +208,11 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
           </span>
           <MarketValue value={marketValues([entry.id])[entry.id]} layout="stack" className="shrink-0 self-start @max-[17rem]:ml-auto" />
         </Link>
+        {trade && !since && <TradeNow trade={trade} />}
         {r && state && (
           <Link
             href={thread.i_am_vendor ? "/reservations?tab=requests" : "/reservations"}
-            className="-mx-2 mt-1 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2 py-1 text-sm hover:bg-sunken"
+            className={STATE_LINE}
           >
             <Badge tone={state.tone}>{state.label}</Badge>
             <span className="underline decoration-line-strong underline-offset-4 wrap-anywhere">Hold{r.eta && `: ${r.eta}`}</span>
@@ -204,9 +221,10 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
       </>
     );
   }
-  if (!thread.show_slug || thread.show_id === null) return null;
+  if (!thread.show_slug || thread.show_id === null) return trade && <TradeNow trade={trade} />;
   const booth = getRegistration(thread.vendor_id, thread.show_id);
   return (
+    <>
     <Link
       href={booth ? `/shows/${thread.show_slug}/vendors/${booth.id}` : `/shows/${thread.show_slug}`}
       className="flex min-h-11 w-fit max-w-full items-center gap-2.5 @max-[17rem]:mt-2 @max-[17rem]:flex-wrap"
@@ -214,5 +232,7 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
       {booth && <BoothTag booth={booth.booth} />}
       <span className="truncate underline @max-[17rem]:whitespace-normal decoration-line-strong underline-offset-4">{thread.show_name}</span>
     </Link>
+    {trade && <TradeNow trade={trade} />}
+    </>
   );
 }

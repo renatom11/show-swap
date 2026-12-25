@@ -31,3 +31,8 @@ it("names the day while the show is not open, and says that a card is gone", () 
   expect(reservationState({ ...gone, was: "confirmed" }, "requester")).toMatchObject({ label: "Gone", detail: "It has been sold, so your hold has ended." });
   expect(reservationState({ ...gone, was: "pending" }, "requester").detail).toBe("It has been sold, and nobody is holding it for you.".replace("and", "so"));
 });
+it("does not call a hold completed for whoever asked, only because the vendor marked it traded", () => {
+  const r = { status: "completed", outcome: "traded", vendor_name: "Vault", requester_name: "Jay" } as ReservationView;
+  expect(reservationState(r, "requester")).toMatchObject({ label: "Marked traded", detail: "Vault says you traded for this card." });
+  expect(reservationState({ ...r, outcome: "sold" }, "requester").label).toBe("Completed");
+});

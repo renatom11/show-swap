@@ -3,7 +3,7 @@ import {
   blockPerson, getOrCreateThread, getThread, needsNoAnswer, sendMessage,
   askLent, gotLent, lendCards, notMine, offerLent, openLent, returnLent,
   helpAct, helpDesk, joinHelp, myHelp, openHelp, answerSplit, getLotPage, holdLot, makeLot, seekSplit,
-  acceptTrade, addCardsToCase, confirmReservation, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
+  acceptTrade, addCardsToCase, completeTrade, confirmReservation, tradeHappened, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
   saveDigBox, saveImport, showTable, stampCode, stampWithCode, todayIso, tradesWaitingAt,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
@@ -52,6 +52,16 @@ describe("what needs a vendor now", () => {
     expect(boxes().mine).toBeUndefined();
     saveDigBox(vendor.id, { key: "a", says: "1950s Topps", sort: "" });
     expect(boxes()).toMatchObject({ mine: true, note: "1950s Topps. Change it", href: `/my-shows/${show.slug}/boxes#nobody-lists` });
+  });
+  it("asks a vendor who traded at another table whether that is done, until they say", () => {
+    const other = registerElsewhere();
+    addCardsToCase(other.id, show.id, saveImport(other.id, "generic", [imported({ name: "Gyarados", intent: "for_trade" })]).cardIds);
+    const theirs = getCase(getRegistration(other.id, show.id)!.id)[0].show_card_id, mine = saveImport(vendor.id, "generic", [imported({ name: "Snorlax", intent: "for_trade" })]).cardIds;
+    const t = proposeTrade(vendor.id, { attendeeCards: mine, vendorCards: [theirs], note: "" });
+    acceptTrade(other.id, t.id); completeTrade(other.id, t.id);
+    expect(top().now.find((n) => n.key === "trades")).toMatchObject({ text: "Pulls says your trade is done. Is that right?", href: `/inbox/${t.thread_id}` });
+    tradeHappened(vendor.id, t.id, true);
+    expect(keys()).not.toContain("trades");
   });
   it("is empty when nobody waits, and still has every tool", () => {
     expect(top().now).toEqual([]);

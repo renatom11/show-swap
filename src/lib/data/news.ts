@@ -49,11 +49,11 @@ export function stirLinks(): void {
   for (const s of memory.people.values()) delete s.own;
 }
 
-/** The answers that wait: about a hold, and a trade that was refused. */
-const ANSWER = "(substr(dedupe_key, 1, 4) = 'hold' OR substr(dedupe_key, 1, 9) = 'trade-no:')";
+/** The answers that wait: about a hold, and yes or no to a trade. */
+const ANSWER = "(substr(dedupe_key, 1, 4) = 'hold' OR substr(dedupe_key, 1, 9) IN ('trade-no:', 'trade-ok:'))";
 /** An unread alert about a hold they asked for, or a trade they offered, waits until they press OK or open the card: to have had it on the screen is not enough. Not once the show is over. */
 export function holdWaits(n: { href: string; dedupe_key: string | null }, now: number = Date.now()): boolean {
-  if (!/^(?:hold|trade-no:)/.test(n.dedupe_key ?? "")) return false;
+  if (!/^(?:hold|trade-(?:no|ok):)/.test(n.dedupe_key ?? "")) return false;
   const id = Number(/:show:(\d+):/.exec(n.dedupe_key!)?.[1] ?? 0), show = id ? getShow(id) : getShowOnly(/^\/shows\/([^/?#]+)/.exec(n.href)?.[1] ?? "");
   return show !== null && showPhase(show, new Date(now)) !== "past";
 }

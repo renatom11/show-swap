@@ -6,7 +6,7 @@ import { addUnlessMissing, noticeParam } from "@/app/_lib/missing";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  LOCATIONS, ValidationError, claimDeal, finishWants, getCaseEntry, giveBack, handoverDesk, haveItAgain, holdByCode, putOutPlaces, readHandover, redeemHolds, setNamedInPassports, takeBack, takeByCode,
+  LOCATIONS, ValidationError, assertSaid, claimDeal, finishWants, getCaseEntry, giveBack, handoverDesk, haveItAgain, holdByCode, putOutPlaces, readHandover, redeemHolds, setNamedInPassports, takeBack, takeByCode,
 } from "@/lib/data";
 import { oneOf, toId, type ActionResult, type FormState } from "../cards/_lib/options";
 import { SIGNED_OUT, failure, str } from "../cards/_lib/server";
@@ -77,6 +77,7 @@ export async function claimDealAction(deal: string, _prev: FormState, _form: For
   if (!user) return { error: SIGNED_OUT.message };
   let id: number;
   try {
+    assertSaid(user.id, String(deal));
     id = claimDeal(user.id, String(deal)).card_id;
   } catch (e) {
     return { error: failure(e).message };
@@ -97,6 +98,7 @@ export async function putOutAction(of: number | string, _prev: FormState, form: 
   try {
     const location = oneOf(form.get("location"), LOCATIONS);
     if (location !== "on_floor" && location !== "behind_case") throw new ValidationError("Pick where the card will be");
+    if (typeof of === "string") assertSaid(user.id, of);
     const id = typeof of === "string" ? claimDeal(user.id, of).card_id : toId(of) ?? 0;
     if (typeof of === "string") {
       refreshPricesLater([id]);
