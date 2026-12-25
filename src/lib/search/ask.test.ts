@@ -237,7 +237,7 @@ describe("one known word in a whole sentence", () => {
     expect(ask("who has new Pikachu cards")).toMatchObject({ lost: false });
   });
   it("never says that nobody has listed a sentence", () => {
-    for (const q of ["Somebody parked right behind my van", "Is there an ATM? The vendor only takes cash", "How much is my card worth?", "what is it worth", "where is the ATM", "nobody answers this telephone number today", "my friend and I got split up here"]) expect(ask(q), q).toMatchObject({ lost: true, spot: null });
+    for (const q of ["Somebody parked right behind my van", "Is there an ATM? The vendor only takes cash", "How much is a hotel worth here?", "what is it worth", "where is the ATM", "nobody answers this telephone number today", "my friend and I got split up here"]) expect(ask(q), q).toMatchObject({ lost: true, spot: null });
   });
   it("still says it of a card, and of a short name", () => {
     for (const q of ["Slab City Hobby", "Blastoise", "2018 Topps Update Ronald Acuna rookie", "a Blastoise for my son and his friend", "Kylian Mbappe World Cup auto", "Wayne Gretzky"]) expect(ask(q), q).toMatchObject({ lost: false });

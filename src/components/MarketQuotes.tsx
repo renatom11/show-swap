@@ -1,5 +1,6 @@
 import { timeAgo } from "@/app/inbox/_lib/time";
 import type { ReactNode } from "react";
+import { FairNumber } from "@/components/FairNumber";
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
 import { PRICE_SOURCE_LABEL, fileApp, fileFigure, type MarketLink, type PriceQuote } from "@/lib/pricing/types";
@@ -21,6 +22,8 @@ export interface MarketQuotesProps {
   className?: string;
   /** Closed, with the figures from lowest to highest on its line: the best one stands at the top of the page already. */
   fold?: boolean;
+  /** Without a figure: how to find a fair number. For whoever sells the card or is asked to buy it. */
+  fair?: boolean;
   /** One line more under all of it. */
   children?: ReactNode;
 }
@@ -28,7 +31,7 @@ export interface MarketQuotesProps {
 const OUT = "font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink";
 
 /** "What it's going for": each source's value with how it was worked out, then links to check it yourself. */
-export function MarketQuotes({ quotes, links, now, compact, audience = "attendee", about, headingId = "market-title", className, fold, children }: MarketQuotesProps) {
+export function MarketQuotes({ quotes, links, now, compact, audience = "attendee", about, headingId = "market-title", className, fold, fair = audience !== "attendee", children }: MarketQuotesProps) {
   const at = Date.parse(now);
   const cents = quotes.map((q) => q.cents), low = formatPrice(Math.min(...cents)), high = formatPrice(Math.max(...cents));
   const title = about ? `What it’s going for as ${about}` : "What it’s going for";
@@ -76,6 +79,7 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
           </ul>
         </div>
       )}
+      {fair && quotes.length === 0 && <FairNumber className="mt-2 mb-3" />}
       <p className={cx("text-sm text-muted", links.length > 0 ? "mt-1" : "mt-3")}>
         {quotes.length > 0 && "All in US dollars. "}{audience === "buying" ? "These are market references from those sources. What you pay is between the two of you." : audience === "vendor"
           ? "These are market references from those sources, shown next to your card. They are not your price: you set that in person at the booth."

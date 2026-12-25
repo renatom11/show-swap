@@ -17,6 +17,7 @@ import { endsAt } from "@/components/table/time";
 import { spanText } from "@/lib/hours";
 import { saysWords } from "@/lib/dig/boxes";
 import { ASKS } from "@/lib/helping/words";
+import { LOST, hallHelp } from "@/app/shows/[slug]/help/words";
 import { notYours } from "@/lib/lent/words";
 import type { Show } from "@/lib/types";
 
@@ -196,6 +197,8 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.push({ group: "table", title: "What visitors see", note: "Your case on the show page", href: `/shows/${show.slug}/vendors/${reg.id}`, icon: EyeIcon });
 
   if (phase !== "past") tools.push({ group: "table", title: "Picture to post", note: "Your case, with a link", href: `${base}/post`, icon: PostIcon });
+
+  tools.push({ group: "table", title: LOST, note: "Also when somebody bothers you at your table", href: hallHelp(show) ?? `/shows/${show.slug}/help`, icon: SignIcon });
 
   tools.push({ group: "table", title: "Booth details", note: "Your number, what you bring, or leave the show", href: "#booth", icon: BoothIcon });
 

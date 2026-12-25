@@ -43,6 +43,8 @@ import { AwayControl } from "./away/AwayControl";
 import { packRows } from "@/lib/rows";
 import { CaseManager, type CaseItem } from "./CaseManager";
 import { LastCase } from "./add/LastCase";
+import { ROUTES } from "@/components/routes";
+import { hallHelp } from "@/app/shows/[slug]/help/words";
 import { caseTop } from "./caseTop";
 import { Helping } from "../_components/Helping";
 import { SendKept } from "@/components/quick/SendKept";
@@ -76,6 +78,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const reg = getRegistration(user.id, show.id);
 
+  const hall = hallHelp(show), QUIET = "inline-flex min-h-11 items-center text-muted underline underline-offset-4";
   const several = !!reg && tablesOf(reg.booth).length > 0;
   const heading = (
     <header className="mb-4">
@@ -225,6 +228,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             <>
               <Button href={owned ? `/my-shows/${show.slug}/add` : `/cards/import?show=${show.slug}`}>{owned ? "Add cards" : "Import your collection"}</Button>
               {phase !== "past" ? <Button href={`/my-shows/${show.slug}/quick`} variant={owned ? "secondary" : "primary"}>Type in some cards</Button> : !owned && <Button href="/cards/new" variant="secondary">Add a card by hand</Button>}
+              {phase !== "past" && <Link href={`/cards/import?show=${show.slug}&list=1`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Paste a list from your notes</Link>}
             </>
           }
         >
@@ -277,6 +281,10 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
           </details>
         </Panel>
       </div>
+      <p className="mt-6 flex flex-wrap gap-x-6 text-sm">
+        {hall && <Link href={hall} className={QUIET}>Somebody bothers you?</Link>}
+        <Link href={ROUTES.whoSees} className={QUIET}>Who sees what of you and your table</Link>
+      </p>
     </div>
   );
 }

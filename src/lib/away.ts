@@ -2,7 +2,9 @@
 // queue and the server (src/lib/data/away.ts).
 
 /** What a vendor can tap, in minutes. */
-export const AWAY_CHOICES = [5, 10, 20, 45] as const;
+export const AWAY_CHOICES = [5, 15, 30, 45] as const;
+/** And what a phone may still send that was tapped on an older page, or without signal. */
+export const isAwayChoice = (minutes: number) => [...AWAY_CHOICES, 10, 20].includes(minutes);
 /** One absence, everything added to it included. After that it is not a break any more. */
 export const MAX_AWAY = 60;
 /** In one show day. "Back about" on a booth all day would be a way to look sought after, and people would stop believing it. */

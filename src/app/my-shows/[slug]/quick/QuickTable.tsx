@@ -137,7 +137,10 @@ export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known,
           <Button variant="ghost" onClick={() => setScanning(false)}>Close the camera</Button>
         </div>
       ) : <Button variant="secondary" block className="mb-4" onClick={() => setScanning(true)}><ScanIcon className="size-5" />Scan a slab</Button>}
-      {total === 0 && <p className="mb-4 flex flex-wrap items-center gap-x-2">Your cards are in an app or a spreadsheet? <Link href={`/cards/import?show=${slug}`} className={LINK}>Bring the file in</Link></p>}
+      {!full && <p className="mb-4 flex flex-wrap items-center gap-x-2">
+        <Link href={`/cards/import?show=${slug}&list=1`} className={LINK}>Paste a list from your notes</Link>
+        {total === 0 && <span>Your cards are in an app or a spreadsheet? <Link href={`/cards/import?show=${slug}`} className={LINK}>Bring the file in</Link></span>}
+      </p>}
 
       {out && <p className="mb-3 flex flex-wrap items-center gap-x-3" role="status"><span className="min-w-0 wrap-anywhere">{out.text} is out.</span><button type="button" className={LINK} onClick={() => { const { text: t, grader, grade, condition, cert: c, kind } = out; add?.({ text: t, grader, grade, condition, cert: c, kind }); setOut(null); }}>Put it back</button></p>}
       {lines.length > 0 && (

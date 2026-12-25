@@ -59,19 +59,40 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   </> },
 ];
 
+/** The short of it, for whoever has a table: on one screen of a phone. Everything a table's page shows belongs in the first list. */
+const SEEN = ["The name you chose, and your booth", "What you write about yourself and your table, and photos of your case", "Your cards, and how many are sold", "When you are away, and until when"];
+const UNSEEN = ["Your email", "What you search for", "What you paid", "Your walk (friends you hunt with see your next stop)"];
+const Short = ({ id, title, lines }: { id: string; title: string; lines: readonly string[] }) => (
+  <section aria-labelledby={id}>
+    <h2 id={id} className="type-title text-lg leading-tight">{title}</h2>
+    <ul className="mt-1 list-disc space-y-0.5 pl-5 leading-snug">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+  </section>
+);
+
 /** Nothing here depends on who is looking, so it reads the same before and after signing up. */
 export default function WhoSeesWhatPage() {
   return (
     <div className="page-narrow">
       <PageHeader title="Who sees what" subtitle="What you do on ShowSwap, and who can see it." />
-      <dl className="divide-y divide-line border-y border-line">
+      <div className="space-y-3" data-short>
+        <Short id="seen" title="With a table, anybody can see" lines={SEEN} />
+        <Short id="unseen" title="Nobody at a show can see" lines={UNSEEN} />
+        <p className="leading-snug">The site never asks your age.</p>
+      </div>
+      <p className="mt-3 leading-snug"><b>Under 18 and selling?</b> Use a shop name, not your full name, and leave your age and phone number out of messages.</p>
+      <h2 className="type-title mt-8 mb-2 text-xl">All of it, one by one</h2>
+      <div className="divide-y divide-line border-y border-line">
         {LINES.map((l) => (
-          <div key={l.id} id={l.id} className="scroll-mt-20 py-5">
-            <dt className="type-title text-lg">{l.what}</dt>
-            <dd className="mt-1 space-y-2 wrap-anywhere">{l.who}</dd>
-          </div>
+          <details key={l.id} className="group">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
+              <h3 className="type-title text-lg">{l.what}</h3>
+              <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>
+            </summary>
+            {/* The id is inside: a browser that is sent to it opens the line by itself. */}
+            <div id={l.id} className="scroll-mt-36 space-y-2 pb-5 wrap-anywhere">{l.who}</div>
+          </details>
         ))}
-      </dl>
+      </div>
       <p className="mt-5 text-muted">
         All of this is kept on ShowSwap’s server. The people who run it have no page that shows them your messages, your walk or your want list, but whoever looks after the server could read what is on it.
       </p>

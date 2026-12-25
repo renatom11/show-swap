@@ -7,6 +7,7 @@ import { LocationBadge } from "@/components/badges";
 import { NotWho } from "@/components/NotWho";
 import type { MarketValueData } from "@/components/MarketValue";
 import { BlockPerson } from "@/components/Report";
+import { hallHelp } from "@/app/shows/[slug]/help/words";
 import { senderTag } from "@/components/sender";
 import { SubmitButton } from "@/components/ui";
 import type { ReservationView } from "@/lib/data";
@@ -45,7 +46,7 @@ export function Together({ requests, not }: { /** Their name sounds like the org
       </ActionForm>
       <div className="mt-2 flex flex-wrap items-center gap-x-6">
         <MessageButton reservationId={first.id} label={`Message ${name}`} />
-        <BlockPerson id={first.requester_id} name={name} blocked={false} />
+        <BlockPerson id={first.requester_id} name={name} blocked={false} hall={hallHelp({ ...first, slug: first.show_slug })} />
       </div>
     </section>
   );

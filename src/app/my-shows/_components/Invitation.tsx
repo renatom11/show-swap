@@ -17,7 +17,7 @@ export function Invitation({ showId, from, lines }: { showId: number; from: { id
       </div>
       <p className="mt-3 text-sm text-muted">Signing up puts you on the show’s page. It does not book a table in the hall: settle that with the organizer. Your booth number and your cards can follow later.</p>
       <p className="text-sm"><Link href={`${ROUTES.account}#invitations`} className="inline-flex min-h-11 items-center underline underline-offset-4">Stop all invitations</Link></p>
-      <BlockPerson id={from.id} name={from.name} blocked={false} />
+      <BlockPerson id={from.id} name={from.name} blocked={false} hall={null} />
     </Panel>
   );
 }

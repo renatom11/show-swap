@@ -10,12 +10,13 @@ import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { senderTag } from "@/components/sender";
 import { MarketValue } from "@/components/MarketValue";
-import { BlockPerson, Report } from "@/components/Report";
+import { hallHelp } from "@/app/shows/[slug]/help/words";
+import { BlockPerson, InTheHall, Report } from "@/components/Report";
 import { Badge, Button } from "@/components/ui";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
   answersForNote, dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
-  canProposeIn, getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
+  canProposeIn, getCaseEntry, getRegistration, getShow, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, marketValues, ownValues,
 } from "@/lib/data";
 import { conditionAsk } from "@/lib/condition-ask";
@@ -66,7 +67,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   const otherId = thread.vendor_id === user.id ? thread.starter_id : thread.vendor_id;
   const left = isGoneAccount(otherId);
   const closed = left ? "This account was deleted" : pauseOf(user.id) ? "Your account is paused, so you can’t write messages. Your account page says what still works" : whyApart(user.id, otherId);
-  const reported = more ? myOpenReports(user.id, "message") : undefined;
+  const reported = more ? myOpenReports(user.id, "message") : undefined, hall = more && thread.show_id !== null ? hallHelp(getShow(thread.show_id)) : null;
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
   const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
@@ -99,7 +100,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
           {messages.map((m, i) => {
             const mine = m.sender_id === user.id;
             const step = steps[m.id];
-            if (step?.event === "proposed") return <li key={m.id} className="mb-4"><TradeCard trade={step.trade} me={user.id} values={tradeValues} deals={deals.filter((d) => d.ref === step.trade.id)} />{reported && !mine && step.trade.note && <Report kind="message" id={m.id} label="Report the note" reported={reported.has(m.id)} />}</li>;
+            if (step?.event === "proposed") return <li key={m.id} className="mb-4"><TradeCard trade={step.trade} me={user.id} values={tradeValues} deals={deals.filter((d) => d.ref === step.trade.id)} />{reported && !mine && step.trade.note && <Report kind="message" id={m.id} label="Report the note" reported={reported.has(m.id)} hall={hall} />}</li>;
             if (step) {
               return (
                 <li key={m.id} className="mb-4 text-center text-sm text-muted">
@@ -108,13 +109,14 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
               );
             }
             const next = messages[i + 1];
-            return <Bubble key={m.id} message={m} mine={mine} reported={reported} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} note={notes?.get(m.id)} />;
+            return <Bubble key={m.id} message={m} mine={mine} reported={reported} hall={hall} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} note={notes?.get(m.id)} />;
           })}
         </ol>
         {left ? null : more ? (
           <section aria-label="Report or block" className="mb-4 rounded-xl border border-line bg-surface p-4">
             <p className="text-sm">To report something {thread.other_name} wrote, use “Report” under that message. Only that one message is shown to the people who run ShowSwap.</p>
-            <BlockPerson id={otherId} name={thread.other_name} blocked={hasBlocked(user.id, otherId)} className="mt-2" />
+            <BlockPerson id={otherId} name={thread.other_name} blocked={hasBlocked(user.id, otherId)} hall={null} className="mt-2" />
+            <InTheHall at={hall} />
             <Link href={`/inbox/${thread.id}`} className="flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4">Close this</Link>
           </section>
         ) : (
@@ -131,14 +133,14 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   );
 }
 
-function Bubble({ message: m, mine, otherName, endsRun, reported, note }: { message: Message; mine: boolean; /** An answer about a raw card: is it in the note buyers see? */ note?: boolean; /** Given: say "Report" under theirs. */ reported?: Set<number>; otherName: string; endsRun: boolean }) {
+function Bubble({ message: m, mine, otherName, endsRun, reported, hall, note }: { message: Message; mine: boolean; /** An answer about a raw card: is it in the note buyers see? */ note?: boolean; /** Given: say "Report" under theirs. */ reported?: Set<number>; hall?: string | null; otherName: string; endsRun: boolean }) {
   return (
     <li className={cx("flex flex-col", mine ? "items-end" : "items-start", endsRun ? "mb-4" : "mb-1.5")}>
       <div className={cx("max-w-[85%] rounded-2xl px-3.5 py-2.5 md:max-w-[75%]", mine ? "rounded-br-sm bg-primary text-on-primary" : "rounded-bl-sm border border-line bg-surface")}>
         <span className="sr-only">{mine ? "You" : otherName}: </span>
         <p className="whitespace-pre-wrap wrap-anywhere">{m.body}</p>
       </div>
-      {reported && !mine && m.body !== REMOVED_MESSAGE && <Report kind="message" id={m.id} reported={reported.has(m.id)} className="px-1" />}
+      {reported && !mine && m.body !== REMOVED_MESSAGE && <Report kind="message" id={m.id} reported={reported.has(m.id)} hall={hall} className="px-1" />}
       {note !== undefined && <NoteLine id={m.id} on={note} />}
       {endsRun && <time dateTime={m.created_at} className="mt-1 px-1 text-sm text-muted">{timeAgo(m.created_at)}</time>}
     </li>

@@ -280,7 +280,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
 
           {/* What there is to know about it, and what few people need. */}
           <div className="space-y-3">
-            <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} fold>{coached && !fresh && <p><SayLink /></p>}</MarketQuotes>
+            <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} fold fair={user?.id === entry.vendor_id}>{coached && !fresh && <p><SayLink /></p>}</MarketQuotes>
             {other.length === 1 && (
               <Link href={other[0].href} prefetch={false} className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2 leading-snug hover:border-ink" data-other-ways>
                 <span className="min-w-0"><b className="block">{other[0].title}</b><span className="block text-sm text-muted">{other[0].note}</span></span>

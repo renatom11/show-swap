@@ -48,7 +48,7 @@ import { boothIndex, matchBooths } from "@/lib/floormap";
 import { isOwn } from "@/lib/pricing/types";
 import { pictureAlt, postNews } from "@/lib/data";
 import { refreshPricesLater } from "../../../../_lib/prices";
-import { LOST } from "../../help/words";
+import { LOST, hallHelp } from "../../help/words";
 import { ChipRow } from "../../../_components/Chips";
 
 type Props = {
@@ -377,7 +377,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           <Link href={`${base}/help`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">{LOST}</Link>
           <Report kind="vendor" id={vendor.id} label="Report this case or profile" organizer={toldToo} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "vendor", vendor.id) : null} />
           {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} organizer={toldToo} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "case_photo", p.id) : null} />)}
-          {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} />}
+          {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} hall={hallHelp(show)} />}
         </div>
       )}
     </div>

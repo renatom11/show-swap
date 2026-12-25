@@ -76,7 +76,7 @@ export default async function AccountPage() {
               {blocked.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
                   <span className="min-w-0 font-bold wrap-anywhere">{p.name}</span>
-                  <BlockPerson id={p.id} name={p.name} blocked />
+                  <BlockPerson id={p.id} name={p.name} blocked hall={null} />
                 </li>
               ))}
             </ul>

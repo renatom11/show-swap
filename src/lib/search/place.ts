@@ -22,6 +22,10 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   foundChild?: boolean;
   /** Somebody is sick or hurt. Then nothing else is said either. */
   hurt?: boolean;
+  /** Somebody bothers them here. The same. */
+  bothered?: boolean;
+  /** What a card is worth, or what a fair offer is: how to find out. ShowSwap names no number. */
+  worth?: boolean;
   /** Cards of their own, or a box from a grandfather: the page "Found a box of cards?". */
   sell?: boolean;
   /** A present, and no word of what it should be. */
@@ -41,8 +45,11 @@ export const URGENT = {
   missing: { title: "Missing a child?", first: "Go to the nearest staff at once", then: "Say the child’s name, age and clothes.", more: "The rest of you stay together, and one waits where you saw the child last." },
   found: { title: "Found a child alone?", first: "Stay with the child, where you are", then: "Ask somebody near you to fetch the nearest staff.", more: "Do not take the child out of the hall." },
   hurt: { title: "Somebody sick or hurt?", first: "Go to the nearest staff at once", then: "Say which booth you are at. In an emergency, call the emergency number first.", more: "" },
+  bothered: { title: "Somebody bothers you?", first: "Go to the nearest staff", then: "Or to the table next to you. Say: “This person is bothering me. Please stay with me.”", more: "You never have to say your age, your phone number, where you live, or whether you are alone." },
 } as const;
-export const urgentOf = (p: Pick<Place, "foundChild" | "hurt">): keyof typeof URGENT => (p.hurt ? "hurt" : p.foundChild ? "found" : "missing");
+/** Where the help page says it: /shows/…/help#bothered. */
+export const BOTHERED = "bothered";
+export const urgentOf = (p: Pick<Place, "foundChild" | "hurt" | "bothered">): keyof typeof URGENT => (p.bothered ? "bothered" : p.hurt ? "hurt" : p.foundChild ? "found" : "missing");
 
 /** Asked for at the help desk, or on the help page at a show whose map has no such desk. */
 const DESK = /^(?:help(?: desk)?|lost and found)$/;
@@ -54,6 +61,8 @@ const SELL = /^(?:(?:my |a |our )?(?:grand(?:father|mother|pa|ma|dad|parents)|gr
 const HOURS = /^(?:(?:opening|closing|door|show) (?:hours|times?)|hours|closing)$/;
 const GIFT = /^(?:an? )?(?:(?:birthday|christmas) )?(?:gift|present|cadeau)s?(?: ideas?)?$/;
 const BOXES = /^(?:(?:dollar|buck|quarter|dime|nickel|penny|cheap|bargain|discount|value|bulk|1|50 ?cents?|50c|99 ?cents?|99c) )?(?:box|boxes|bins?|boxs)$/;
+/** "What is my card worth", "fair offer". With a name in it ("what is my charizard worth") the card is looked for. */
+const WORTH = /^(?:(?:what|how much)(?: is|s| are| would)? (?:(?:my|our|this|these|a|the|some|old) )*(?:cards?|slabs?|collection)(?: (?:be|really))? worth|(?:what|whats|what is|how much is|is (?:this|that|it)) (?:a |it )?(?:fair|good) (?:offer|price|value|number|deal)|(?:a )?(?:fair|good|low) (?:offer|price|value|deal)s?|(?:card|market) (?:values?|worth)|value of (?:my|a) cards?|worth|low ?ball(?:ed|s)?|(?:the |his |her |their |this )?offer (?:is |was )?too low|is (?:this|that|the|his|her|their) offer fair)(?: (?:for (?:my|a|this) cards?|here|please))*$/;
 /** These begin a word in the name of half the vendors. */
 const COMMON = new Set(["the", "and", "for", "card", "cards"]);
 const MAX_VENDORS = 3;
@@ -74,9 +83,9 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
   const typed = words(q), said = typed.join(" ");
   if (!said) return null;
   const now = urgent(q);
-  if (now) return { booth: "", mark: null, exit: false, kids: false, help: true, ...(now === "hurt" ? { hurt: true } : { child: true }), ...(now === "found" && { foundChild: true }), vendors: [], whole: true };
+  if (now) return { booth: "", mark: null, exit: false, kids: false, help: true, ...(now === "bothered" ? { bothered: true } : now === "hurt" ? { hurt: true } : { child: true }), ...(now === "found" && { foundChild: true }), vendors: [], whole: true };
   const desk = DESK.test(said), at = markOf(said), mark = desk && !map?.landmarks.some((m) => m.kind === at) ? null : at;
-  const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said);
+  const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), worth = WORTH.test(said);
   let booth = "", found: V[] = [];
   const key = /^[\p{L}\p{N}\s#.-]+$/u.test(q) && !isNoBooth(q) ? boothKey(q) : "";
   if (key) {
@@ -85,13 +94,13 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
     if (label || /\d/.test(key)) found = vendors.filter((v) => matchBooths(v.booth, own).length > 0);
     if (label || found.length) booth = label ?? key;
   }
-  let whole = Boolean(booth || mark || kids || help || sell || gift || boxes || hours);
+  let whole = Boolean(booth || mark || kids || help || sell || gift || boxes || hours || worth);
   if (!booth) {
     const fit = vendors.map((v) => ({ v, r: rank(typed, v.name) })).filter((x) => x.r < 3).sort((a, b) => a.r - b.r || Number(isNoBooth(a.v.booth)) - Number(isNoBooth(b.v.booth)) || a.v.booth.localeCompare(b.v.booth, "en", { numeric: true }));
     whole ||= fit[0]?.r === 0;
     found = fit.slice(0, MAX_VENDORS).map((x) => x.v);
   }
-  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), vendors: found, whole } : null;
+  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(worth && { worth }), vendors: found, whole } : null;
 }
 
 /** Said between a table's name and a card: "what does Vintage Vault have by way of Gengar", "Gengar at Vintage Vault". */
@@ -122,13 +131,14 @@ export function tableIn<V extends PlaceVendor>(q: string, vendors: readonly V[])
 
 /** One line for somebody who is still typing. `about`: what to say of a table that is empty right now. */
 export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | null, about: (v: V) => string = () => ""): string {
-  if (p.child || p.hurt) return `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}`;
+  if (p.child || p.hurt || p.bothered) return `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}`;
   if (p.mark) return map?.landmarks.some((m) => m.kind === p.mark) ? `${upperFirst(spotName(spotOf(p.mark)))}: on the map` : `This show’s map does not show ${spotName(spotOf(p.mark))}`;
   if (p.kids) return "The tables that are glad to see kids";
   if (p.help) return "Lost something, or a problem? Here is what to do";
   if (p.sell) return "Found a box of cards, or selling yours? See who to show them to";
   if (p.boxes) return "Boxes to dig through: search for them";
   if (p.hours) return "The door times: search for them";
+  if (p.worth) return "What is a card worth? Search for it to see how to find out";
   if (p.gift) return "A present? Add a name, or what you want to spend";
   if (!p.vendors.length) return `Booth ${p.booth} is on the map, and not on ShowSwap yet`;
   return p.vendors.map((v) => `${v.booth ? `Booth ${v.booth}: ` : ""}${v.name}${about(v) && `. ${about(v)}`}`).join(" · ");
