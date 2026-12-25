@@ -27,7 +27,7 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
         type="button"
         popoverTarget={id}
         aria-label={`Account menu for ${name}`}
-        className="type-number grid size-[min(2.75rem,56px)] shrink-0 place-items-center rounded-lg bg-ink text-lg text-bg"
+        className="type-number grid size-[min(2.75rem,56px)] md:size-[min(2.75rem,5.8vw)] shrink-0 place-items-center rounded-lg bg-ink text-lg text-bg"
       >
         {name.trim().charAt(0).toUpperCase() || "?"}
       </button>

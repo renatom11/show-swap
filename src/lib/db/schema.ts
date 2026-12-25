@@ -1679,7 +1679,7 @@ CREATE INDEX IF NOT EXISTS rings_due ON rings(due_at) WHERE due_at <> '';
 -- The other ways into an account (src/lib/data/ways-in.ts). Keyed hashes: what was shown once can't be read from here.
 CREATE TABLE IF NOT EXISTS account_keys (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind    TEXT NOT NULL CHECK (kind IN ('spare','link','offered')), -- their spare key; a link the owner of the site made; only that a spare key was offered once
+  kind    TEXT NOT NULL CHECK (kind IN ('spare','link','offered')), -- their spare key; a link the owner of the site made; that a spare key was offered once, with 'no' as its hash once they said "Not now"
   hash    TEXT NOT NULL DEFAULT '',
   until   INTEGER NOT NULL DEFAULT 0,        -- a link: ms since 1970
   by_id   INTEGER REFERENCES users(id) ON DELETE CASCADE, -- a link: which owner made it

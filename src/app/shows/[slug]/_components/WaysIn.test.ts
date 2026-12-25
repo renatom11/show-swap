@@ -43,6 +43,14 @@ describe("everything at a show", () => {
     const line = (o: Partial<WaysInput>) => all(o).find((w) => w.title === "Tables glad to see kids")?.href;
     expect([line({}), line({ kind: 2 }), line({ kind: 2, closed: "over" })]).toEqual([undefined, "/shows/x/kids?tables=1", undefined]);
   });
+  it("has a line for a child at every show to come, and on the evening between two days", () => {
+    const line = (o: Partial<WaysInput>) => all(o).filter((w) => w.title === "For a child" || w.outside === "For a child").map((w) => [w.href, w.note]);
+    const none = [["/shows/x/kids?tables=1", "Which tables are glad to see kids, and when the kids’ hunt starts"]];
+    expect([line({ phase: "upcoming" }), line({ closed: "today" })]).toEqual([none, none]);
+    expect(line({ phase: "upcoming", kind: 1, floor: undefined })).toEqual([["/shows/x/kids?tables=1", "1 table where a beginner is welcome, and which of them trade"]]);
+    expect(line({})).toMatchObject([["/shows/x/kids", expect.any(String)]]);
+    expect([line({ phase: "past" }), line({ closed: "over" })]).toEqual([[], []]);
+  });
   it("says in one line what came in, and first what came in where they have been", () => {
     const line = (fresh: Partial<WaysInput["has"]["fresh"]>, o: Partial<WaysInput> = {}) => all({ has: { ...has, fresh: { today: 0, since: 0, tables: 0, at: "", mine: 0, ...fresh } }, ...o }).filter((w) => w.href === "/shows/x/new").map((w) => w.note);
     expect(line({})).toEqual([]);

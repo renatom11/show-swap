@@ -8,7 +8,8 @@ import { splitKey } from "@/lib/sets/identify";
 import { compareSlots } from "@/lib/sets/checklist";
 import { saysMoney, thingOfLine } from "@/lib/sell/kinds";
 
-export type DigSort = "set" | "name" | "none";
+/** "": they did not say. */
+export type DigSort = "set" | "name" | "none" | "";
 export interface DigBox {
   key: string;
   /** What they call it, for asking: "White box". May be empty. */
@@ -37,7 +38,7 @@ export function cleanDigBox(v: unknown): DigBox | null {
   if (!says.size || !key) return null;
   return {
     key, name: flat(b.name, MAX_DIG_NAME), kind: b.kind === "binder" ? "binder" : "box", says: [...says.values()],
-    sort: b.sort === "set" || b.sort === "name" ? b.sort : "none", from: flat(b.from, 40),
+    sort: b.sort === "set" || b.sort === "name" || b.sort === "" ? b.sort : "none", from: flat(b.from, 40),
   };
 }
 export function cleanDigBoxes(v: unknown): DigBox[] {
@@ -59,10 +60,19 @@ const PRICED = /\b(?:dollars?|penny|a buck|bucks? (?:box|bin|binder|cards?|each|
 /** A "dollar box" says what every card in it costs. */
 export const saysPrice = (text: string) => saysMoney(text.replace(YEAR_BUCKS, " ")) || PRICED.test(text);
 
+const PRICE_WORDS = /(?:\b(?:an?|one|two|three|five|ten|\d+)[\s-]+)?(?:\$\s?\d+(?:\.\d+)?|\b(?:dollars?|penny|quarter|dime|nickel|\d*\s?cents?|99c|bucks?|cheap(?:ies)?)\b|\d+\s?¢)(?:\s*(?:each|ea|apiece)\b)?(?:\s+(?:box(?:es)?|bins?|binders?|cards?)\b)?\s*:?/gi;
+/** What is left of a line without the words that are a price: "Dollar boxes: 1950s Topps" is "1950s Topps". "": nothing is. */
+export const withoutPrice = (text: string) => readSays(text).map((s) => (saysPrice(s) ? s.replace(PRICE_WORDS, " ").replace(/\s+/g, " ").replace(/^[\s:,-]+|[\s:,-]+$/g, "") : s)).filter((s) => norm(s) && !saysPrice(s) && !/^(?:of|with|full of)?\s*(?:box(?:es)?|bins?|binders?|cards?)?$/i.test(s)).map((s) => s.replace(/^(?:full of|of|with)\s+/i, "")).join(", ");
+export const NO_PRICE = "Not saved. Leave the price out: it is yours to say at the table. A “dollar box” is a price too.";
+/** What the button says that saves the rest. */
+export const saveWithout = (text: string) => (/dollar/i.test(text) ? "Save it without the word “dollar”" : "Save it without the price");
+/** "dollar box": they want to dig, and any box here will do. */
+export const asksForBoxes = (q: string) => /^\s*(?:any\s+|the\s+|an?\s+)?(?:(?:\$\s?\d+|\d+\s?\$|\d+\s+dollars?|(?:one|two|five|ten)\s+dollars?|dollar|quarter|dime|nickel|penny|bargain|cheap|bulk|digging)\s+(?:box(?:es)?|bins?)|box(?:es)? to dig(?: through)?)\s*$/i.test(q);
+
 const list = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 /** "Evolving Skies, Neo Genesis and 4 more". */
 export const saysWords = (says: readonly string[], most = 4) => (says.length <= most ? list(says) : `${says.slice(0, most - 1).join(", ")} and ${says.length - most + 1} more`);
-export const sortWords = (b: Pick<DigBox, "sort">) => (b.sort === "set" ? "in number order" : b.sort === "name" ? "sorted by name" : "not sorted");
+export const sortWords = (b: Pick<DigBox, "sort">) => (b.sort === "set" ? "in number order" : b.sort === "name" ? "sorted by name" : b.sort ? "not sorted" : "ask how it is sorted");
 /** What to ask for at the table: "the white box", "the binder". */
 export const askFor = (b: Pick<DigBox, "name" | "kind">) => (b.name ? `“${b.name}”` : b.kind === "binder" ? "the binder" : "the box");
 

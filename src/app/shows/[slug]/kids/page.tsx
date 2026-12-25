@@ -21,11 +21,11 @@ export default async function KidsPage({ params, searchParams }: Props) {
     return (
       <div className="page max-w-2xl!">
         <p className="mb-1"><Link href={`/shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
-        <KindPage slug={show.slug} tables={showPhase(show) === "past" ? [] : kindTables(show)} />
+        <KindPage slug={show.slug} soon={showPhase(show) === "upcoming"} tables={showPhase(show) === "past" ? [] : kindTables(show)} />
       </div>
     );
   }
   const { state } = kidsState(show), phase = showPhase(show);
-  const not = state === "open" ? "" : phase === "past" ? "This show is over." : state === "closed" ? "The doors are closed. Hunts are made while the tables are up." : "Hunts are made from what is on the tables, so they start when the doors open.";
+  const not = state === "open" ? "" : phase === "past" ? "This show is over." : state === "closed" ? "The doors are closed. Hunts are made while the tables are up." : "Hunts are made from what is on the tables, so they start on the morning of the show.";
   return <div className="page max-w-2xl!"><KidsHunt slug={show.slug} show={show.name} not={not} welcome={state === "off" ? [] : kindTables(show)} /></div>;
 }

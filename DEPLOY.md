@@ -106,6 +106,15 @@ out everybody who used the old one.
 The site sends no email, so somebody who forgot their password, has no spare key
 and no device that is still signed in can only ask you.
 
+Say how to reach you. "Can't get in?" shows it to everybody, so give only what
+may be public: a name with a phone number, an address or a page. Without it the
+page says that you have not said how to reach you. Put it beside the other
+settings under `vars` in `wrangler.jsonc` and deploy:
+
+```jsonc
+"SHOWSWAP_CONTACT": "Your name, 555 0100"
+```
+
 1. Be sure that it is them. See them at their table, or ask something only they
    know: what is in their case, whom they wrote to last. An email or a message
    that says "it's me" proves nothing, and whoever gets the link gets the account.

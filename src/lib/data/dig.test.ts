@@ -54,6 +54,8 @@ describe("a box nobody lists", () => {
     saveDigBox(vendor.id, box("Evolving Skies, Jungle"));
     expect(boxesFor(show.id, "rattata evolving skies")).toMatchObject([{ table: { booth: "C04" }, says: ["Evolving Skies"] }]);
     expect(boxesFor(show.id, "rattata")).toEqual([]);
+    // Somebody who asks for a dollar box is told of every box here, and of no price.
+    expect(boxesFor(show.id, "dollar box")).toMatchObject([{ table: { booth: "C04" }, box: { says: ["Evolving Skies", "Jungle"] }, says: [] }]);
     getDb().prepare("UPDATE show_vendors SET removed_at = 'now' WHERE id = ?").run(table);
     expect(boxesFor(show.id, "rattata evolving skies")).toEqual([]);
   });

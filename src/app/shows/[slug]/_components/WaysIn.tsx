@@ -94,8 +94,10 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
     ways.push({ group: "hall", title: "Hunt together", rest: true, note: hunt?.waiting ? `${friends}, ${hunt.waiting === 1 ? "one answer" : `${hunt.waiting} answers`} for you` : friends, href: `${base}/together`, icon: PeopleIcon, mine: Boolean(hunt) });
   }
   if (guess) ways.push({ group: "hall", title: "Guess the grade", note: `${guess === 1 ? "One table has" : `${guess} tables have`} a slab with its label covered`, rest: true, href: `${base}/guess`, icon: EyeIcon });
-  if (phase === "live" && !closed && can("kids")) ways.push({ group: "hall", title: "Kids’ hunt", note: "For a child: a few cards to spot at the tables", href: `${base}/kids`, icon: EyeIcon, outside: "For a child" });
-  if (open && kind) ways.push({ group: "hall", title: "Tables glad to see kids", note: `${plural(kind, "table")} where a beginner is welcome, and which of them trade`, href: `${base}/kids?tables=1`, icon: PeopleIcon });
+  const hunts = phase === "live" && !closed && can("kids");
+  if (hunts) ways.push({ group: "hall", title: "Kids’ hunt", note: "For a child: a few cards to spot at the tables", href: `${base}/kids`, icon: EyeIcon, outside: "For a child" });
+  // A parent plans the day before it comes: until the doors open the line is there for every show, also while no table has said so.
+  if (open && (kind || phase === "upcoming" || closed === "today")) ways.push({ group: "hall", title: hunts ? "Tables glad to see kids" : "For a child", note: kind ? `${plural(kind, "table")} where a beginner is welcome, and which of them trade` : "Which tables are glad to see kids, and when the kids’ hunt starts", href: `${base}/kids?tables=1`, icon: PeopleIcon });
   if (has.exhibits) {
     ways.push({ group: "hall", title: "Cards just to see", note: has.stamps ? `You have seen ${has.stamps} of ${has.exhibits}` : `${has.exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, rest: true, href: `${base}/trail`, icon: StampIcon });
   }

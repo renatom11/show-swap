@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanDigBoxes, fitOf, inBoxOrder, publicBox, readSays, saysFor, saysPrice, saysWords } from "./boxes";
+import { asksForBoxes, cleanDigBoxes, fitOf, inBoxOrder, publicBox, readSays, saysFor, saysPrice, saysWords, sortWords, withoutPrice } from "./boxes";
 
 const es = { key: "pokemon:evolving skies", name: "Evolving Skies" }, base = { key: "pokemon:base set", name: "Base Set" };
 const score = { key: "football:1989:score", name: "1989 Score" }, prizm = { key: "basketball:2018:prizm", name: "2018 Prizm" };
@@ -17,6 +17,25 @@ describe("what is typed", () => {
   it("may not say what a card costs, and a dollar box does", () => {
     for (const t of ["Dollar box", "$1 box", "five dollar cards", "quarter bin", "Dime box", "3 for 5", "50 cents", "1 each", "5 bucks", "99¢"]) expect(saysPrice(t), t).toBe(true);
     for (const t of ["White box", "90s basketball", "Milwaukee Bucks", "1990 Bucks", "Base Set to 2003", "151", "1 to 100", "Buckeyes"]) expect(saysPrice(t), t).toBe(false);
+  });
+});
+
+describe("a dollar box", () => {
+  it("is saved without its price, and nothing else of what they wrote is lost", () => {
+    expect(withoutPrice("Dollar boxes, about 4000 cards: 1950s Topps, 1960s Topps")).toBe("about 4000 cards: 1950s Topps, 1960s Topps");
+    expect(withoutPrice("Dollar boxes: 1950s Topps, Mars Attacks")).toBe("1950s Topps, Mars Attacks");
+    expect(withoutPrice("dollar box of 90s basketball and Jungle $1 each")).toBe("90s basketball, Jungle");
+    for (const t of ["Quarter bin Evolving Skies", "Evolving Skies 50 cents", "Evolving Skies, 3 for 5"]) expect(withoutPrice(t), t).toBe("Evolving Skies");
+    for (const t of ["Dollar box", "$1 box", "dollar boxes", ""]) expect(withoutPrice(t), t).toBe("");
+    expect(withoutPrice("1990 Bucks, White box")).toBe("1990 Bucks, White box");
+  });
+  it("is what people type when any box will do", () => {
+    for (const t of ["dollar box", "Dollar Boxes", "a $1 box", "5 dollar box", "quarter bins", "bulk boxes", "boxes to dig through"]) expect(asksForBoxes(t), t).toBe(true);
+    for (const t of ["box", "booster box", "dollar", "151 booster box", "dollar bill", "White box", "dollar box Jungle"]) expect(asksForBoxes(t), t).toBe(false);
+  });
+  it("may leave open how it is sorted, and nobody is told that it is not", () => {
+    expect(cleanDigBoxes([{ key: "a", says: ["Jungle"], sort: "" }])).toMatchObject([{ sort: "" }]);
+    expect([sortWords({ sort: "" }), sortWords({ sort: "none" })]).toEqual(["ask how it is sorted", "not sorted"]);
   });
 });
 

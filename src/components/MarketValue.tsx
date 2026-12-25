@@ -68,7 +68,7 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
         <span className="text-sm font-bold text-muted">{file ? fileFigure(file) : own ? "Value in the vendor’s own file" : "Market value"}</span>
         {value ? (
           <>
-            <span className="type-number text-[min(2.25rem,11vw)] leading-[1.22]">{formatPrice(value.cents)}</span>
+            <span className="type-number text-[min(2.25rem,11vw)] leading-[1.22]">{formatPrice(value.cents)} <span className="font-sans text-sm font-bold tracking-normal">US dollars</span></span>
             <span className="text-sm text-muted">{file ? NOT_CHECKED : own ? "Nobody checked it, age unknown" : <>from <b className="font-bold text-ink">{source}</b></>}</span>
             {unfit && <span className="text-sm font-bold">{unfit}</span>}
           </>

@@ -16,7 +16,7 @@ const FOLD = "flex min-h-12 cursor-pointer items-center text-lg font-bold underl
 type Step = { at: "ways"; error?: string; code?: string } | { at: "phone"; name: string; code: string; error?: string } | { at: "wait"; name: string; number: string; claim: string } | { at: "link"; name: string; link: string };
 
 /** `as`: who is signed in here, or "". */
-export function GetIn({ as, min }: { as: string; min: number }) {
+export function GetIn({ as, min, contact }: { as: string; min: number; /** Whom to ask, or "". */ contact: string }) {
   const [step, setStep] = useState<Step>({ at: "ways" }), [busy, setBusy] = useState(false);
   // One form state for both ways to a new password. It stays when the page behind it is drawn again for somebody who is signed in now.
   const [done, action] = useActionState<NewWay, FormData>(getInAction, {});
@@ -93,7 +93,9 @@ export function GetIn({ as, min }: { as: string; min: number }) {
           </details>
         </Panel>
         <Panel title={as ? "Neither of them?" : "3. Neither of them?"}>
-          <p>Ask whoever runs this site, in person or the way you usually reach them. Tell them the email of your account and what you had at your table, so that they know it is you. They can make you a link that works once, for one hour. Nobody else can: not an organizer, not another vendor.</p>
+          {contact ? <p className="mb-3">Ask <b className="wrap-anywhere">{contact}</b>.</p>
+            : <p className="mb-3">Only whoever runs this site can help you then, and they have not said here how to reach them. The person who told you about ShowSwap may know.</p>}
+          <p>Tell them the email of your account and what you had at your table, so that they know it is you. They can make you a link that works once, for one hour. Nobody else can: not an organizer, not another vendor.</p>
           <p className="mt-3">Until then nothing is lost: visitors still see your case and your booth.</p>
         </Panel>
       </div>

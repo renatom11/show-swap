@@ -50,6 +50,7 @@ import { tasteFor } from "../../_lib/taste";
 import { refreshPricesLater } from "../../_lib/prices";
 import { ChipRow, type Chip } from "../_components/Chips";
 import { whatNowView } from "../../_lib/whatNow";
+import { asksForBoxes } from "@/lib/dig/boxes";
 import { WaysIn, organizerWays, waysIn } from "./_components/WaysIn";
 import { VendorList } from "./_components/VendorList";
 import { ToldLink } from "@/components/told/Told";
@@ -155,7 +156,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
     found = load((wanted - 1) * PAGE_SIZE);
   }
   // Boxes with that set on a divider, whose cards nobody lists.
-  const digs = words && !spot && phase !== "past" ? boxesFor(show.id, meant?.q ?? words) : [];
+  const digs = words && !spot && phase !== "past" ? boxesFor(show.id, asksForBoxes(q) ? q : meant?.q ?? words) : [];
   /** What the page is about: as typed, or what is shown instead. */
   const about = meant ? properLabel(meant.q) : words;
   const total = found.total;

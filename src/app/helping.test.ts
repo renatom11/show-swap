@@ -78,6 +78,7 @@ denied("a hold, a trade, a conversation, a handover: only the two people in it",
   "app/trades/actions.ts": "answerTrade sendTrade",
 });
 denied("an account, its alerts and its wants: only their own", {
+  "app/_home/actions.ts": "passSpareLineAction",
   "app/account/actions.ts": "signOutAction updateProfileAction deleteAccountAction changePasswordAction spareKeyAction signOutOthersAction",
   "app/account/people-actions.ts": "reportAction tellOrganizerAction blockAction unblockAction",
   "app/alerts/actions.ts": "markSeenAction markAllReadAction",

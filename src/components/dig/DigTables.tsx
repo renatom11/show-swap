@@ -54,18 +54,18 @@ export function DigFound({ found, base, none, live, className }: { found: readon
   if (!found.length) return null;
   const tables = new Map<number, (typeof found)[number][]>();
   for (const f of found) tables.set(f.table.show_vendor_id, [...(tables.get(f.table.show_vendor_id) ?? []), f]);
-  const n = tables.size, say = found[0].says[0], all = [...tables];
+  const n = tables.size, say = found[0].says[0] ?? "", all = [...tables];
   const row = ([id, fs]: (typeof all)[number]) => (
-    <Row key={id} href={`${base}/dig/${id}?set=${encodeURIComponent(fs[0].says[0])}`} booth={fs[0].table.booth} vendor={fs[0].table.vendor}>
-      {fs.map((f) => <p key={f.box.key}>{f.box.name ? `“${f.box.name}”, ` : `A ${f.box.kind}, `}{sortWords(f.box)}.</p>)}
+    <Row key={id} href={`${base}/dig/${id}${say && `?set=${encodeURIComponent(fs[0].says[0])}`}`} booth={fs[0].table.booth} vendor={fs[0].table.vendor}>
+      {fs.map((f) => <p key={f.box.key}>{f.box.name ? `“${f.box.name}”, ` : `A ${f.box.kind}, `}{!say && `with ${saysWords(f.box.says)}, `}{sortWords(f.box)}.</p>)}
     </Row>
   );
-  const title = `${n === 1 ? "one table has" : `${n} tables have`} a box with ${say}`;
+  const title = `${n === 1 ? "one table has" : `${n} tables have`} ${say ? `a box with ${say}` : "boxes to dig through"}`;
   return (
     <section aria-label="Boxes to dig through" className={cx("rounded-xl border-2 border-line-strong bg-surface", className)} data-dig-found>
       <div className="px-4 pt-3">
-        <p className={none ? "type-title text-xl wrap-anywhere" : "font-bold wrap-anywhere"}>{none ? `No table has listed “${none}”, but ${title}` : `${title[0].toUpperCase()}${title.slice(1)}`}</p>
-        <p className="mt-1 text-sm text-muted">{live ? "Its cards are not listed one by one, so nobody can say if yours is in there. Go and dig." : "Its cards are not listed one by one, so nobody can say if yours is in there."}</p>
+        <p className={none ? "type-title text-xl wrap-anywhere" : "font-bold wrap-anywhere"}>{none && say ? `No table has listed “${none}”, but ${title}` : `${title[0].toUpperCase()}${title.slice(1)}`}</p>
+        <p className="mt-1 text-sm text-muted">{!say && "What the cards in them cost, you ask at the table. "}{live ? "Its cards are not listed one by one, so nobody can say if yours is in there. Go and dig." : "Its cards are not listed one by one, so nobody can say if yours is in there."}</p>
       </div>
       <ul className="divide-y divide-line">{all.slice(0, FIRST).map(row)}</ul>
       {n > FIRST && <details className="px-4 pb-1"><summary className={cx(LINK, "w-fit")}>{plural(n - FIRST, "more table")}</summary><ul className="-mx-4 divide-y divide-line">{all.slice(FIRST).map(row)}</ul></details>}

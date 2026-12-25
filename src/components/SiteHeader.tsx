@@ -48,15 +48,16 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
         Skip to content
       </a>
       <header className="sticky top-0 z-40 border-b border-line bg-surface">
-        <div className="page-x flex h-(--header-h) items-center gap-[min(1.5rem,6vw)]">
-          <Link href={ROUTES.home} aria-label="ShowSwap home" className="flex min-h-11 items-center text-[min(1.25rem,5.4vw)] md:text-xl"><Logo /></Link>
+        {/* From 768px on everything is capped by the width too: five words, two numbers, the bell and the account fit there whatever size the text is. */}
+        <div className="page-x flex h-(--header-h) items-center gap-[min(1.5rem,6vw)] md:gap-[min(1.5rem,1.9vw)] md:px-[min(1.5rem,3vw)]!">
+          <Link href={ROUTES.home} aria-label="ShowSwap home" className="flex min-h-11 items-center text-[min(1.25rem,5.4vw)] md:text-[min(1.25rem,2.6vw)]"><Logo /></Link>
           <nav aria-label="Main" className="hidden h-full flex-1 md:block">
             <ul className="flex h-full gap-[min(0.25rem,4px)]">
               {items.map((i) => (
                 <li key={i.href}>
                   <NavLink
                     href={i.href}
-                    className="flex h-full items-center gap-[min(0.5rem,8px)] border-y-4 border-t-transparent px-[min(0.75rem,12px)] text-[min(1rem,1.8vw)] font-bold whitespace-nowrap -outline-offset-3"
+                    className="flex h-full items-center gap-[min(0.5rem,8px)] border-y-4 border-t-transparent px-[min(0.75rem,12px,1vw)] text-[min(1rem,1.8vw)] font-bold whitespace-nowrap -outline-offset-3"
                     activeClassName="border-b-primary"
                     inactiveClassName="border-b-transparent text-muted hover:text-ink"
                   >
@@ -67,11 +68,11 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
               ))}
             </ul>
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-[min(0.5rem,1vw)]">
             {user && (
               <NavLink
                 href={ROUTES.alerts}
-                className="relative grid size-[min(2.75rem,56px)] shrink-0 place-items-center rounded-lg hover:bg-sunken"
+                className="relative grid size-[min(2.75rem,56px)] md:size-[min(2.75rem,5.8vw)] shrink-0 place-items-center rounded-lg hover:bg-sunken"
                 activeClassName="bg-sunken text-ink"
                 inactiveClassName="text-muted hover:text-ink"
               >

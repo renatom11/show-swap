@@ -16,6 +16,7 @@ import { DemoDoors } from "./_home/DemoDoors";
 import { HomeShow } from "./_home/HomeShow";
 import { ListWalk } from "./_home/ListWalk";
 import { ShowList } from "./_home/ShowList";
+import { SpareLine } from "./_home/SpareLine";
 import { TryFile } from "./_home/TryFile";
 import { one } from "./_lib/form";
 
@@ -62,7 +63,7 @@ export default async function Home({ searchParams }: Props) {
   // Somebody with an account knows what this is. With ?about=1 they can still show it to others.
   if (user && !q && !one(sp.about)) {
     const mine = homeShowFor(user.id);
-    if (mine) return <><HomeShow user={user} show={mine.show} others={mine.others} />{isDemoSite() && <DemoDoors slug={mine.show.slug} user={user} />}</>;
+    if (mine) return <><SpareLine userId={user.id} email={user.email} /><HomeShow user={user} show={mine.show} others={mine.others} />{isDemoSite() && <DemoDoors slug={mine.show.slug} user={user} />}</>;
   }
 
   const scene = homeHall();
@@ -71,6 +72,7 @@ export default async function Home({ searchParams }: Props) {
   const to = (path: string) => (user ? path : `${ROUTES.signUp}?next=${encodeURIComponent(path)}`);
   return (
     <>
+      {user && !q && !one(sp.about) && <SpareLine userId={user.id} email={user.email} />}
       <section className="felt overflow-hidden">
         <div className="page-x pt-6 pb-6 md:py-12">
           <AskTheHall scene={scene} q={q} first={q ? ask(scene, q) : undefined} booth={one(sp.at)} coming={shows.length > 0}>
@@ -94,7 +96,9 @@ export default async function Home({ searchParams }: Props) {
           try
           show={<TryFile signUp={to("/cards/import")} />}
         >
-          <p>Bring your collection in once, as a file from the app you keep it in, such as Collectr. For each show, pick what comes along and give your booth number.</p>
+          <p><b>Your cards are in an app?</b> Bring them in once, as a file from that app, such as Collectr.</p>
+          <p><b>No app?</b> Type a few cards and say what is in your boxes.</p>
+          <p>For each show, pick what comes along and give your booth number.</p>
           <p>Put in the cards that are not for sale, too. People can ask to see them.</p>
           <p className="text-sm text-muted">ShowSwap only reads the file. It is not connected to any of those apps.</p>
         </Person>

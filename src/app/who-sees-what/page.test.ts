@@ -28,7 +28,7 @@ beforeEach(() => {
 describe("who sees what", () => {
   it("speaks of everything people asked about, and says what it is not", () => {
     const html = renderToStaticMarkup(Page());
-    for (const id of ["email", "name", "searches", "wants", "cards", "walk", "hold", "messages", "deleted"]) expect(html).toContain(`id="${id}"`);
+    for (const id of ["email", "name", "searches", "wants", "cards", "walk", "hold", "messages", "children", "deleted"]) expect(html).toContain(`id="${id}"`);
     expect(html).toMatch(/not a contract or a legal notice/);
     expect(html).toContain(`once ${MIN_ASKERS} different people did`);
     expect(renderToStaticMarkup(SiteFooter())).toContain('href="/who-sees-what"');

@@ -34,7 +34,7 @@ export default async function BoxesPage({ params }: Props) {
           {reg ? "Where a card lies is worked out from the cards in your case. Add them first." : "This works with the cards in your case at a show."}
         </EmptyState>
       )}
-      {reg && <NobodyLists showId={show.id} boxes={myDigBoxes(user.id)} offers={boxesToSay(user.id, show.id)} className="mt-10 scroll-mt-20" />}
+      {reg && <NobodyLists who={user.id} showId={show.id} boxes={myDigBoxes(user.id)} offers={boxesToSay(user.id, show.id)} className="mt-10 scroll-mt-20" />}
     </div>
   );
 }

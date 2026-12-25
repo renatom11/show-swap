@@ -36,13 +36,19 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   </> },
   { id: "walk", what: "Your walk", who: <>
     <p><b>No vendor and no organizer sees your route.</b> ShowSwap does not ask your phone where you are.</p>
-    <p>A vendor who steps away sees how many people are on their way, by name only if they agreed a time. The map shows which aisles are full, from {MIN_CROWD} people on and without a number. The organizer sees which rows walks went to. Friends you hunt together with see your next stop.</p>
+    <p>A vendor who steps away sees how many people are on their way, by name only if they agreed a time. The map shows which aisles are full, from {MIN_CROWD} people on and without a number. The organizer sees which rows walks went to. Friends you hunt together with see your next stop, and where and when you agreed to meet.</p>
   </> },
   { id: "hold", what: "A hold, and when you will come", who: <>
     <p><b>The vendor sees your name, your message and your time.</b> So does somebody who helps at that table for the day. If you ask a vendor to bring a card, they see your name and the day you come.</p>
     <p>Everybody else sees “On hold”, and not for whom. If you take a number in a line, the table sees the number, and the card if you say which. Never your name.</p>
   </> },
   { id: "messages", what: "Your messages", who: <p><b>You and the person you write to.</b> No helper at the table, no organizer. When you ask what shape a card is in, the vendor can put their own answer on the card for everybody, but not your question or your name. If one of you reports a message, the people who run ShowSwap read that message. If you report a table, the show’s organizer reads your words only when you say so, and not your name.</p> },
+  { id: "children", what: "Children", who: <>
+    <p><b>Looking for cards, the floor map and the kids’ hunt need no account.</b> ShowSwap does not ask whether a child is using it, and keeps nothing about one. The name on the certificate of a kids’ hunt stays on your phone.</p>
+    <p>The simplest way is the parent’s phone and the parent’s account. The child’s cards go in there too, and other people read the name the parent chose, not the child’s.</p>
+    <p>To stop somebody from writing to you: open the conversation, tap “Report or block” under the messages, then “Block”. They are not told. You can take it back under Account.</p>
+    <p>At a trade night you sit with people you do not know. Go there together with your child.</p>
+  </> },
   { id: "deleted", what: "If you delete your account", who: <>
     <p><b>Your email, name, want list, walk and messages are deleted at once,</b> and your cards with them. You do it yourself, under Account.</p>
     <p>What stays has no name on it: a hold or trade that was completed, with its cards, in the other person’s records. In a conversation they see that there were messages, not what you wrote. A show you listed stays if other vendors have a table there.</p>

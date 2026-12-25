@@ -53,7 +53,7 @@ export { PausedError, hasBlocked, isGoneAccount, listBlocked, pauseOf, unblockPe
 export { MAX_BLOCKED, blockPerson } from "./blocking";
 export { MAX_REPORTS_DAY, MAX_REPORT_WORDS, REPORT_KINDS, REMOVED_MESSAGE, myOpenReports, mySaid, report, tellOrganizerToo, type ReportKind } from "./reports";
 export { MAX_PAUSE_NOTE, claimDesk, countWaiting, decide, getDesk, getDeskPhoto, isOwner, pausePerson, undoDecision, unpausePerson, findLockedOut, lookWayBack, makeWayBack, resetWithLink, type Desk, type DeskReport, type LockedOut } from "./desk";
-export { answerPhone, askWithPhone, changePassword, hasSpareKey, lookPhoneCode, makeSpareKey, offerSpareKey, otherDevices, phoneNow, redeemPhone, showPhoneCode, signOutOthers, resetWithKey, type PhoneNow } from "./ways-in";
+export { answerPhone, askWithPhone, changePassword, hasSpareKey, lookPhoneCode, makeSpareKey, offerSpareKey, passSpareLine, wantsSpareLine, otherDevices, phoneNow, redeemPhone, showPhoneCode, signOutOthers, resetWithKey, type PhoneNow } from "./ways-in";
 export { cardsCsv } from "./cards-csv";
 export { deleteAccount, isDemoAccount, showsLeftBehind } from "./leave-account";
 export { HANDED_MESSAGE, handedOverIds, handedOverKeys, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
@@ -88,7 +88,7 @@ export * from "./buying";
 export * from "./selling";
 export { foundHall } from "./found";
 export {
-  HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, answerHunt, firstName, getHunt, goMyself, huntNote, huntOnWalk, huntSets, huntWants, joinHunt, leaveHunt, meetingPlaces, peekHunt, replyHunt, setHuntLink, setHuntMeeting,
+  HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, answerHunt, firstName, getHunt, goMyself, huntMeeting, huntNote, huntOnWalk, huntSets, huntWants, joinHunt, leaveHunt, meetingPlaces, peekHunt, replyHunt, setHuntLink, setHuntMeeting,
   setHuntSolo, shareHuntWants, startHunt, sweepHunts, type HuntFound, type HuntOnWalk, type HuntReply, type HuntSet, type HuntView, type Says, type SharedNumbers,
 } from "./hunt";
 export {
