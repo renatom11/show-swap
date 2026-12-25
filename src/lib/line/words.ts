@@ -1,5 +1,5 @@
 // "Take a number": the rules in numbers and what is said. Pure, for the pages, the phone and the server (src/lib/data/line.ts).
-import { NOT_TODAY } from "@/lib/away";
+import { isNotToday } from "@/lib/away";
 
 /** Numbers one person can have at the same time, at different tables. More would be holding places all over the hall. */
 export const MAX_OPEN = 2;
@@ -23,8 +23,6 @@ export const quietAfter = (calls: number) => (calls ? { tell: 20, end: 45 } : { 
 export const LATE_FREE_MIN = 3;
 /** Somebody called says no this soon after "I’m free": then the next one is called for the same tap. */
 export const STILL_FREE_MIN = 4;
-/** What others see of a line begins with this many, so that it is never about one person. */
-export const FEWEST_SAID = 3;
 /** The table has called somebody this lately: then it uses numbers, and the button stands in sight. */
 export const IN_USE_MIN = 30;
 /** Undo for "No numbers today", and for a number that was given up. */
@@ -72,7 +70,7 @@ export interface LineHere {
   used: boolean;
   /** There were numbers here today, or the vendor said "no numbers today", and none are to be had now. Said only where people can walk up. */
   ended?: boolean;
-  /** "4 waiting", or "". */
+  /** "2 are waiting", or "". */
   word: string;
   mine: MyNumber | null;
 }
@@ -88,7 +86,10 @@ export interface TableLine {
   missed: { n: number; left: boolean } | null;
   /** Minutes nobody was called, once the people waiting have heard it. */
   quiet: number;
-  off: "" | "vendor" | "quiet";
+  /** "last": no new numbers, and whoever has one is still called. */
+  off: "" | "vendor" | "last" | "quiet";
+  /** Of these numbers, the ones that were given at the table: no phone tells them anything. Once it is all off, those who still waited. */
+  feet: number[];
   /** They said no a moment ago, and can take it back as if nothing had been. */
   undo: boolean;
 }
@@ -98,22 +99,28 @@ export const beforeWords = (n: number) => (n === 0 ? "You are next" : `${COUNT[n
 export const waitWords = (n: MyNumber) => (n.about ? `About ${n.about} minutes at the pace so far` : "");
 /** On the locked screen of a phone as well (src/lib/ring/words.ts). */
 export const GO_AND_WAIT = "Go to the table and wait there: they call your number when they are free.";
+/** Nobody has been called there yet, and perhaps nobody looks at the numbers: then waiting for a call may be for nothing. */
+const GO_AND_SHOW = "Go to the table and show them your number.";
+/** The one thing to do for whoever is next. */
+export const nextDoes = (untried: boolean) => (untried ? GO_AND_SHOW : GO_AND_WAIT);
 /**
  * What a number says to whoever has it: how it stands, and whether to wait or to go. The same two sentences on every page and at the table;
  * `more` is for where there is room.
  */
 export function numberSays(n: MyNumber): { how: string; now: string; more: string } {
   if (n.state === "called") return { how: `Your turn: number ${n.number}`, now: `${n.coming ? "They wait for you" : "Go up now"}: ${atBooth(n)}. Your place is kept until ${n.until}.`, more: "" };
-  if (n.away === NOT_TODAY) return { how: beforeWords(n.before), now: "Wait: nobody is at the table today. You keep your place, in case they come.", more: "" };
+  if (isNotToday({ about: n.away })) return { how: beforeWords(n.before), now: "Wait: nobody is at the table today. You keep your place, in case they come.", more: "" };
   if (n.away) return { how: beforeWords(n.before), now: `Wait: nobody is at the table until about ${n.away}. You keep your place.`, more: "" };
-  if (n.quiet) return { how: beforeWords(n.before), now: `Nobody was called for ${n.quiet} minutes: walk over and look.`, more: "They may not be looking at their phone. You can also give the number up." };
-  if (!n.before) return { how: beforeWords(0), now: GO_AND_WAIT, more: n.untried ? "They have not called anybody yet, so say hello if they look free." : "" };
-  return { how: beforeWords(n.before), now: "Wait, and look around meanwhile.", more: waitWords(n) || (n.untried ? "They have not called anybody yet. We tell you if nobody does." : "") };
+  if (n.quiet) return { how: beforeWords(n.before), now: `Nobody was called for ${n.quiet} minutes: walk over and look.`, more: "They may not be looking at their phone." };
+  if (!n.before) return { how: beforeWords(0), now: nextDoes(n.untried), more: "" };
+  return { how: beforeWords(n.before), now: "Wait, and look around meanwhile.", more: waitWords(n) };
 }
 const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 /** To say out loud. */
 export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;
 export const peopleWait = (n: number, next: number) => (n === 1 ? `Number ${next} is waiting` : `${n} people are waiting. Next: number ${next}`);
+/** For everybody, before they take one: how many, and never who. */
+export const waitingWords = (n: number) => (n ? `${n} ${n === 1 ? "is" : "are"} waiting` : "");
 export const atBooth = (n: Pick<MyNumber, "booth" | "vendor">) => (n.booth ? `booth ${n.booth}` : `${n.vendor}’s table`);
 /** Rounded up to five, for a wait. */
 export const aboutWait = (seconds: number) => Math.ceil(seconds / 300) * 5;

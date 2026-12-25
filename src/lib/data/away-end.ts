@@ -10,6 +10,9 @@ export interface BreakRow {
   ended_by: "" | "tap" | "table" | "time"; stand_in: string; last_tap: string; read_at: string | null; demo: number; by_organizer: number;
 }
 
+/** by_organizer of "Done for today": the vendor said it, and it is no break (./away). */
+export const DONE = 3;
+
 /** Finishing up a sale with one foot in the aisle is not being back. */
 const LEAVING_MS = 60_000;
 
@@ -48,7 +51,8 @@ export function backAtTable(showCardId: number, at: string | Date = new Date()):
   const row = getDb()
     .prepare("SELECT b.*, s.timezone AS timezone FROM booth_breaks b JOIN show_cards sc ON sc.show_vendor_id = b.show_vendor_id JOIN show_vendors sv ON sv.id = b.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE sc.id = ? AND (b.ended_at IS NULL OR b.demo = 1) ORDER BY b.ended_at IS NULL DESC, b.demo LIMIT 1")
     .get(showCardId) as (BreakRow & { timezone: string }) | undefined;
-  if (!row) return;
+  // Whoever is done for today still writes down at home what was sold.
+  if (!row || row.by_organizer === DONE) return;
   const ms = new Date(at).getTime();
   const when = new Date(ms).toISOString();
   if (row.demo) {

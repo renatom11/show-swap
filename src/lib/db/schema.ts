@@ -1063,7 +1063,7 @@ CREATE TABLE IF NOT EXISTS booth_breaks (
   last_tap       TEXT NOT NULL DEFAULT '',     -- a phone without signal sends the same tap again
   read_at        TEXT,                         -- "While you were away" has been read
   demo           INTEGER NOT NULL DEFAULT 0,   -- 1: worked out from the clock, for the demo show
-  by_organizer   INTEGER NOT NULL DEFAULT 0    -- 1: "not here today", said by the show's organizer (src/lib/data/organizer.ts). 2: and taken back by them
+  by_organizer   INTEGER NOT NULL DEFAULT 0    -- 1: "not here today", said by the show's organizer (src/lib/data/organizer.ts). 2: and taken back by them. 3: "done for today", said by the vendor
 );
 CREATE INDEX IF NOT EXISTS booth_breaks_vendor ON booth_breaks(show_vendor_id, day);
 CREATE UNIQUE INDEX IF NOT EXISTS booth_breaks_open ON booth_breaks(show_vendor_id) WHERE ended_at IS NULL;
@@ -1736,11 +1736,12 @@ CREATE TABLE IF NOT EXISTS table_lines (
   free_at  TEXT NOT NULL DEFAULT '',       -- when somebody at the table last said that they are free
   due_at   TEXT NOT NULL DEFAULT '',       -- the next moment something ends by itself, '' = nothing does
   missed   TEXT NOT NULL DEFAULT '',       -- the number that was called last and did not come: '7:passed', '7:left'
-  off      TEXT NOT NULL DEFAULT '',       -- no numbers today: vendor (they said so), quiet (nobody was called for too long)
+  off      TEXT NOT NULL DEFAULT '',       -- no numbers today: vendor (they said so), last (no new ones, whoever has one is still called), quiet (nobody was called for too long)
   off_at   TEXT NOT NULL DEFAULT '',
   last_tap TEXT NOT NULL DEFAULT '',
   demo     TEXT NOT NULL DEFAULT '',       -- the demo's line: the people in it, JSON. Everybody else has ''
-  by_hand  INTEGER NOT NULL DEFAULT 0      -- demo: somebody at the table calls, so the clock does not
+  by_hand  INTEGER NOT NULL DEFAULT 0,     -- demo: somebody at the table calls, so the clock does not
+  feet     TEXT NOT NULL DEFAULT ''        -- numbers given at the table to people without a phone, JSON (Foot in data/line.ts): a number and nothing about anybody. '' = none given today
 );
 -- One number of one person. Nobody else ever learns whose it is. It goes two days after the show.
 CREATE TABLE IF NOT EXISTS line_places (

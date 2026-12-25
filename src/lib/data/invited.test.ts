@@ -34,7 +34,7 @@ describe("an invitation with a code", () => {
     assertTableFree(show, "Pam Pokemon", "B7", code);
     openInvited(pam.id, show.id, "B7", code);
     expect([booth(pam), booth(rudy)]).toEqual(["B7", ""]);
-    expect(told(rudy)).toContain("This number was given to another table. The organizer tells you yours.");
+    expect(told(rudy)).toContain("This number was given to another table. If you have booked a table, ask the organizer.");
     expect(told(rudy)).not.toContain("Pam");
     expect(told(organizer)).toContain("Pam Pokemon joined Kit Swap with your invitation and has booth B7. Rudy Rude had that number before.");
     expect(getDb().prepare("SELECT 1 FROM show_cards WHERE card_id = ?").get(card)).toBeTruthy();
@@ -74,7 +74,7 @@ describe("an invitation with a code", () => {
     assertTableFree(show, "Pam Pokemon", "B7", code);
     openInvited(pam.id, show.id, "B7", code);
     expect([booth(pam), booth(rudy)]).toEqual(["B7", ""]);
-    expect(told(rudy)).toContain("This number was given to another table. The organizer tells you yours.");
+    expect(told(rudy)).toContain("This number was given to another table. If you have booked a table, ask the organizer.");
     expect(told(organizer)).toContain("Rudy Rude had that number before");
     fixBooth(organizer.id, id, "C2", "");
     expect(booth(rudy)).toBe("C2");
@@ -171,7 +171,7 @@ describe("somebody else has used the invitation", () => {
     expect(() => notThem(king.id, show.id, line("Pam"))).toThrow("Only the organizer");
     expect(notThem(organizer.id, show.id, line("Pam"))).toBe(`${name} does not have booth B7 any more, and has been told.`);
     expect([booth(king), line("Pam").on]).toEqual(["", null]);
-    expect(told(king)).toContain("This number was given to another table. The organizer tells you yours.");
+    expect(told(king)).toContain("This number was given to another table. If you have booked a table, ask the organizer.");
     expect(told(king)).not.toContain("Pam Poe");
     const again = line("Pam").code!;
     expect([again === old, invitedAs(show, old), invitedAs(show, again)]).toEqual([false, null, { booth: "B7", name: "Pam Pokemon" }]);

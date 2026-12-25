@@ -2,7 +2,7 @@
 // The stops are never stored. They are worked out from the want list, reservations, agreed trades and saved cards each
 // time, so a card that sells, a new match or a confirmed hold changes the route by itself. What is stored is only what
 // the person did: cards seen to, booths put off, where they are standing, and what they have been shown so far.
-import { NOT_TODAY, backWords } from "@/lib/away";
+import { backWords, isNotToday } from "@/lib/away";
 import { cardTable, shopOf, stopAt } from "@/lib/booths";
 import { getDb, keptHere } from "@/lib/db";
 import { boothIndex, isNoBooth, matchBooths, type BoothIndex, type FloorMap } from "@/lib/floormap";
@@ -451,7 +451,7 @@ export function tablesAhead(userId: number, show: Show, at: Clock, hall: Hall): 
   read.once("hall", () => hall);
   const { reasons, marks } = collect(userId, show, day, at, undefined, read);
   const row = getDb().prepare("SELECT dug FROM walks WHERE user_id = ? AND show_id = ?").get(userId, show.id) as Pick<WalkRow, "dug"> | undefined;
-  const breaks = live ? breaksAt(show, at) : new Map<number, BoothBreak>(), here = (id: number) => breaks.get(id)?.about !== NOT_TODAY;
+  const breaks = live ? breaksAt(show, at) : new Map<number, BoothBreak>(), here = (id: number) => !isNotToday(breaks.get(id));
   const stops = draftStops(reasons.filter((r) => here(r.entry.show_vendor_id)), marks, day, live ? minuteAt(show, at) : null, null, read.once("digs", () => digStops(userId, show.id)).filter((d) => here(d.show_vendor_id)), dugAt(row))
     .drafts.map((d) => ({ id: d.id, own: d.digs.length > 0 || d.reasons.some((r) => r.pulls && r.reason !== "friend") }));
   // Friends share vendors: several tables of one shop are one.
@@ -756,12 +756,12 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   const digs = read.once("digs", () => digStops(userId, showId)), dug = dugAt(row);
   const breaks = phase === "live" ? breaksAt(show, at) : new Map<number, BoothBreak>();
   // Nobody comes to that table today: no stop, and nobody else's stop is pushed off the list by it.
-  const notToday = (id: number) => breaks.get(id)?.about === NOT_TODAY;
+  const notToday = (id: number) => isNotToday(breaks.get(id));
   const { drafts, more } = draftStops(reasons.filter((r) => !notToday(r.entry.show_vendor_id)), marks, day, now, map, digs.filter((d) => !notToday(d.show_vendor_id)), dug);
   const skips = put.flatMap((r) => (r.stops ? r.stops.split(",").map(Number) : drafts.some((d) => d.shop === r.id) ? drafts.filter((d) => d.shop === r.id).map((d) => d.id) : [r.id]));
   for (const [id, r] of new Map(reasons.filter((x) => x.pulls && !isDone(x, marks) && notToday(x.entry.show_vendor_id)).reverse().map((x) => [x.entry.show_vendor_id, x]))) {
     const kept = reasons.some((x) => x.entry.show_vendor_id === id && x.reason === "held");
-    aside.push({ key: `today:${id}`, title: r.entry.vendor_name, text: `${backWords(NOT_TODAY)}.${kept ? " What they hold for you stays on hold." : ""}`, href: `/shows/${show.slug}/vendors/${id}` });
+    aside.push({ key: `today:${id}`, title: r.entry.vendor_name, text: `${backWords(breaks.get(id)!.about)}.${kept ? " What they hold for you stays on hold." : ""}`, href: `/shows/${show.slug}/vendors/${id}` });
   }
   const { here, from } = startsAt(userId, showId, state, map);
   const opens = (phase === "live" ? doorsNow(show, at)?.opens : opensOn(show, day)) ?? DOORS;

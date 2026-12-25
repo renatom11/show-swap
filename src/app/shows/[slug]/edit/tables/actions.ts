@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { LineTakenError, TakenError, changeLine, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sameVendor, notThem, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff } from "@/lib/data";
+import { LineTakenError, TakenError, addLine, changeLine, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sameVendor, notThem, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -80,6 +80,11 @@ export async function lineAction(showId: number, booth: string, name: string, _p
     return swap ? "Swapped on your list. Every other line is as it was." : "Line saved. Every other line is as it was.";
   });
   return done.error ? done : { ...done, at: "paper-count", ...(op === "no" && { way: { op: "new", label: "", note: "" } }), ...(went >= 0 && { way: { op: `back ${went}`, label: "Put it back", note: "" } }) };
+}
+/** Somebody who signed up and is not on it, with the name and the number they have. */
+export async function addLineAction(showId: number, tableId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  const done = await run(form, (me) => addLine(me, toId(showId) ?? 0, toId(tableId) ?? 0));
+  return done.error ? done : { ...done, at: "paper-count" };
 }
 export async function lastPaperAction(showId: number, yes: boolean, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => { const n = takeLastPaper(me, toId(showId) ?? 0, yes === true); return n ? `${plural(n, "line")} saved. Only you see them.` : "Then not. You can paste a new list any time."; });

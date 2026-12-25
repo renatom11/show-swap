@@ -19,6 +19,7 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
 import { cameFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
+import { NoNumber } from "../_components/NoNumber";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -258,6 +259,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
 
       <div className="mt-10 grid gap-4 md:grid-cols-2">
         <Panel title={<span id="booth">Booth details</span>}>
+          {isNoBooth(reg.booth) && phase !== "past" && show.organizer_id !== user.id && <p className="mb-3 leading-snug"><NoNumber show={show.id} /></p>}
           <ActionForm action={updateBoothAction.bind(null, reg.id)} className="space-y-4">
             <BoothField labels={boothLabels} defaultValue={reg.booth} key={`b-${reg.booth}`} hint="Empty shows as “TBA”." />
             {tables.length > 0 && casePlaces(user.id, reg.id).length > 0 && <Link href={`/my-shows/${show.slug}/tables`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Which table is what on?</Link>}

@@ -29,7 +29,7 @@ import { holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isHandedOver, isSoldCopy } from "./handed";
 import { handoverDesk, offerCards, type HandoverDesk } from "./handover";
-import { callNumber, numberCame, tableLine } from "./line";
+import { callNumber, giveNumber, numberCame, tableLine, takeBackNumber } from "./line";
 import { lotTag, lotTags } from "./lot-guard";
 import { caseValues } from "./market";
 import { notify } from "./notifications";
@@ -42,7 +42,7 @@ import { nowIso, tx } from "./util";
 import type { OfferAnswer } from "@/lib/offered/match";
 import { offeredCard, type OfferAsk } from "./offered";
 import { getRegistration } from "./vendors";
-import { isAwayChoice, plainTime } from "@/lib/away";
+import { isAwayChoice, isNotToday, plainTime } from "@/lib/away";
 import { minuteAt } from "./walk";
 
 export const MAX_HELPERS = 2;
@@ -113,12 +113,12 @@ function theirs(r: DidRow | undefined, helper: number, status: ShowCardStatus, c
 // ---------------------------------------------------------------- what a helper does
 
 /** One tap from a helper's phone. The same tap again changes nothing, so a phone without signal can send it until it gets through. */
-export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it was tapped. */ ageMs: number }, at: Clock = new Date()): void {
+export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it was tapped. */ ageMs: number }, at: Clock = new Date()): number | void {
   assertActive(helperId);
   const age = Math.min(Math.max(0, tap.ageMs || 0), LATE_MS), tapped = new Date(msOf(at) - age).toISOString();
   const t = actingAt(helperId, tap.help, tap.act, at);
   // Told after everything is written.
-  const after = tx((): (() => void) | void => {
+  const after = tx((): (() => void) | number | void => {
     switch (tap.act) {
       case "hold": return answerHold(t, tap, tapped);
       case "sold": case "traded": return sell(t, tap.act, tap, tapped);
@@ -126,12 +126,13 @@ export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it w
       case "floor": case "behind": return move(t, tap.act, tap.ref, tapped);
       case "away": case "here": return table(t, tap, age, tapped, at);
       case "ask": return ask(t, tap, age, tapped, at);
-      case "line": return tap.say === "came" ? numberCame(t.owner, t.show.id, tap.ref, at, age) : callNumber(t.owner, t.show.id, { n: tap.ref, tap: `h:${tap.tap.slice(0, 40)}`, ageMs: age }, at, true);
+      case "line": return tap.say === "foot" ? giveNumber(t.owner, t.show.id, `h:${tap.tap.slice(0, 40)}`, at) : tap.say === "unfoot" ? takeBackNumber(t.owner, t.show.id, tap.ref, at) : tap.say === "came" ? numberCame(t.owner, t.show.id, tap.ref, at, age) : callNumber(t.owner, t.show.id, { n: tap.ref, tap: `h:${tap.tap.slice(0, 40)}`, ageMs: age }, at, true);
       // Pages, not taps.
       case "look": case "offer": case "give": throw new ValidationError("Choose what happened");
       default: { const never: never = tap.act; throw new NotAllowedError(`Only the vendor can do that ${never}`); }
     }
   });
+  if (typeof after === "number") return after;
   after?.();
 }
 
@@ -221,7 +222,7 @@ function table(t: Acting, tap: HelpTap, ageMs: number, tapped: string, at: Clock
   const minutes = Number(tap.say);
   if (!isAwayChoice(minutes) || minutes > EMPTY_FOR[2]) throw new ValidationError("Choose for how long the table is empty");
   if (one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND last_tap = ?", t.reg.id, name)) return;
-  if (now && now.state !== "here") throw new ValidationError(`People read already that the table is empty, until about ${now.about}`);
+  if (now && now.state !== "here") throw new ValidationError(`People read already that the table is empty, until ${isNotToday(now) ? "tomorrow" : `about ${now.about}`}`);
   // The doors are closed or about to, or it was empty a lot today.
   if (!now?.forecast?.options.some((o) => o.minutes >= minutes)) throw new ValidationError(`The table can’t be marked empty for ${minutes} minutes now`);
   tapAway(t.owner, t.show.id, { op: "away", minutes, tap: name, ageMs }, at);

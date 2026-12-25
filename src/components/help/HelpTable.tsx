@@ -11,6 +11,7 @@ import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { Instead } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
 import { Button } from "@/components/ui/Button";
+import { isNotToday } from "@/lib/away";
 import type { HelpAsked, HelpCard, HelpDesk } from "@/lib/data";
 import { cardSearchText } from "@/lib/db/text";
 import { ASKS, didWords, low, replyWords, type HelpAct, type HelpAsk } from "@/lib/helping/words";
@@ -67,7 +68,7 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
       ))}
       {(desk.empty || empty?.act === "away") && empty?.act !== "here" && (
         <div className="mb-4 rounded-xl border-2 border-reserved-fg/40 bg-reserved-bg px-4 py-3 text-reserved-fg">
-          <p className="font-bold">{desk.empty ? `Visitors read: away, back about ${desk.empty}.` : going}</p>
+          <p className="font-bold">{desk.empty ? `Visitors read: ${isNotToday({ about: desk.empty }) ? desk.empty : `away, back about ${desk.empty}`}.` : going}</p>
           <Button className="mt-2" onClick={() => tap("here")}>Somebody is here again</Button>
         </div>
       )}

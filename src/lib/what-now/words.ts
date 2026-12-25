@@ -1,7 +1,7 @@
 // The facts "What now?" chooses from, and how each one is said: one or two plain sentences with the reason in them. What each
 // is worth stands next to its words, so the two can be read together.
 import { cardinal } from "./numbers";
-import { NOT_TODAY } from "@/lib/away";
+import { emptyWords } from "@/lib/away";
 import { spanText } from "@/lib/hours";
 import { clockText, type TimeWindow } from "@/lib/route";
 
@@ -123,7 +123,7 @@ const said = (eta: string) => `You said “${eta}”`;
 
 /** " It is about 120 steps from B07." Only from a booth they told us they are at: nothing here follows anybody around. */
 function away(p: Place, m: Moment): string {
-  if (p.back) return p.back === NOT_TODAY ? " Nobody is at the table today." : ` Nobody is at the table until about ${p.back}.`;
+  if (p.back) return ` ${emptyWords(p.back)}.`;
   if (!m.here) return "";
   if (p.booth === m.here) return " You are standing there.";
   return p.steps === null ? "" : ` It is about ${p.steps} steps from ${m.here}.`;

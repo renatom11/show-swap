@@ -5,7 +5,7 @@ import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 
 /** `booth`: every table of the line, "A4, A5". `name`: the shop first, then what else stood there: a person, "Not paid". `is`: the vendor it is (show_vendors.id), said by the organizer or by its invitation. `code`: of that invitation. `used`: the account that joined with it, and `ok`: the organizer said that it is that vendor. `not`: the vendor they said it is not. */
 export interface PaperLine { booth: string; name: string; is?: number; code?: string; used?: number; ok?: number; not?: number }
-export interface OnSite { id: number; name: string; booth: string; cards: number; /** The organizer gave them the number they have now. */ moved?: boolean }
+export interface OnSite { id: number; name: string; booth: string; cards: number; /** Whose account it is. */ user?: number; /** The organizer gave them the number they have now. */ moved?: boolean }
 /** One line, and the vendor it stands for, if one has signed up. `by`: what told so. "booth" only for a line without a name. */
 export interface Compared extends PaperLine { on: OnSite | null; by: "said" | "name" | "booth" | ""; sameBooth: boolean }
 /** Signed up, and on no line for sure. `at`: whose number they have on the list. `like`: lines with their name, when there are several. */

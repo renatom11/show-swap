@@ -90,6 +90,22 @@ export function changeLine(userId: number, showId: number, seen: PaperLine, to: 
     return i;
   });
 }
+/** "Add to my list": somebody who signed up and is on no line gets one, at the end, with the name and the number they have. Returns what to say. */
+export function addLine(userId: number, showId: number, showVendorId: number): string {
+  assertActive(userId);
+  return tx(() => {
+    ownShow(userId, showId);
+    const lines = linesOf(userId, showId), site = onSite(showId), v = site.find((x) => x.id === showVendorId);
+    if (!v) throw new NotFoundError("That table is not at this show any more");
+    const booth = readPaper(`${v.booth}\t`)[0]?.booth ?? "", name = v.name.replace(/\s+/g, " ").slice(0, MAX_NAME), says = `${name}${booth && `, ${booth},`} is on your list now.`;
+    // The same tap a second time.
+    if (comparePaper(lines, site).lines.some((l) => l.on?.id === v.id)) return says;
+    if (lines.length >= MAX_PAPER_LINES) throw new ValidationError(`${MAX_PAPER_LINES} lines is the most`);
+    const there = booth ? lines.filter((l) => sameBooth(l.booth, booth)) : [], line: PaperLine = { booth, name };
+    keep(userId, showId, [...lines, comparePaper([...lines, line], site).lines.at(-1)!.on?.id === v.id ? line : { ...line, is: v.id }]);
+    return there.length ? `${says} ${there.map(lineOf).join(" and ")} ${there.length > 1 ? "have" : "has"} ${booth} there too.` : says;
+  });
+}
 /** A line that was taken out by mistake, where it stood and with everything it said. */
 export function putLineBack(userId: number, showId: number, line: PaperLine, at: number): void {
   assertActive(userId);
@@ -170,7 +186,7 @@ export function paperFollows(show: Show, moves: ReadonlyMap<number, string>): st
 }
 const onSite = (showId: number): OnSite[] => {
   const by = new Map((getDb().prepare("SELECT f.show_vendor_id AS id, f.now FROM show_vendors sv JOIN booth_fixes f ON f.show_vendor_id = sv.id WHERE sv.show_id = ? AND f.said <> 'back'").all(showId) as { id: number; now: string }[]).map((f) => [f.id, f.now]));
-  return openCases(showId).map((c) => ({ id: c.id, name: c.typed ?? c.name, booth: c.booth, cards: c.cards.length, moved: by.get(c.id) === c.booth }));
+  return openCases(showId).map((c) => ({ id: c.id, name: c.typed ?? c.name, booth: c.booth, cards: c.cards.length, user: c.user_id, moved: by.get(c.id) === c.booth }));
 };
 /** An invitation in the list is one that works: lines from before there were codes get one, and so does a line whose link was used by a table that is not here now. */
 function mended(show: Show, lines: PaperLine[]): PaperLine[] {

@@ -42,7 +42,7 @@ export type PocketCardText = Pick<
 export type PocketRow = PocketCardText & {
   show_card_id: number; show_vendor_id: number; location: CardLocation; status: ShowCardStatus; intent: Intent;
 };
-export type PocketCard = PocketRow & { value: PocketValue | null; vendor_name: string; booth: string; /** How many cards it goes together with, itself included. 0: it stands alone. */ lot: number; /** Nobody is at the table today: until then, in ms. */ absent?: number };
+export type PocketCard = PocketRow & { value: PocketValue | null; vendor_name: string; booth: string; /** How many cards it goes together with, itself included. 0: it stands alone. */ lot: number; /** Nobody is at the table today: until then, in ms. */ absent?: number; /** With it, in the words of lib/away. */ absent_says?: string; };
 
 export interface PocketShow {
   show: PocketShowInfo;
@@ -221,7 +221,7 @@ export function unpack(parts: Parts): PocketShow {
       for (const end = i + count; i < end; i++) {
         id += c.id[i];
         cards.push({
-          show_card_id: id, show_vendor_id: vendorId, vendor_name: vendor?.name ?? "", booth: tableOf.get(id) ?? vendor?.booth ?? "", lot: lotOf.get(id) ?? 0, ...(isNotToday(vendor?.away) && { absent: vendor!.away!.until }),
+          show_card_id: id, show_vendor_id: vendorId, vendor_name: vendor?.name ?? "", booth: tableOf.get(id) ?? vendor?.booth ?? "", lot: lotOf.get(id) ?? 0, ...(isNotToday(vendor?.away) && { absent: vendor!.away!.until, absent_says: vendor!.away!.about }),
           name: c.name[i], card_number: c.num[i], cert_number: c.cert[i], year: c.year[i] || null,
           set_name: text(c.set, i), category: text(c.cat, i), variant: text(c.var, i), condition: text(c.cond, i), grader: text(c.by, i), grade: text(c.gr, i),
           ...readLive(live[b][i]),

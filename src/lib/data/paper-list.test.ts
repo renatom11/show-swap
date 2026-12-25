@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
-import { type LineTakenError, PAPER_KEPT_DAYS, addCardsToCase, changeLine, sayWhoLineIs, createCard, createShow, deleteAccount, deletePaper, getRegistration, letBack, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, takeLastPaper, takeOff, todayIso, updateProfile, updateShow } from ".";
+import { type LineTakenError, PAPER_KEPT_DAYS, addCardsToCase, addLine, changeLine, sayWhoLineIs, createCard, createShow, deleteAccount, deletePaper, getRegistration, letBack, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, takeLastPaper, takeOff, todayIso, updateProfile, updateShow } from ".";
 import { createUser } from "./accounts";
 import { freshDb, makeUser } from "./testkit";
 
@@ -50,6 +50,21 @@ describe("the organizer's paper list", () => {
     expect(seen()[2]).toEqual(["Slabs", "Dot"]);
     letBack(organizer.id, at(dot));
     expect(seen()).toEqual([["Zebra"], [], ["Slabs"], 0]);
+  });
+  it("takes on somebody who signed up and is not on it, with one tap, and tells nobody", () => {
+    const hank = makeUser("Hank's Hoops LLC"), at = () => getRegistration(hank.id, show.id)!.id, seen = () => paperOf(organizer.id, show.id);
+    registerForShow(hank.id, show.id, "12"); savePaper(organizer.id, show.id, "47 Dot\n30 Zebra");
+    expect(seen().extra.map((v) => [v.name, v.user])).toEqual([["Slabs", slabs.id], ["Hank's Hoops LLC", hank.id]]);
+    const alerts = () => (getDb().prepare("SELECT COUNT(*) AS n FROM notifications").get() as { n: number }).n, before = alerts();
+    expect(addLine(organizer.id, show.id, at())).toBe("Hank's Hoops LLC, 12, is on your list now."); addLine(organizer.id, show.id, at());
+    expect(seen()).toMatchObject({ total: 3, extra: [{ name: "Slabs" }] }); expect(seen().text.split("\n")[2]).toBe("12, Hank's Hoops LLC");
+    expect([...seen().bare].find((l) => l.on?.id === at())).toMatchObject({ booth: "12", sameBooth: true });
+    expect(addLine(organizer.id, show.id, getRegistration(slabs.id, show.id)!.id)).toBe("Slabs, 12, is on your list now. Hank's Hoops LLC has 12 there too.");
+    expect([alerts(), seen().extra]).toEqual([before, []]);
+    // Without a number it is a line with a name alone.
+    const tba = makeUser("Fly By Night Cards"); registerForShow(tba.id, show.id, "TBA"); addLine(organizer.id, show.id, getRegistration(tba.id, show.id)!.id);
+    expect([...seen().bare].find((l) => l.name === "Fly By Night Cards")).toMatchObject({ booth: "", on: { name: "Fly By Night Cards" } });
+    expect(() => addLine(dot.id, show.id, at())).toThrow("Only the organizer"); expect(() => addLine(organizer.id, show.id, 999)).toThrow("not at this show");
   });
   it("is read by no other part of the site, and signs nobody up", () => {
     const src = join(__dirname, "../.."), users = [] as string[];

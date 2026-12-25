@@ -18,7 +18,7 @@ import { startAction } from "@/app/my-shows/[slug]/quick/actions";
 import MapPage from "@/app/shows/[slug]/map/page";
 import ShowPage from "@/app/shows/[slug]/page";
 import VendorPage from "@/app/shows/[slug]/vendors/[showVendorId]/page";
-import { fixBoothAction, lineAction } from "@/app/shows/[slug]/edit/tables/actions";
+import { addLineAction, fixBoothAction, lineAction, offShowAction } from "@/app/shows/[slug]/edit/tables/actions";
 import TablesPage from "@/app/shows/[slug]/edit/tables/page";
 import SlipsPage from "@/app/shows/[slug]/slips/page";
 import { addCardsToCase, createShow, getRegistration, listNotifications, paperOf, registerForShow, saveImport, savePaper, saveShowMap, todayIso, updateRegistration } from "@/lib/data";
@@ -153,6 +153,33 @@ describe("the invitation of one line", () => {
     expect(await lineAction(show.id, ...line, {}, form({ op: "yes" }))).toMatchObject({ message: "Then it is the same vendor. They keep the booth." });
     expect(words(await read(TablesPage, organizer))).not.toContain("Same vendor?");
     expect(getRegistration(honest.id, show.id)!.booth).toBe("S6");
+  });
+});
+
+describe("somebody who is not on the list", () => {
+  it("has three ways, in that order: on the list, a question, and off the show with its own question", async () => {
+    registerForShow(fan.id, show.id, "TBA");
+    const page = await read(TablesPage, organizer), box = page.slice(page.indexOf("Not on your list: 1")), at = ["Add to my list", "Ask them", "Take off this show…"].map((x) => box.indexOf(x));
+    expect(at.every((x, i) => x > (at[i - 1] ?? 0))).toBe(true);
+    expect(box).toContain(`/inbox/new?vendor=${fan.id}&show=${show.id}`);
+    // What it means and the second tap come when it is opened.
+    expect(box.slice(0, box.indexOf("Joined, with"))).not.toMatch(/table and cards go off|Take off all/);
+    const id = getRegistration(fan.id, show.id)!.id; asks.who = organizer;
+    expect(await offShowAction(id, false, {}, form({}))).toEqual({ message: "Off your show. The vendor has been told." });
+    const off = await read(TablesPage, organizer);
+    expect(words(off)).toMatch(/Taken off, not on your list: 1 Fan .{0,8}Let them back/); expect(off).not.toContain("Not on your list: 1");
+    await offShowAction(id, true, {}, form({}));
+    expect(await addLineAction(show.id, id, {}, form({}))).toEqual({ message: "Fan is on your list now.", at: "paper-count" });
+    expect(words(await read(TablesPage, organizer))).not.toMatch(/ot on your list: /);
+    asks.who = fan; expect((await addLineAction(show.id, id, {}, form({}))).error).toContain("Only the organizer");
+  });
+  it("reads nothing of a list and no promise, only to ask the organizer when there is no number", async () => {
+    registerForShow(fan.id, show.id, "TBA");
+    const page = await read(CasePage, fan);
+    expect(words(page)).toContain("You have no booth number here yet. If you have booked a table, ask the organizer."); expect(page).toContain(`/inbox/new?organizer=${show.id}`);
+    expect(words(page)).not.toMatch(/organizer (tells|gives|will)|on (your|the|their) list\b.*organizer/);
+    expect(words(await read(CasePage, big))).not.toContain("You have no booth number");
+    expect(words(await read(VendorPage, null, {}, { showVendorId: String(getRegistration(fan.id, show.id)!.id) }))).not.toMatch(/not on .*list|If you have booked/);
   });
 });
 

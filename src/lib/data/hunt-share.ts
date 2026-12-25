@@ -8,7 +8,7 @@
 // The arrangement is kept (hunt_groups.plan), because people remember "B07 is mine". It is looked at again on every read, and written
 // only when a table goes to somebody else.
 import { shopOf } from "@/lib/booths";
-import { NOT_TODAY } from "@/lib/away";
+import { isNotToday } from "@/lib/away";
 import { getDb } from "@/lib/db";
 import { boothIndex, matchBooths, type BoothIndex, type FloorMap } from "@/lib/floormap";
 import { showPhase, type Clock } from "@/lib/format";
@@ -191,7 +191,7 @@ export function arrange(crew: Crew, show: Show, at: Clock, hall: Hall, why?: Hun
   const active = people.filter((p) => !p.solo);
   const need = new Map<number, Set<number>>(), must = new Map<number, Set<number>>(), open = new Set<number>();
   // A table nobody comes to today is nobody's turn, and nobody's to do.
-  const put = (m: Map<number, Set<number>>, v: number, id: number) => { if (away.get(v)?.about === NOT_TODAY) return; const s = m.get(v); if (s) s.add(id); else m.set(v, new Set([id])); };
+  const put = (m: Map<number, Set<number>>, v: number, id: number) => { if (isNotToday(away.get(v))) return; const s = m.get(v); if (s) s.add(id); else m.set(v, new Set([id])); };
   for (const p of active) {
     const been = new Set(p.been);
     for (const { card } of hits.get(p.id)!.values()) {

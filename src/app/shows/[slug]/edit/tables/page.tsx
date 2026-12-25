@@ -12,6 +12,7 @@ import { NO_CARDS_LINE } from "@/lib/tables/none";
 import { MAX_NOTE, MAX_NOTES, getShowBySlug, listVendors, organizerDesk, tablesOff, type OrganizerTable } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { PaperList } from "./PaperList";
+import { TakeOff } from "./TakeOff";
 import { fixBoothAction, freeTableAction, notHereAction, noteAction, offShowAction } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -56,7 +57,7 @@ export default async function TablesPage({ params, searchParams }: Props) {
       <p className="mb-1 text-sm"><Link href={base} className={LINK}>{show.name}</Link></p>
       <PageHeader title="Your tables" subtitle="Put a wrong booth number right, or say that nobody came. The vendor is told what you changed, and can put it back." />
 
-      <PaperList show={show} live={live} />
+      <PaperList show={show} live={live} off={off} />
       <p className="mb-4"><Link href={`${base}/slips?what=hall`} className={LINK}>Print the plan, and who is where</Link></p>
       {desk.tables.length === 0 ? <EmptyState title="No vendor has signed up yet" action={show.called_off ? <Button href={base}>Back to the show</Button> : <Button href={`${base}#invite`}>Invite vendors</Button>}>{show.called_off ? "This show is called off, so nobody can join it now." : "Their tables show here once they do."}</EmptyState> : (
         <Panel title={plural(desk.tables.length, "table")}>
@@ -136,10 +137,7 @@ function Table({ t, base, live, open }: { t: OrganizerTable; base: string; live:
           )}
           <details className="pb-2">
             <summary className="flex min-h-11 w-fit cursor-pointer items-center underline underline-offset-4">Take off this show<span className="sr-only">: {t.name}</span></summary>
-            <ActionForm action={offShowAction.bind(null, t.id, false)} className="rounded-lg border border-line p-3">
-              <p className="mb-3 wrap-anywhere">{t.name}’s table and cards go off every page of this show, and people waiting in its line lose their number. {t.name} reads that you did it. Their cards, holds and messages stay with them. They cannot join again until you let them back, and nobody else can use this name or number until you free it. You can do both here.</p>
-              <SubmitButton variant="danger" pendingLabel="One moment…">Take {t.name} off this show</SubmitButton>
-            </ActionForm>
+            <TakeOff name={t.name} action={offShowAction.bind(null, t.id, false)} />
           </details>
         </details>
       )}
