@@ -1,10 +1,12 @@
 "use client";
 // The page that opens when a page cannot: it draws the address it was opened at from the copy on this phone.
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Logo } from "@/components/Logo";
 import { Button, EmptyState } from "@/components/ui";
-import { onSaved, readMine, readShow, savedShows, syncShow, type Copy } from "@/components/pocket/store";
+import { onSaved, readMine, readShow, savedShows, syncMine, syncShow, type Copy } from "@/components/pocket/store";
 import { agoText, kindInPocket } from "@/lib/pocket/find";
+import { onTicksSent, useTicks } from "@/components/walk/ticks";
+import { withTicks } from "@/lib/pocket/ticks";
 import { KindPage } from "@/components/kids/KindList";
 import type { PocketMine } from "@/lib/pocket/format";
 import { POCKET_PATH, liveUrl } from "@/lib/pocket/names";
@@ -23,6 +25,7 @@ import { KeptTable } from "@/components/trade-night/KeptTable";
 import { keptTable } from "@/components/trade-night/kept";
 import { NotebookView } from "./ToldView";
 import { CopiesView } from "./CopiesView";
+import { OWN_PAGES, OwnView } from "./OwnView";
 import { SavedShows } from "./SavedShows";
 import { SellView } from "./SellView";
 import { CardView, DigView, MapView, ScanView, ShowView, VendorView, WalkView, WayView, type ViewProps } from "./views";
@@ -123,6 +126,11 @@ export function PocketApp() {
     return () => document.removeEventListener("click", click, true);
   }, [here]);
 
+  // What was ticked since the walk was saved.
+  const owner = copy ? loaded!.mine?.owner ?? 0 : 0, { ticks, trouble } = useTicks(owner, here ?? "");
+  const mine = useMemo(() => (copy && loaded!.mine ? withTicks(loaded!.mine, copy.show.map, ticks) : null), [copy, loaded, ticks]);
+  useEffect(() => (owner && slug ? onTicksSent(() => void syncMine(slug, owner)) : undefined), [owner, slug]);
+
   const title = copy ? `${copy.show.show.name} (saved copy)` : "No signal";
   useEffect(() => { document.title = `${title} | ShowSwap`; }, [title]);
 
@@ -147,11 +155,12 @@ export function PocketApp() {
         </div>
       );
     }
+    if (OWN_PAGES.has(url.pathname)) return <OwnView page={url.pathname} />;
     return (
       <div className="page">
         <Logo className="text-xl" />
         <EmptyState className="mt-6 mb-8" title="No signal" action={<Button onClick={() => location.reload()}>Try again</Button>}>
-          {path ? "This show is not saved on this phone yet. Open it once with signal and it is." : /^\/shows\/[^/]+\/sell\/box$/.test(url.pathname) ? "Finding the tables for your box needs it once. Your answers are kept, so try again in a moment. There is no hurry, and nobody has to sell today." : "This page needs a connection. Anything you ticked on a packing list is still on this phone and is sent when you open the list with signal."}
+          {path ? "This show is not saved on this phone yet. Open it once with signal and it is." : /^\/shows\/[^/]+\/sell\/box$/.test(url.pathname) ? "Finding the tables for your box needs it once. Your answers are kept, so try again in a moment. There is no hurry, and nobody has to sell today." : `This page needs a connection.${url.pathname.startsWith("/my-shows/") ? " Anything you ticked on a packing list is still on this phone and is sent when you open the list with signal." : ""}`}
         </EmptyState>
         <h2 className="type-title mb-3 text-xl">On this phone</h2>
         <SavedShows />
@@ -159,7 +168,7 @@ export function PocketApp() {
     );
   }
 
-  const props: ViewProps = { copy: copy.show, mine: loaded.mine, base: here!, query: new URL(live, url).searchParams, from: from ?? (loaded.mine?.start?.kind === "booth" ? loaded.mine.start.label : null), setFrom, go };
+  const props: ViewProps = { copy: copy.show, mine, base: here!, query: new URL(live, url).searchParams, from: from ?? (mine?.start?.kind === "booth" ? mine.start.label : null), setFrom, go };
   const [kind, id, part] = (path?.[2] ?? "").split("/");
   return (
     <>
@@ -178,7 +187,7 @@ export function PocketApp() {
         : kind === "way" ? <WayView {...props} />
         : kind === "kids" && props.query.get("tables") ? <div className="page max-w-2xl!"><KindPage slug={path![1]} tables={kindInPocket(copy.show)} /></div>
         : kind === "scan" ? <ScanView {...props} />
-        : kind === "walk" || kind === "together" ? <WalkView {...props} />
+        : kind === "walk" || kind === "together" ? <WalkView {...props} unsent={ticks.filter((t) => t.unsent).length} trouble={trouble} now={now} />
         : kind === "told" ? <NotebookView {...props} />
         : kind === "kids" ? <div className="page max-w-2xl!"><KidsHunt slug={path![1]} show={copy.show.show.name} welcome={kindInPocket(copy.show)} /></div>
         : kind === "sell" ? <SellView {...props} />
@@ -187,7 +196,7 @@ export function PocketApp() {
         : kind === "cards" && part === "copies" ? <CopiesView key={id} {...props} id={Number(id)} now={now} />
         : kind === "cards" ? <CardView {...props} id={Number(id)} />
         : <ShowView {...props} />}
-      <Say slug={loaded!.slug} parts={SAY_PARTS} live={showPhase(copy.show.show) === "live"} card={said(copy, loaded.mine, kind === "cards" ? Number(id) : 0)} />
+      <Say slug={loaded!.slug} parts={SAY_PARTS} live={showPhase(copy.show.show) === "live"} card={said(copy, mine, kind === "cards" ? Number(id) : 0)} />
       <Across slug={loaded!.slug} parts={PARTS} card={acrossCard(copy, kind === "cards" ? Number(id) : 0)} />
     </>
   );

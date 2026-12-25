@@ -228,9 +228,16 @@ export function unpack(parts: Parts): PocketShow {
 export const MINE_VERSION = 1;
 export interface MineItem { show_card_id: number | null; title: string; ask: string; eta: string; /** Friends at home it is for ("Send your list along"). */ for?: Carried[] }
 export interface MineStop { number: number; show_vendor_id: number; vendor_name: string; booth: string; items: MineItem[]; directions: string[]; path: [number, number][]; /** Why they go back to a booth they have been at. */ back?: string; /** Boxes to dig through there. */ digs?: WalkDig[] }
-/** A person's walk and holds at one show. Private: it has its own address, its own cache and never goes near the public copy. */
+export interface MineDone { show_vendor_id: number; vendor_name: string; booth: string; number: number; /** Ticked on this phone, and nobody has heard of it yet. */ unsent?: true; /** The stop as it was, to put it back. */ stop?: MineStop }
+/** A person's walk, holds and want list at one show. Private: it has its own address, its own cache and never goes near the public copy. */
 export interface PocketMine {
   v: typeof MINE_VERSION;
+  /** When the server said all this, on this phone's clock. The phone writes it down. */
+  savedAt?: number;
+  /** Seen to. Missing in copies from before. */
+  done?: MineDone[];
+  /** What they look for, in their own words. */
+  wants?: { query: string; detail: string }[];
   /** Whose it is. A phone only keeps it for the person who is signed in. */
   owner: number;
   start: { kind: "entrance" | "booth"; label: string; at: { x: number; y: number } } | null;

@@ -32,3 +32,10 @@ export function liveUrl(at: { pathname: string; search: string }): string {
   asked.delete("saved");
   return `${at.pathname}${asked.size ? `?${asked}` : ""}`;
 }
+
+/** "Done here" and its like on a walk, tapped where there was no signal. `at`: when, or when the server heard of it. "next" is none of
+ *  theirs: the live page has just sent them to this booth. */
+export type TickSay = "done" | "skip" | "reopen" | "next";
+export interface Tick { stop: number; say: TickSay; at: number; unsent?: boolean }
+/** A tick is about today's walk. */
+export const TICK_FOR_MS = 12 * 3600_000;

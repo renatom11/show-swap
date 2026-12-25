@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
-import { askToBring, tellOfAnother, withdrawSightingAsks } from "@/lib/data";
+import { askToBring, tellOfAnother, withdrawSightingAsks, once } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 import { toId, type FormState } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 
@@ -10,7 +11,7 @@ async function act(slug: string, work: (userId: number) => void): Promise<FormSt
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message };
   try {
-    work(user.id);
+    once(user.id, await tapId(), () => work(user.id));
   } catch (e) {
     return { error: failure(e).message };
   }

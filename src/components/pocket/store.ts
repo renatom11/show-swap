@@ -8,6 +8,7 @@ import { dropDigOfOthers } from "@/components/dig/kept";
 import { dropQuickOfOthers } from "@/components/quick/kept";
 import { dropSellOfOthers } from "@/components/sell/kept";
 import { dropToldOfOthers } from "@/components/told/kept";
+import { dropTicksOfOthers } from "@/components/walk/ticks";
 import { showPhase } from "@/lib/format";
 import { MINE_VERSION, applyUpdate, unpack, type Parts, type PocketMine, type PocketShow, type PocketUpdate } from "@/lib/pocket/format";
 import { AGE_HEADER, CACHE_PREFIX, MINE_CACHE, SHOWS_CACHE, mineUrl, showUrl } from "@/lib/pocket/names";
@@ -120,7 +121,7 @@ export async function readMine(slug: string): Promise<PocketMine | null> {
 /** Save the walk and holds of `who`, the person this page was made for. */
 export async function syncMine(slug: string, who: number): Promise<void> {
   if (!available()) return;
-  const mine = session;
+  const mine = session, asked = Date.now();
   try {
     const res = await fetch(mineUrl(slug), { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (res.status === 401) return await forgetMine();
@@ -129,7 +130,7 @@ export async function syncMine(slug: string, who: number): Promise<void> {
     // Somebody else has signed in from another tab: this page is out of date, and so is what it knows.
     if (body.owner !== who) return await forgetMine();
     if (session !== mine) return;
-    await (await caches.open(MINE_CACHE)).put(mineUrl(slug), json(body));
+    await (await caches.open(MINE_CACHE)).put(mineUrl(slug), json({ ...body, savedAt: asked } satisfies PocketMine));
     if (session !== mine) await caches.delete(MINE_CACHE);
     else news.dispatchEvent(new Event("saved"));
   } catch {
@@ -137,9 +138,20 @@ export async function syncMine(slug: string, who: number): Promise<void> {
   }
 }
 
+/** What this phone keeps of its owner at every show, for the pages that belong to no show. */
+export async function readAllMine(): Promise<{ copy: Copy; mine: PocketMine }[]> {
+  const out: { copy: Copy; mine: PocketMine }[] = [];
+  for (const { show } of await savedShows()) {
+    const [copy, mine] = await Promise.all([readShow(show.slug), readMine(show.slug)]);
+    if (copy && mine) out.push({ copy, mine });
+  }
+  return out;
+}
+
 /** Sign-out. */
 export async function forgetMine(): Promise<void> {
   session++;
+  dropTicksOfOthers(null);
   dropTableOfOthers(null);
   dropSellOfOthers(null);
   dropQuickOfOthers(null);
@@ -152,6 +164,7 @@ export async function forgetMine(): Promise<void> {
 /** Leave only what belongs to `who` (null: nobody is signed in), and drop shows that are over. */
 export async function tidy(who: number | null): Promise<void> {
   dropToldOfOthers(who);
+  dropTicksOfOthers(who);
   dropTableOfOthers(who);
   dropSellOfOthers(who);
   dropQuickOfOthers(who);

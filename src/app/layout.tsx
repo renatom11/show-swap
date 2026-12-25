@@ -7,6 +7,7 @@ import { Aloud } from "@/components/aloud";
 import { PocketGuard } from "@/components/pocket/PocketGuard";
 import { GoingBar } from "@/components/GoingBar";
 import { LineStrip } from "@/components/line/LineStrip";
+import { SignalStrip } from "@/components/signal/SignalStrip";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { StoryStrip } from "@/components/story/StoryStrip";
@@ -81,6 +82,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         </main>
         {told && <Suspense><StoryStrip {...told} foot /></Suspense>}
         {!shell && <SiteFooter />}
+        {!shell && <SignalStrip who={user?.id ?? null} />}
       </body>
     </html>
   );

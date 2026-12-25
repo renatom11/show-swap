@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { toId, type FormState } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
-import { blockPerson, mySaid, report, tellOrganizerToo, unblockPerson, type ReportKind } from "@/lib/data";
+import { blockPerson, mySaid, report, tellOrganizerToo, unblockPerson, type ReportKind, once } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 
 async function run(work: (userId: number) => string, form?: FormData): Promise<FormState> {
   const values = form && typedValues(form);
@@ -13,7 +14,7 @@ async function run(work: (userId: number) => string, form?: FormData): Promise<F
   if (!user) return { error: SIGNED_OUT.message, values };
   let done: string;
   try {
-    done = work(user.id);
+    done = once(user.id, await tapId(), () => work(user.id));
   } catch (e) {
     return { error: failure(e).message, values };
   }

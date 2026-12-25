@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { tapId } from "@/lib/tap";
 import {
-  LOCATIONS, ValidationError, createList, deleteList, getList, getShow, removeCardsFromList, renameList,
+  LOCATIONS, ValidationError, createList, once, deleteList, getList, getShow, removeCardsFromList, renameList,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { addUnlessMissing, noticeParam } from "../../_lib/missing";
@@ -17,7 +18,7 @@ export async function createListAction(_prev: FormState, form: FormData): Promis
   if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   let id: number;
   try {
-    id = createList(user.id, str(form.get("name"), 80)).id;
+    id = once(user.id, await tapId(), () => createList(user.id, str(form.get("name"), 80)).id);
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }

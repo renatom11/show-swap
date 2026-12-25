@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { dropKept, keepRound } from "@/app/_lib/taste";
 import { getCurrentUser } from "@/lib/auth";
-import { WANT_FORMS, addManyToWalk, checkRound, createWant, forgetAnswer, forgetTaste, getShow, saveRound, type AnswerRef } from "@/lib/data";
+import { WANT_FORMS, addManyToWalk, checkRound, createWant, forgetAnswer, forgetTaste, getShow, saveRound, type AnswerRef, once } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 import { LONGEST } from "@/lib/taste";
 import { oneOf, toId, toIds, type ActionResult, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure } from "../../../cards/_lib/server";
@@ -36,7 +37,7 @@ export async function acceptWantAction(query: string, form: string): Promise<For
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message };
   try {
-    createWant(user.id, { query: String(query).slice(0, 200), form: oneOf(form, WANT_FORMS) });
+    once(user.id, await tapId(), () => { createWant(user.id, { query: String(query).slice(0, 200), form: oneOf(form, WANT_FORMS) }); });
   } catch (e) {
     return { error: failure(e).message };
   }

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { ValidationError, addFromLine, askLent, dropLent, getShow, gotLent, lendCards, lentThread, offerLent, openLent, returnLent } from "@/lib/data";
+import { ValidationError, addFromLine, askLent, dropLent, getShow, gotLent, lendCards, lentThread, offerLent, openLent, returnLent, once } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 import { refreshPricesLater } from "../../../_lib/prices";
 import { toId, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str } from "../../../cards/_lib/server";
@@ -45,7 +46,7 @@ export async function addLentCardAction(showId: number, line: string): Promise<{
   try {
     const show = getShow(toId(showId) ?? 0);
     if (!show) throw new ValidationError("That show is no longer listed");
-    const card = addFromLine(user.id, show.id, typeof line === "string" ? line.slice(0, 200) : "");
+    const card = once(user.id, await tapId(), () => ({ id: addFromLine(user.id, show.id, typeof line === "string" ? line.slice(0, 200) : "").id }));
     refreshPricesLater([card.id]);
     revalidatePath(`/shows/${show.slug}/lent`);
     revalidatePath("/cards");

@@ -39,6 +39,7 @@ import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf } from "@/lib/told/from";
 import type { Show } from "@/lib/types";
 import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
+import { WalkOn } from "@/components/walk/ticks";
 import { RememberWalk, ScrollToStop } from "./RememberWalk";
 import { WalkMap } from "./WalkMap";
 
@@ -221,6 +222,7 @@ export default async function WalkPage({ params }: Props) {
       <Rest walk={walk} show={show} live={live} />
       <ToldLink who={user.id} slug={show.slug} className="mt-4" />
       {eyes && <LookerSwitch showId={show.id} on={eyes.on} />}
+      <WalkOn who={user.id} base={`/shows/${show.slug}`} next={current?.show_vendor_id ?? 0} />
       <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} route={stops.map((s) => `${s.show_vendor_id}${s.away ? `-${s.away.until}` : ""}`).join()} />
       {current && live && <ScrollToStop stop={current.show_vendor_id} />}
       <AutoRefresh everyMs={60_000} />
@@ -332,6 +334,7 @@ function CurrentStop({ who, told, say, stop, show, live, canSkip, eyes, away }: 
       {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
       {live && (
         <ActionForm action={act} className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:bottom-0 md:p-4">
+          <input type="hidden" name="tick" value={stop.show_vendor_id} />
           <div className="flex flex-wrap items-center gap-2">
             <SubmitButton name="op" value="done" size="lg" className="min-w-0 flex-1 basis-40 px-3!" pendingLabel="Finding the next one…">{canSkip ? "Done here, next stop" : "Done here"}</SubmitButton>
             {canSkip && <SubmitButton name="op" value="skip" variant="ghost" size="lg" className="shrink-0 px-3! text-base!">Skip for now</SubmitButton>}
@@ -465,6 +468,7 @@ function Rest({ walk, show, live }: { walk: Walk; show: Show; live: boolean }) {
                 </div>
                 {live && (
                   <ActionForm action={walkStopAction.bind(null, show.id, d.show_vendor_id)} className="shrink-0">
+                    <input type="hidden" name="tick" value={d.show_vendor_id} />
                     <SubmitButton name="op" value="reopen" variant="ghost" size="sm" className="-mr-3">Put back<span className="sr-only"> booth {d.booth}, {d.vendor_name}</span></SubmitButton>
                   </ActionForm>
                 )}

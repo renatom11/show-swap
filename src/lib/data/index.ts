@@ -135,3 +135,4 @@ export {
 } from "./guess";
 export { besideAt, besideKind, besidePicks, besideSubject, hasSlabs, subjectWords, type Beside, type BesideTable, type Pick, type Subject } from "./beside";
 export { FRESH_MINUTES, boardAnswer, boardOf } from "./board";
+export { heardTap, once, tapState, type TapState } from "./once";

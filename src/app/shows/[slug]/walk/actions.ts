@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
+import { tapId } from "@/lib/tap";
 import {
-  addToWalk, dismissGone, finishStop, getCaseEntry, getShow, rememberWalk, removeFromWalk, reopenStop, restartWalk, setWalkHere, skipStop,
+  addToWalk, dismissGone, finishStop, getCaseEntry, getShow, once, rememberWalk, removeFromWalk, reopenStop, restartWalk, setWalkHere, skipStop,
 } from "@/lib/data";
 import { toId, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../cards/_lib/server";
@@ -14,7 +15,7 @@ async function run(showId: number, form: FormData, act: (userId: number) => void
   const show = getShow(toId(showId) ?? 0);
   if (!show) return { error: "That show is no longer listed" };
   try {
-    act(user.id);
+    once(user.id, await tapId(), () => { act(user.id); });
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }

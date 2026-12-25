@@ -6,7 +6,8 @@ import type { FormState } from "@/app/cards/_lib/options";
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
-import { askEyes, cancelEyes, passEyes, setCardEyes, setCaseEyes, setLooker, takeEyes, thankEyes } from "@/lib/data";
+import { tapId } from "@/lib/tap";
+import { askEyes, cancelEyes, once, passEyes, setCardEyes, setCaseEyes, setLooker, takeEyes, thankEyes } from "@/lib/data";
 
 /** Signs in, does it, and turns what went wrong into a message. The data layer checks who may do what. */
 async function run(work: (userId: number) => void, form?: FormData): Promise<FormState> {
@@ -25,8 +26,9 @@ async function run(work: (userId: number) => void, form?: FormData): Promise<For
 
 export async function askEyesAction(showCardId: number, _prev: FormState, form: FormData): Promise<FormState> {
   let id = 0;
+  const tap = await tapId();
   const out = await run((me) => {
-    id = askEyes(me, toId(showCardId) ?? 0, { items: form.getAll("item").map((i) => str(i as FormDataEntryValue, 20)), question: str(form.get("question"), 500) });
+    id = once(me, tap, () => askEyes(me, toId(showCardId) ?? 0, { items: form.getAll("item").map((i) => str(i as FormDataEntryValue, 20)), question: str(form.get("question"), 500) }));
   }, form);
   if (id) redirect(`/eyes/${id}`);
   return out;

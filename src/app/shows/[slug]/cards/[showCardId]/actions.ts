@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser } from "@/lib/auth";
-import { getCaseEntry, getMyOpenReservation, getShow, requestReservation } from "@/lib/data";
+import { getCaseEntry, getMyOpenReservation, getShow, once, requestReservation } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH } from "./limits";
 import { showIsOver } from "./show-over";
 
@@ -34,9 +35,14 @@ export async function reserveCard(prev: ReserveState, formData: FormData): Promi
   if (showIsOver(show)) return { ...typed, error: "This show has ended" };
   if (eta.length > MAX_ETA_LENGTH) return { ...typed, etaError: `Keep this under ${MAX_ETA_LENGTH} characters` };
   if (note.length > MAX_NOTE_LENGTH) return { ...typed, noteError: `Keep this under ${MAX_NOTE_LENGTH} characters` };
-  const had = getMyOpenReservation(user.id, entry.show_card_id) !== null;
+  let had: boolean;
+  const tap = await tapId();
   try {
-    requestReservation(user.id, entry.show_card_id, note, eta);
+    had = once(user.id, tap, () => {
+      const open = getMyOpenReservation(user.id, entry.show_card_id) !== null;
+      requestReservation(user.id, entry.show_card_id, note, eta);
+      return open;
+    });
   } catch (err) {
     return { ...typed, error: errorMessage(err) };
   }

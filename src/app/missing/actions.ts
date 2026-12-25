@@ -7,8 +7,9 @@ import { toId, type FormState } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  addCardsToCase, disputeMissing, foundMissing, getShowBySlug, readMissing, renewMissing, saveMissingPhoto, saveMissingPolice, startMissing, writeToMissingOwner,
+  addCardsToCase, disputeMissing, foundMissing, getShowBySlug, readMissing, renewMissing, saveMissingPhoto, saveMissingPolice, startMissing, writeToMissingOwner, once,
 } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 
 /** Does the work as whoever is signed in. `to`: where to go when it worked. */
 async function run(work: (userId: number) => string | void, form?: FormData, done = "Saved."): Promise<FormState> {
@@ -17,7 +18,7 @@ async function run(work: (userId: number) => string | void, form?: FormData, don
   if (!user) return { error: SIGNED_OUT.message, values };
   let to: string | void;
   try {
-    to = work(user.id);
+    to = once(user.id, await tapId(), () => work(user.id));
   } catch (e) {
     return { error: failure(e).message, values };
   }

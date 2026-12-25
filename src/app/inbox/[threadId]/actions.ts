@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser } from "@/lib/auth";
-import { NotAllowedError, putInNote, sendMessage } from "@/lib/data";
+import { NotAllowedError, once, putInNote, sendMessage } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 
 export interface SendState {
   error?: string;
@@ -15,9 +16,9 @@ export async function sendReply(_prev: SendState, formData: FormData): Promise<S
   const threadId = parseId(formData.get("threadId"));
   if (threadId === null) return { error: "Conversation not found" };
   const user = await requireUser(`/inbox/${threadId}`);
-  const body = formText(formData, "body");
+  const body = formText(formData, "body"), tap = await tapId();
   try {
-    sendMessage(user.id, threadId, body);
+    once(user.id, tap, () => sendMessage(user.id, threadId, body).id);
   } catch (err) {
     // Same answer as for a thread that does not exist.
     return { body, error: err instanceof NotAllowedError ? "Conversation not found" : errorMessage(err) };

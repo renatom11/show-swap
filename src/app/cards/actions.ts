@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { tapId } from "@/lib/tap";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, noticesForCards, settleNotes, updateCard, whyNothingChecked, type CardInput,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, once, noticesForCards, settleNotes, updateCard, whyNothingChecked, type CardInput,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -203,7 +204,7 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
   let card: Card;
   try {
     const input = readCard(form);
-    card = cardId === null ? createCard(user.id, input) : updateCard(user.id, toId(cardId) ?? 0, input);
+    card = cardId === null ? once(user.id, await tapId(), () => createCard(user.id, input)) : updateCard(user.id, toId(cardId) ?? 0, input);
     // New details can change what the sources say the card goes for.
     refreshPricesLater([card.id], true);
   } catch (e) {

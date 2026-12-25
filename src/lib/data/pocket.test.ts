@@ -5,7 +5,7 @@ import { boothCounts, searchPocket } from "@/lib/pocket/find";
 import { applyUpdate, readToken, unpack, type Parts, type PocketUpdate } from "@/lib/pocket/format";
 import type { CardLocation, Intent, Show, ShowCardStatus, User } from "@/lib/types";
 import {
-  POCKET_FRESH_MS, addCardsToCase, addToWalk, bulkSetIntent, createShow, forgetPocket, getCase, getShowMap, isPocketable, makeLot, pocketMine, pocketUpdate, registerForShow, removeFromCase,
+  POCKET_FRESH_MS, addCardsToCase, addToWalk, bulkSetIntent, createShow, createWant, finishStop, forgetPocket, getCase, getShowMap, isPocketable, makeLot, pocketMine, pocketUpdate, registerForShow, removeFromCase,
   requestReservation, saveImport, saveShowMap, searchShow, searchShowBooths, setLocation, setStatus, todayPath, updateRegistration,
 } from "./index";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -231,7 +231,13 @@ describe("one person's own part", () => {
     expect(mine.stops).toHaveLength(1);
     expect(mine.stops[0].items.map((i) => i.show_card_id).sort()).toEqual([celebi.show_card_id, lugia.show_card_id].sort());
     expect(mine.holds).toEqual([{ show_card_id: lugia.show_card_id, confirmed: false, eta: "Saturday" }]);
-    expect(pocketMine(rival.id, show.slug, new Date(T0))).toMatchObject({ owner: rival.id, stops: [], holds: [] });
+    expect(pocketMine(rival.id, show.slug, new Date(T0))).toMatchObject({ owner: rival.id, stops: [], holds: [], wants: [], done: [] });
+    // What they look for and where they have been, for the pages without signal: theirs only.
+    createWant(fan.id, { query: "mew", min_grade: 8 });
+    finishStop(fan.id, show.id, mine.stops[0].show_vendor_id, new Date(T0));
+    const { show_vendor_id, vendor_name, booth, number } = mine.stops[0];
+    expect(pocketMine(fan.id, show.slug, new Date(T0))).toMatchObject({ stops: [], wants: [{ query: "mew", detail: "Graded 8 or better" }], done: [{ show_vendor_id, vendor_name, booth, number }] });
+    expect(pocketMine(rival.id, show.slug, new Date(T0))).toMatchObject({ wants: [], done: [] });
     expect(pocketMine(fan.id, show.slug, "2026-07-01")).toBeNull();
   });
 
