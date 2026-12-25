@@ -4,7 +4,9 @@
 import Papa from "papaparse";
 import { ALIASES, exactHeadings, isCostHeader, isPriceHeader, normalizeHeader } from "./columns";
 import { isTitle } from "./index";
-import { certInNote, gradeFromTitle, parseCondition, parseGrade, parseYear, splitTitle } from "./normalize";
+import { conditionCode } from "@/lib/shape";
+import { readWhole } from "@/lib/tables/card";
+import { certInNote, parseCondition, parseGrade, parseYear } from "./normalize";
 
 export interface PlainList {
   /** The same list as a CSV. Line n of the list is row n + 1. */
@@ -15,7 +17,7 @@ export interface PlainList {
   prices: number;
 }
 
-const HEADINGS = ["Card Name", "Set", "Card Number", "Year", "Variant", "Condition", "Grade", "Cert Number", "Quantity"];
+const HEADINGS = ["Card Name", "Category", "Set", "Card Number", "Year", "Variant", "Condition", "Grade", "Cert Number", "Quantity"];
 /** Headings that are also what somebody says about one card. */
 const SAID = /^(foil|trade|pc|sold|nfs|for trade|for sale|not for sale|personal collection|market|status|count)$/;
 const WORDS = new Set(Object.values(ALIASES).flat().filter((w) => !SAID.test(w)));
@@ -24,7 +26,6 @@ const isHeading = (cell: string) => { const t = cell.trim(); return t !== "" && 
 const isHeadingRow = (cells: string[]) => cells.length > 1 && (exactHeadings(cells) > 0 || cells.filter(isHeading).length > 1);
 
 const NUMBER = /^#?[a-z]{0,5}\d{1,4}[a-z]?\/[a-z]{0,4}\d{1,4}$|^#\s?[a-z\d-]+$/i;
-const CONDITION = "nm(?:[-/ ]?mt?)?|lp|mp|hp|dmg|near mint|(?:light|moderate|heavi)ly played|damaged";
 const FINISH = /^(non[- ]?holo|holo(foil)?|reverse( holo(foil)?)?|rev holo|foil|1st( ed(ition)?)?|first edition|shadowless|unlimited|promo|alt( art)?|full art|sir|japanese|jp|silver|gold|refractor|rc|rookie)$/i;
 const PRICE = /(?:\b(?:asking|ask|for|at)\s+|@\s*)?(?:[$€£]\s?\d[\d.,]*\s?k?|\b\d[\d.,]*\s?(?:usd|dollars?|bucks)\b)(?:\s*(?:obo|each|ea|firm|mv|market|value|comps?)\b)*/gi;
 const PAID = /\b(paid|cost( me)?|bought( it)? (for|at))\b.*\d.*$/i;
@@ -47,7 +48,7 @@ function cardOf(line: string): { row: string[]; priced: boolean } | null {
   if (n < 1 || !/\p{L}/u.test(s)) return null;
   const { cert } = /\b(psa|bgs|cgc|sgc)\b/i.test(s) ? certInNote(s) : { cert: "" };
   if (cert) s = tidy(s.replace(new RegExp(`(?:\\b(?:cert\\w*|serial|slab)\\b)?[\\s:#.]*${cert}`, "i"), " "));
-  let set = "", number = "", condition = "", variant = "", { grader, grade } = gradeFromTitle(s);
+  let set = "", number = "", condition = "", variant = "", grader = "", grade = "";
   const year = parseYear(s);
   const cells = s.split(/\s*[,;|\t]\s*/).filter(Boolean);
   if (cells.length > 1 && !/^\d{4}\b/.test(cells[0])) {
@@ -56,19 +57,19 @@ function cardOf(line: string): { row: string[]; priced: boolean } | null {
       const g = parseGrade(c);
       if (!number && NUMBER.test(c)) number = c.replace(/^#\s?/, "");
       else if (g.grader && g.grade && c.length < 30) ({ grader, grade } = g);
-      else if (!condition && new RegExp(`^(${CONDITION}|m|mint|ex)$`, "i").test(c)) condition = parseCondition(c);
+      else if (!condition && conditionCode(c)) condition = parseCondition(conditionCode(c));
       else if (/^(19|20)\d\d$/.test(c)) continue; // the year, which is known
-      else if (set || FINISH.test(c)) variant = `${variant} ${c}`.trim();
+      else if (set || FINISH.test(c)) variant = `${variant} ${/^(rc|rookie)$/i.test(c) ? "Rookie" : c}`.trim();
       else set = c;
     }
   } else s = cells.join(" ");
-  if (grade || number || /[#/\d]/.test(s)) { const t = splitTitle(s); s = tidy(t.name); number ||= t.number; }
-  if (!grade && !condition) {
-    const said = new RegExp(`[\\s(]+(${CONDITION})\\)?$`, "i").exec(s);
-    if (said) { condition = parseCondition(said[1]); s = tidy(s.slice(0, said.index)); }
-  }
-  if (n === 1) [n, s] = howMany(s); // "mew 5x lp"
-  return { priced, row: [s, set, number, year ? String(year) : "", variant, condition, `${grader} ${grade}`.trim(), cert, String(n)] };
+  // From here on it is the line that somebody types on the quick table, and read the same.
+  const read = readWhole(s, 300);
+  if (n === 1) [n, s] = howMany(read.name); // "mew 5x lp"
+  else s = read.name;
+  if (read.grade && !grade && !condition) ({ grader, grade } = read);
+  if (!grade) condition ||= read.condition;
+  return { priced, row: [s, read.category, set || read.set_name, number || read.card_number, year ? String(year) : "", [read.variant, variant].filter(Boolean).join(" "), condition, `${grader} ${grade}`.trim(), cert, String(n)] };
 }
 
 /** `loose`: pasted, or a file of plain text. A .csv with commas in it is a table even when it has no headings. Null: this is no plain list. */

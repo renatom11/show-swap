@@ -11,6 +11,8 @@ export interface MarketValue {
   cents: number; source: PriceSource;
   /** "HP": the figure is one for all conditions, and this card is played. */
   not_for?: string;
+  /** Out of the file of an app that is known: whose, and from which day (fileApp in src/lib/pricing/types.ts). */
+  from?: string;
 }
 /** Card id -> headline value; null when no source has one yet. Every id asked for is a key. */
 export type MarketValues = Record<number, MarketValue | null>;
@@ -37,7 +39,7 @@ function valuesUntil(cardIds: readonly number[], known?: Parameters<typeof getQu
   }
   for (const id of ids) {
     const q = headlineQuote(quotes[id] ?? []);
-    out[id] = q ? { cents: q.cents, source: q.source, ...(q.not_for && { not_for: q.not_for }) } : null;
+    out[id] = q ? { cents: q.cents, source: q.source, ...(q.not_for && { not_for: q.not_for }), ...(q.from && { from: q.from }) } : null;
     if (!q) continue;
     days[id] = q.fetched_at.slice(0, 10);
     until = Math.min(until, quoteEnds(q));

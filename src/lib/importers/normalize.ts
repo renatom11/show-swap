@@ -1,4 +1,5 @@
 import { plainText } from "@/lib/plain-text";
+import { LABEL } from "@/lib/shape";
 import type { Intent } from "@/lib/types";
 
 // Value-level parsing shared by every importer. Pure functions, safe on server or client.
@@ -110,9 +111,10 @@ export function gradeQualifier(gradeText: string): string {
   return /(?:^|[\d\s(])(OC|ST|PD|OF|MK|MC|Q)\)?\s*$/.exec(clean(gradeText))?.[1] ?? "";
 }
 
-/** Finds "PSA 10" inside a full card title. Strict, so "Ace 10" style names don't match. */
+const TITLE_GRADE = new RegExp(`\\b(PSA|BGS|BVG|CGC|SGC|CSG)\\s*(?:${LABEL}\\+?\\s+)?(10|[1-9](?:\\.5)?)(?![\\d.])`, "i");
+/** Finds "PSA 10" or "PSA VG-EX 4" inside a full card title. Strict, so "Ace 10" style names don't match. */
 export function gradeFromTitle(title: string): { grader: string; grade: string } {
-  const m = /\b(PSA|BGS|BVG|CGC|SGC|CSG)\s*(?:GEM\s+(?:MT|MINT)\s+)?(10|[1-9](?:\.5)?)(?![\d.])/i.exec(title);
+  const m = TITLE_GRADE.exec(title);
   return m ? { grader: m[1].toUpperCase(), grade: m[2] } : { grader: "", grade: "" };
 }
 
@@ -124,7 +126,8 @@ const CONDITIONS: Record<string, string> = {
 export function parseCondition(value: string): string {
   const s = clean(value).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2"); // ManaBox: near_mint. Dragon Shield: NearMint
   if (UNGRADED.test(s)) return "";
-  return CONDITIONS[s.toLowerCase()] ?? (/^(m|nm|lp|mp|hp|ex)$/i.test(s) ? s.toUpperCase() : s);
+  // One way to write "vg-ex" and "EX/MT". Words such as "Very Good" stay as the file has them: the key of a card is made of its condition.
+  return CONDITIONS[s.toLowerCase()] ?? (/^(m|nm|lp|mp|hp|ex|vg|gd|fr|pr)\+?$/i.test(s) ? s.toUpperCase() : /^(vg)[-/ ](ex)$|^(ex)[-/ ](mt)$/i.test(s) ? s.toUpperCase().replace(/[/ ]/, "-") : s);
 }
 
 export function parseCategory(value: string): string {
@@ -198,7 +201,7 @@ export function splitTitle(title: string): { name: string; number: string } {
   const number = /(?:^|\s)#\s?([a-z\d][a-z\d/-]*)|(?:^|\s)([a-z]{0,4}\d{1,3}\/[a-z]{0,4}\d{1,3})(?=\s|$)/i.exec(title);
   const { grader, grade } = gradeFromTitle(title);
   const name = title.replace(number?.[0] ?? "", " ")
-    .replace(grader && grade ? new RegExp(`\\b${grader}\\s*(?:GEM\\s+(?:MT|MINT)\\s+)?${grade.replace(".", "\\.")}(?![\\d.])`, "i") : "", " ")
+    .replace(grader && grade ? TITLE_GRADE : "", " ")
     .replace(/^\s*(18[89]\d|19\d\d|20\d\d)(-\d\d(\d\d)?)?\s+(?=\S)/, " ").replace(/\s+/g, " ").trim();
   return { name: name || title, number: number?.[1] ?? number?.[2] ?? "" };
 }

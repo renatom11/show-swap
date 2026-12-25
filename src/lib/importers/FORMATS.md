@@ -25,4 +25,4 @@ says so: do not fill a gap with a guess. Order of the columns does not matter to
 | Alt, Beckett, Pokellector | No export found | support.alt.xyz 9213547, forum posts | None |
 
 Traps in the real files: PriceCharting counts in pennies and its condition is always "Normal wear"; TCGplayer's "Price" is for all the
-copies together; TCG Collector's "region" is a language, not a category; Collectr's market price can have four decimals.
+copies together; TCG Collector's "region" is a language, not a category; Collectr's market price can have four decimals, and its heading says the day.

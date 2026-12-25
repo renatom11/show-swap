@@ -7,6 +7,7 @@ import { cardSetLine } from "@/components/format";
 import { printingOf, type PrintedCard } from "@/lib/best/printing";
 import { normalizeText } from "@/lib/db/text";
 import type { PriceQuote } from "@/lib/pricing/types";
+import { sameCondition } from "@/lib/shape";
 import { askedFor } from "@/lib/search/spoken";
 import { readLine } from "@/lib/tables/line";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
@@ -17,7 +18,7 @@ export const isSaid = (s: Shape) => Boolean(s.grade || s.condition);
 export const isSlab = (s: Shape) => Boolean(s.grader.trim() || s.grade.trim());
 /** "PSA 9", "LP", "" while nobody has said. */
 export const shapeWord = (s: Shape) => (isSlab(s) ? `${s.grader} ${s.grade}`.trim() : s.condition.trim());
-const sameShape = (a: Shape, b: Shape) => normalizeText(shapeWord(a)) === normalizeText(shapeWord(b));
+const sameShape = (a: Shape, b: Shape) => normalizeText(shapeWord(a)) === normalizeText(shapeWord(b)) || (!isSlab(a) && !isSlab(b) && sameCondition(a.condition, b.condition));
 
 /** A card in a case here, from the database or from the phone's copy. */
 export type HallCard = PrintedCard & { show_card_id: number; show_vendor_id: number; vendor_name: string; booth: string; status: ShowCardStatus; location: CardLocation; intent: Intent };

@@ -1,5 +1,6 @@
 // What the words on one card mean, for somebody who does not collect, and where a grader lets anybody check a number. Only what is on that
 // card: no page has a dictionary.
+import { conditionCode } from "@/lib/shape";
 import { INTENT_LABEL, type Card } from "@/lib/types";
 
 type Worded = Pick<Card, "category" | "set_name" | "variant" | "condition" | "grader" | "grade" | "cert_number" | "intent">;
@@ -7,6 +8,7 @@ export interface Word { word: string; means: string }
 
 const RAW = " It has no slab, so this is how the vendor sees it: look for yourself.";
 const CONDITIONS: Record<string, string> = {
+  "EX-MT": "Excellent to Mint: hardly any wear.", "VG-EX": "Very Good to Excellent: some wear, and still a nice card.", GD: "Good: a lot of wear, in spite of the name.", FR: "Fair: heavy wear, such as creases and rounded corners.", PR: "Poor: worn out, torn or written on.",
   M: "Mint: as if it had just come out of the pack.", NM: "Near Mint: looks almost new.", EX: "Excellent: a little wear if you look closely.", LP: "Lightly Played: small marks, such as light wear on the edges.",
   VG: "Very Good: wear you can see, in spite of the name.", MP: "Moderately Played: wear you can see at once.", HP: "Heavily Played: a lot of wear, such as creases or worn corners.", DMG: "Damaged: bent, torn, wet or written on.",
 };
@@ -31,7 +33,7 @@ const outOfTen = (grade: string): string => {
 };
 
 export function wordsOn(c: Worded): Word[] {
-  const out: Word[] = [], text = `${c.variant} ${c.set_name}`, condition = c.condition.trim().toUpperCase();
+  const out: Word[] = [], text = `${c.variant} ${c.set_name}`, condition = conditionCode(c.condition);
   if (c.grader) {
     out.push({ word: `${c.grader} ${c.grade}`.trim(), means: `${GRADERS[c.grader] ?? c.grader} is a company that looks at cards, gives them a grade and seals them in hard plastic, called a slab. ${outOfTen(c.grade)}`.trim() });
     if (c.cert_number) out.push({ word: "Cert number", means: "The number on the label of the slab. The company that graded it can tell which card belongs to it." });

@@ -1,11 +1,13 @@
 // A card that was written down in one go, "gengar vmax alt fusion strike lp" or "charizard ex 199/165", read as the search reads it:
 // nicknames, set abbreviations, names in other languages and slips of the thumb. For cards in My cards that have a name and nothing else,
 // and for lines on a selling list. Server only: the tables of names are big.
+import { isSport } from "@/lib/boxes/sets";
 import { norm } from "@/lib/pricing/cardtext";
 import { edits } from "@/lib/search/edits";
 import { properWords } from "@/lib/search/meaning";
 import { speciesNames, standing } from "@/lib/search/names";
 import { MISSPELLED } from "@/lib/search/words";
+import { MAKERS, readLine } from "@/lib/tables/line";
 import { BIG_ERA, kindsOf, thingOfLine, type KindOf, type Thing } from "./kinds";
 
 /** "199/165": sets since Sun & Moon by the number they count to. A name is one set; "sv" is an era; "new" is several eras. */
@@ -34,8 +36,12 @@ function spelled(w: string): string {
   const near = [...species()].filter((s) => s[0] === w[0] && Math.abs(s.length - w.length) < 2 && edits(w, s, 1) <= 1);
   return near.length === 1 ? near[0] : w;
 }
-/** Without what a search would not find on the card: its condition and its grade. */
-export const cardWords = (said: string) => properWords(norm(said).replace(NOT_THE_CARD, " ").split(" ").filter(Boolean).map(spelled)).join(" ");
+/** Without what a search would not find on the card: its condition and its grade, as they are read on the quick table. */
+export function cardWords(said: string): string {
+  const r = readLine(said, 300);
+  if (r.condition || r.grade) said = [r.year, r.name, r.card_number].filter(Boolean).join(" ");
+  return properWords(norm(said).replace(NOT_THE_CARD, " ").split(" ").filter(Boolean).map(spelled)).join(" ");
+}
 
 const unclear = (k: Pick<KindOf, "kinds">) => !k.kinds.length || k.kinds[0] === "pokemon";
 /** A thing that does not say enough, with what its words mean. `hall`: what cards at the show with those words are, when they are all one kind. */
@@ -56,8 +62,9 @@ export function readTyped(t: Thing, said: string, hall: (words: string) => KindO
     if (year && year !== 2003) return took({ ...k, kinds: [`pokemon:${year < 2003 ? "old" : year < 2017 ? "mid" : "new"}`], year });
     return took(hall(words) ?? k);
   }
-  const k = hall(words);
-  return k ? took(k) : t;
+  const k = hall(words), found = k ? took(k) : t;
+  // "1957 Topps Unitas": whatever the sport is, it is old, and "Vintage sports, before 1980" is for it.
+  return found.year && found.year < 1980 && !found.kinds.includes("sport:old") && MAKERS.test(said) && (!k || isSport(k.kinds[0])) ? { ...found, kinds: [...found.kinds, "sport:old"], era: "old" } : found;
 }
 /** Somebody has to say what it is, or at least from which years. */
 export const isUnclear = (t: Thing) => unclear(t);

@@ -52,3 +52,5 @@ for (const [town, names] of Object.entries(LIST)) for (const n of names.split("|
 export function townsOf(who: string): readonly string[] {
   return byPlayer.get(who) ?? [];
 }
+/** Every player in the list who has this word as a name, by norm(): for "Clemente", typed by somebody who knows which one (src/lib/data/surname.ts). */
+export const playersCalled = (word: string): string[] => [...byPlayer.keys()].filter((who) => who.split(" ").includes(word));

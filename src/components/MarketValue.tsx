@@ -1,12 +1,13 @@
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
-import { PRICE_SOURCE_LABEL, type PriceSource } from "@/lib/pricing/types";
+import { NOT_CHECKED, PRICE_SOURCE_LABEL, fileApp, fileFigure, type PriceSource } from "@/lib/pricing/types";
 
 /** What a card is going for and who says so. Structurally the same as MarketValue in @/lib/data. */
 export interface MarketValueData {
   cents: number; source: PriceSource;
   /** "HP": the source has one figure for every condition, and this card is played. */
   not_for?: string;
+  from?: string;
 }
 
 export interface MarketValueProps {
@@ -29,6 +30,8 @@ const NONE = "No market value yet";
 export function MarketValue({ value, layout = "strip", className }: MarketValueProps) {
   const source = value ? PRICE_SOURCE_LABEL[value.source] : "";
   // What the seller's app said is not what the market says, and a figure for good copies says nothing about a played one: both stand there.
+  // An app that is known by its file is named, never as if it were asked just now.
+  const file = value ? fileApp(value.from) : null;
   const own = value?.source === "import", unfit = value?.not_for && `Not for this condition (${value.not_for})`;
   if (layout === "stack") {
     return (
@@ -36,7 +39,7 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
         {value ? (
           <>
             <span className="type-number text-lg leading-6">{formatPrice(value.cents)}</span>
-            <span className="text-[0.6875rem] leading-4 text-muted">{own ? "From" : "Market ·"} <b className="font-bold">{source}</b></span>
+            <span className="text-[0.6875rem] leading-4 text-muted">{file ? <><b className="font-bold">{file.app}</b>, from the vendor’s file</> : <>{own ? "From" : "Market ·"} <b className="font-bold">{source}</b></>}</span>
             {unfit && <span className="text-[0.6875rem] leading-4 font-bold">{unfit}</span>}
           </>
         ) : (
@@ -51,7 +54,7 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
         {value ? (
           <>
             <span className="type-number text-base leading-6">{formatPrice(value.cents)}</span>
-            <span className="text-[0.6875rem] leading-4 text-muted">{source}{value.not_for && `, not for ${value.not_for}`}</span>
+            <span className="text-[0.6875rem] leading-4 text-muted">{file ? `${file.app}, from the vendor’s file` : source}{value.not_for && `, not for ${value.not_for}`}</span>
           </>
         ) : (
           <span className="text-[0.6875rem] leading-6 text-muted">{NONE}</span>
@@ -62,11 +65,11 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
   if (layout === "block") {
     return (
       <p className={cx("inline-flex max-w-full flex-col rounded-lg border border-line bg-sunken px-[min(1rem,3vw)] py-3", className)}>
-        <span className="text-sm font-bold text-muted">{own ? "Value in the vendor’s own file" : "Market value"}</span>
+        <span className="text-sm font-bold text-muted">{file ? fileFigure(file) : own ? "Value in the vendor’s own file" : "Market value"}</span>
         {value ? (
           <>
             <span className="type-number text-[min(2.25rem,11vw)] leading-[1.22]">{formatPrice(value.cents)}</span>
-            <span className="text-sm text-muted">{own ? "Nobody checked it, age unknown" : <>from <b className="font-bold text-ink">{source}</b></>}</span>
+            <span className="text-sm text-muted">{file ? NOT_CHECKED : own ? "Nobody checked it, age unknown" : <>from <b className="font-bold text-ink">{source}</b></>}</span>
             {unfit && <span className="text-sm font-bold">{unfit}</span>}
           </>
         ) : (
@@ -81,8 +84,8 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
         <>
           <span className="type-number text-xl leading-7">{formatPrice(value.cents)}</span>
           <span className="flex flex-col text-[0.6875rem] leading-[0.875rem] text-muted">
-            <span>{own ? "Value in the" : "Market value"}</span>
-            <b className="font-bold text-ink">{own ? "vendor’s own file" : source}</b>
+            <span>{file ? <><b className="font-bold text-ink">{file.app}</b>, from</> : own ? "Value in the" : "Market value"}</span>
+            {file ? <span>the vendor’s file</span> : <b className="font-bold text-ink">{own ? "vendor’s own file" : source}</b>}
           </span>
           {unfit && <b className="basis-full text-[0.6875rem] leading-[0.875rem]">{unfit}</b>}
         </>

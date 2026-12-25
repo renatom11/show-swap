@@ -4,11 +4,17 @@ import { getDb } from "@/lib/db";
 import type { ShowInput } from "./shows";
 import type { Show, User } from "@/lib/types";
 import {
-  BoothTakenError, addCardsToCase, assertBoothFree, boothHolder, createCard, createShow, createWant, deleteCard, getCard, getRegistration, getShow, getVendor, hallOf, knockKinds, leaveShow, listMyCards, listNotifications, myBuying, openQuickTable, quickView,
+  BoothTakenError, addCardsToCase, assertBoothFree, boothHolder, createCard, createShow, createWant, deleteCard, getCard, getRegistration, getShow, getVendor, hallOf, knockKinds, leaveShow, listMyCards, listNotifications, buyingRead, addToSell, myBuying, openQuickTable, quickView, sellPlan, updateCard,
   recordAsk, recordTableAsk, registerForShow, removeFromCase, requestReservation, saveQuick, saveQuickBuying, saveShowMap, searchShow, setPartial, setStatus, updateShow, wishedHere,
 } from "./index";
 import { freshDb, makeNewcomer, makeUser } from "./testkit";
 import { showToday } from "@/lib/format";
+import { importCsv } from "@/lib/importers";
+import { plainList } from "@/lib/importers/plain-list";
+import type { Buying } from "@/lib/sell/kinds";
+import { readWhole } from "@/lib/tables/card";
+import { withName } from "@/lib/tables/line";
+import { buyingFromLine } from "./quick";
 
 let org: User, me: User, them: User, show: Show;
 const TZ = "America/Detroit", today = () => showToday(TZ), day = (n: number) => new Date(Date.parse(`${today()}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -118,7 +124,7 @@ describe("ten cards", () => {
   it("are one card each, however often a line is sent", () => {
     const lines = [line("1", "lugia neo genesis"), line("2", "lugia neo genesis"), line("3", "1986 fleer jordan")];
     save(...lines); save(...lines); save(lines[1]);
-    expect(mine()).toEqual(["Fleer Jordan", "Lugia|Neo Genesis", "Lugia|Neo Genesis"]);
+    expect(mine()).toEqual(["Jordan|Fleer", "Lugia|Neo Genesis", "Lugia|Neo Genesis"]);
     expect(listMyCards(me.id)).toHaveLength(3);
   });
   it("change with the line, and go when it goes, also when it says so twice", () => {
@@ -238,5 +244,74 @@ describe("around it", () => {
     save(line("1", "lugia", { condition: "NM" })); knockKinds(show);
     expect(spy.mock.calls.filter(([sql]) => /FROM show_asks WHERE show_id = \? ORDER BY asked_at/.test(sql))).toHaveLength(0);
     spy.mockRestore();
+  });
+});
+
+describe("one reading of a typed line", () => {
+  const typed = (text: string, o: object = {}) => { const r = saveQuick(me.id, show.id, [line("1", text, o)]); return { who: r.lines["line-1"].who, card: listMyCards(me.id)[0] }; };
+  const greninja = { name: "Greninja ex", set_name: "Twilight Masquerade", card_number: "198/167", condition: "NM", category: "Pokemon" };
+  beforeEach(() => { openQuickTable(me.id, show.id, "A1"); });
+  it("a surname alone is asked about, and nothing changes before the tap", () => {
+    const first = typed("1955 Topps Clemente rc sgc 3");
+    expect(first).toMatchObject({ who: ["Roberto Clemente"], card: { name: "Clemente", set_name: "Topps", year: 1955, variant: "Rookie", grader: "SGC", grade: "3" } });
+    const tapped = typed(withName("1955 Topps Clemente rc sgc 3", first.who![0]));
+    expect(tapped).toMatchObject({ who: undefined, card: { id: first.card.id, name: "Roberto Clemente", set_name: "Topps", year: 1955, variant: "Rookie", grader: "SGC", grade: "3" } });
+    expect(searchShow(show.id, { q: "roberto clemente" }).map((e) => e.name)).toEqual(["Roberto Clemente"]);
+  });
+  it("several people of one name are a choice, and a name nobody here knows is no question", () => {
+    addCardsToCase(them.id, show.id, ["DeAndre Jordan", "Michael Jordan", "Jordan Checklist"].map((name) => createCard(them.id, { name, category: "Basketball" }).id));
+    const { who, card } = typed("1986 fleer jordan");
+    expect(who).toEqual(expect.arrayContaining(["Michael Jordan", "DeAndre Jordan"]));
+    expect(who).not.toContain("Jordan Checklist");
+    expect(card.name).toBe("Jordan");
+    for (const text of ["1972 topps zzyzx", "1986 fleer michael jordan", "pikachu", "iono"]) expect(typed(text).who, text).toBeUndefined();
+  });
+  it("the quick table, a pasted list and the form make the same card of a line", () => {
+    const text = "greninja ex twilight masquerade 198/167 nm";
+    expect(typed(text).card).toMatchObject(greninja);
+    expect(readWhole(text)).toMatchObject(greninja);
+    const { cards } = importCsv(plainList(`${text}\n2x ${text.replace("198", "199")}\numbreon`, true)!.text);
+    expect(cards[0]).toMatchObject({ ...greninja, quantity: 1 });
+    expect(cards[1]).toMatchObject({ ...greninja, card_number: "199/167", quantity: 2 });
+  });
+  it("what was filled in by hand stays when a line only gets its condition", () => {
+    const { card } = typed("1957 Topps Unitas #138");
+    updateCard(me.id, card.id, { category: "Football", variant: "Rookie" });
+    const back = quickView(me.id, show, getRegistration(me.id, show.id)!).lines[0];
+    saveQuick(me.id, show.id, [{ ...back, condition: "VG-EX" }]);
+    expect(getCard(card.id)).toMatchObject({ category: "Football", variant: "Rookie", condition: "VG-EX", set_name: "Topps" });
+  });
+});
+
+describe("what a sentence about buying turns down", () => {
+  const read = (l: string) => buyingFromLine(l), dwayne = "Pre-1980 baseball and football, raw or graded, whole collections. No Pokemon";
+  const pokemon = (b: Buying) => b.kinds.some((k) => k.startsWith("pokemon"));
+  it("no Pokemon is none, and before 1980 is vintage", () => {
+    const b = saveQuickBuying(me.id, show, dwayne);
+    expect(b).toMatchObject({ kinds: ["football", "baseball", "sport:old"], names: [], form: "any" });
+    expect(buyingRead(b)).toEqual({ buy: "Football · Baseball · Vintage sports, before 1980", not: "Pokemon" });
+  });
+  it("goes for what they said before as well", () => {
+    saveQuickBuying(me.id, show, "Pokemon, Charizard, hockey");
+    expect(saveQuickBuying(me.id, show, "no Pokemon")).toMatchObject({ kinds: ["hockey"], names: [] });
+  });
+  it.each(["everything but Pokemon", "Everything except pokemon and Magic", "all sports, no Pokemon", "No Pokemon, Magic or Yu-Gi-Oh. Football", "football, don't want Pokemon", "not buying Pokemon, football"])("%s", (l) => {
+    expect(pokemon(read(l))).toBe(false);
+    expect(read(l).kinds).toContain("football");
+  });
+  it("knows a no from a name, and a no to one thing from a no to the next", () => {
+    expect(read("Nolan Ryan, Knott")).toMatchObject({ names: ["Nolan Ryan", "Knott"] });
+    expect(read("No Pokemon, Jordan").names).toEqual(["Jordan"]);
+    expect(pokemon(read("not only Pokemon but also Magic"))).toBe(true);
+    expect(read("baseball, no slabs").form).toBe("raw");
+    expect(read("Pokemon, not buying modern").kinds).toEqual(["pokemon:old", "pokemon:mid"]);
+  });
+  it("nobody with Pokemon to sell is sent there, and somebody with old football is", () => {
+    registerForShow(me.id, show.id, "A1");
+    saveQuickBuying(me.id, show, dwayne);
+    const sent = (name: string, category: string, set_name: string, year: number) => { const u = makeUser(name); addToSell(u.id, show.id, [createCard(u.id, { name, category, set_name, year }).id]); return sellPlan(u.id, show.id)!.tables.map((t) => t.vendor); };
+    expect(sent("Charizard", "Pokemon", "Base Set", 1999)).toEqual([]);
+    expect(sent("Joe Burrow", "Football", "Prizm", 2020)).toEqual([]);
+    expect(sent("Johnny Unitas", "Football", "Topps", 1957)).toHaveLength(1);
   });
 });

@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS cards (
   quantity      INTEGER NOT NULL DEFAULT 1,
   price_cents   INTEGER,                     -- asking price; NULL = ask
   market_cents  INTEGER,                     -- market value reported by source platform
+  market_from   TEXT NOT NULL DEFAULT '',    -- whose figure market_cents is: 'collectr 2026-12-20', 'collectr' when the file has no date, '' = nobody can tell (src/lib/importers/whose.ts)
   image_url     TEXT NOT NULL DEFAULT '',
   notes         TEXT NOT NULL DEFAULT '',
   intent        TEXT NOT NULL DEFAULT 'for_sale' CHECK (intent IN ('for_sale','for_trade','sale_or_trade','pc')),

@@ -1,8 +1,11 @@
+import { getDb } from "@/lib/db";
+import { headlineQuote, getQuotes } from "@/lib/pricing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { importCsv } from "@/lib/importers";
+import { plainList } from "@/lib/importers/plain-list";
 import { REAL } from "@/lib/importers/nasty.testkit";
 import type { CardSource } from "@/lib/types";
-import { marketValues, matchImport, notInFile, rowsByKey, sameCards, saveImport, createCard, listMyCards } from "./index";
+import { marketValues, matchImport, notInFile, rowsByKey, sameCards, saveImport, createCard, listMyCards, updateCard } from "./index";
 import { freshDb, makeUser } from "./testkit";
 
 beforeEach(freshDb);
@@ -89,5 +92,42 @@ describe("a price of the vendor's own that was saved as a market value", () => {
     saveImport(me.id, "rarecandy", before);
     load(me.id, "Name,Set\nMew,Fossil\n", "rarecandy");
     expect(marketValues([id])[id]).toMatchObject({ cents: 30_000 });
+  });
+});
+
+describe("whose figure it is", () => {
+  const HEAD = COLLECTR.split("\n")[0], csv = (head = HEAD, price = "1900.00") => `${head}\n${COLLECTR.split("\n")[1].replace("1900.00", price)}\n`;
+  const put = (text: string, source?: CardSource) => { const u = makeUser("V"), r = importCsv(text, source); const [id] = saveImport(u.id, r.source, r.cards, r.marketFrom).cardIds; return { u, id, value: () => marketValues([id])[id], quote: () => headlineQuote(getQuotes([id])[id]) }; };
+  it("Collectr's own file is named, with its day", () => {
+    const c = put(csv());
+    expect(c.value()).toEqual({ cents: 190000, source: "import", from: "collectr 2026-08-26" });
+    expect(c.quote()!.basis).toMatch(/not checked by ShowSwap/);
+  });
+  it("without a day, or with one that cannot be, it says no day", () => {
+    for (const head of [HEAD.replace(" (As of 2026-08-26)", ""), HEAD.replace("2026-08-26", "2099-01-01"), HEAD.replace("2026-08-26", "2026-02-31")]) expect(put(csv(head)).value(), head).toMatchObject({ from: "collectr" });
+  });
+  it("a sheet of one's own never gets the name, whatever the vendor says it is", () => {
+    for (const source of [undefined, "collectr"] as const) {
+      const c = put("Product Name,Set,Market Price (As of 2026-08-26),Quantity\nCharizard,Base Set,400,1\n", source);
+      expect(JSON.stringify([c.value(), c.quote()]), String(source)).not.toMatch(/collectr/i);
+    }
+  });
+  it("a new file brings a new day, one without a value leaves the old one, and a figure of one's own ends it", () => {
+    const c = put(csv()), again = (text: string) => { const r = importCsv(text); saveImport(c.u.id, r.source, r.cards, r.marketFrom); };
+    again(csv(HEAD.replace("2026-08-26", "2026-09-01"), "2000"));
+    expect(c.value()).toMatchObject({ cents: 200000, from: "collectr 2026-09-01" });
+    again(csv(HEAD.replace("2026-08-26", "2026-10-01"), ""));
+    expect(c.value()).toMatchObject({ cents: 200000, from: "collectr 2026-09-01" });
+    updateCard(c.u.id, c.id, { market_cents: 5 });
+    expect(getDb().prepare("SELECT market_from FROM cards WHERE id = ?").get(c.id)).toEqual({ market_from: "" });
+  });
+});
+describe("lists read before the set came out of the name", () => {
+  it("are known again", () => {
+    const u = makeUser("V");
+    saveImport(u.id, "generic", importCsv("Card Name,Quantity\numbreon vmax alt evolving skies,1\n", "generic").cards);
+    const next = importCsv(plainList("umbreon vmax alt evolving skies\nmew nm\nlugia lp", true)!.text, "generic"), owned = rowsByKey(u.id, "generic"), cards = matchImport(owned, next.cards);
+    const { keys } = sameCards(u.id, "generic", owned, cards);
+    expect(cards.filter((c) => keys.has(c.dedupe_key) || owned.has(c.dedupe_key)).map((c) => c.name)).toEqual(["Umbreon VMAX Alt"]);
   });
 });

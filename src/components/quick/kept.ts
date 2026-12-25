@@ -6,7 +6,8 @@ import type { QuickLine } from "@/lib/data";
 import { isBought } from "@/lib/tables/line";
 
 /** `sent`: the line as the server last took it (sign), "" = never. `error`: why it cannot be a card as it is. */
-export type KeptLine = QuickLine & { sent: string; error?: string };
+/** `who`: people it can be, when the line has one word of a name. Empty: they said to leave it. */
+export type KeptLine = QuickLine & { sent: string; error?: string; who?: string[] };
 interface Kept { v: 1; who: number; slug: string; lines: KeptLine[] }
 
 const KEY = "showswap:quick:";

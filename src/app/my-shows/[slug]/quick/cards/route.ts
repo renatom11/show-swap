@@ -5,7 +5,7 @@ import { refreshPricesLater } from "@/app/_lib/prices";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
 import { TOO_MUCH, readJson } from "@/lib/body";
-import { NotAllowedError, NotFoundError, ValidationError, getShowOnly, saveDigBox, saveQuick, saveQuickBuying } from "@/lib/data";
+import { NotAllowedError, NotFoundError, ValidationError, buyingRead, getShowOnly, saveDigBox, saveQuick, saveQuickBuying } from "@/lib/data";
 import { sameOrigin } from "@/lib/origin";
 
 const answer = (body: object, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
@@ -24,9 +24,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   try {
     if (typeof b.buying === "string") {
       // A refusal is an answer like any other: they are asked for other words.
-      try { saveQuickBuying(user.id, show, b.buying); } catch (e) { if (e instanceof ValidationError) return answer({ error: e.message }); throw e; }
+      let read;
+      try { read = buyingRead(saveQuickBuying(user.id, show, b.buying)); } catch (e) { if (e instanceof ValidationError) return answer({ error: e.message }); throw e; }
       revalidatePath("/shows", "layout");
-      return answer({ ok: true });
+      return answer({ ok: true, read });
     }
     if (typeof b.dig === "string") {
       try { saveDigBox(user.id, { key: "quick", says: b.dig, sort: String(b.sort) }); } catch (e) { if (e instanceof ValidationError) return answer({ error: e.message }); throw e; }

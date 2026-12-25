@@ -7,6 +7,7 @@
 import { getDb } from "@/lib/db";
 import { getQuotes, headlineQuote, type PriceableCard, type PriceQuote } from "@/lib/pricing";
 import { baseName, finishOf, norm, sameName, specialsDiffer } from "@/lib/pricing/cardtext";
+import { sameCondition } from "@/lib/shape";
 import { marketValues, type MarketValue, type MarketValues } from "./market";
 
 /** Cards without a value that are looked up at a time, and copies looked at in all. A page of My cards has fewer. */
@@ -15,7 +16,7 @@ type Face = PriceableCard & { set_key: string; slot: string };
 
 /** The same card, printing, and condition or grade. What only one side says is no difference unless it is a printing with a price of its own. */
 export function sameForValue(a: PriceableCard, b: PriceableCard): boolean {
-  if ((["condition", "grader", "grade"] as const).some((k) => norm(a[k]) !== norm(b[k])) || !sameName(baseName(a.name), baseName(b.name))) return false;
+  if (!sameCondition(a.condition, b.condition) || (["grader", "grade"] as const).some((k) => norm(a[k]) !== norm(b[k])) || !sameName(baseName(a.name), baseName(b.name))) return false;
   const x = finishOf(a), y = finishOf(b), text = (c: PriceableCard) => norm(`${c.name} ${c.variant}`);
   return x.first === y.first && x.reverse === y.reverse && !(x.plain && y.foil) && !(x.foil && y.plain) && !specialsDiffer(text(a), text(b));
 }

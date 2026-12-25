@@ -42,9 +42,10 @@ const MOST_WORDS = 10;
 interface Look { people: number; like: OfferAnswer["like"] }
 /** Who at this show looks for each of these cards. `shapes`: as they are held out. */
 function lookingFor(userId: number, showId: number, cards: readonly { print: Print; shape: Shape }[]): Look[] {
-  const rows = cards.map(({ print }) => {
+  const rows = cards.map(({ print, shape }) => {
     const base = { ...print, cert_number: "" }, slot = identify({ ...base, grader: "", grade: "", condition: "" });
-    return SHAPES.map((s): DemandCard & { shape: Shape } => ({
+    // "VG-EX" is a shape too, of one card at a time.
+    return (isSaid(shape) && !SHAPES.some((s) => shapeWord(s) === shapeWord(shape)) ? [...SHAPES, shape] : SHAPES).map((s): DemandCard & { shape: Shape } => ({
       card_id: 0, owner_id: userId, name: print.name, set_name: print.set_name, card_number: print.card_number, variant: print.variant, grader: s.grader, grade: s.grade,
       text: cardSearchText({ ...base, ...s }), set_key: slot?.set_key ?? "", slot: slot?.slot ?? "", total: slot?.total ?? null, shape: s,
     }));

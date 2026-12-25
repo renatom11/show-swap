@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useRef, type ReactNode } from "react";
+import { useActionState, useRef, useState, type ReactNode } from "react";
 import { Button, Input, Notice, Radio, Select, SubmitButton, Textarea } from "@/components/ui";
 import type { Card } from "@/lib/types";
 import { removeCard, saveCard, type CardFormState } from "../actions";
 import { INTENT_OPTIONS } from "../_lib/options";
+import type { TypedCard } from "@/lib/tables/line";
 
 const GRADERS = ["", "PSA", "BGS", "CGC", "SGC", "TAG"];
 
@@ -26,6 +27,23 @@ export interface CardFormProps {
 export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFormProps) {
   const [state, action] = useActionState<CardFormState, FormData>(saveCard.bind(null, card?.id ?? null), {});
   const fold = useRef<HTMLDetailsElement>(null);
+  // Somebody who writes the whole card in the first field gets it sorted into the others, with a tap. Never by itself.
+  const [whole, setWhole] = useState<(TypedCard & { category: string }) | null>(null), form = useRef<HTMLFormElement>(null);
+  const readName = async (text: string) => {
+    if (card || text.trim().split(/\s+/).length < 2) return setWhole(null);
+    const { readWhole } = await import("@/lib/tables/whole"), r = readWhole(text, 200);
+    setWhole(r.set_name || r.card_number || r.year || r.condition || r.grade || r.variant ? r : null);
+  };
+  const fillIn = () => {
+    const fields = form.current?.elements;
+    if (!whole || !fields) return;
+    for (const [name, said] of Object.entries(whole)) {
+      const field = fields.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+      // What they have filled in themselves stays.
+      if (field && said && (name === "name" || !field.value)) field.value = String(said);
+    }
+    setWhole(null);
+  };
   const saved: Record<string, string> = {
     name: card?.name ?? "", category: card?.category ?? "", set_name: card?.set_name ?? "", card_number: card?.card_number ?? "",
     year: card?.year ? String(card.year) : "", variant: card?.variant ?? "", condition: card?.condition ?? "", grader: card?.grader ?? slab?.grader ?? "",
@@ -59,7 +77,13 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
   );
   const details = (
     <>
-        <Input label="Card name" name="name" defaultValue={v.name} required maxLength={200} placeholder="Charizard" hint="The player, character or card title." />
+        <Input label="Card name" name="name" defaultValue={v.name} required maxLength={200} placeholder="Charizard" hint="The player, character or card title." onBlur={(e) => void readName(e.target.value)} />
+        {whole && (
+          <button type="button" onClick={fillIn} data-whole className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-left leading-snug wrap-anywhere">
+            <span className="font-bold underline underline-offset-4">Fill in the fields from this line</span>
+            <span className="block text-sm">{[whole.name, whole.set_name, whole.year, whole.card_number && `#${whole.card_number}`, whole.variant, whole.grade ? `${whole.grader} ${whole.grade}` : whole.condition].filter(Boolean).join(" · ")}</span>
+          </button>
+        )}
         <div className="grid grid-cols-2 gap-4">
           <Input label="Category" name="category" defaultValue={v.category} optional maxLength={80} placeholder="Pokemon" className="col-span-2" />
           <Input label="Set" name="set_name" defaultValue={v.set_name} optional maxLength={200} placeholder="Base Set" className="col-span-2" />
@@ -86,7 +110,7 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
   const line = card && [card.set_name, card.card_number && `#${card.card_number.replace(/^#/, "")}`, card.year, card.variant, card.grader ? `${card.grader} ${card.grade}`.trim() : card.condition].filter(Boolean).join(" · ");
   return (
     // A field that is wrong and out of sight would stop the button without a word.
-    <form action={action} onInvalidCapture={() => { if (fold.current) fold.current.open = true; }}>
+    <form ref={form} action={action} onInvalidCapture={() => { if (fold.current) fold.current.open = true; }}>
       {fromCase && <input type="hidden" name="case" value={fromCase} />}
       {slab?.show && <input type="hidden" name="scan" value={slab.show} />}
       {state.error && <Notice tone="error" className="mb-5">{state.error}</Notice>}

@@ -3,7 +3,9 @@
 import { getDb } from "@/lib/db";
 import { baseName, finishOf, languageOf, numberKey, sameName, setKey, specialsDiffer, cardText } from "@/lib/pricing/cardtext";
 import type { PriceableCard } from "@/lib/pricing/types";
-import { splitTitle } from "@/lib/importers/normalize";
+import { gradeFromTitle, splitTitle } from "@/lib/importers/normalize";
+import { sameCondition } from "@/lib/shape";
+import { readWhole } from "@/lib/tables/card";
 import { normCert } from "@/lib/scan/cert";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { CardSource } from "@/lib/types";
@@ -16,14 +18,17 @@ type Text = Pick<ImportedCard, "name" | "category" | "set_name" | "card_number" 
 function look(c: Text): Look {
   // A whole title in the name, as eBay has it: the number is in there.
   const title = c.card_number || c.set_name ? null : splitTitle(c.name);
-  const card: PriceableCard = { ...c, id: 0, source: "generic", market_cents: null };
-  return { card, name: baseName(title?.name ?? c.name), number: numberKey(c.card_number || title?.number || ""), set: setKey(c.set_name), cert: c.cert_number && normCert(c.cert_number), condition: c.condition };
+  // A line from a list that was read before the set and the maker came out of the name.
+  const line = c.set_name ? null : readWhole(title?.name ?? c.name, 200);
+  const said = c.grader || c.grade ? {} : gradeFromTitle(c.name);
+  const card: PriceableCard = { ...c, ...said, id: 0, source: "generic", market_cents: null };
+  return { card, name: baseName(line?.set_name ? line.name : title?.name ?? c.name), number: numberKey(c.card_number || title?.number || ""), set: setKey(c.set_name || line?.set_name || ""), cert: c.cert_number && normCert(c.cert_number), condition: c.condition };
 }
 
 const either = (a: string, b: string) => !a || !b || a === b;
 function same(a: Look, b: Look): boolean {
   if (a.cert && b.cert) return a.cert === b.cert && either(a.card.grader, b.card.grader);
-  if (a.card.grade !== b.card.grade || !either(a.card.grader, b.card.grader) || !either(a.condition, b.condition)) return false;
+  if (a.card.grade !== b.card.grade || !either(a.card.grader, b.card.grader) || !(!a.condition || !b.condition || sameCondition(a.condition, b.condition))) return false;
   if (!sameName(a.name, b.name)) return false;
   const code = (s: string) => /^[a-z0-9]{1,4}$/.test(s); // "cmr" is short for a set and cannot be compared
   if (a.number && b.number) { if (a.number !== b.number || (a.set && b.set && !code(a.set) && !code(b.set) && !sameName(a.set, b.set))) return false; }
