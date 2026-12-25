@@ -48,8 +48,20 @@ describe("splitting a hall", () => {
     const of = splitHall({ map, tables, walkers: [walker(1, { next: 3 }), walker(2)], now: 600, before });
     expect(counts(of, [1, 2])).toEqual([2, 2]);
     expect(of.get(3)).toBe(1);
-    // Of two, the other one stays where it is.
-    expect(counts(splitHall({ map, tables: tables.slice(0, 2), walkers: [walker(1), walker(2)], now: 600, before }), [1, 2])).toEqual([2, 0]);
+    // Of two as well: one each.
+    expect(counts(splitHall({ map, tables: tables.slice(0, 2), walkers: [walker(1), walker(2)], now: 600, before }), [1, 2])).toEqual([1, 1]);
+    // However late somebody is.
+    expect(Math.min(...counts(splitHall({ map, tables: tables.slice(0, 2), walkers: [walker(1, { late: 60 }), walker(2)], now: 600 }), [1, 2]))).toBe(1);
+  });
+  it("takes nobody's last table for somebody who has none", () => {
+    // The first can give nothing away: one is their own, and they are on their way to the other.
+    const tables = [table(1, "A1", [1, 2, 3], { must: [1] }), table(2, "A2", [1, 2, 3]), table(3, "F12", [1, 2, 3])], before = new Map([[1, 1], [2, 1], [3, 3]]);
+    expect(counts(splitHall({ map, tables, walkers: [walker(1, { next: 2 }), walker(2, { here: "F11" }), walker(3)], now: 600, before }), [1, 2, 3])).toEqual([2, 0, 1]);
+  });
+  it("lets whoever is on the way to a table for the others go on, also when one of those has to go there too", () => {
+    const tables = [table(1, "A1", [1, 2], { must: [1] }), table(2, "B4", [1, 2])], before = new Map([[1, 2], [2, 1]]);
+    expect(splitHall({ map, tables, walkers: [walker(1), walker(2, { next: 1 })], now: 600, before }).get(1)).toBe(2);
+    expect(splitHall({ map, tables, walkers: [walker(1), walker(2)], now: 600, before }).get(1)).toBe(1);
   });
   it("shares out again when somebody's own stops have come in and another has next to nothing", () => {
     // Waiting for one vendor, the first is done no sooner with fewer tables: time saved is not what decides here.

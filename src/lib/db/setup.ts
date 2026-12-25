@@ -41,6 +41,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "show_vendors", column: "covers", ddl: "ALTER TABLE show_vendors ADD COLUMN covers TEXT NOT NULL DEFAULT ''" },
   { table: "show_cards", column: "lent", ddl: "ALTER TABLE show_cards ADD COLUMN lent INTEGER NOT NULL DEFAULT 0" },
   { table: "hunt_people", column: "sets", ddl: "ALTER TABLE hunt_people ADD COLUMN sets TEXT NOT NULL DEFAULT '{}'" },
+  { table: "hunt_people", column: "quiet", ddl: "ALTER TABLE hunt_people ADD COLUMN quiet TEXT NOT NULL DEFAULT '[]'" },
   { table: "handovers", column: "desk_id", ddl: "ALTER TABLE handovers ADD COLUMN desk_id INTEGER REFERENCES users(id) ON DELETE SET NULL" },
   { table: "card_prices", column: "shown_from", ddl: "ALTER TABLE card_prices ADD COLUMN shown_from TEXT NOT NULL DEFAULT ''" },
   { table: "card_prices", column: "was", ddl: "ALTER TABLE card_prices ADD COLUMN was TEXT NOT NULL DEFAULT ''" },

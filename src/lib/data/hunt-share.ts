@@ -32,11 +32,13 @@ export interface HuntPlan { of: Record<string, number>; news: Record<string, Hun
 
 export interface GroupRow { id: number; show_id: number; code: string; open: number; meet_where: string; meet_at: number | null; meet_day: string; plan: string; created_at: string }
 interface PersonRow {
-  user_id: number; show_id: number; group_id: number; name: string; wants: string; sets: string; fixed: string; self: string; been: string; replies: string; solo: number; joined_at: string;
+  user_id: number; show_id: number; group_id: number; name: string; wants: string; sets: string; fixed: string; self: string; been: string; quiet: string; replies: string; solo: number; joined_at: string;
   here: string | null; next_vendor: number | null; day: string | null; updated_at: string | null;
 }
 export interface Person {
   id: number; name: string; wants: number[]; /** Set they build -> the numbers they left ticked. */ sets: Record<string, string[]>; fixed: number[]; self: number[]; been: number[]; solo: boolean;
+  /** Friends' cards they stood in front of and said nothing about. */
+  quiet: number[];
   /** Card -> what they said, and to which answer. */
   replies: Record<string, [HuntReply, Says]>;
   /** From their walk, when they have tapped something on it today. */
@@ -86,7 +88,7 @@ export function crewOf(groupId: number, day: string): Crew | null {
   const people = rows.map((r): Person => {
     const on = r.day === day;
     return {
-      id: r.user_id, name: r.name, wants: JSON.parse(r.wants), sets: JSON.parse(r.sets), fixed: JSON.parse(r.fixed), self: JSON.parse(r.self), been: JSON.parse(r.been), replies: JSON.parse(r.replies), solo: r.solo === 1,
+      id: r.user_id, name: r.name, wants: JSON.parse(r.wants), sets: JSON.parse(r.sets), fixed: JSON.parse(r.fixed), self: JSON.parse(r.self), been: JSON.parse(r.been), quiet: JSON.parse(r.quiet), replies: JSON.parse(r.replies), solo: r.solo === 1,
       next: on ? r.next_vendor : null, here: on ? r.here ?? "" : "", tapped: on ? r.updated_at : null,
     };
   });
@@ -99,6 +101,9 @@ export function isWaiting(p: Person, look: Look | undefined): boolean {
   const said = p.replies[look.show_card_id];
   return !said || (said[1] !== look.says && !(said[0] === "pass" && look.says === "gone"));
 }
+
+/** Did a friend go there for them, and say nothing about this card? That is not an answer, but it brings the table back only when they say so. */
+export const wasQuiet = (people: readonly Person[], p: Person, card: number): boolean => people.some((o) => o.id !== p.id && o.quiet.includes(card));
 
 /** The numbers somebody shares and still misses, set by set. */
 export interface SharedSet { id: number; key: string; name: string; total: number | null; printing: Printing; missing: string[] }
@@ -117,26 +122,27 @@ export function sharedSets(p: Person): SharedSet[] {
   return sets;
 }
 
-/** `set`: it is for a missing number, and not for a want. */
-export interface Hit { card: Listed; query: string; set?: true }
+/** `set`: it is for a missing number, and not for a want. `copies`: it is for one, whatever else: all the cards for that number at this table, itself too. */
+export interface Hit { card: Listed; query: string; set?: true; copies?: number[] }
 /** Card -> what it is for, for each person: only wants and missing numbers they share, and only cards that are on a table here. */
 export function sharedHits(people: readonly Person[], show: Show, { find, pocket }: Pick<Hall, "find" | "pocket">): Map<number, Map<number, Hit>> {
   const out = new Map(people.map((p) => [p.id, new Map<number, Hit>()]));
   for (const p of people) for (const set of sharedSets(p)) for (const slot of set.missing) {
     // One copy at each table is enough to go and look: the first that nobody holds.
-    const at = new Map<number, Listed>();
+    const at = new Map<number, Listed>(), copies = new Map<number, number[]>();
     for (const c of pocket(set.key, slot)) {
       if (c.owner_id === p.id || !fitsPrinting(c.variant, set.printing) || (c.total !== null && set.total !== null && c.total !== set.total)) continue;
       const had = at.get(c.show_vendor_id);
+      if (had) copies.get(c.show_vendor_id)!.push(c.id); else copies.set(c.show_vendor_id, [c.id]);
       if (!had || (had.status === "reserved" && c.status !== "reserved")) at.set(c.show_vendor_id, c);
     }
-    for (const card of at.values()) out.get(p.id)!.set(card.id, { card, query: `Fills #${slotLabel(slot)} in your ${set.name}.`, set: true });
+    for (const card of at.values()) out.get(p.id)!.set(card.id, { card, query: `Fills #${slotLabel(slot)} in your ${set.name}.`, set: true, copies: copies.get(card.show_vendor_id) });
   }
   const whose = new Map(people.flatMap((p) => p.wants.map((w) => [w, p.id] as const)));
   if (!whose.size) return out;
   for (const ids of chunks([...whose.keys()].sort((a, b) => a - b))) {
     const wants = getDb().prepare(`SELECT * FROM wants WHERE id IN (${placeholders(ids.length)}) AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id`).all(...ids, show.id) as Want[];
-    for (const w of wants) if (whose.get(w.id) === w.user_id) for (const card of find(w)) out.get(w.user_id)!.set(card.id, { card, query: w.query });
+    for (const w of wants) if (whose.get(w.id) === w.user_id) for (const card of find(w)) { const mine = out.get(w.user_id)!; mine.set(card.id, { card, query: w.query, copies: mine.get(card.id)?.copies }); }
   }
   return out;
 }
@@ -149,11 +155,15 @@ export interface Arranged extends Crew {
   need: Map<number, Set<number>>;
   /** Table -> the people who go there whatever the group does. Not for anybody else's eyes. */
   must: Map<number, Set<number>>;
+  /** Tables that are still a stop of somebody's though nobody has to look any more: they said they are coming, or have answered and are not done there. */
+  open: Set<number>;
   /** Table -> who looks there for the others. */
   of: Map<number, number>;
   news: Record<string, HuntNews>;
 }
 
+/** What somebody has just answered stays on their list until they are done at the table. */
+const stillThere = (by: Person | undefined, look: Look, card: Listed, at: Clock) => Boolean(by && !by.been.includes(card.show_vendor_id) && card.owner_id !== by.id && time(at) - Date.parse(look.at) < HOUR);
 const minutesLate = (p: Person, at: number) => {
   const quiet = p.tapped === null ? 0 : (at - Date.parse(p.tapped)) / 60_000;
   return !(quiet >= 20) ? 0 : Math.min(60, 15 * (1 + Math.floor((quiet - 20) / 15)));
@@ -176,18 +186,20 @@ export function arrange(crew: Crew, show: Show, at: Clock, hall: Hall, why?: Hun
   const hits = sharedHits(people, show, hall);
   const away = live ? breaksAt(show, at) : new Map<number, { minute: number; about: string }>();
   const active = people.filter((p) => !p.solo);
-  const need = new Map<number, Set<number>>(), must = new Map<number, Set<number>>();
-  const put = (m: Map<number, Set<number>>, v: number, id: number) => { const s = m.get(v); if (s) s.add(id); else m.set(v, new Set([id])); };
+  const need = new Map<number, Set<number>>(), must = new Map<number, Set<number>>(), open = new Set<number>();
+  // A table nobody comes to today is nobody's turn, and nobody's to do.
+  const put = (m: Map<number, Set<number>>, v: number, id: number) => { if (away.get(v)?.about === NOT_TODAY) return; const s = m.get(v); if (s) s.add(id); else m.set(v, new Set([id])); };
   for (const p of active) {
     const been = new Set(p.been);
     for (const { card } of hits.get(p.id)!.values()) {
       const look = looks.get(card.id), said = p.replies[card.id]?.[0];
-      if (look && look.by_id !== p.id) { if (said === "coming" && !isWaiting(p, look) && !been.has(card.show_vendor_id)) put(must, card.show_vendor_id, p.id); continue; }
+      if (look && look.by_id !== p.id) { if (said === "coming" && !isWaiting(p, look) && !been.has(card.show_vendor_id)) { put(must, card.show_vendor_id, p.id); open.add(card.show_vendor_id); } if (stillThere(active.find((o) => o.id === look.by_id), look, card, at)) open.add(card.show_vendor_id); continue; }
       // On hold for somebody. If that is them, the walk knows, and it is in `fixed`.
       if (card.status === "reserved" || been.has(card.show_vendor_id)) continue;
+      if (wasQuiet(people, p, card.id) && !p.self.includes(card.show_vendor_id)) continue;
       put(need, card.show_vendor_id, p.id);
     }
-    for (const v of p.fixed) if (tables.has(v)) put(must, v, p.id);
+    for (const v of p.fixed) if (v > 0 ? tables.has(v) : need.get(-v)?.has(p.id)) put(must, Math.abs(v), p.id);
     for (const v of p.self) if (need.get(v)?.has(p.id)) put(must, v, p.id);
     // On the way there for a card of their own: nobody sends them back.
     if (p.next !== null && need.get(p.next)?.has(p.id) && !away.has(p.next)) put(must, p.next, p.id);
@@ -195,13 +207,12 @@ export function arrange(crew: Crew, show: Show, at: Clock, hall: Hall, why?: Hun
 
   const old = JSON.parse(group.plan) as Partial<HuntPlan>;
   const before = new Map(Object.entries(old.of ?? {}).map(([v, id]) => [Number(v), id]));
-  // A table nobody comes to today is nobody's turn.
-  const ids = [...new Set([...need.keys(), ...must.keys()])].filter((v) => away.get(v)?.about !== NOT_TODAY).sort((a, b) => a - b);
+  const ids = [...new Set([...need.keys(), ...must.keys()])].sort((a, b) => a - b);
   const map = getShowMap(show.id);
   const split = ids.map((v): SplitTable => {
-    const wanted = [...(need.get(v) ?? [])], there = active.filter((p) => p.been.includes(v));
-    // Somebody was there and has said nothing about the rest. It is not another friend's turn, but that of whoever wants the card.
-    const can = there.length ? wanted : active.filter((p) => tables.get(v)!.owner !== p.id).map((p) => p.id);
+    const wanted = [...(need.get(v) ?? [])];
+    // Nobody is sent back to a table for the others: something came up there after they were done.
+    const can = active.filter((p) => tables.get(v)!.owner !== p.id && !p.been.includes(v)).map((p) => p.id);
     return { id: v, booths: labels(map, tables.get(v)!.booth), can: wanted.length ? can : [], must: [...(must.get(v) ?? [])], back: away.get(v)?.minute ?? null };
   });
   const walkers = active.map((p): Walker => ({ id: p.id, here: p.here || null, next: p.next !== null && !away.has(p.next) ? p.next : null, late: live ? minutesLate(p, time(at)) : 0 }));
@@ -243,7 +254,7 @@ export function arrange(crew: Crew, show: Show, at: Clock, hall: Hall, why?: Hun
     const plan: HuntPlan = { of: { ...Object.fromEntries(before), ...Object.fromEntries(of) }, news };
     getDb().prepare("UPDATE hunt_groups SET plan = ? WHERE id = ?").run((group.plan = JSON.stringify(plan)), group.id);
   }
-  return { group, people, looks, hits, tables, need, must, of, news };
+  return { group, people, looks, hits, tables, need, must, open, of, news };
 }
 /** What changed for somebody since they last tapped anything on their walk. After an hour it is no news. */
 export function shownNews(n: HuntNews | undefined, p: Person, at: Clock): HuntNews | null {
@@ -264,31 +275,41 @@ export interface Shared {
   sets: Map<number, string>;
 }
 
-/** What the group does to one person's walk. Null for everybody without one. */
-export function shareWalk(userId: number, show: Show, day: string, at: Clock, own: readonly OwnReason[], hall: () => Hall): Shared | null {
+/**
+ * What the group does to one person's walk. Null for everybody without one. `boxes`: tables where they go through a box, which nobody can do for them.
+ * `settle`: only write down which tables are theirs whatever the group does, so that whoever splits the tables next knows it.
+ */
+export function shareWalk(userId: number, show: Show, day: string, at: Clock, own: readonly OwnReason[], hall: () => Hall, boxes: () => readonly number[], settle = false): Shared | null {
   const id = groupIdOf(userId, show.id);
   const crew = id === null ? null : crewOf(id, day), me = crew?.people.find((p) => p.id === userId);
   if (!crew || !me) return null;
   const there = hall();
   const mine = sharedHits([me], show, there).get(userId)!;
   const mineAt = new Set([...mine.values()].map((h) => h.card.show_vendor_id));
-  const isShared = (r: OwnReason) => r.reason === "want" && mine.has(r.card);
-  const fixed = [...new Set(own.filter((r) => !r.done && (r.pulls ? !isShared(r) : r.reason === "offer" && mineAt.has(r.vendor))).map((r) => r.vendor))].sort((a, b) => a - b);
+  // A missing number they share is anybody's to look for, also when they put the card on their walk ("Finish my set") or it is on last call.
+  const filling = new Set([...mine.values()].flatMap((h) => h.copies ?? []));
+  const isShared = (r: OwnReason) => (r.reason === "want" ? mine.has(r.card) : (r.reason === "saved" || r.reason === "call") && filling.has(r.card));
+  const goes = new Set([...own.filter((r) => !r.done && r.pulls && !isShared(r)).map((r) => r.vendor), ...boxes()]);
+  // A trade they are still talking about: settled at the table when they look at a card of theirs there, and no way of its own.
+  const talks = own.filter((r) => !r.done && !r.pulls && r.reason === "offer" && mineAt.has(r.vendor) && !goes.has(r.vendor)).map((r) => -r.vendor);
+  const fixed = [...new Set([...goes, ...talks])].sort((a, b) => a - b);
   if (JSON.stringify(fixed) !== JSON.stringify(me.fixed)) {
     getDb().prepare("UPDATE hunt_people SET fixed = ? WHERE user_id = ? AND show_id = ?").run(JSON.stringify((me.fixed = fixed)), userId, show.id);
   }
-  const a = arrange(crew, show, at, there);
+  if (settle) return null;
+  const a = arrange(crew, show, at, there), kept = new Set(own.filter((r) => r.pulls && !isShared(r)).map((r) => r.card));
   const out: Shared = { off: new Set(), drop: new Set(), friends: new Map(), sets: new Map() };
-  for (const [card, { card: c, query, set }] of mine) {
-    const look = crew.looks.get(card), said = me.replies[card]?.[0];
+  for (const [card, { card: c, query, set, copies = [card] }] of mine) {
+    const look = crew.looks.get(card), said = me.replies[card]?.[0], here = a.must.get(c.show_vendor_id)?.has(userId);
+    const off = (from: Set<number>) => { for (const id of [card, ...copies]) if (!kept.has(id)) from.add(id); };
     if (look && look.by_id !== userId) {
-      if (isWaiting(me, look) || said === "hold") out.off.add(card);
-      else if (said === "pass") out.drop.add(card);
+      if (isWaiting(me, look) || said === "hold") off(out.off);
+      else if (said === "pass") off(out.drop);
       else if (set && said === "coming") out.sets.set(card, query);
       continue;
     }
-    const goes = a.of.get(c.show_vendor_id);
-    if (!me.solo && goes !== undefined && goes !== userId && !a.must.get(c.show_vendor_id)?.has(userId)) out.off.add(card);
+    const turn = a.of.get(c.show_vendor_id);
+    if (!me.solo && !here && (wasQuiet(crew.people, me, card) || (turn !== undefined && turn !== userId))) off(out.off);
     else if (set && !me.solo && c.status !== "reserved") out.sets.set(card, query);
   }
   if (me.solo) return out;
@@ -297,9 +318,8 @@ export function shareWalk(userId: number, show: Show, day: string, at: Clock, ow
     for (const [card, { card: c }] of a.hits.get(p.id)!) {
       const v = c.show_vendor_id, look = crew.looks.get(card);
       if (c.owner_id === userId) continue;
-      // What they have just answered stays on the list until they are done at the table.
-      const answered = look?.by_id === userId && !me.been.includes(v) && time(at) - Date.parse(look.at) < HOUR;
-      if (!answered && !(a.of.get(v) === userId && !look && a.need.get(v)?.has(p.id) && !a.must.get(v)?.has(p.id) && c.status === "available")) continue;
+      const answered = look?.by_id === userId && stillThere(me, look, c, at);
+      if (!answered && !(a.of.get(v) === userId && !look && a.need.get(v)?.has(p.id) && !(a.must.get(v)?.has(p.id) && a.must.get(v)!.has(userId)) && c.status === "available")) continue;
       const f = out.friends.get(card) ?? { names: [], says: answered ? look!.says : null, coming: [] };
       f.names.push(p.name);
       if (answered && p.replies[card]?.[0] === "coming" && !isWaiting(p, look)) f.coming.push(p.name);
@@ -317,15 +337,19 @@ export function unshareWant(userId: number, wantId: number): void {
     if (wants.includes(wantId)) db.prepare("UPDATE hunt_people SET wants = ? WHERE user_id = ? AND show_id = ?").run(JSON.stringify(wants.filter((w) => w !== wantId)), userId, r.show_id);
   }
 }
-/** "Done here", or that taken back: for ./walk. */
-export function huntWalked(userId: number, showId: number, showVendorId: number | null, done: boolean): void {
+/** "Done here", or that taken back: for ./walk. `quiet`: the cards they were to look at for friends, and have not said a word about. */
+export function huntWalked(userId: number, showId: number, showVendorId: number | null, done: boolean, quiet: readonly number[] = []): void {
   const db = getDb();
-  const row = db.prepare("SELECT been FROM hunt_people WHERE user_id = ? AND show_id = ?").get(userId, showId) as { been: string } | undefined;
+  const row = db.prepare("SELECT been, quiet FROM hunt_people WHERE user_id = ? AND show_id = ?").get(userId, showId) as { been: string; quiet: string } | undefined;
   if (!row) return;
   const been = new Set(JSON.parse(row.been) as number[]), was = been.size;
   if (showVendorId === null) been.clear();
   else if (done) been.add(showVendorId);
   else been.delete(showVendorId);
+  const had = JSON.parse(row.quiet) as number[];
+  const at = showVendorId === null || done || !had.length ? [] : (db.prepare("SELECT id FROM show_cards WHERE show_vendor_id = ? AND id IN (SELECT value FROM json_each(?))").all(showVendorId, row.quiet) as { id: number }[]).map((r) => r.id);
+  const now = JSON.stringify(showVendorId === null ? [] : done ? [...new Set([...had, ...quiet])] : had.filter((id) => !at.includes(id)));
+  if (now !== row.quiet) db.prepare("UPDATE hunt_people SET quiet = ? WHERE user_id = ? AND show_id = ?").run(now, userId, showId);
   if (been.size !== was) db.prepare("UPDATE hunt_people SET been = ? WHERE user_id = ? AND show_id = ?").run(JSON.stringify([...been]), userId, showId);
 }
 

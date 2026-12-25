@@ -87,7 +87,9 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
   // With somebody who has fallen behind it is one more.
   const late = Number(walkers.some((w) => w.late > 0));
   const loose = (w: number) => (share[w] < TABLES_A_LOOSE_ONE ? 0 : Math.min(MOST_LOOSE, Math.floor(share[w] / TABLES_A_LOOSE_ONE)) + late);
-  const cost = (w: number, stops: number, minutes: number) => minutes * minutes + UNEVEN * Math.max(0, Math.abs(stops - share[w]) - loose(w)) ** 2;
+  // However late somebody is: nobody is left without a table while there is one for each.
+  const uneven = (w: number, stops: number) => Math.max(0, Math.abs(stops - share[w]) - loose(w), Number(!stops && share[w] >= 1));
+  const cost = (w: number, stops: number, minutes: number) => minutes * minutes + UNEVEN * uneven(w, stops) ** 2;
   const waitOf = (t: number) => (tables[t].back === null ? 0 : Math.max(0, tables[t].back! - now) + MINUTES_PER_TALK);
   const loadOf = (w: number) => load(w, routes[w].length, squares[w], waits[w]);
   const costOf = (w: number) => cost(w, routes[w].length, loadOf(w));
@@ -118,25 +120,30 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
 
   // First what is not up for discussion: tables somebody goes to anyway, and the ones people are on their way to.
   const stuck = new Uint8Array(n), owner = new Int32Array(n).fill(-1);
+  const able = (i: number, w: number) => tables[i].can.includes(walkers[w].id);
+  /** Who is walking there right now, if it is theirs. -1: nobody. */
+  const onWay = (i: number, had = who.get(before.get(tables[i].id) ?? 0)) => walkers.findIndex((w, x) => w.next === tables[i].id && able(i, x) && (had === undefined || had === x));
   const free: number[] = [];
   tables.forEach((t, i) => {
     const must = t.must.flatMap((id) => who.get(id) ?? []);
     if (!must.length) { if (t.can.some((id) => who.has(id))) free.push(i); return; }
     for (const w of must) routes[w].push(i);
     const had = who.get(before.get(t.id) ?? 0);
-    owner[i] = had !== undefined && must.includes(had) ? had : must[0];
+    // Whoever is on the way there for the others goes on, also when one of those has to come as well.
+    const going = onWay(i);
+    owner[i] = had !== undefined && must.includes(had) ? had : going >= 0 ? going : must[0];
+    if (!must.includes(owner[i])) routes[owner[i]].push(i);
     stuck[i] = 1;
   });
   // Of several who go there anyway, the one with the least to do looks for the others.
   tables.forEach((t, i) => {
-    if (owner[i] < 0 || before.has(t.id)) return;
+    if (owner[i] < 0 || before.has(t.id) || walkers[owner[i]].next === t.id) return;
     for (const id of t.must) { const w = who.get(id); if (w !== undefined && routes[w].length < routes[owner[i]].length) owner[i] = w; }
   });
-  const able = (i: number, w: number) => tables[i].can.includes(walkers[w].id);
   const given: number[] = [], left: number[] = [];
   for (const i of free) {
     const had = who.get(before.get(tables[i].id) ?? 0);
-    const going = walkers.findIndex((w, x) => w.next === tables[i].id && able(i, x) && (had === undefined || had === x));
+    const going = onWay(i);
     const w = going >= 0 ? going : had !== undefined && able(i, had) ? had : -1;
     if (w < 0) { left.push(i); continue; }
     owner[i] = w;
@@ -210,11 +217,13 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
   const is = walkers.map((_, w) => loadOf(w));
   const other = walkers.map((_, w) => w).filter((w) => Math.abs(is[w] - was[w]) > 0.01);
   const better = Math.max(0, ...other.map((w) => was[w])) - Math.max(0, ...other.map((w) => is[w])) >= WORTH_CHANGING;
-  // Nor does somebody stand there without a table while another has several.
-  const idle = had.some((h, w) => !h && routes[w].length > 0) && Math.max(...had) > 2;
+  // But nobody gives their last table away: with one between two, it stays where it is.
+  const stripped = had.some((h, w) => h > 0 && !routes[w].length);
+  // Nor does somebody stand there without a table while another has one to spare.
+  const idle = had.some((h, w) => !h && routes[w].length > 0) && Math.max(...had) > 1;
   // Nor does one go on with two too many while another has two too few: somebody's own stops can come in after the hall was split.
   const lopsided = (n: readonly number[]) => Math.max(...n.map((x, w) => x - share[w])) >= 2 && Math.min(...n.map((x, w) => x - share[w])) <= -2;
-  const final = known && !fresh && !better && !idle && !(lopsided(had) && !lopsided(routes.map((r) => r.length))) ? kept : owner;
+  const final = known && !fresh && (stripped || (!better && !idle && !(lopsided(had) && !lopsided(routes.map((r) => r.length))))) ? kept : owner;
   tables.forEach((t, i) => { if (final[i] >= 0) out.set(t.id, walkers[final[i]].id); });
   return out;
 }

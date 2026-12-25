@@ -1341,9 +1341,10 @@ CREATE TABLE IF NOT EXISTS hunt_people (
   name      TEXT NOT NULL,                     -- what the others call them
   wants     TEXT NOT NULL DEFAULT '[]',        -- JSON: the wants the others may see. One that is not in here is private
   sets      TEXT NOT NULL DEFAULT '{}',        -- JSON: set_chases.id -> the missing numbers the others may see. The same goes for those
-  fixed     TEXT NOT NULL DEFAULT '[]',        -- JSON: tables they go to themselves whatever the group does. Never shown to the others
+  fixed     TEXT NOT NULL DEFAULT '[]',        -- JSON: tables they go to themselves whatever the group does. Below 0: only while a card of theirs is left to see there. Never shown to the others
   self      TEXT NOT NULL DEFAULT '[]',        -- JSON: tables where they said "I'll go myself"
   been      TEXT NOT NULL DEFAULT '[]',        -- JSON: tables they are done with
+  quiet     TEXT NOT NULL DEFAULT '[]',        -- JSON: friends' cards at those that they were to look for and said nothing about
   replies   TEXT NOT NULL DEFAULT '{}',        -- JSON: what they said to a friend's answer about a card
   solo      INTEGER NOT NULL DEFAULT 0,        -- 1: they walk their own list again
   joined_at TEXT NOT NULL,

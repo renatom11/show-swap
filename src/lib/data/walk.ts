@@ -22,7 +22,7 @@ import { digStops, type DigStop } from "./dig";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { cameIn, type CameIn, type Since } from "./fresh";
 import { doorsNow, opensOn } from "./hours";
-import { hallOf, huntWalked, shareWalk, type ForFriends } from "./hunt-share";
+import { hallOf, huntWalked, shareWalk, type ForFriends, type Hall } from "./hunt-share";
 import { loopOutcome, loopStops, type LoopStop } from "./loops";
 import { lotTags, type LotTag } from "./lot-guard";
 import { lotOutcome, lotStops, type LotStop } from "./lots";
@@ -364,10 +364,11 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
   const load = carriedOn(userId, show, hall, { cards: new Set(reasons.map((r) => r.entry.show_card_id)), tables: new Set(reasons.filter((r) => r.pulls && !isDone(r, marks)).map((r) => r.entry.show_vendor_id)) }, seen);
   const walked = reasons.map((r) => ({ card: r.entry.show_card_id, vendor: r.entry.show_vendor_id, reason: r.reason as string, pulls: r.pulls, done: isDone(r, marks) }));
   for (const [card, { vendor }] of load?.cards ?? []) walked.push({ card, vendor, reason: "along", pulls: true, done: false });
-  const shared = shareWalk(userId, show, day, at, walked, hall);
+  const shared = shareWalk(userId, show, day, at, walked, hall, () => boxTables(userId, show, at, read), read.once("settle", () => false));
   if (shared) {
-    for (const r of reasons) if (r.reason === "want" && shared.off.has(r.entry.show_card_id)) r.pulls = false;
-    const kept = reasons.filter((r) => r.reason !== "want" || !shared.drop.has(r.entry.show_card_id));
+    const looksFor = (r: Reason) => r.reason === "want" || r.reason === "saved" || r.reason === "call";
+    for (const r of reasons) if (looksFor(r) && shared.off.has(r.entry.show_card_id)) r.pulls = false;
+    const kept = reasons.filter((r) => !looksFor(r) || !shared.drop.has(r.entry.show_card_id));
     reasons.splice(0, reasons.length, ...kept);
     const own = new Map(reasons.map((r) => [r.entry.show_card_id, r]));
     for (const e of getCaseEntries([...shared.friends.keys()].filter((id) => !entries.has(id)))) entries.set(e.show_card_id, e);
@@ -395,6 +396,31 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
     }
   }
   return { reasons, marks, aside, called: matches.length, holes: holes && holes.here, along: load && { names: load.names, more: load.more } };
+}
+
+/** The tables where a box is still to be gone through, no more than a walk has. */
+function boxTables(userId: number, show: Show, at: Clock, read: Read): number[] {
+  const dug = dugAt(getDb().prepare("SELECT dug FROM walks WHERE user_id = ? AND show_id = ?").get(userId, show.id) as Pick<WalkRow, "dug"> | undefined);
+  return read.once("digs", () => digStops(userId, show.id)).map((d) => d.show_vendor_id).filter((id) => !dug.has(id)).slice(0, Math.max(0, MAX_DIGS - dug.size));
+}
+/** For ./hunt, before the tables are split: writes down which ones somebody goes to whatever their friends do. Read once for all of them. */
+export function ownStops(show: Show, at: Clock, hall: Hall): (userId: number) => void {
+  const called = calledCards(show, at), day = showPhase(show, at) === "live" ? showToday(show.timezone, at) : show.starts_on;
+  return (userId) => {
+    const read = new Read();
+    read.once("hall", () => hall); read.once("settle", () => true);
+    collect(userId, show, day, at, called, read);
+  };
+}
+/** The stops of somebody's walk, without a route. `own`: not only for friends. */
+export function tablesAhead(userId: number, show: Show, at: Clock, hall: Hall): { id: number; own: boolean }[] {
+  const live = showPhase(show, at) === "live", day = live ? showToday(show.timezone, at) : show.starts_on, read = new Read();
+  read.once("hall", () => hall);
+  const { reasons, marks } = collect(userId, show, day, at, undefined, read);
+  const row = getDb().prepare("SELECT dug FROM walks WHERE user_id = ? AND show_id = ?").get(userId, show.id) as Pick<WalkRow, "dug"> | undefined;
+  const breaks = live ? breaksAt(show, at) : new Map<number, BoothBreak>(), here = (id: number) => breaks.get(id)?.about !== NOT_TODAY;
+  return draftStops(reasons.filter((r) => here(r.entry.show_vendor_id)), marks, day, live ? minuteAt(show, at) : null, null, read.once("digs", () => digStops(userId, show.id)).filter((d) => here(d.show_vendor_id)), dugAt(row))
+    .drafts.map((d) => ({ id: d.id, own: d.digs.length > 0 || d.reasons.some((r) => r.pulls && r.reason !== "friend") }));
 }
 
 /** Seen to, unless the reason came up again since: a hold confirmed after the visit is worth going back for. */
@@ -1065,7 +1091,7 @@ export function finishStop(userId: number, showId: number, showVendorId: number,
       mark.run(userId, r.entry.show_card_id, now);
     }
     if (read.once("digs", () => digStops(userId, showId)).some((d) => d.show_vendor_id === showVendorId)) setDug(userId, showId, showVendorId, true);
-    huntWalked(userId, showId, showVendorId, true);
+    huntWalked(userId, showId, showVendorId, true, reasons.filter((r) => r.entry.show_vendor_id === showVendorId && r.friends && !r.friends.says).map((r) => r.entry.show_card_id));
     db.prepare("DELETE FROM walk_seen WHERE user_id = ? AND show_id = ? AND show_vendor_id = ?").run(userId, showId, showVendorId);
     db.prepare("DELETE FROM walk_skips WHERE user_id = ? AND show_vendor_id = ?").run(userId, showVendorId);
     return here;

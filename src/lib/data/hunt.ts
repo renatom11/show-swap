@@ -13,7 +13,7 @@ import { clockText } from "@/lib/route";
 import { shortList } from "@/lib/sets/checklist";
 import type { CaseEntry, Show, Want } from "@/lib/types";
 import { NotFoundError, ValidationError } from "./errors";
-import { arrange, crewOf, groupIdOf, hallOf, isWaiting, sharedHits, sharedSets, shownNews, sweepHunts, takeOutOfHunt, type Arranged, type Crew, type GroupRow, type Hall, type HuntReply, type HuntWhy, type Person, type Says } from "./hunt-share";
+import { arrange, crewOf, groupIdOf, hallOf, isWaiting, sharedHits, sharedSets, shownNews, sweepHunts, takeOutOfHunt, wasQuiet, type Arranged, type Crew, type GroupRow, type Hall, type HuntReply, type HuntWhy, type Person, type Says } from "./hunt-share";
 import { getShowMap } from "./maps";
 import { getCaseEntries } from "./market";
 import { requestReservation } from "./reservations";
@@ -21,6 +21,7 @@ import { myBuiltSets, setNames } from "./sets";
 import { getShow } from "./shows";
 import { anyApart, assertActive } from "./standing";
 import { cleanIds, nowIso, tx } from "./util";
+import { ownStops, tablesAhead } from "./walk";
 
 export type { HuntReply, HuntWhy, Says };
 export { sweepHunts };
@@ -89,8 +90,10 @@ function inGroup(userId: number, showId: number, at: Clock): In {
   if (!found) throw new NotFoundError("You are not in a group at this show any more");
   return found;
 }
-/** Splits the tables again, now that this person has changed something. */
+/** Splits the tables again, now that this person has changed something. What each goes to anyway is written down first, or it would come in, and move tables, when they open their walk. */
 function resettle(userId: number, showId: number, at: Clock, hall: Hall, why: HuntWhy): void {
+  const own = ownStops(getShow(showId)!, at, hall);
+  for (const p of why === "joined" ? find(userId, showId, at)?.crew.people ?? [] : [{ id: userId }]) own(p.id);
   const now = find(userId, showId, at);
   if (now) arrange(now.crew, now.show, at, hall, why);
 }
@@ -193,7 +196,7 @@ export function goMyself(userId: number, showId: number, showVendorId: number, o
   tx(() => {
     const { crew, show, me } = inGroup(userId, showId, at), now = arrange(crew, show, at, hall);
     if (on === me.self.includes(showVendorId)) return;
-    if (on && !now.need.get(showVendorId)?.has(userId)) throw new ValidationError("There is nothing left for you to see at that table");
+    if (on && !now.need.get(showVendorId)?.has(userId) && !quietAt(now, me).has(showVendorId)) throw new ValidationError("There is nothing left for you to see at that table");
     put(userId, showId, "self", JSON.stringify(on ? [...me.self, showVendorId] : me.self.filter((v) => v !== showVendorId)));
     resettle(userId, showId, at, hall, "asked");
   });
@@ -285,16 +288,28 @@ export interface HuntView {
   others: { name: string; next: HuntTable | null; wants: string[]; sets?: { name: string; count: number; numbers: string }[] }[];
   /** What friends found, and nobody has said anything to yet. */
   waiting: HuntFound[];
-  /** Tables still to see: all together (their shared wants and mine), mine now, and mine without the group. */
-  count: { all: number; mine: number; alone: number };
+  /** Tables with something shared that are still to see, the same number on every phone: all of them, mine now, and mine without the group. `only`: further stops
+   *  of my walk (a hold, a box, a want nobody else sees). Those are told to nobody else. `mine` and `only` together are my walk. */
+  count: { all: number; mine: number; alone: number; only: number };
   /** Tables with something for me that one of the others looks at. */
   elsewhere: (HuntTable & { cards: string[] })[];
+  /** Tables where a friend was and said nothing about these. No stop of mine unless I say so. */
+  quiet: (HuntTable & { cards: string[] })[];
   /** Tables I said I go to myself. */
   self: HuntTable[];
   meeting: { where: LandmarkKind; minute: number; text: string } | null;
   news: string | null;
 }
 
+/** Table -> their cards there that a friend stood in front of without a word, and nobody has answered since. */
+function quietAt(a: Arranged, me: Person): Map<number, string[]> {
+  const out = new Map<number, string[]>(), been = new Set(me.been);
+  if (!me.solo) for (const { card: c } of a.hits.get(me.id)!.values()) {
+    if (c.status === "reserved" || been.has(c.show_vendor_id) || a.looks.has(c.id) || me.self.includes(c.show_vendor_id) || a.must.get(c.show_vendor_id)?.has(me.id) || !wasQuiet(a.people, me, c.id)) continue;
+    out.set(c.show_vendor_id, [...(out.get(c.show_vendor_id) ?? []), c.name]);
+  }
+  return out;
+}
 const listed = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const WHY: Record<HuntWhy, string> = {
   left: "Somebody left the group.", joined: "Somebody joined.", away: "A vendor stepped away.", late: "The tables were split again, so that you are done together.", back: "One of you was there and could not look for you.", asked: "The tables were split again.",
@@ -324,22 +339,25 @@ function waitingFor({ crew, show, me }: In, hall = () => hallOf(show.id)): HuntF
 
 /** Everything one of them sees of the group. Null for whoever is in none at this show. */
 export function getHunt(userId: number, showId: number, at: Clock = new Date()): HuntView | null {
-  const mine = find(userId, showId, at);
-  if (!mine) return null;
+  const known = find(userId, showId, at);
+  if (!known) return null;
+  // The stops of their own walk are what counts as theirs here. It goes first: it knows what came in since.
+  const hall = hallOf(showId), ahead = tablesAhead(userId, known.show, at, hall), mine = find(userId, showId, at)!;
   const { crew, show, me } = mine, { group, people } = crew;
-  const hall = hallOf(showId), a = arrange(crew, show, at, hall), hits = a.hits.get(me.id)!;
+  const a = arrange(crew, show, at, hall), hits = a.hits.get(me.id)!;
   const tableOf = (v: number): HuntTable | null => { const t = a.tables.get(v); return t ? { show_vendor_id: v, booth: t.booth, vendor_name: t.name } : null; };
-  const own = [...a.tables.keys()].filter((v) => a.need.get(v)?.has(me.id) || a.must.get(v)?.has(me.id));
-  const goes = [...a.tables.keys()].filter((v) => a.must.get(v)?.has(me.id) || a.of.get(v) === me.id);
-  const elsewhere = me.solo ? [] : own.filter((v) => !goes.includes(v));
-  const shared = new Set(me.wants);
+  const goes = ahead.map((s) => s.id), own = new Set([...a.tables.keys()].filter((v) => a.need.get(v)?.has(me.id)).concat(ahead.filter((s) => s.own).map((s) => s.id)));
+  const shared = new Set([...a.need.keys(), ...a.open]), of = (ids: readonly number[]) => ids.filter((v) => shared.has(v)).length;
+  const elsewhere = me.solo ? [] : [...own].filter((v) => !goes.includes(v));
+  const ticked = new Set(me.wants);
   return {
     code: group.open && people.length < MAX_HUNT_PEOPLE ? group.code : null, full: people.length >= MAX_HUNT_PEOPLE,
-    me: { name: me.name, solo: me.solo, wants: huntWants(userId, showId).map((w) => ({ ...w, shared: shared.has(w.id) })), sets: huntSets(userId, me.sets) },
+    me: { name: me.name, solo: me.solo, wants: huntWants(userId, showId).map((w) => ({ ...w, shared: ticked.has(w.id) })), sets: huntSets(userId, me.sets) },
     others: people.filter((p) => p.id !== userId).map((p) => ({ name: p.name, next: p.next === null ? null : tableOf(p.next), wants: queries(p, show), ...(sharedSets(p).length && { sets: sharedSets(p).map((s) => ({ name: s.name, count: s.missing.length, numbers: shortList(s.missing) })) }) })),
     waiting: waitingFor(mine, () => hall),
-    count: { all: new Set([...a.need.keys(), ...own]).size, mine: goes.length, alone: own.length },
+    count: { all: shared.size, mine: of(goes), alone: of([...own]), only: goes.length - of(goes) },
     elsewhere: elsewhere.map((v) => ({ ...tableOf(v)!, cards: [...hits.values()].filter((h) => h.card.show_vendor_id === v && !crew.looks.has(h.card.id)).map((h) => h.card.name) })),
+    quiet: [...quietAt(a, me)].flatMap(([v, cards]) => { const t = tableOf(v); return t ? [{ ...t, cards }] : []; }),
     self: me.self.flatMap((v) => (a.need.get(v)?.has(me.id) ? tableOf(v) ?? [] : [])),
     meeting: meetingOf(group, dayOf(show, at)), news: newsText(a, me, at),
   };
@@ -350,13 +368,13 @@ function queries(p: Person, show: Show): string[] {
   return shared.size ? huntWants(p.id, show.id).filter((w) => shared.has(w.id)).map((w) => w.query) : [];
 }
 
-export interface HuntOnWalk { others: string[]; waiting: HuntFound[]; meeting: string | null; news: string | null; solo: boolean }
+export interface HuntOnWalk { others: string[]; waiting: HuntFound[]; meeting: string | null; news: string | null; solo: boolean; /** Tables where a friend said nothing about their cards. */ quiet: string[]; /** Is there a table left for anybody? */ left: boolean }
 /** For the top of the walk. One row for somebody without a group. */
 export function huntOnWalk(userId: number, showId: number, at: Clock = new Date()): HuntOnWalk | null {
   const mine = find(userId, showId, at);
   if (!mine) return null;
-  const { crew, show, me } = mine, hall = hallOf(showId);
-  return { others: crew.people.filter((p) => p.id !== userId).map((p) => p.name), waiting: waitingFor(mine, () => hall), meeting: meetingOf(crew.group, dayOf(show, at))?.text ?? null, news: newsText(arrange(crew, show, at, hall), me, at), solo: me.solo };
+  const { crew, show, me } = mine, hall = hallOf(showId), a = arrange(crew, show, at, hall);
+  return { others: crew.people.filter((p) => p.id !== userId).map((p) => p.name), waiting: waitingFor(mine, () => hall), meeting: meetingOf(crew.group, dayOf(show, at))?.text ?? null, news: newsText(a, me, at), solo: me.solo, quiet: [...quietAt(a, me).keys()].map((v) => a.tables.get(v)!.booth || a.tables.get(v)!.name), left: a.need.size + a.open.size > 0 };
 }
 /** For the ways into a show: who they came with, and how many answers wait for theirs. */
 export function huntNote(userId: number, showId: number, at: Clock = new Date()): { others: string[]; waiting: number } | null {

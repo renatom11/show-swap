@@ -181,7 +181,7 @@ export default async function WalkPage({ params }: Props) {
         ) : (
           <>
           {invite}
-          {hunt && hunt.others.length > 0 && !hunt.solo ? <EmptyState className={invite ? "mt-5" : undefined} title="No table for you right now" action={<Button href={`${base}/together`}>See your group</Button>}>{hunt.others.length === 1 ? `${hunt.others[0]} sees` : "Your friends see"} to the tables that are left.</EmptyState> : <EmptyState className={invite ? "mt-5" : undefined} title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
+          {hunt && hunt.others.length > 0 && !hunt.solo ? <EmptyState className={invite ? "mt-5" : undefined} title={hunt.left ? "No table for you right now" : "That is every table"} action={<Button href={`${base}/together`}>See your group</Button>}>{!hunt.left ? "A new card for one of you brings a table back." : `${hunt.others.length === 1 ? `${hunt.others[0]} sees` : "Your friends see"} to the tables that are left.`}</EmptyState> : <EmptyState className={invite ? "mt-5" : undefined} title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
             Put the cards you are hunting on your want list and every booth that has one lands here. You can also ask a vendor to hold a card, or tap “Add to my walk” when you search.
           </EmptyState>}
           </>
@@ -236,6 +236,7 @@ function Friends({ hunt, base }: { hunt: HuntOnWalk; base: string }) {
       <p className="flex flex-wrap items-center gap-x-4">
         <Link href={`${base}/together`} className={cx("inline-flex min-h-11 items-center", link)}><span className="min-w-0 wrap-anywhere">{hunt.others.length ? `With ${andList(hunt.others)}` : "Nobody has joined your group yet"}</span></Link>
         {hunt.waiting.length > 0 && <a href="#found" className={cx("inline-flex min-h-11 items-center", link)}>{hunt.waiting.length > 1 ? `${hunt.waiting.length} answers for you` : `${hunt.waiting[0].by} looked at a card for you`}</a>}
+        {hunt.quiet.length > 0 && <Link href={`${base}/together`} className={cx("inline-flex min-h-11 items-center", link)}>No answer yet from {andList(hunt.quiet)}</Link>}
         {hunt.meeting && <span className="font-bold">{hunt.meeting}</span>}
       </p>
       {hunt.news && <p className="font-bold wrap-anywhere" aria-live="polite">{hunt.news}</p>}

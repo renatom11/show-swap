@@ -152,7 +152,7 @@ function Move({ action, children, variant = "secondary" }: { action: Parameters<
 }
 
 function Group({ hunt, showId, base, link, live }: { hunt: HuntView; showId: number; base: string; link: string | null; live: boolean }) {
-  const { me, others, waiting, count, elsewhere, self, meeting } = hunt, alone = others.length === 0;
+  const { me, others, waiting, count, quiet, elsewhere, self, meeting } = hunt, alone = others.length === 0;
   const you = `You ${NUMBER[others.length + 1]}`;
   const invite = link && (
     <div className="space-y-4">
@@ -175,12 +175,26 @@ function Group({ hunt, showId, base, link, live }: { hunt: HuntView; showId: num
         <section aria-live="polite" className="felt mt-5 rounded-2xl p-5 md:p-6">
           <p className="text-xl leading-snug font-bold">
             {me.solo ? "You are walking your own list, all of it."
-              : !count.all ? "There is nothing left to look at. A new card for one of you brings a table back."
-              : `${you} have ${plural(count.all, "table")} left. ${count.mine ? `${count.mine === count.all ? "All of them are" : `${count.mine} ${count.mine > 1 ? "are" : "is"}`} yours${count.alone > count.mine ? `, instead of ${count.alone} on your own` : ""}.` : `${others.length === 1 ? `${others[0].name} sees` : "The others see"} to them.`}`}
+              : !count.all ? "There is nothing left to look at together. A new card for one of you brings a table back."
+              : `${you} have ${plural(count.all, "table")} left. ${count.mine ? `${count.all === 1 ? "It is" : count.mine === count.all ? "All of them are" : `${count.mine} ${count.mine > 1 ? "are" : "is"}`} yours${count.alone > count.mine ? `, instead of ${count.alone} on your own` : ""}.` : `${others.length === 1 ? `${others[0].name} sees` : "The others see"} to ${count.all === 1 ? "it" : "them"}.`}`}
+            {!me.solo && count.only > 0 && ` Your walk has ${count.only}${count.all ? " more" : ""} that ${count.only > 1 ? "are" : "is"} only for you.`}
           </p>
           {hunt.news && <p className="mt-2 leading-snug wrap-anywhere">{hunt.news}</p>}
           <Button href={`${base}/walk`} size="lg" block className="mt-4">{live ? "Go on with my walk" : "See my walk"}</Button>
         </section>
+      )}
+      {quiet.length > 0 && (
+        <Panel as="section" title="No answer about these" className="mt-5">
+          <p>A friend was there and said nothing about them. It is no stop of yours unless you want to look.</p>
+          <ul className="mt-2 divide-y divide-line">
+            {quiet.map((t) => (
+              <li key={t.show_vendor_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+                <p className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-2"><BoothTag booth={t.booth} /><span className="min-w-0 wrap-anywhere">{[...new Set(t.cards)].join(", ")}</span></p>
+                <Move action={myselfAction.bind(null, showId, t.show_vendor_id, true)}>I’ll go myself</Move>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
       {!alone && (
         <>

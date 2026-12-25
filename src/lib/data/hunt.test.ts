@@ -68,7 +68,7 @@ describe("one hall between friends", () => {
     const [a, b] = [booths(casey), booths(sam)];
     expect([...a, ...b].sort()).toEqual(["A1", "A6", "B11", "D3", "E9", "F2"]);
     expect([a.length, b.length]).toEqual([3, 3]);
-    expect(getHunt(casey.id, show.id, at)!.count).toEqual({ all: 6, mine: 3, alone: 6 });
+    expect(getHunt(casey.id, show.id, at)!.count).toEqual({ all: 6, mine: 3, alone: 6, only: 0 });
     const items = stops(casey)[0].items;
     expect(items.map((i) => i.reason).sort()).toEqual(["friend", "want"]);
     expect(items.find((i) => i.reason === "friend")!.ask).toBe("Sam is looking for this Lugia. Have a look for them.");
@@ -205,16 +205,40 @@ describe("answers", () => {
     expect(() => answerHunt(sam.id, show.id, card, "good", at)).toThrow("not looking for that card");
     void v; void t;
   });
-  it("come back to whoever wants the card when the friend is done there and has said nothing", () => {
-    const { t } = sent();
+  it("that a friend forgot do not bring the table back by themselves: whoever wants the card is told, and goes if they say so", () => {
+    const { t } = sent(), booth = getRegistration(t.user.id, show.id)!.booth;
     setWalkHere(casey.id, show.id, "", at);
     getDb().prepare("UPDATE walks SET updated_at = ?").run(min(-1).toISOString());
     finishStop(sam.id, show.id, t.at, at);
+    expect(stops(casey, min(1)).some((s) => s.show_vendor_id === t.at)).toBe(false);
+    expect(getHunt(casey.id, show.id, min(1))!.quiet).toEqual([{ show_vendor_id: t.at, booth, vendor_name: t.user.name, cards: ["Umbreon"] }]);
+    expect(huntOnWalk(casey.id, show.id, min(1))!.quiet).toEqual([booth]);
+    expect(getHunt(sam.id, show.id, min(1))!.quiet).toEqual([]);
+    goMyself(casey.id, show.id, t.at, true, min(1));
     expect(stops(casey, min(1)).some((s) => s.show_vendor_id === t.at)).toBe(true);
-    expect(huntOnWalk(casey.id, show.id, min(1))!.news).toMatch(/^One of you was there and could not look for you\. .+ is yours now\.$/);
+    expect(getHunt(casey.id, show.id, min(1))!).toMatchObject({ quiet: [], self: [{ booth }] });
+    goMyself(casey.id, show.id, t.at, false, min(1));
+    expect(getHunt(casey.id, show.id, min(1))!.quiet).toHaveLength(1);
+    // A card that is put out there afterwards is a new one: nobody has been asked about it.
+    addCardsToCase(t.user.id, show.id, saveImport(t.user.id, "generic", [imported({ name: "Umbreon", dedupe_key: "another" })]).cardIds, "on_floor");
+    getDb().prepare("UPDATE cards SET intent = 'sale_or_trade' WHERE owner_id = ?").run(t.user.id);
+    expect(stops(casey, min(1)).some((s) => s.show_vendor_id === t.at)).toBe(true);
+    // "Done here" taken back: they can still say something.
     reopenStop(sam.id, show.id, t.at, min(2));
     restartWalk(sam.id, show.id);
-    expect((getDb().prepare("SELECT been FROM hunt_people WHERE user_id = ?").get(sam.id) as { been: string }).been).toBe("[]");
+    expect((getDb().prepare("SELECT been || quiet AS been FROM hunt_people WHERE user_id = ?").get(sam.id) as { been: string }).been).toBe("[][]");
+  });
+  it("a card put out after a friend was at the table is for whoever wants it to see, and they are told why", () => {
+    const { t } = sent();
+    setWalkHere(casey.id, show.id, "", at);
+    getDb().prepare("UPDATE walks SET updated_at = ?").run(min(-1).toISOString());
+    answerHunt(sam.id, show.id, t.id.Umbreon, "gone", at);
+    finishStop(sam.id, show.id, t.at, at);
+    expect(booths(casey, min(1))).toHaveLength(3);
+    addCardsToCase(t.user.id, show.id, saveImport(t.user.id, "generic", [imported({ name: "Umbreon", dedupe_key: "another" })]).cardIds, "on_floor");
+    getDb().prepare("UPDATE cards SET intent = 'sale_or_trade' WHERE owner_id = ?").run(t.user.id);
+    expect(booths(casey, min(1))).toHaveLength(4);
+    expect(huntOnWalk(casey.id, show.id, min(1))!.news).toMatch(/^One of you was there and could not look for you\. .+ is yours now\.$/);
   });
   it("a sold card is no longer asked about", () => {
     const { t, card } = sent();
@@ -298,7 +322,7 @@ describe("when something changes", () => {
       }
     }
     expect(visited.sort()).toEqual(["A1", "A6", "B11", "D3", "E9", "F2"]);
-    for (const u of [casey, sam]) expect(getHunt(u.id, show.id, min(130))!.count).toEqual({ all: 0, mine: 0, alone: 0 });
+    for (const u of [casey, sam]) expect(getHunt(u.id, show.id, min(130))!.count).toEqual({ all: 0, mine: 0, alone: 0, only: 0 });
     expect(huntNote(casey.id, show.id, min(130))!.waiting + huntNote(sam.id, show.id, min(130))!.waiting).toBe(6);
   });
 });
@@ -441,7 +465,9 @@ describe("missing numbers of a set", () => {
     answerHunt(sam.id, show.id, card, "good", at);
     expect(getHunt(casey.id, show.id, at)!.waiting.map((w) => w.entry.show_card_id)).toEqual([card]);
     replyHunt(casey.id, show.id, card, "coming", at);
-    expect(stops(casey).flatMap((s) => s.items.map((i) => i.cards[0].name)).sort()).toEqual(["Card 150", "Card 6"]);
+    // That table is Casey's now, and the other one is for Sam to see to.
+    expect(stops(casey).flatMap((s) => s.items.map((i) => i.cards[0].show_card_id))).toEqual([card]);
+    expect(stops(sam).flatMap((s) => s.items).filter((i) => !i.friends?.says)).toHaveLength(1);
     tickSlot(casey.id, set.id, "6", true);
     expect(getHunt(sam.id, show.id, at)!.others[0].sets).toEqual([{ name: "151", count: 1, numbers: "150" }]);
   });
