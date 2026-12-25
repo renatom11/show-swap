@@ -1,7 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { useAloud } from "@/components/aloud";
+import { cx } from "@/components/cx";
 import { Input, Notice, SubmitButton, Textarea } from "@/components/ui";
+import { shortTime } from "@/lib/hours";
+import { afterClosing, tapWords, type TapHours } from "@/lib/route/tap-hours";
 import { reserveCard, type ReserveState } from "../actions";
 import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH } from "../limits";
 
@@ -14,12 +18,16 @@ export interface ReserveFormProps {
   current?: { eta: string; note: string };
   /** That vendor has not answered several messages, so no note goes along. */
   noNote?: string;
+  /** Null when the organizer has given no door times. */
+  hours?: TapHours | null;
 }
-export function ReserveForm({ showCardId, submitLabel, live, current, noNote }: ReserveFormProps) {
+export function ReserveForm({ showCardId, submitLabel, live, current, noNote, hours }: ReserveFormProps) {
   const [state, action] = useAloud<ReserveState, FormData>(reserveCard, {});
+  const [eta, setEta] = useState(current?.eta ?? ""), late = hours && afterClosing(eta, hours);
   return (
     <form action={action} data-sends="hold" className="space-y-4">
       <input type="hidden" name="showCardId" value={showCardId} />
+      <div className="space-y-2">
       <Input
         label="When are you coming?"
         name="eta"
@@ -27,9 +35,20 @@ export function ReserveForm({ showCardId, submitLabel, live, current, noNote }: 
         maxLength={MAX_ETA_LENGTH}
         placeholder={live ? "In 20 minutes" : "Saturday around 2"}
         autoComplete="off"
-        defaultValue={state.eta ?? current?.eta}
+        value={eta}
+        onChange={(e) => setEta(e.target.value)}
         error={state.etaError}
       />
+      {hours?.days.map((d) => d.hours.length > 0 && (
+        <div key={d.day} role="group" aria-label={d.word} className="flex items-center gap-2" data-tap-hours>
+          {hours.days.length > 1 && <span className="shrink-0 text-sm font-bold">{d.word}</span>}
+          <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1">
+            {d.hours.map((h) => { const words = tapWords(d, h), on = eta === words; return <button key={h} type="button" aria-pressed={on} onClick={() => setEta(on ? "" : words)} className={cx("min-h-11 shrink-0 rounded-full border-2 px-3 text-sm font-bold whitespace-nowrap", on ? "border-ink bg-ink text-bg" : "border-line-strong bg-surface")}>{shortTime(h)}</button>; })}
+          </div>
+        </div>
+      ))}
+      <p role="status" className="text-sm font-semibold text-reserved-fg empty:hidden">{late && `The doors close at ${shortTime(late.closes!)} ${late.word === "Today" ? "today" : `on ${late.word}`}. You can still send it.`}</p>
+      </div>
       {noNote ? <><input type="hidden" name="note" value={current?.note ?? ""} /><p className="text-sm text-muted wrap-anywhere">{noNote} has several messages from you and has not answered yet, so a hold goes without a note.</p></> : <Textarea
         label="Note to the vendor"
         name="note"

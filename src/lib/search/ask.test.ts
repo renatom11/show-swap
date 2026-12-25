@@ -123,7 +123,8 @@ describe("what people ask", () => {
   it("puts a slip right inside a question, and says nothing about cards when nothing here answers it", () => {
     expect(ask("where is charzard")).toMatchObject({ meant: { q: "charizard", found: true }, lost: false });
     expect(ask("where is the parking")).toMatchObject({ lost: true, spot: null });
-    expect(ask("when does it close")).toMatchObject({ lost: true });
+    // Was "lost" until the door times became an answer (judge 5, B1).
+    expect(ask("when does it close")).toMatchObject({ lost: false, spot: { hours: true } });
     expect(ask("do you have any cards")).toMatchObject({ lost: true });
     expect(ask("do you have blastoise")).toMatchObject({ words: "blastoise", lost: false });
     expect([isQuestion("where is d9"), isQuestion("do you have mew"), isQuestion("whirlipede")]).toEqual([true, false, false]);
@@ -214,6 +215,32 @@ describe("a question comes to an end", () => {
     for (const q of ["The vendor at B07 is not there, when are they back?", "The man at booth B07 is not there, when is he coming back?", "when are they back?", "back", "back back back"]) expect(asked(q), q).toBeLessThan(25);
     // Two things are each looked up. The hall is in memory: this is no read of the database.
     for (const q of ["birthday gift for my grandson who loves Charizard and Pikachu", "or or or or", "a or b or c or d or e or f and g"]) expect(asked(q), q).toBeLessThan(45);
+  });
+});
+
+describe("one known word in a whole sentence", () => {
+  it.each([
+    ["Is there somewhere to eat here?", "food"], ["we are hungry, where can we go", "food"], ["Where is the way out?", "exit"], ["how do I get out of here", "exit"],
+    ["What time do you close today?", "door times"], ["how long are you open today", "hours"], ["when does the show end", "opening hours"],
+    ["I want to sell my Pokemon cards, where do I go?", "sell my cards"], ["Who buys old baseball cards?", "sell my cards"], ["does anybody here buy old cards", "sell my cards"], ["we would like to sell some", "sell my cards"],
+    ["we are new, where do we start?", "beginners"], ["Hello, we are new, where do we start?", "beginners"], ["this is my first card show", "beginners"],
+  ])("%s is %s", (long, short) => {
+    expect(ask(short).spot, short).not.toBeNull();
+    expect({ ...ask(long), words: "" }).toEqual({ ...ask(short), words: "" });
+  });
+  it("says when the way out was asked for", () => expect(ask("Where is the way out?").spot).toMatchObject({ exit: true, mark: "entrance" }));
+  it("shows what is there for the money when nothing else was said", () => {
+    for (const q of ["what can I get for 20 dollars", "What can I get for $20?", "I only have 20 dollars to spend", "something nice under 20 dollars"]) expect(ask(q), q).toMatchObject({ words: "", wishes: { max: 20, buy: true }, lost: false });
+  });
+  it("leaves cards alone", () => {
+    for (const q of ["who sells Charizard cards here", "who has new Pikachu cards", "is there a Charizard close to B07"]) { const p = ask(q).spot; expect(Boolean(p?.sell || p?.hours || (p?.kids && !p.whole)), q).toBe(false); }
+    expect(ask("who has new Pikachu cards")).toMatchObject({ lost: false });
+  });
+  it("never says that nobody has listed a sentence", () => {
+    for (const q of ["Somebody parked right behind my van", "Is there an ATM? The vendor only takes cash", "How much is my card worth?", "what is it worth", "where is the ATM", "nobody answers this telephone number today", "my friend and I got split up here"]) expect(ask(q), q).toMatchObject({ lost: true, spot: null });
+  });
+  it("still says it of a card, and of a short name", () => {
+    for (const q of ["Slab City Hobby", "Blastoise", "2018 Topps Update Ronald Acuna rookie", "a Blastoise for my son and his friend", "Kylian Mbappe World Cup auto", "Wayne Gretzky"]) expect(ask(q), q).toMatchObject({ lost: false });
   });
 });
 

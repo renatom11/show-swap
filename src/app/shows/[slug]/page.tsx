@@ -411,7 +411,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
         {searching ? (
           <section aria-labelledby="results-title" id="cards-title">
             {spot && page === 1 && (
-              <PlaceAnswer place={spot} map={getShowMap(show.id)} slug={show.slug} away={(v) => { const a = away.get(v.id); return a && { about: a.about, until: a.until }; }} kids={() => kindTables(show)} boxes={() => tablesWithBoxes(show.id)} className="mb-4" />
+              <PlaceAnswer place={spot} map={getShowMap(show.id)} slug={show.slug} away={(v) => { const a = away.get(v.id); return a && { about: a.about, until: a.until }; }} kids={() => kindTables(show)} boxes={() => tablesWithBoxes(show.id)} hours={hours} className="mb-4" />
             )}
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="results-title" className="type-title min-w-0 text-xl wrap-anywhere md:text-2xl">

@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { readChannel } from "@/lib/channel";
 import { getCurrentUser, sessionToken, signOut } from "@/lib/auth";
-import { AuthError, ClosedHereError, ValidationError, changePassword, deleteAccount, makeSpareKey, signOutOthers, updateProfile } from "@/lib/data";
+import { AuthError, ClosedHereError, ValidationError, changePassword, deleteAccount, makeSpareKey, setChannel, signOutOthers, updateProfile } from "@/lib/data";
 import type { FormState as ActionState } from "../cards/_lib/options";
 import { failure } from "../cards/_lib/server";
 import { text, type FormState } from "../_lib/form";
@@ -15,17 +16,19 @@ export async function signOutAction(): Promise<void> {
 }
 
 /** `organizer`: the show whose organizer can help with a name that is closed there. */
-export type ProfileState = FormState<"name" | "bio"> & { organizer?: number };
+export type ProfileState = FormState<"name" | "bio" | "channel"> & { organizer?: number };
 
 export async function updateProfileAction(_prev: ProfileState, form: FormData): Promise<ProfileState> {
   const user = await getCurrentUser();
   if (!user) redirect("/signin?next=/account");
-  const values = { name: text(form, "name"), bio: text(form, "bio") };
+  const values = { name: text(form, "name"), bio: text(form, "bio"), ...(form.has("channel") && { channel: text(form, "channel") }) };
   if (!values.name) return { values, errors: { name: "Enter a name" } };
   if (values.name.length > 80) return { values, errors: { name: "Keep the name under 80 characters" } };
   if (values.bio.length > 500) return { values, errors: { bio: "Keep the bio under 500 characters" } };
   try {
-    updateProfile(user.id, values);
+    if (values.channel && !readChannel(values.channel)) return { values, errors: { channel: "That is not a link to a channel on one of these sites. Open your channel there and copy its address." } };
+    updateProfile(user.id, { name: values.name, bio: values.bio });
+    if (values.channel !== undefined) setChannel(user.id, values.channel);
   } catch (e) {
     if (e instanceof ValidationError) return { values, message: e.message, organizer: e instanceof ClosedHereError ? e.at : undefined };
     throw e;

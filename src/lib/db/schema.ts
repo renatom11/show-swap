@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,              -- scrypt: salt:hash (hex)
   bio           TEXT NOT NULL DEFAULT '',
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  notes_seen    INTEGER NOT NULL DEFAULT 0  -- 1: they know which notes from their files buyers can read
+  notes_seen    INTEGER NOT NULL DEFAULT 0, -- 1: they know which notes from their files buyers can read
+  channel       TEXT NOT NULL DEFAULT ''    -- the one link on their case, to a site of src/lib/channel.ts
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -275,6 +276,7 @@ CREATE TABLE IF NOT EXISTS reservations (
   status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','confirmed','declined','cancelled','completed')),
   outcome      TEXT NOT NULL DEFAULT '',     -- completed: 'sold'/'traded' to this person, or 'available' (they came, no sale). '' = the vendor did not say
   was          TEXT NOT NULL DEFAULT '',     -- a sale ended it: 'pending' or 'confirmed' before that, for "Undo" (src/lib/data/hold-news.ts)
+  not_me       TEXT NOT NULL DEFAULT '',     -- "That wasn't me": the outcome the vendor had said. The hold is 'cancelled' then, and counts for nobody
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -1527,7 +1529,8 @@ CREATE TABLE IF NOT EXISTS lent_cards (
   asked_at     TEXT NOT NULL DEFAULT '',           -- the owner would like it back
   owner_at     TEXT NOT NULL DEFAULT '',           -- "it is back with me"
   vendor_at    TEXT NOT NULL DEFAULT '',           -- "I gave it back"
-  moved_at     TEXT NOT NULL DEFAULT ''            -- when the state last changed
+  moved_at     TEXT NOT NULL DEFAULT '',           -- when the state last changed
+  no_at        TEXT NOT NULL DEFAULT ''            -- "No, I don't": the one of the two who had not said it is back says that it is not
 );
 CREATE UNIQUE INDEX IF NOT EXISTS lent_cards_in ON lent_cards(card_id) WHERE state = 'in' AND card_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS lent_cards_owner ON lent_cards(owner_id, show_id);

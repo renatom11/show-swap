@@ -3,6 +3,7 @@
 import { normalizeText } from "@/lib/db/text";
 import { speciesNames } from "./names";
 import { POLITE, SAID } from "./spoken";
+import { BRANDS } from "./words";
 
 /** Small words that also stand in names: "Mew and Mewtwo", "Force of Will". */
 const JOINING = new Set("a an and the of for in with from to by it this that".split(" "));
@@ -10,6 +11,21 @@ const TALK = new Set("she he they we his her their what which who how why when w
 /** Somebody is talking, and not typing what is printed on a card: "charizard base set psa 3" is a card that is not here. */
 const isTalk = (words: readonly string[]) => words.some((w) => !JOINING.has(w) && (TALK.has(w) || POLITE.has(w) || SAID.has(w)));
 const MOST = 4;
+const ON_CARDS = new Set(`${BRANDS} rookie auto autograph psa bgs cgc sgc holo foil refractor edition promo jersey patch parallel sealed booster`.split(" "));
+
+/**
+ * Five words or more that nothing here understood, and that are no card either: a person said something. Not "2018 Topps Update Ronald Acuna": a year, a
+ * brand, a Pokemon or a word from the names here says that it is a card which nobody has.
+ */
+export function isSentence(typed: string, names: readonly string[]): boolean {
+  const all = normalizeText(typed).split(" ").filter(Boolean);
+  if (all.length < 5) return false;
+  const species = new Set(speciesNames());
+  if (all.some((w) => species.has(w) || ON_CARDS.has(w))) return false;
+  if (isTalk(all)) return true;
+  const known = new Set(names.flatMap((n) => n.split(" ")));
+  return !all.some((w) => /\d/.test(w) || (w.length > 3 && known.has(w)));
+}
 
 /**
  * The names in what was typed, in that order. `sure`: that is what they are after. `maybe`: worth a button and no more, because the name is also a

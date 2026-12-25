@@ -62,6 +62,8 @@ export type CaseItem = CardTileData & {
   table?: string;
   /** Their own number for it, from their file. */
   sku?: string;
+  /** "Binder 1", from the vendor's file. Only with several tables. */
+  place?: string;
   /** Headline market value, loaded once by the page. */
   value: MarketValueData | null;
 };
@@ -569,6 +571,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                           Table: <b className="underline decoration-2 underline-offset-4">{card.table || "not said"}</b><span className="sr-only">, change it for {card.name}</span>
                         </button>
                       )}
+                      {card.place && !isGone(card) && <span className="self-center font-bold">{card.place}</span>}
                       {card.sku && <span className="self-center text-muted" data-sku>{card.sku}</span>}
                       {placing === card.show_card_id && !isGone(card) && (
                         <span role="group" aria-label={`Which table is ${card.name} on?`} className="flex basis-full flex-wrap gap-2 pb-1">

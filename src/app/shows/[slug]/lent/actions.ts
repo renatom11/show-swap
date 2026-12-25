@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { ValidationError, addFromLine, askLent, dropLent, getShow, gotLent, lendCards, lentThread, offerLent, openLent, returnLent, once } from "@/lib/data";
+import { ValidationError, addFromLine, askLent, denyLent, dropLent, getShow, gotLent, lendCards, lentThread, offerLent, openLent, returnLent, once } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 import { refreshPricesLater } from "../../../_lib/prices";
 import { toId, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str } from "../../../cards/_lib/server";
 
-export type LentStep = "offer" | "open" | "got" | "yes" | "drop" | "ask" | "back" | "not" | "write";
+export type LentStep = "offer" | "open" | "got" | "yes" | "drop" | "ask" | "back" | "not" | "no" | "write";
 const idsIn = (form: FormData) => form.getAll("card").slice(0, 200).flatMap((v) => toId(Number(v)) ?? []);
 
 /** Every tap of both people about a card in somebody else's case. Who may do what is asked in src/lib/data/lent.ts. `ref`: an offer or a record; `v`: what was on the screen. */
@@ -27,6 +27,7 @@ export async function lentAction(step: LentStep, showId: number, ref: number, v:
     else if (step === "drop") dropLent(user.id, id);
     else if (step === "ask") askLent(user.id, id);
     else if (step === "back" || step === "not") returnLent(user.id, id, step === "back");
+    else if (step === "no") denyLent(user.id, id);
     else if (step === "write") thread = lentThread(user.id, id);
   } catch (e) {
     return { error: failure(e).message };

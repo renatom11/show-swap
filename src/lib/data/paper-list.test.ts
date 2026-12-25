@@ -54,8 +54,10 @@ describe("the organizer's paper list", () => {
   it("is read by no other part of the site, and signs nobody up", () => {
     const src = join(__dirname, "../.."), users = [] as string[];
     for (const f of readdirSync(src, { recursive: true, encoding: "utf8" })) if (/\.tsx?$/.test(f) && !/\.test\./.test(f) && /\bpaper_lists\b|\bpaperOf\b/.test(readFileSync(join(src, f), "utf8"))) users.push(f);
-    expect(users.sort()).toEqual(["app/shows/[slug]/edit/tables/PaperList.tsx", "lib/data/index.ts", "lib/data/leave-account.ts", "lib/data/paper-list.ts", "lib/db/schema.ts"]);
+    // The list itself, and what the organizer prints from it: both ask who runs the show, and paperOf refuses everybody else.
+    expect(users.sort()).toEqual(["app/shows/[slug]/edit/tables/PaperList.tsx", "app/shows/[slug]/slips/page.tsx", "lib/data/index.ts", "lib/data/leave-account.ts", "lib/data/paper-list.ts", "lib/db/schema.ts"]);
     savePaper(organizer.id, show.id, PAPER);
+    expect(() => paperOf(dot.id, show.id)).toThrow();
     expect(organizerDesk(organizer.id, show.id).tables).toHaveLength(2);
     expect(JSON.stringify(getDb().prepare("SELECT name FROM users").all())).not.toContain("Zebra");
   });

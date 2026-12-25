@@ -24,13 +24,13 @@ const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underlin
 const LIST = "divide-y divide-line rounded-xl border border-line bg-surface";
 const TITLE = "type-title mb-2 text-xl";
 const LATER = "No signal. This goes by itself as soon as there is some.";
-const MAX_FOUND = 12;
+const MAX_FOUND = 12, MAX_QUESTIONS = 4;
 const NOBODY: readonly number[] = [];
 const questions = Object.keys(ASKS) as HelpAsk[];
 
 /** What tells one copy from the next: how it is, and the vendor's own number for it. */
 const factsOf = (c: HelpCard) => [cardSetLine(c), cardGradeLine(c), c.quantity > 1 && `${c.quantity} copies`, c.sku].filter(Boolean).join(" · ");
-const liesOf = (c: HelpCard) => [c.table && `Table ${c.table}`, c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
+const liesOf = (c: HelpCard) => [c.table && `Table ${c.table}`, c.place, c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
 
 export function HelpTable({ who, base, desk, cards: packed }: { who: number; base: string; desk: Omit<HelpDesk, "cards">; cards: PackedRows<HelpCard> }) {
   const router = useRouter(), { vendor } = desk;
@@ -95,6 +95,20 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
             </ul>
           )}
           {desk.others > 0 && <p className="mt-2 text-muted">{desk.holds.length ? `${desk.others} more that only ${vendor} can answer.` : `${plural(desk.others, "request")} that only ${vendor} can answer.`}</p>}
+        </section>
+      )}
+
+      {desk.questions.length > 0 && (
+        <section aria-label="Questions from customers" className="mb-5" aria-live="polite">
+          <ul className={LIST}>
+            {desk.questions.slice(0, MAX_QUESTIONS).map((id) => { const c = byId.get(id); return c && (
+              <li key={id} className="px-4 py-3 wrap-anywhere" data-question>
+                <p className="leading-snug">A customer has a question about <b>{c.name}{c.table ? ` (${c.table})` : ""}</b>. Tell {vendor}.</p>
+                <p className="text-sm text-muted">{factsOf(c)}</p>
+              </li>
+            ); })}
+          </ul>
+          {desk.questions.length > MAX_QUESTIONS && <p className="mt-2">And about {plural(desk.questions.length - MAX_QUESTIONS, "more card")}.</p>}
         </section>
       )}
 

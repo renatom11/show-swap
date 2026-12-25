@@ -16,13 +16,13 @@ import { isRinger, ring } from "./ring";
 export type LentState = "in" | "sold" | "traded" | "back";
 export interface LentRow {
   id: number; show_id: number; owner_id: number; vendor_id: number; card_id: number | null; show_card_id: number | null; title: string; booth: string; state: LentState;
-  at: string; asked_at: string; owner_at: string; vendor_at: string; moved_at: string;
+  at: string; asked_at: string; owner_at: string; vendor_at: string; moved_at: string; no_at: string;
 }
 /** The record with what both sides read next to it. The booth is where the table is now, for as long as the card is in its case. */
 export interface LentFull extends LentRow {
   slug: string; show_name: string; starts_on: string; ends_on: string; timezone: string; owner_name: string; vendor_name: string; table_id: number | null; status: ShowCardStatus | null;
 }
-const FULL = `SELECT l.id, l.show_id, l.owner_id, l.vendor_id, l.card_id, l.show_card_id, l.title, l.state, l.at, l.asked_at, l.owner_at, l.vendor_at, l.moved_at, COALESCE(${CARD_BOOTH}, l.booth) AS booth,
+const FULL = `SELECT l.id, l.show_id, l.owner_id, l.vendor_id, l.card_id, l.show_card_id, l.title, l.state, l.at, l.asked_at, l.owner_at, l.vendor_at, l.moved_at, l.no_at, COALESCE(${CARD_BOOTH}, l.booth) AS booth,
     s.slug AS slug, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone,
     o.name AS owner_name, v.name AS vendor_name, sv.id AS table_id, sc.status AS status
   FROM lent_cards l JOIN shows s ON s.id = l.show_id JOIN users o ON o.id = l.owner_id JOIN users v ON v.id = l.vendor_id
@@ -106,7 +106,7 @@ export function lentAllows(entry: { id: number; card_id: number; lent: number; q
 export function lentMoved(lentId: number, status: ShowCardStatus): void {
   const [r] = lentWhere("l.id = ?", lentId), now = nowIso(), state: LentState = status === "sold" || status === "traded" ? status : "in";
   if (!r || r.state === "back" || r.state === state) return;
-  getDb().prepare("UPDATE lent_cards SET state = ?, moved_at = ?, owner_at = '', vendor_at = '' WHERE id = ?").run(state, now, r.id);
+  getDb().prepare("UPDATE lent_cards SET state = ?, moved_at = ?, owner_at = '', vendor_at = '', no_at = '' WHERE id = ?").run(state, now, r.id);
   notify(r.owner_id, {
     kind: "lent", dedupeKey: `lent:${r.id}:${state}:${now}`, href: lentHref(r),
     text: state === "in" ? `${r.title} is not ${r.state} after all. It is on show again in ${caseWords(r)}, at ${r.show_name}.` : `${r.title} was marked ${state} at ${tableWords(r)}, at ${r.show_name}. See them there: what you agreed is between the two of you.`,

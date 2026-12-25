@@ -5,10 +5,11 @@ import { SayLink } from "@/components/say/Say";
 import { Ring } from "@/components/ring/Ask";
 import Link from "@/components/Link";
 import { Button, Notice, Panel } from "@/components/ui";
-import { copiesLeft, getMyOpenReservation, getReservation, listForVendor, noNoteTo, type listThreads, type ReservationView } from "@/lib/data";
+import { copiesLeft, getMyOpenReservation, getReservation, getShowHours, listForVendor, minuteAt, noNoteTo, type listThreads, type ReservationView } from "@/lib/data";
 import { NOT_TODAY } from "@/lib/away";
 import { cardTable } from "@/lib/booths";
-import { showPhase } from "@/lib/format";
+import { showPhase, showToday } from "@/lib/format";
+import { tapHours } from "@/lib/route/tap-hours";
 import type { CaseEntry, Show, User } from "@/lib/types";
 import { showIsOver } from "../show-over";
 import { ReserveForm } from "./ReserveForm";
@@ -41,6 +42,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
   const write = `/inbox/new?vendor=${entry.vendor_id}&show=${show.id}&card=${entry.show_card_id}`;
   const gone = entry.status === "sold" || entry.status === "traded";
   const over = showIsOver(show), live = showPhase(show) === "live";
+  const hours = user && !gone && !over ? tapHours(show, getShowHours(show), showToday(show.timezone), minuteAt(show, new Date())) : null;
   const openId = user && getMyOpenReservation(user.id, entry.show_card_id)?.id;
   const mine = openId ? getReservation(openId) : null;
   const thread = threads?.find((t) => t.show_card_id === entry.show_card_id && t.vendor_id === entry.vendor_id);
@@ -74,7 +76,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
 
   if (mine) {
     const state = reservationState(mine, "requester");
-    const waiting = mine.status === "pending" && !isGone(mine);
+    const waiting = mine.status === "pending" && !isGone(mine), kept = mine.status === "confirmed" && !isGone(mine) && !over;
     return (
       <Panel as="section" title={waiting ? "You asked for a hold" : "Your hold"}>
         <div id="my-hold"><Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
@@ -84,6 +86,8 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
         </Notice></div>
         {waiting && live && <Ring who={user!.id} why="hold" className="mt-3" />}
         {say && <p className="mt-1"><SayLink /></p>}
+        {/* A vendor has no field for it, so nobody waits for an end that is not said. */}
+        {kept && <div className="mt-3 space-y-2"><p>They gave no end time. Late? Send a message.</p>{message}</div>}
         {(mine.eta || mine.note) && (
           <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
             {mine.eta && <><dt className="text-muted">Coming</dt><dd className="font-bold wrap-anywhere">{mine.eta}</dd></>}
@@ -95,11 +99,11 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
             <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">
               Change the time or note
             </summary>
-            <div className="pt-2 pb-3"><ReserveForm noNote={noNote} live={live} showCardId={entry.show_card_id} submitLabel="Save changes" current={mine} /></div>
+            <div className="pt-2 pb-3"><ReserveForm noNote={noNote} live={live} hours={hours} showCardId={entry.show_card_id} submitLabel="Save changes" current={mine} /></div>
           </details>
         )}
         <div className="mt-3 space-y-3">
-          {message}
+          {!kept && message}
           {!waiting && <ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel hold", variant: "ghost" }]} />}
         </div>
       </Panel>
@@ -124,7 +128,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
         {!gone && !over && entry.intent !== "pc" && (
           <details className="mt-3">
             <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">Ask again</summary>
-            <div className="pt-2 pb-3"><ReserveForm noNote={noNote} live={live} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /></div>
+            <div className="pt-2 pb-3"><ReserveForm noNote={noNote} live={live} hours={hours} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /></div>
           </details>
         )}
       </Panel>
@@ -150,7 +154,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
             <summary className="flex min-h-12 items-center font-bold">Ask for a hold as well</summary>
             <div className="pt-1 pb-4">
               <p className="mb-4 text-muted">Only if you mean to come for it. {entry.vendor_name} has to say yes, and then decides how long to keep it. It is free, and you still don’t have to buy it.</p>
-              <ReserveForm noNote={noNote} live={live} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" />
+              <ReserveForm noNote={noNote} live={live} hours={hours} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" />
             </div>
           </details>
         )}
@@ -168,7 +172,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
         <b className="text-ink">Free, and you don’t have to {entry.intent === "for_trade" ? "trade for it" : "buy it"}.</b> If they say yes, they decide how long to keep it.
       </p>
       <div className="space-y-3">
-        {user ? <ReserveForm noNote={noNote} live={live} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join(`${here}#hold`)} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
+        {user ? <ReserveForm noNote={noNote} live={live} hours={hours} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join(`${here}#hold`)} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
         {message}
       </div>
     </Panel>

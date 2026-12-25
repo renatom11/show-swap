@@ -10,8 +10,9 @@ export function askedSku(q: string): string {
   return s.length <= 60 && s.length > 1 && /\d/.test(s) && !s.includes("/") && s.split(/\s+/).length <= 2 ? plain(s) : "";
 }
 export const isSku = (sku: string | undefined, asked: string): boolean => Boolean(sku && asked) && skuKeys(sku!).includes(asked);
-/** Those of a list with this SKU first, then what the words found. */
-export function skuFirst<T extends { sku?: string }>(items: readonly T[], q: string, found: readonly T[]): { hits: number; found: T[] } {
-  const asked = askedSku(q), hits = asked ? items.filter((i) => isSku(i.sku, asked)) : [];
+/** Those of a list with this SKU first, then what the words found. "E02", "Binder 1" and "E02, Binder 1" are what lies there, for a vendor with several tables. */
+export function skuFirst<T extends { sku?: string; table?: string; place?: string }>(items: readonly T[], q: string, found: readonly T[]): { hits: number; found: T[] } {
+  const asked = askedSku(q), said = plain(q.trim().replace(/^(?:table|booth)\s+/i, "")), at = (i: T) => said.length > 1 && [i.table, i.place, i.table && i.place && i.table + i.place].some((s) => s && plain(s) === said);
+  const hits = asked || said ? items.filter((i) => isSku(i.sku, asked) || at(i)) : [];
   return hits.length ? { hits: hits.length, found: [...hits, ...found.filter((f) => !hits.includes(f))] } : { hits: 0, found: [...found] };
 }

@@ -24,6 +24,8 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   gift?: boolean;
   /** Boxes to dig through. "Dollar box" is a price, and ShowSwap has none. */
   boxes?: boolean;
+  /** When the doors open and close. */
+  hours?: boolean;
   /** Who is at that booth, or whose name it is. */
   vendors: V[];
   /** It is the whole name of what it found, and not the beginning of a word that a card may have too. */
@@ -37,6 +39,7 @@ const KIDS = /^(?:beginners?|kids?)$/;
 const HELP = /^(?:stolen|stole|theft|robbed|fakes?|counterfeits?|damaged(?: card)?|(?:i )?lost(?:(?: (?:my|a))? (?:slab|card|binder|wallet|phone)s?)?|refunds?|complaints?|complain|(?:(?:i )?a?m |im )?(?:not (?:so |very |at all )?happy|unhappy)(?: with .+)?|(?:i )?(?:was |got |been )?(?:ripped off|cheated|scammed)|(?:i |we |somebody |someone )?found (?:(?:a|an|some|somebodys|someones) )?(?:slab|card|wallet|phone|binder|bag|keys?))$/;
 /** The words of the menu, and what somebody says who has a box and no idea. */
 const SELL = /^(?:(?:my |a |our )?(?:grand(?:father|mother|pa|ma|dad|parents)|granddad|gran)s?(?: (?:old )?(?:box|boxes|cards?|collection|binder)(?: of (?:old )?cards)?)?|(?:i )?(?:(?:want|would like) to )?sell(?:ing)?(?: (?:my|our|some|a|old|all))* (?:cards?|collection|box|boxes|binder)|(?:i |we )?(?:found|inherited|got|have) (?:a|an|my|this|some)?(?: old)? ?(?:box|boxes|collection)(?: (?:of|with|full of) (?:old )?cards)?|box(?:es)?(?: of (?:old )?cards)?|inherited(?: (?:cards|collection))?)$/;
+const HOURS = /^(?:(?:opening|closing|door|show) (?:hours|times?)|hours|closing)$/;
 const GIFT = /^(?:an? )?(?:(?:birthday|christmas) )?(?:gift|present|cadeau)s?(?: ideas?)?$/;
 const BOXES = /^(?:(?:dollar|buck|quarter|dime|nickel|penny|cheap|bargain|discount|value|bulk|1|50 ?cents?|50c|99 ?cents?|99c) )?(?:box|boxes|bins?|boxs)$/;
 /** These begin a word in the name of half the vendors. */
@@ -60,7 +63,7 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
   if (!said) return null;
   if (someoneMissing(q)) return { booth: "", mark: null, exit: false, kids: false, help: true, child: true, vendors: [], whole: true };
   const desk = DESK.test(said), at = markOf(said), mark = desk && !map?.landmarks.some((m) => m.kind === at) ? null : at;
-  const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q);
+  const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said);
   let booth = "", found: V[] = [];
   const key = /^[\p{L}\p{N}\s#.-]+$/u.test(q) && !isNoBooth(q) ? boothKey(q) : "";
   if (key) {
@@ -69,13 +72,13 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
     if (label || /\d/.test(key)) found = vendors.filter((v) => matchBooths(v.booth, own).length > 0);
     if (label || found.length) booth = label ?? key;
   }
-  let whole = Boolean(booth || mark || kids || help || sell || gift || boxes);
+  let whole = Boolean(booth || mark || kids || help || sell || gift || boxes || hours);
   if (!booth) {
     const fit = vendors.map((v) => ({ v, r: rank(typed, v.name) })).filter((x) => x.r < 3).sort((a, b) => a.r - b.r || Number(isNoBooth(a.v.booth)) - Number(isNoBooth(b.v.booth)) || a.v.booth.localeCompare(b.v.booth, "en", { numeric: true }));
     whole ||= fit[0]?.r === 0;
     found = fit.slice(0, MAX_VENDORS).map((x) => x.v);
   }
-  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), vendors: found, whole } : null;
+  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), vendors: found, whole } : null;
 }
 
 /** Said between a table's name and a card: "what does Vintage Vault have by way of Gengar", "Gengar at Vintage Vault". */
@@ -112,6 +115,7 @@ export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | nu
   if (p.help) return "Lost something, or a problem? Here is what to do";
   if (p.sell) return "Found a box of cards, or selling yours? See who to show them to";
   if (p.boxes) return "Boxes to dig through: search for them";
+  if (p.hours) return "The door times: search for them";
   if (p.gift) return "A present? Add a name, or what you want to spend";
   if (!p.vendors.length) return `Booth ${p.booth} is on the map, and not on ShowSwap yet`;
   return p.vendors.map((v) => `${v.booth ? `Booth ${v.booth}: ` : ""}${v.name}${about(v) && `. ${about(v)}`}`).join(" · ");

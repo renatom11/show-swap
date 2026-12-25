@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import * as D from "@/lib/data";
+import { reservationState } from "@/app/reservations/_lib/state";
 import { freshDb, makeUser } from "./testkit";
 
 // Jay asked Vault to hold a card for a show weeks away. What Jay hears, and what nobody hears.
@@ -25,6 +26,34 @@ beforeEach(() => {
   vault = makeUser("Vault"); corner = makeUser("Corner"); jay = makeUser("Jay"); mia = makeUser("Mia");
   show = D.createShow(vault.id, { name: "Great Lakes", starts_on: day(24), ends_on: day(25), timezone: "UTC" });
   D.registerForShow(vault.id, show.id, "A04"); D.registerForShow(corner.id, show.id, "B1");
+});
+
+describe("“That wasn’t me”", () => {
+  it("counts for nobody, the vendor reads it, and it can be put right", () => {
+    const card = put(vault), r = held(jay, card);
+    D.completeReservation(vault.id, r, "sold");
+    expect(D.dealCards(jay.id)).toHaveLength(1);
+    expect(() => D.notMyHold(vault.id, r)).toThrow(/Only the person/);
+    D.notMyHold(jay.id, r); D.notMyHold(jay.id, r);
+    const now = D.getReservation(r)!;
+    expect(now).toMatchObject({ status: "cancelled", outcome: "", not_me: "sold", show_card_status: "sold" });
+    expect(reservationState(now, "vendor").detail).toBe("Jay says it wasn’t them.");
+    expect(reservationState(now, "requester").detail).toBe("You said that it wasn’t you who came. This counts for nobody.");
+    expect(D.dealCards(jay.id)).toEqual([]);
+    expect(getDb().prepare("SELECT COUNT(*) AS n FROM reservations WHERE status = 'completed'").get()).toEqual({ n: 0 });
+    // The card stays sold: only who took it is not known.
+    expect(D.handoverDesk(vault.id, card)).toMatchObject({ known: null });
+    D.notMyHold(jay.id, r, true);
+    expect(D.getReservation(r)).toMatchObject({ status: "completed", outcome: "sold", not_me: "" });
+    expect(D.dealCards(jay.id)).toHaveLength(1);
+  });
+  it("is for a visit the vendor has closed, and not for a card they have taken into their cards", () => {
+    const card = put(vault), r = held(jay, card);
+    expect(() => D.notMyHold(jay.id, r)).toThrow(/Nobody has said/);
+    D.completeReservation(vault.id, r, "sold");
+    D.claimDeal(jay.id, `r:${r}`);
+    expect(() => D.notMyHold(jay.id, r)).toThrow(/added this card/);
+  });
 });
 
 describe("whoever asked for a hold", () => {

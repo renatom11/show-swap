@@ -8,7 +8,7 @@
  * or not for sale, lots and three-way trades, and taking a handover back. No price anywhere either: about money there is only "Call me".
  */
 const HELPER_MAY = {
-  look: "Find a card in the case, and where it lies",
+  look: "Find a card in the case, and where it lies. Read that a customer has a question about a card, not who asks or what",
   hold: "Say yes or no when somebody asks to hold a card",
   sold: "Mark a card sold",
   traded: "Mark a card traded",

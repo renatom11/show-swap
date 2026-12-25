@@ -134,7 +134,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,
     image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
-    ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), table: tables.length ? e.at_table ?? "" : undefined,
+    ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), table: tables.length ? e.at_table ?? "" : undefined, ...(tables.length > 0 && marks.get(e.id)?.place && { place: marks.get(e.id)!.place }),
     of: whose.get(e.show_card_id), came: came.get(e.id),
     stamp: phase === "live" && e.intent === "pc" && !e.lent, lot: lotOf.get(e.show_card_id), value: values[e.id] ?? null, quantity: e.quantity, copy_of: isSoldCopy(e) ? e.copy_of! : undefined, ...(isSoldCopy(e) && rest.has(e.copy_of!) && { rest: rest.get(e.copy_of!) }),
     cover: covered?.has(e.show_card_id) ? "on" : covered && canCover(e) ? "can" : undefined,

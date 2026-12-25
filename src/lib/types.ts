@@ -89,6 +89,8 @@ export interface Reservation {
   outcome: "" | "available" | "sold" | "traded";
   /** A sale ended it: what it was before. */
   was: "" | "pending" | "confirmed";
+  /** "That wasn't me": the outcome they say was not theirs. */
+  not_me: "" | "available" | "sold" | "traded";
 }
 export interface Thread {
   id: number; show_id: number | null; show_card_id: number | null; starter_id: number; vendor_id: number;

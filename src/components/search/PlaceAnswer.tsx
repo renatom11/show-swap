@@ -21,11 +21,13 @@ export interface PlaceAnswerProps {
   kids: () => readonly KindTable[];
   /** Tables with boxes, when the words were about those. */
   boxes: () => readonly PlaceVendor[];
+  /** When the doors open and close, in words. "" when nobody has said. */
+  hours?: string;
   /** There is no signal: the help page cannot be opened. */
   saved?: boolean;
   className?: string;
 }
-export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, saved, className }: PlaceAnswerProps) {
+export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, saved, className }: PlaceAnswerProps) {
   const base = `/shows/${slug}`, index = boothIndex(map?.booths.map((b) => b.label) ?? []);
   const has = p.mark && map?.landmarks.some((m) => m.kind === p.mark), glad = p.kids ? kids() : [], dig = p.boxes ? boxes() : [];
   const walk = (to: string) => <Link href={wayHref(slug, to)} className={LINK}>{HOW_TO_WALK}</Link>;
@@ -40,7 +42,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, saved, cla
       )}
       {p.mark && (
         <div className="flex flex-wrap items-center gap-x-4 py-1">
-          <p className="min-w-0"><b className="text-lg">{p.exit ? "Exit" : LANDMARK_LABEL[p.mark]}</b>{p.exit && has && " The map only shows the entrance."}{!has && ` ${map ? "Not on this show’s map" : "This show has no floor map here"}. Ask at the entrance.`}</p>
+          <p className="min-w-0"><b className="text-lg">{p.exit ? "The way out" : LANDMARK_LABEL[p.mark]}</b>{p.exit && has && " is the entrance."}{!has && ` ${map ? "Not on this show’s map" : "This show has no floor map here"}. Ask at the entrance.`}</p>
           {has && walk(p.mark)}
         </div>
       )}
@@ -51,6 +53,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, saved, cla
         </div>
       )}
       {p.help && !(p.child && saved) && (saved ? <p className="py-2 leading-snug"><b>Lost something, or a problem?</b> Ask at the entrance.</p> : <Link href={`${base}/help`} className={LINK}>{p.child ? "More, and where the help desk is" : "Lost something, or a problem? What to do"}</Link>)}
+      {p.hours && <p className="py-2 leading-snug"><b>Door times:</b> {hours || (saved ? "not in this saved copy. Ask at the entrance." : "the organizer has not said. Ask at the entrance.")}</p>}
       {p.gift && (
         <div className="py-1">
           <p className="leading-snug"><b>A present?</b> Add a name to your search, or what you want to spend: “Pikachu under $40”.</p>
@@ -59,7 +62,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, saved, cla
       )}
       {p.sell && (saved ? <p className="py-2 leading-snug"><b>Found a box of cards, or selling yours?</b> The page that says who to show them to needs signal.</p> : (
         <div className="py-1">
-          <p className="leading-snug"><b>Found a box of cards?</b> A few plain questions, and the tables to show them to. No account needed.</p>
+          <p className="leading-snug"><b>Found a box of cards, or selling yours?</b> A few plain questions, and the tables to show them to. No account needed.</p>
           <p className="flex flex-wrap gap-x-4"><Link href={`${base}/sell/box`} className={LINK}>I found a box</Link><Link href={`${base}/sell`} className={LINK}>Sell my cards</Link></p>
         </div>
       ))}
@@ -92,4 +95,4 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, saved, cla
 
 /** The same in one sentence, for whoever hears the page. */
 export const placeSays = (p: Place): string =>
-  p.child ? "Missing a child? Go to the nearest staff at once" : p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.mark ? (p.exit ? "Exit" : LANDMARK_LABEL[p.mark]) : p.kids ? "Tables glad to see kids" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : "Lost something, or a problem?";
+  p.child ? "Missing a child? Go to the nearest staff at once" : p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.mark ? (p.exit ? "The way out is the entrance" : LANDMARK_LABEL[p.mark]) : p.kids ? "Tables glad to see kids" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : p.hours ? "Door times" : "Lost something, or a problem?";

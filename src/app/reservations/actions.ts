@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
-  cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, offerCards, once, setStatus, ValidationError,
+  cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, notMyHold, offerCards, once, setStatus, ValidationError,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 import type { FormState } from "../cards/_lib/options";
@@ -18,6 +18,7 @@ export interface ActionState {
 /** What was done, for whoever only hears it. */
 const SAID: Record<string, string> = {
   confirm: "Held for them. They hear it now.", decline: "You said no. They hear it now.", cancel: "Hold taken back.", sold: "Marked sold.", traded: "Marked traded.", other: "Marked sold. They hear that it is gone.", available: "Back on sale.",
+  not_me: "Written down: it wasn’t you.", was_me: "Written down: it was you.",
 };
 
 /** Sold, and not to whoever had it on hold. */
@@ -29,6 +30,7 @@ function soldToOther(me: number, id: number): void {
 const ANSWERS: Record<string, (userId: number, id: number) => unknown> = {
   confirm: confirmReservation, decline: declineReservation, cancel: cancelReservation,
   sold: (me, id) => completeReservation(me, id, "sold"), traded: (me, id) => completeReservation(me, id, "traded"), other: soldToOther, available: (me, id) => completeReservation(me, id, "available"),
+  not_me: (me, id) => notMyHold(me, id), was_me: (me, id) => notMyHold(me, id, true),
 };
 
 /** One form, several buttons: `op` says which was pressed. The data layer checks who may do what. */
@@ -43,7 +45,7 @@ export async function updateReservation(_prev: ActionState, formData: FormData):
       ANSWERS[op](user.id, id);
       // Whoever took it home can have the card in their collection too, with its passport.
       const done = getReservation(id);
-      if (done?.status === "completed") offerCards(done.requester_id, "reservation", id);
+      if (done?.status === "completed" && op !== "was_me") offerCards(done.requester_id, "reservation", id);
     });
   } catch (err) {
     return { error: errorMessage(err) };

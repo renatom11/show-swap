@@ -31,7 +31,7 @@ may("takes something back, or says no, in words of ours",
   "selling:takeBackAsk",
   "case-photo:dropCasePhoto", "asks:takeBackTableAsk", "sent:takeBackSent",
   "bring:withdrawBring", "day-share:stopSharingDay", "sightings:withdrawSightingAsks", "case:removeFromCase", "case:removeManyFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
-  "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:declineAll", "reservations:cancelReservation",
+  "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:declineAll", "reservations:cancelReservation", "reservations:notMyHold",
   "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
 may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "loops:finishLoop");
 may("puts a card somebody bought where it belongs",
@@ -93,7 +93,7 @@ may("called by other functions of the data layer, after their own check: whether
 may("housekeeping by the site itself: its key, what is due by the clock, and tidying up", "ring-send:ringKey", "ring-send:sendRings", "ring-send:sweepRings", "line:lineByClock");
 
 may("a page that is read, and tidies up on the way", "lent:lentPage");
-may("about a card that is in somebody else's case already, after both said yes: it only goes back", "lent:askLent", "lent:returnLent", "lent:dropLent");
+may("about a card that is in somebody else's case already, after both said yes: it only goes back", "lent:askLent", "lent:denyLent", "lent:returnLent", "lent:dropLent");
 may("called by other functions of the data layer after their own check, about a card in somebody else's case", "lent-settle:lentIntent", "lent-settle:lentMoved", "lent-settle:endLent", "lent-settle:lentAgain", "lent-settle:lentMissing", "ring:ringCollect");
 may("called by ./ending and ./leave-account, or tidies up after a show", "lent-settle:partLent", "lent-settle:leavingLent", "lent-settle:sweepLent");
 may("throws away a list only they ever saw, or tidies up after a show", "paper-list:deletePaper", "paper-list:sweepPaper", "stops:sweepStops");

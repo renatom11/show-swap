@@ -1,4 +1,5 @@
 // Pure account + session logic (no Next imports) so it is testable. Cookie handling lives in src/lib/auth.ts.
+import { CHANNEL_SITES, readChannel } from "@/lib/channel";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
@@ -120,6 +121,19 @@ export function deleteSession(token: string | null | undefined): void {
 
 export function getUser(id: number): User | null {
   return (getDb().prepare(`SELECT ${USER_COLS} FROM users WHERE id = ?`).get(id) as User | undefined) ?? null;
+}
+
+/** The link on their case. Null: they have no table and none was ever set, so nobody asks them for one. */
+export function channelOf(userId: number): string | null {
+  const r = getDb().prepare("SELECT channel, EXISTS (SELECT 1 FROM show_vendors WHERE user_id = users.id) AS sells FROM users WHERE id = ?").get(userId) as { channel: string; sells: number } | undefined;
+  return r && (r.sells || r.channel) ? r.channel : null;
+}
+/** "" takes it away. */
+export function setChannel(userId: number, typed: string): void {
+  assertActive(userId);
+  const at = typed.trim() ? readChannel(typed) : null;
+  if (typed.trim() && !at) throw new ValidationError(`Only a link to your own channel or page works here, on ${CHANNEL_SITES}`);
+  getDb().prepare("UPDATE users SET channel = ? WHERE id = ?").run(at?.href ?? "", userId);
 }
 
 export function updateProfile(userId: number, patch: { name?: string; bio?: string }): User {

@@ -7,7 +7,7 @@ import type { Meant } from "./correct";
 import { eitherIn, type Either } from "./either";
 import { properLabel } from "./label";
 import { EITHER } from "./match";
-import { namesIn } from "./named";
+import { isSentence, namesIn } from "./named";
 import { speciesNames } from "./names";
 import { tableIn, type Place, type PlaceVendor } from "./place";
 import { plainly } from "./sentence";
@@ -125,6 +125,10 @@ function bothIn<V extends PlaceVendor>(q: string, wish: ReturnType<typeof wishes
   return e && { ...e, wishes: wish?.wishes ?? null };
 }
 
+/** "What get", "good spend". */
+const TALKED = new Set("what which who how when where get gets have spend pay budget nice good cool fun somebody someone anything something everything stuff things thing around left only got all there here be would could should will".split(" "));
+const onlyTalk = (q: string) => normalizeText(q).split(" ").every((w) => TALKED.has(w) || POLITE.has(w) || SAID.has(w));
+
 /** "Graded" or "vintage" and no more: both are in the names of shops. */
 const isNameWish = (w: Wishes) => Object.entries(w).every(([k, v]) => v === undefined || k === "graded" || (k === "to" && v === 1979)) && !w.from;
 
@@ -133,7 +137,7 @@ export function understand<V extends PlaceVendor>(q: string, found: boolean, at:
   const u = read(q, found, at);
   if (!q || found || u.any || u.types || u.tables || u.meant?.found || (u.spot && (u.spot.whole || !u.spot.kids)) || (u.wishes && !u.words) || (u.words && at.finds(u.words))) return u;
   const { sure, maybe } = namesIn(q, u.words || q, at.names), here = sure.filter((n) => at.finds(n)).map(properLabel), perhaps = maybe.filter((n) => at.finds(n));
-  if (!here.length) return perhaps.length ? { ...u, maybe: perhaps } : u;
+  if (!here.length) return perhaps.length ? { ...u, maybe: perhaps } : { ...u, lost: u.lost || (!u.spot && !u.wishes && !u.meant && isSentence(q, at.names)) };
   return { ...u, words: here.join(" or "), meant: u.wishes || here.length > 1 ? null : { q: here[0], found: true }, ...(here.length > 1 && { any: here }), named: true, lost: false };
 }
 function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /** Not when a table's name was looked for in these words before. */ tables = true): Understood<V> {
@@ -142,7 +146,7 @@ function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /
   if (!spot && !found) {
     // "Where can I get a card graded" is not a search for graded cards.
     const said = plainly(q), named = said && at.place(said);
-    if (named) return { ...plain, spot: named, words: said };
+    if (named) return { ...plain, spot: named, words: "" };
     // "Vintage" in the name of a table is no year.
     const table = tables ? tableIn(q, at.vendors) : null;
     if (table) {
@@ -154,7 +158,8 @@ function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /
   // A booth, a vendor or a place is not read as "vintage" and a name.
   let wish = wishesIn(q, at.kinds);
   if (spot && wish?.q) wish = null;
-  const words = wish ? wish.q : q, asked = askedIn(q);
+  // "What can I get for 20 dollars": nothing is left but talk.
+  const words = !wish || onlyTalk(wish.q) ? (wish ? "" : q) : wish.q, asked = askedIn(q);
   const beside = !spot && asked?.kids ? { ...LINE, kids: true } : spot;
   const types = spot || found ? [] : typesIn(words).filter((t) => at.has(t));
   if (types.length) return { ...plain, spot: beside, wishes: { ...wish?.wishes, type: types[0] }, words: "", ...(types.length > 1 && { types }) };

@@ -25,7 +25,9 @@ const BAND: Record<BadgeTone, string> = {
   sold: "bg-sold-bg text-sold-fg",
 };
 
-function opsFor(r: ReservationView, side: Side): { ops: ReservationOp[]; legend?: string } {
+function opsFor(r: ReservationView, side: Side, /** The card is in their cards, so it was them. */ added = false): { ops: ReservationOp[]; legend?: string } {
+  if (side === "requester" && r.not_me) return { ops: [{ op: "was_me", label: "It was me after all", variant: "ghost" }] };
+  if (side === "requester" && r.status === "completed" && r.outcome && !added) return { ops: [{ op: "not_me", label: "That wasn’t me", variant: "ghost" }] };
   if (!isOpen(r)) return { ops: [] };
   if (side === "requester") return { ops: [{ op: "cancel", label: "Cancel hold" }] };
   if (r.status === "pending") {
@@ -57,37 +59,39 @@ export interface ReservationCardProps {
   hideCard?: boolean;
   /** Vendor only: their own number for the card. */
   sku?: string;
+  /** Vendor only: "Binder 1", from their file. Said when they have several tables. */
+  kept?: string;
   /** Vendor only: where it lies in their boxes. */
   place?: Place;
   /** The card itself, for the person who took it home. */
   deals?: readonly DealCard[];
 }
 /** One reservation: a colored band with its state, what it is about, and what you can do next. */
-export function ReservationCard({ reservation: r, value, side, heldFor, hideCard, sku, place, deals = [] }: ReservationCardProps) {
+export function ReservationCard({ reservation: r, value, side, heldFor, hideCard, sku, kept, place, deals = [] }: ReservationCardProps) {
   const state = reservationState(r, side);
   const open = isOpen(r);
   const other = side === "vendor" ? r.requester_name : r.vendor_name;
   // Which of a dozen lines of this card it is: what the vendor reads on the card itself, and where to reach for it.
-  const own = side === "vendor" ? [sku, r.at_table ? `Table ${r.at_table}` : tablesOf(r.booth).length > 0 && "Table not said"].filter(Boolean).join(" · ") : "";
+  const own = side === "vendor" ? [sku, r.at_table ? `Table ${r.at_table}` : tablesOf(r.booth).length > 0 && "Table not said", (r.at_table || tablesOf(r.booth).length > 0) && kept].filter(Boolean).join(" · ") : "";
   const details = [cardGradeLine(r), cardSetLine(r)].filter(Boolean).join(" · ");
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
       <p className={cx("px-4 py-2.5", BAND[state.tone])}>
-        <span className="type-title mr-2 text-lg">{state.label}</span>
-        <span className="text-sm font-semibold wrap-anywhere">{state.detail}</span>
+        <span className="type-title mr-2 text-lg">{state.label}</span>{" "}
+        <span className="text-sm font-semibold wrap-break-word">{state.detail}</span>
       </p>
       <div className="flex flex-1 flex-col gap-4 p-4">
         {!hideCard && (
           <div className="flex items-start gap-3">
             <div className={cx("w-14 shrink-0", !open && "opacity-50 grayscale")}><CardFace card={r} compact /></div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="type-title min-w-0 text-base wrap-anywhere">
+              <div className="flex flex-wrap items-start justify-between gap-x-3">
+                <h3 className="type-title min-w-0 flex-1 basis-[4.5rem] text-base wrap-break-word">
                   <Link href={`/shows/${r.show_slug}/cards/${r.show_card_id}`} className="underline decoration-line-strong underline-offset-4 hover:decoration-ink">
                     {r.name}
                   </Link>
                 </h3>
-                <MarketValue value={value} layout="stack" className="shrink-0" />
+                <MarketValue value={value} layout="stack" className="max-w-full shrink-0" />
               </div>
               {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
               {own && <p className="text-sm font-semibold wrap-anywhere">{own}</p>}
@@ -112,7 +116,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
         {side === "vendor" && place && <PlaceText place={place} className="rounded-lg bg-sunken p-3 text-sm" />}
         <AddDealCard cards={deals} />
         <div className="mt-auto flex flex-wrap items-end gap-2">
-          <ReservationActions reservationId={r.id} {...opsFor(r, side)} />
+          <ReservationActions reservationId={r.id} {...opsFor(r, side, deals.some((d) => d.card_id !== null))} />
           <MessageButton reservationId={r.id} label={`Message ${other}`} />
         </div>
       </div>

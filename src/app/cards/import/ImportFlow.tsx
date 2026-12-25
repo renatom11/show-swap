@@ -27,6 +27,8 @@ export interface SourceChoice {
   have?: number;
 }
 export interface ImportFlowProps {
+  /** Whose phone it is, for what was not finished on it. */
+  who: number;
   choices: SourceChoice[];
   lists: { id: number; name: string }[];
   /** The show whose empty case sent them here. */
@@ -50,7 +52,7 @@ async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: 
   }
 }
 
-export function ImportFlow({ choices, lists: initialLists, forShow, sample, typing }: ImportFlowProps) {
+export function ImportFlow({ who, choices, lists: initialLists, forShow, sample, typing }: ImportFlowProps) {
   const [lists, setLists] = useState(initialLists);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [choice, setChoice] = useState("auto");
@@ -58,6 +60,8 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
   const [csv, setCsv] = useState("");
   const [here, setHere] = useState(""), [kept, setKept] = useTyped(typing ?? ""), [pasted, setPasted] = typing ? [kept, setKept] : [here, setHere];
   const [busy, setBusy] = useState(false);
+  // "file" or "list" from the moment it was read until it is saved. Still there when this page opens: they stopped in between.
+  const [stopped, setStopped] = useTyped(`${who}:import`), [started, setStarted] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   /** The file as it is sent: what was paid, and prices of their own, are taken out on this device. */
@@ -125,6 +129,8 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
     setSent(ready);
     setAnswers(said);
     setPreview(r.data);
+    setStarted(true);
+    if (!typing && r.data.count && input !== sample) setStopped(input === pasted ? "list" : "file");
     setStep(2);
   }
 
@@ -147,6 +153,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
     const list = r.data.list;
     if (list && !lists.some((l) => l.id === list.id)) setLists([...lists, { id: list.id, name: list.name }]);
     if (typing) setKept(sent.list?.skipped.join("\n") ?? "");
+    setStopped("");
     setSaved(r.data);
     setStep(3);
   }
@@ -179,6 +186,12 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
           className="space-y-6"
           onSubmit={(e) => { e.preventDefault(); void runPreview(); }}
         >
+          {stopped && !started && !typing && (
+            <Notice>
+              You stopped before saving, nothing was brought in. {stopped === "list" ? "Paste the list again." : "Choose the file again."}{" "}
+              <button type="button" onClick={() => setStopped("")} className="min-h-11 px-1 font-bold underline underline-offset-4">OK</button>
+            </Notice>
+          )}
           <div className="space-y-4">
             {typing && (
               <Textarea

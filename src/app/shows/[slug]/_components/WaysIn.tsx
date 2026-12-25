@@ -136,6 +136,7 @@ export function organizerWays(base: string, phase: WaysInput["phase"] = "upcomin
     { title: off ? "Print a sign for the door" : "Print an entrance sign", note: off ? "It says that the show is called off" : "With a code to scan", rest: true, href: `${base}/sign`, icon: SignIcon, before: true },
     { title: "The big board", note: "The show, live on a TV at the entrance", rest: true, href: `${base}/board`, icon: PictureIcon, before: true, draws: true },
     { title: "Slips for tables", note: "For the ones that are not on ShowSwap yet", rest: true, href: `${base}/slips`, icon: BoothIcon, before: true, draws: true },
+    { title: "The hall on paper", note: "The plan with booth numbers, and who is where", rest: true, href: `${base}/slips?what=hall`, icon: MapIcon, before: true, draws: true },
     { title: "Picture to post", note: off ? "It says that the show is called off, and so does the text" : "And the text to go with it: when, where and the link", rest: true, href: `${base}/post`, icon: PostIcon, before: true },
   ];
   return ways.filter((w) => !(past && w.before) && !(off && !past && w.draws)).map(({ title, note, href, icon, rest }) => ({ title, note, href, icon, rest, group: "run" }));

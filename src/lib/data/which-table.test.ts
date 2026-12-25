@@ -6,9 +6,10 @@ import { showToday } from "@/lib/format";
 import { importCsv, withoutPrices } from "@/lib/importers";
 import { searchPocket } from "@/lib/pocket/find";
 import { applyUpdate, unpack, type Parts, type PocketUpdate } from "@/lib/pocket/format";
+import { skuFirst } from "@/lib/search/sku";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, addToWalk, createWant, getHunt, joinHunt, startHunt, applyListToCase, cardsBySku, cardsCsv, casePlaces, createList, createShow, finishStop, leaveShow, setStatus, soldCsv, forgetPocket, getCase, getRegistration, getWalk, hasSeveralTables, helpDesk, joinHelp, listMyCards, moveToTable, noPlaceNoTable, noTableYet, myHelp, openHelp,
+  addCardsToCase, addToWalk, createWant, getHunt, joinHunt, startHunt, applyListToCase, cardsBySku, cardsCsv, casePlaces, createList, createShow, finishStop, leaveShow, setStatus, soldCsv, forgetPocket, getCase, getRegistration, getWalk, hasSeveralTables, helpAct, helpDesk, listForRequester, requestReservation, joinHelp, listMyCards, moveToTable, noPlaceNoTable, noTableYet, myHelp, openHelp,
   pocketUpdate, registerForShow, saveImport, sayPlaces, searchShow, searchShowBooths, shopMarksOf, updateRegistration,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -163,6 +164,25 @@ describe("the shop's own number", () => {
     joinHelp(fan.id, show.id, myHelp(sam.id, show.id)!.code!.code);
     expect(helpDesk(fan.id, show.id)!.cards.find((c) => c.name.startsWith("Gardevoir"))).toMatchObject({ sku: "SKU-10003", table: "E02", condition: "NM" });
     expect(helpDesk(fan.id, show.id)!.cards.find((c) => c.name.startsWith("Giratina"))).toMatchObject({ table: "" });
+  });
+  it("and the binder, for the vendor and the helper, who find what lies there by saying it", () => {
+    moveToTable(sam.id, [idOf("Bulbasaur"), idOf("Gardevoir")], "E02");
+    openHelp(sam.id, show.id);
+    joinHelp(fan.id, show.id, myHelp(sam.id, show.id)!.code!.code);
+    const cards = helpDesk(fan.id, show.id)!.cards, at = (q: string) => skuFirst(cards, q, []).found.map((c) => c.name).sort();
+    expect(cards.find((c) => c.name.startsWith("Bulbasaur"))).toMatchObject({ table: "E02", place: "Binder 1" });
+    expect([at("E02"), at("table e02"), at("Binder 1"), at("e02, binder 1"), at("Case A"), at("Binder"), at("E0")]).toEqual([["Bulbasaur", "Gardevoir ex"], ["Bulbasaur", "Gardevoir ex"], ["Bulbasaur", "Sylveon V"], ["Bulbasaur"], ["Giratina V"], [], []]);
+    // The hold they answer says it too. Never the person who asks.
+    const r = requestReservation(organizer.id, idOf("Bulbasaur")), desk = helpDesk(fan.id, show.id)!;
+    helpAct(fan.id, { help: desk.id, act: "hold", ref: r.id, say: "yes", sure: false, tap: "t1", ageMs: 0 });
+    expect(helpDesk(fan.id, show.id)!.done[0].title).toContain("table E02, Binder 1");
+    expect(JSON.stringify([listForRequester(organizer.id), searchShow(show.id, { q: "bulbasaur" })])).not.toContain("Binder");
+  });
+  it("one table: no place, and nothing found by it", () => {
+    updateRegistration(sam.id, reg, { booth: "E01" });
+    openHelp(sam.id, show.id);
+    joinHelp(fan.id, show.id, myHelp(sam.id, show.id)!.code!.code);
+    expect(helpDesk(fan.id, show.id)!.cards.some((c) => c.place !== undefined || c.table !== undefined)).toBe(false);
   });
 });
 
