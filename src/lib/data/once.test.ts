@@ -66,7 +66,7 @@ describe("a form that is sent again after a lost signal", () => {
     expect(count("SELECT COUNT(*) n FROM reservations")).toBe(1);
     auth.tap = OTHER;
     const thread = getOrCreateThread(me.id, vendor.id, { showCardId: card.show_card_id }).id, before = count("SELECT COUNT(*) n FROM messages");
-    for (let i = 0; i < 3; i++) expect(await sendReply({}, form({ threadId: String(thread), body: "Hello" }))).toEqual({});
+    for (let i = 0; i < 3; i++) expect(await sendReply({}, form({ threadId: String(thread), body: "Hello" }))).toEqual({ sent: true });
     expect(count("SELECT COUNT(*) n FROM messages") - before).toBe(1);
   });
   it("is one line to sell and one card, also in the forms that share a helper", async () => {

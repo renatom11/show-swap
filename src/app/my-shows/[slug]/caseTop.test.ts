@@ -64,7 +64,7 @@ describe("what needs a vendor now", () => {
     vi.setSystemTime(Date.now() + 60_000);
     const plain = ask(dana);
     requestReservation(casey.id, id("Mewtwo"), "", "");
-    expect(lines()).toEqual([["holds", "Casey asks you to hold Mewtwo", "/reservations?tab=requests"], ["messages", "Dana and 1 more wrote to you", "/inbox"]]);
+    expect(lines()).toEqual([["holds", "Casey (visitor) asks you to hold Mewtwo", "/reservations?tab=requests"], ["messages", "Dana and 1 more wrote to you", "/inbox"]]);
     // Read, or from somebody they blocked, or about no table of theirs.
     getThread(vendor.id, plain);
     blockPerson(vendor.id, casey.id);
