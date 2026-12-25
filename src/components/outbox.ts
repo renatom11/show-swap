@@ -15,10 +15,12 @@ interface Kind<T> {
   sortOut: (kept: readonly T[], now: number) => { send: T[]; stale: T[] };
   /** Instead of one that waited too long. */
   tooLate: string;
+  /** Whenever what waits has changed, and when it is read at first. */
+  onChange?: (unsent: readonly T[]) => void;
 }
 const TIMEOUT_MS = 8_000, FIRST_WAIT = 2_000;
 
-export function outbox<T extends Unsent>({ name, keyOf, body, sortOut, tooLate }: Kind<T>) {
+export function outbox<T extends Unsent>({ name, keyOf, body, sortOut, tooLate, onChange }: Kind<T>) {
   const NONE: BoxState<T> = { unsent: [], trouble: {}, lost: false };
   let state = NONE, busy = false, wait = FIRST_WAIT, loaded = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -28,6 +30,7 @@ export function outbox<T extends Unsent>({ name, keyOf, body, sortOut, tooLate }
     if (keep) {
       // Where nothing can be stored it still waits for as long as the page is open.
       try { if (state.unsent.length) localStorage.setItem(name, JSON.stringify(state.unsent)); else localStorage.removeItem(name); } catch {}
+      onChange?.(state.unsent);
     }
     for (const l of listeners) l();
   }
@@ -37,6 +40,7 @@ export function outbox<T extends Unsent>({ name, keyOf, body, sortOut, tooLate }
       const k: unknown = JSON.parse(localStorage.getItem(name) ?? "[]");
       if (Array.isArray(k) && k.length) set({ unsent: (k as T[]).filter((x) => x && typeof x.at === "number" && typeof x.base === "string" && x.base.startsWith("/shows/")) }, false);
     } catch {}
+    onChange?.(state.unsent);
   }
   async function send(): Promise<void> {
     clearTimeout(timer);
@@ -66,8 +70,9 @@ export function outbox<T extends Unsent>({ name, keyOf, body, sortOut, tooLate }
   const now = () => { wait = FIRST_WAIT; void send(); };
   function subscribe(listener: () => void): () => void {
     listeners.add(listener);
-    if (listeners.size === 1) window.addEventListener("online", now);
-    if (!loaded) { load(); void send(); }
+    if (!loaded) load();
+    // Not only when it is read here: whoever looked first whose they are (dropOthers) has read it, and sent nothing.
+    if (listeners.size === 1) { window.addEventListener("online", now); void send(); }
     return () => { listeners.delete(listener); if (!listeners.size) window.removeEventListener("online", now); };
   }
   return {

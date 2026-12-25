@@ -85,6 +85,12 @@ describe("what comes first", () => {
   });
 });
 
+it("a turn at a table: the way there, or their number for whoever stands there", () => {
+  const turn = (there: boolean) => whatNow([{ kind: "turn", id: 3, called: true, there, table: 9, title: "It is your turn at C3", text: "Number 1.", href: "/shows/x/vendors/9" }], live()).suggestions[0];
+  expect(turn(true)).toMatchObject({ key: "turn:3:now", text: "It is your turn at C3. Number 1.", action: "See my number", href: "/shows/x/vendors/9#number" });
+  expect(turn(false).action).toBe("Show me the way");
+});
+
 describe("nobody shouts twice", () => {
   it("speaks once for a booth, a card and a trade", () => {
     const deal: Fact = { kind: "deal", trade: 5, cards: [40], give: "Umbreon", get: "Magikarp", at: booth(4, "B1"), eta: "", window: null, more: 0 };

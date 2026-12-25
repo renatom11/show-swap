@@ -3,7 +3,7 @@ import type { News } from "@/lib/data";
 
 const heard = vi.hoisted(() => [] as string[]);
 vi.mock("../aloud", () => ({ aloud: (t: string) => { heard.push(t); } }));
-const hold = (id: number, text: string) => ({ id, key: `${id}@x`, text, href: `/shows/a/cards/${id}`, at: "/shows/a" });
+const hold = (id: number, text: string) => ({ id, key: `${id}@x`, text, href: `/shows/a/cards/${id}` });
 const news = (n: number, more: Partial<News> = {}): News => ({ v: `b.${n}`, alerts: 0, unread: 0, holds: [], waits: true, wrote: null, ...more });
 let N: typeof import("./news"), sent: { url: string; body?: string }[];
 beforeEach(async () => {
@@ -22,6 +22,12 @@ it("says once, out loud, what came while a page was open, and nothing that the p
   // The next page brings the same.
   N.pageNews(7, next);
   expect(heard).toEqual(["Vault can’t hold Abra for you. Vault wrote to you."]);
+});
+it("only the card itself counts as opened, and Alerts knows what was put away since it was drawn", () => {
+  N.pageNews(7, news(1, { alerts: 2, holds: [hold(1, "yes"), { ...hold(2, "no"), href: "/reservations" }] }));
+  N.leftPage("/reservations"); expect([N.isRead(1), N.isRead(2)]).toEqual([false, false]);
+  N.leftPage("/shows/a/cards/1"); expect([N.isRead(1), N.isRead(2)]).toEqual([true, false]);
+  N.readHolds([2]); expect(N.isRead(2)).toBe(true);
 });
 it("does not say that somebody wrote in the very conversation that is open", () => {
   N.pageNews(7, news(1));

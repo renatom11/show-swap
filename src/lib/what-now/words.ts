@@ -44,6 +44,8 @@ export type Fact =
   | { kind: "look"; request: number; name: string; at: Place; left: number }
   | { kind: "table"; at: Place; left: number }
   | { kind: "stop"; at: Place; turn: number; names: string[]; more: number }
+  /** Next, or called, in the line at a table (turnSays in src/lib/line/words.ts). */
+  | { kind: "turn"; id: number; called: boolean; there: boolean; table: number; title: string; text: string; href: string }
   // Answers somebody waits for
   | { kind: "loop"; id: number; size: number; yes: number; get: string; give: string; left: number }
   | { kind: "split"; id: number; lot: number; name: string; size: number; yes: number; left: number }
@@ -178,6 +180,12 @@ export function put(f: Fact, m: Moment): Said {
         short: `Meet at ${spot(f.at)} at ${clockText(f.minute)}: ${f.what}`,
       };
     }
+    case "turn":
+      return {
+        // They lose their place, which nothing else here can bring back.
+        ...quiet, key: `turn:${f.id}${f.called ? ":now" : ""}`, about: [`booth:${f.table}`], loss: 1, idle: 1, text: `${f.title}. ${f.text}`, short: f.title,
+        ...(f.there ? { href: `${f.href}#number`, action: "See my number" } : { href: `${m.base}/walk`, action: "Show me the way" }),
+      };
     case "called": {
       const tie = f.tie === "want" && f.want ? (f.only ? `The only card here for “${f.want}”` : `The ${f.name} on your list`) : `The ${f.name} ${OF_LIST[f.tie]}`;
       const closing = m.left === null ? "" : ` The doors close in ${spanText(m.left)}.`;

@@ -1,6 +1,6 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { Button } from "@/components/ui/Button";
@@ -8,6 +8,7 @@ import { atBooth, numberSays, type MyNumber, type Told } from "@/lib/line/words"
 import { poll } from "@/lib/poll";
 import { useAwake } from "../awake";
 import { aloud } from "../aloud";
+import { useHeight } from "../height";
 import { ask, gaveUp, keyOf, mineAt, putAway, show, tell, type Gave, type Kept } from "./kept";
 
 /** Between two questions, for as long as somebody is looking: next in line or called, and further back. */
@@ -18,6 +19,8 @@ const ORDER = ["called", "passed", "over", "waiting"];
 export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; shown: number }) {
   const { who, slug, numbers } = kept, path = usePathname();
   const called = numbers.find((n) => n.state === "called"), close = Boolean(called) || numbers.some((n) => n.state === "waiting" && n.before <= 1), key = called ? keyOf(called) : "";
+  const bar = useRef<HTMLDivElement>(null);
+  useHeight(bar, "--call-h", Boolean(called));
   // What the phone had when it was opened may be long over.
   useEffect(() => { void ask(who, slug); }, [who, slug]);
   useEffect(() => poll(() => ask(who, slug), close ? SOON_MS : LATER_MS, { display: true, fresh: 5000 }), [who, slug, close]);
@@ -48,7 +51,7 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
       {list.length > 0 && (
         <>
           {list.map((n) => (n.state === "called" ? (
-            <div key={n.id} role="alert" className="sticky top-(--header-h) z-30 flex items-center justify-between gap-3 bg-primary px-4 py-2.5 text-[min(1rem,20px)] text-on-primary" data-line-called>
+            <div key={n.id} ref={bar} role="alert" className="sticky top-(--top-h) z-30 flex items-center justify-between gap-3 bg-primary px-4 py-2.5 text-[min(1rem,20px)] text-on-primary" data-line-called>
               <p className="min-w-0 flex-1 leading-snug wrap-anywhere"><b className="block text-[min(1.125rem,24px)]">{numberSays(n).how}</b>{numberSays(n).now}{asOf}</p>
               <button type="button" onClick={() => show(n.id)} className="min-h-12 shrink-0 rounded-lg bg-surface px-[min(1.25rem,20px)] font-bold text-ink">Show it</button>
             </div>
@@ -98,7 +101,16 @@ export function Given({ gave }: { gave: Gave }) {
 function Screen({ n, who, slug, lost }: { n: MyNumber; who: number; slug: string; lost: boolean }) {
   const box = useRef<HTMLDialogElement>(null), [wrong, setWrong] = useState(""), [busy, setBusy] = useState(false);
   useAwake();
-  useEffect(() => { const d = box.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
+  // Closed while it is still on the page: then the browser puts the focus back where it was. Safari gives a button that was tapped none, so there
+  // it goes to "Show it".
+  useLayoutEffect(() => {
+    const d = box.current;
+    if (d && !d.open) d.showModal();
+    return () => {
+      d?.close();
+      setTimeout(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>("[data-line-called] button")?.focus({ preventScroll: true }); });
+    };
+  }, []);
   const say = async (what: Told) => {
     setBusy(true);
     const w = await tell(who, slug, n.id, what);

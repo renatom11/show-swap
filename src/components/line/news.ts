@@ -6,7 +6,7 @@ import type { HoldLine, News } from "@/lib/data";
 import { aloud } from "../aloud";
 import { ourAnswer } from "../answer";
 
-/** `came`: it arrived while this page was open, so it shows on every page until it was opened or put away. */
+/** `came`: it arrived while the page with this address was open. */
 export type Hold = HoldLine & { came?: string };
 export interface Heard extends Omit<News, "holds"> { who: number; holds: Hold[] }
 let now: Heard | null = null, at = 0;
@@ -49,11 +49,17 @@ export async function askNews(again = 40_000): Promise<boolean> {
   hearNews(r?.news);
   return r !== null;
 }
-/** It stood on the page it is about, and they have gone on. */
-export const leftPage = (path: string) => readHolds((now?.holds ?? []).filter((h) => h.href === path).map((h) => h.id));
+/** Where an answer about a card leads. The others lead to the list of holds. */
+export const isCard = (path: string) => path.includes("/cards/");
+/** The card was open, and they have gone on. */
+export const leftPage = (path: string) => readHolds((now?.holds ?? []).filter((h) => h.href === path && isCard(path)).map((h) => h.id));
+const read = new Set<number>();
+/** Opened or put away while this page is open: Alerts may have been drawn before. */
+export const isRead = (id: number) => read.has(id);
 /** Opened, or put away. */
 export function readHolds(ids: readonly number[]): void {
   if (!now || !ids.length) return;
+  for (const id of ids) read.add(id);
   set({ ...now, alerts: Math.max(0, now.alerts - ids.length), holds: now.holds.filter((h) => !ids.includes(h.id)) });
   void fetch("/shows/-/live", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ who: now.who, seen: ids }) }).catch(() => { /* then it is there again next time */ });
 }

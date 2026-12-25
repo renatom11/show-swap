@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import type { CardLocation, Show, User } from "@/lib/types";
 import {
   addCardsToCase, addToWalk, answerBring, bulkUpdateCase, completeReservation, confirmReservation, createShow, createWant, finishStop, getCase, getRegistration, passWhatNow, proposeTrade, recordAsk, registerForShow,
-  requestBring, requestReservation, saveImport, saveLastCall, setShowHours, setStatus, unpassWhatNow, whatNow, blockPerson, unblockPerson,
+  requestBring, requestReservation, saveImport, saveLastCall, setShowHours, setStatus, takeNumber, unpassWhatNow, whatNow, blockPerson, unblockPerson,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
 
@@ -43,6 +43,16 @@ describe("at a live show", () => {
     const [first] = now(fan).suggestions;
     expect(first).toMatchObject({ key: `hold:${v.id.Gengar}`, level: 2, href: `/shows/${show.slug}/cards/${v.id.Gengar}` });
     expect(first.text).toBe("Vintage Vault is holding your Gengar at booth A12. You said “today by 2pm” and it is 1:48 PM.");
+  });
+  it("names the table where their turn is close before a hold, with the hold after it", () => {
+    const v = vendor("Vintage Vault", "A12", ["Gengar"]), s = vendor("Slabs", "D21", ["Lugia"]);
+    confirmReservation(v.user.id, requestReservation(fan.id, v.id.Gengar, "", "today by 2pm").id);
+    takeNumber(fan.id, s.reg, new Date(at("13:45")));
+    const r = now(fan), [first, second] = r.suggestions;
+    expect(first).toMatchObject({ key: expect.stringMatching(/^turn:\d+$/), href: `/shows/${show.slug}/walk` });
+    expect(first.text).toMatch(/^Your turn is close at D21\. Go there first\..* After that: Gengar is held for you at booth A12\.$/);
+    expect([second.key, r.turn]).toEqual([`hold:${v.id.Gengar}`, expect.stringMatching(/^\d+\.waiting$/)]);
+    expect(now(null).turn).toBe("");
   });
   it("says one thing about one booth, and names the next booth when nothing presses", () => {
     vendor("Slabs", "D21", ["Lugia", "Lugia V"]);

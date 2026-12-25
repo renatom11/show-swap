@@ -93,6 +93,17 @@ describe("a tap", () => {
     expect(out[0]).toContain("around 3"); expect(out[0]).toContain("For my brother");
     p.wire.tapsOf(8); expect([p.is(), session.get("showswap:taps") ?? "[]"]).toEqual([[], "[]"]);
   });
+  it("that arrived after all goes by itself on the next page too, once somebody can have read it, and is read out once", async () => {
+    let p = await page(); net = down; click("Send"); void p.send(); await vi.advanceTimersByTimeAsync(100);
+    net = () => Response.json({ tap: "done" }); let signal = 0; p = await page(); p.window.addEventListener("showswap:signal", () => { signal++; });
+    await vi.advanceTimersByTimeAsync(200);
+    expect([p.is(), signal]).toEqual([["yes"], 1]);
+    p.wire.told();
+    // The page after that one.
+    p = await page(); expect(p.wire.signalNow().taps).toMatchObject([{ is: "yes", told: "yes" }]);
+    (document as { visibilityState: string }).visibilityState = "hidden"; await vi.advanceTimersByTimeAsync(60_000); expect(p.is()).toEqual(["yes"]);
+    (document as { visibilityState: string }).visibilityState = "visible"; await vi.advanceTimersByTimeAsync(20_000); expect(p.is()).toEqual([]);
+  });
   it("with a password in it is never kept", async () => {
     const p = await page(); net = down;
     const form = new FormData(); form.set("1_password", "hunter2");

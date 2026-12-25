@@ -32,7 +32,7 @@ describe("whoever asked for a hold", () => {
     held(jay, put(vault));
     const said = `Vault is holding Charizard for you: Great Lakes, ${when()}, booth A04.`;
     expect(texts(jay)).toEqual([said]);
-    expect(D.newsOf(jay.id)).toMatchObject({ alerts: 1, waits: true, holds: [{ text: said, at: `/shows/${show.slug}` }] });
+    expect(D.newsOf(jay.id)).toMatchObject({ alerts: 1, waits: true, holds: [{ text: said }] });
     expect(texts(mia)).toEqual([]);
   });
   it("hears a no, and an end to a hold", () => {
@@ -188,6 +188,12 @@ describe("the news a phone asks for", () => {
     const v = D.newsOf(jay.id).v;
     D.getThread(jay.id, id);
     expect(D.newsSince(jay.id, v)).toMatchObject({ unread: 0, wrote: null });
+  });
+  it("an answer waits in Alerts until it is opened or put away, and not for a show that is over", () => {
+    const r = ask(jay, put(vault)); D.confirmReservation(vault.id, r);
+    const [n] = D.listNotifications(jay.id).filter((x) => x.kind === "hold");
+    expect([D.holdWaits(n), D.holdWaits({ ...n, dedupe_key: "want:1" }), D.holdWaits({ ...n, dedupe_key: null }), D.holdWaits(n, Date.now() + 90 * 86_400_000)]).toEqual([true, false, false, false]);
+    expect(D.newsOf(jay.id).holds.map((h) => h.id)).toEqual([n.id]);
   });
   it("nobody asks who waits for nobody", () => {
     expect(D.newsOf(mia.id)).toMatchObject({ waits: false, holds: [], alerts: 0, unread: 0 });

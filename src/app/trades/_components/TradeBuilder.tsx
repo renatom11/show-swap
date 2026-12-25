@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { Button, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { sendTrade, type TradeActionState } from "../actions";
 import { CardPicker, type PickerCard } from "./CardPicker";
@@ -33,6 +33,13 @@ export function TradeBuilder(p: TradeBuilderProps) {
   const [get, setGet] = useState(p.selectedGet);
   const [note, setNote] = useState("");
   const [picking, setPicking] = useState<"give" | "get" | null>(null);
+  // The link that led here is gone, and the focus with it: on from the title.
+  useEffect(() => {
+    const title = document.querySelector<HTMLElement>("main h1");
+    if (!title || document.activeElement !== document.body) return;
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+  }, []);
   const toggle = (id: number) => (list: number[]) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   const same = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
   const unchanged = p.counterId !== null && same(give, p.selectedGive) && same(get, p.selectedGet);
