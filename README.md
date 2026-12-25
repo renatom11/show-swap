@@ -853,8 +853,13 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
   Wants are never corrected on their own; the want list asks "Did you mean Charizard?".
 
 - **Questions** (`ask.ts`): one order for the show's page, the search over all shows (`src/lib/data/ask-shows.ts`) and the copy on a phone, and only where the words as typed find nothing: wishes, a type of Pokemon,
-  the same without what is said around it ("where is", "do you have", "for a 9 year old", "carte"), then a slip. A question that nothing here answers says so; it is never "Nobody has listed" and never counted as something people ask for.
-- **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type under it.
+  the same without what is said around it ("where is", "do you have", "for a 9 year old", "who loves", "carte"), then a slip. A question that nothing here answers says so; it is never "Nobody has listed" and never counted as something people ask for.
+- **Two things** (`either.ts`): "Pikachu or Charizard under $40" shows the cards of both, one of each in turn, when each is here by itself; two vendors work too. A name with "and" in it is looked for first, and "Sword and Shield" is one name.
+  Inside, such a search is its parts with `EITHER` between them (`match.ts`), and the same index answers it. Each part is counted as asked for. "Pikachu, Charizard" is read alike, and so are two names of Pokemon side by side.
+- **A table and a card** (`tableIn` in `place.ts`): "vintage vault gengar" lists what that table has of it. When it has none, the page says so and lists the others. The whole name has to be there.
+- **"Slab City Hobby"**: when nothing is found for the rest, "slab", "graded" and "vintage" were part of a name.
+- **Whole sentences** (`sentence.ts`): "where can I get a card graded" is "grading" and "where do beginners go to trade" is "beginners". "Graded Charizard" stays a search for cards.
+- **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type under it, or above it with the number when six cards or fewer say the word (`FEW_OF_WORD`).
 - **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others.
 
 - **Places** (`place.ts`): on a show's page a booth number, a vendor (three letters that begin a word of the name are enough), "restroom", "food",
@@ -1076,7 +1081,9 @@ not say what it is, the page asks.
 - Vendors say what they buy once, on "What I buy" (`src/lib/data/buying.ts`). It is public and stays from show to show; "Not today, I am
   full" lasts one day. Prices, percentages and budgets are refused (`saysMoney`): a price is agreed at the table.
 - A vendor who said what they buy is taken at their word, and so is what they leave out: "vintage only", "no women's", "slabs", "everything but Pokemon" (`clauses.ts`, `limits.ts`). The quick table says after Save what it understood. Others are judged by their case, and the page says that they have not said.
-- One statement per table. "They want this" is only for what the vendor's own words name: the card, the player or the kind (`asksFor`). Otherwise "They will have a look".
+- One statement per table. "They want this" is only for what the vendor's own words name: the card, the player or the kind (`asksFor`). Otherwise "They will have a look". Below it each card stands under "They asked for" or "They will only have a look".
+- "Vintage sports" on a line says no sport. A short list of players from before 1980, or else the cards of that name in the hall, say which it is (`withSport`), and a vendor who asks for the player by name is taken at their word. Otherwise the page asks to write the sport with it.
+- "Fifties and sixties baseball" with "Vintage sports, before 1980" tapped: a card of 1972 is one they will look at. "Sixties only" leaves it out.
 - **What somebody carries is private.** Nobody else can read a list. A vendor sees cards only on the seller's own screen, or when the
   seller asks that table first (`askAhead`): then those cards and a name, until taken back. Alerts name no cards. Vendors who opt in get
   a count of kinds, by the rule of small groups.
@@ -1120,8 +1127,9 @@ round to the vendor. The way in is the "Sell my cards" line and the top of its p
 - Left out: tables that say "not today", that say they buy other things, that take only hard cases when there are none, and those that are taken
   down, paused or blocked. Before the doors open it says when to come, and sends nobody in.
 - A table that has not said what it buys is only there for its cards, and the page says so.
+- After "Pokémon" the question about the year has one more answer, "Japanese writing". The round is then the tables that buy Japanese cards, each with its own sentence, and "Ask if they take old ones".
 - What it says about cards, to be checked by somebody who knows them when it is changed: English Pokémon and Magic cards have the name of the game on
-  the back. Their year is at the bottom edge of the front, the last one counts, and the oldest Magic cards may have none. Sports cards have
+  the back. Japanese Pokémon cards until 2001 say "Pocket Monsters" there. Their year is at the bottom edge of the front, the last one counts, and the oldest Magic cards may have none. Sports cards have
   it on the back near the bottom, if at all; with a list of seasons, the card is usually from the year after the last one. Yu-Gi-Oh! cards print 1996 whatever
   their age, so nobody is asked. Graded cards are in a closed hard case with the label inside, often with 1 to 10. Cleaning and pressing can harm a card.
 

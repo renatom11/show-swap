@@ -3,9 +3,9 @@ import { cardSearchText } from "@/lib/db/text";
 import { boothIndex, isNoBooth, matchBooths, type FloorMap } from "@/lib/floormap";
 import { forTrade, type KindTable } from "@/lib/kids/types";
 import { planRoute } from "@/lib/route";
-import { understand, type Asking, type Understood } from "@/lib/search/ask";
+import { searchFor, understand, type Asking, type Understood } from "@/lib/search/ask";
 import { meantAmong, type Meant } from "@/lib/search/correct";
-import { matchesNeedles, searchNeedles, sortLikeCase } from "@/lib/search/match";
+import { inTurn, matchesNeedles, partsOf, searchNeedles, sortLikeCase } from "@/lib/search/match";
 import { isOfType } from "@/lib/search/names";
 import { readPlace } from "@/lib/search/place";
 import { letterOf } from "@/lib/search/types";
@@ -27,14 +27,15 @@ function searchable(show: PocketShow) {
 export function searchPocket(show: PocketShow, f: PocketFilters = {}): PocketCard[] {
   const needles = searchNeedles(f.q);
   const category = f.category?.trim().toLowerCase();
-  const found = searchable(show)
+  const fit = searchable(show)
     .filter(({ card, text }) =>
       matchesNeedles(text, needles) &&
       (!category || card.category.toLowerCase() === category) &&
       (!f.intent || intentsFor(f.intent).includes(card.intent)) &&
       (!f.location || card.location === f.location) &&
-      (f.vendorId === undefined || card.show_vendor_id === f.vendorId))
-    .map((x) => x.card);
+      (f.vendorId === undefined || card.show_vendor_id === f.vendorId));
+  const parts = partsOf(f.q).map((p) => { const n = searchNeedles(p); return new Set(fit.filter((x) => matchesNeedles(x.text, n)).map((x) => x.card)); });
+  const found = parts.length ? inTurn(fit.map((x) => x.card), parts.map((of) => (c) => of.has(c))) : fit.map((x) => x.card);
   // The cards of a table nobody is at today come last, as on the live pages.
   return found.some(isAbsent) ? [...found.filter((c) => !isAbsent(c)), ...found.filter(isAbsent)] : found;
 }
@@ -76,21 +77,25 @@ const askingPocket = (show: PocketShow): Asking<PocketVendor> => ({
   meant: (q) => meantInPocket(show, q),
   has: (type) => show.cards.some((c) => isPokemon(c) && isOfType(c.name, letterOf(type))),
   get kinds() { return [...new Set(show.cards.map((c) => c.category).filter(Boolean))]; },
+  vendors: show.vendors,
 });
 export interface PocketAsked {
   cards: PocketCard[];
   /** What was searched for instead. */
   meant: string;
   asked: Understood<PocketVendor>;
+  /** A table was named that has none of it: these are at others. */
+  elsewhere: boolean;
   noValue: number; noYear: number;
 }
 /** searchPocket, and when that finds nothing the same words read as the live pages read them (src/lib/search/ask.ts). `literal`: only as typed. */
 export function askPocket(show: PocketShow, f: PocketFilters, literal = false): PocketAsked {
   const q = f.q?.trim() ?? "", cards = searchPocket(show, f), at = askingPocket(show), spot = literal && q ? at.place(q) : null;
   const asked = literal ? { spot, wishes: null, words: q, meant: null, lost: false } : understand(q, cards.length > 0 || Boolean((f.category || f.intent || f.location) && at.finds(q)), at);
-  const words = asked.meant?.found ? asked.meant.q : asked.words;
-  const all = words === q ? cards : searchPocket(show, { ...f, q: words });
-  return { ...narrowPocket(words || asked.wishes || !q ? all : [], asked.wishes ?? {}), meant: asked.meant?.found ? asked.meant.q : "", asked };
+  const words = searchFor(asked), table = asked.tables?.[0].id;
+  const look = (vendorId = f.vendorId) => narrowPocket(words || asked.wishes || !q ? (words === q ? cards : searchPocket(show, { ...f, vendorId, q: words })) : [], asked.wishes ?? {});
+  const theirs = look(table), elsewhere = table !== undefined && !theirs.cards.length;
+  return { ...(elsewhere ? look() : theirs), elsewhere, meant: asked.meant?.found ? asked.meant.q : "", asked };
 }
 
 export const isGone = (c: Pick<PocketCard, "status">) => c.status === "sold" || c.status === "traded";

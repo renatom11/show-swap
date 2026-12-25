@@ -2,8 +2,8 @@ import "@/lib/search/all";
 import { describe, expect, it } from "vitest";
 import { NO_BUYING, thingOfCard, thingOfLine, type Buying, type KindCard } from "./kinds";
 import { leavesOut, limitsOf } from "./limits";
-import { chooseTables, fitOf, type Dealer } from "./match";
-import { isUnclear, readTyped } from "./typed";
+import { asksFor, chooseTables, fitOf, type Dealer } from "./match";
+import { isUnclear, readTyped, withSport } from "./typed";
 
 const card = (over: Partial<KindCard> & { name: string }, cents: number | null = null) => thingOfCard({ id: 1, quantity: 1, category: "", set_name: "", year: null, card_number: "", variant: "", condition: "", grader: "", grade: "", ...over }, cents);
 const typed = (name: string) => readTyped(card({ name }), name);
@@ -43,6 +43,33 @@ describe("what a sentence leaves out", () => {
     expect([out("Slabs only.", sanders), out("No raw, please", sanders), out("Raw only"), out("PSA, BGS, CGC")]).toEqual([true, true, true, false]);
     expect(out("Detroit football", burrow)).toBe(true);
     expect(out("Fifties and sixties baseball. Creases are fine.", card({ name: "Gordie Howe", category: "Hockey", set_name: "Parkhurst", year: 1955 }))).toBe(true);
+  });
+  it("sends old sports to whoever asks for the player or buys the sport, and never against the words", () => {
+    const lot = table(1, { kinds: ["sport:old"], names: ["Kaline"], form: "raw", line: "Fifties and sixties baseball. Creases are fine, trimming is not." });
+    const old = (text: string, sport = "", kind = "sport:old") => withSport(readTyped(thingOfLine("l1", text, kind), text), text, () => (sport ? { kinds: [sport], era: "", set: "", setName: "", year: null } : null));
+    for (const s of ["1965 Topps Al Kaline", "1966 Topps Al Kaline raw", "1960s Al Kaline", "Kaline"]) for (const sport of ["", "baseball"]) {
+      const c = chooseTables([old(s, sport)], [lot]);
+      expect(c.stops.map((x) => [x.id, x.cards]), s).toEqual([[1, ["l1"]]]);
+      expect(asksFor(lot, old(s, sport)), s).toBe(true);
+    }
+    expect(fitOf(lot, old("1965 Topps Roberto Clemente", "baseball"))?.why).toBe("says");
+    // Slabs, other years, another sport, and a sport nobody knows.
+    for (const t of [old("1965 Topps Al Kaline PSA 6"), old("1955 Parkhurst Gordie Howe", "hockey"), old("1965 Topps something")]) expect(fitOf(lot, t), t.name).toBeNull();
+    // Sixties are what they have most of, and "before 1980" is what they tapped: they will have a look, and did not ask for it.
+    const bench = old("1972 Topps Johnny Bench");
+    expect(bench.kinds).toEqual(["baseball", "sport:old"]);
+    expect([fitOf(lot, bench)?.why, asksFor(lot, bench)]).toEqual(["says", false]);
+    expect(fitOf(lot, bench)!.f).toBeLessThan(fitOf(lot, old("1965 Topps Johnny Bench"))!.f);
+    expect(fitOf(table(2, { kinds: ["baseball"], line: "Tigers first." }), bench)?.why).toBe("says");
+    for (const line of ["Sixties baseball only", "Baseball before 1970"]) expect(fitOf(table(3, { kinds: ["sport:old"], line }), bench), line).toBeNull();
+    expect(fitOf(lot, old("1986 Topps Baseball Pete Rose", "", "baseball"))).toBeNull();
+    // "As it says", and a rookie.
+    const rookie = old("1954 Topps Al Kaline rookie", "", "");
+    expect([rookie.kinds, asksFor(lot, rookie), asksFor(table(2, { kinds: ["baseball"], line: "" }), rookie)]).toEqual([["baseball", "sport:old"], true, true]);
+    // Asked for by name, and not in this sport.
+    expect(fitOf(lot, old("1965 Kaline", "football"))).toBeNull();
+    const words = (s: string) => { let asked = ""; withSport(thingOfLine("l1", s, "sport:old"), s, (w) => { asked = w; return null; }); return asked; };
+    expect(["1965 Topps Norm Cash raw", "1960s Norm Cash rookie"].map(words)).toEqual(["norm cash", "norm cash"]);
   });
   it("leaves nothing out when it is not sure", () => {
     for (const s of ["", "Lions, any year, any shape. Other quarterbacks if they are slabbed.", "Lions and Tigers first. Rookies and autos of anybody else, I will look.", "WOTC holos, any condition.", "Since 1998 at this show. Football of all years", "Eeveelutions all day"]) for (const t of [burrow, jordan, sanders]) expect(leavesOut(limitsOf(s), t), s).toBe(false);

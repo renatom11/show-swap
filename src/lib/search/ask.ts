@@ -1,9 +1,13 @@
 // How people ask: "where is D09", "Pokemon present for 9 year old, $40", "avez-vous Dracaufeu". The words as typed always come first. Only
 // when they find nothing is a search read again, here, in one order for the show's page, the search over all shows and the copy on a phone:
-// wishes, then a type of Pokemon, then the same without what is said around it, then a slip of the thumb. No database in sight.
+// a whole sentence about the hall, two things at once, wishes, then a type of Pokemon, then the same without what is said around it, then a slip of the thumb. No database in sight.
 import { normalizeText } from "@/lib/db/text";
 import type { Meant } from "./correct";
-import type { Place, PlaceVendor } from "./place";
+import { eitherIn, type Either } from "./either";
+import { EITHER } from "./match";
+import { speciesNames } from "./names";
+import { tableIn, type Place, type PlaceVendor } from "./place";
+import { plainly } from "./sentence";
 import { POLITE, SAID } from "./spoken";
 import { typeIn, type PokemonType } from "./types";
 import { wishesIn, type Wishes } from "./wishes";
@@ -33,6 +37,10 @@ const WHOSE = String.raw`(?:my|our|an?|his|her|their|some)`;
 const KIDS = new RegExp(String.raw`(?<![\p{L}\d])(?:(?:for|of)\s+)?(?:(?:${WHOSE}|(?<=for\s+)the)\s+)?(?:(?:little|young)\s+)?(?:${AGE}(?:\s+${CHILD})?|(?<=(?:for(?:\s+the)?|${WHOSE}|little|young)\s+)${CHILD})(?![\p{L}\d])`, "giu");
 const GIFT = /(?<![\p{L}\d])(?:(?:as|for)\s+)?(?:an?\s+)?(?:(?:birthday|christmas|xmas)\s+)?(?:gifts?|presents?|cadeaux?)(?:\s+ideas?)?(?![\p{L}\d])/giu;
 const CARTE = /(?<![\p{L}\d])cartes?(?:\s+(?:de|d'|du))?(?![\p{L}\d])/giu;
+/** "Loves Charizard", "he is really into Mew". Only at the start, and in a round of its own: "Rosa Loves" and "Loves Baseball" are looked for first. "Love Ball" is a card. */
+const LOVES = /^(?:(?:who|that|he|she|they|i|we)(?:(?:'s| is|'re| are|'m| am)?(?: (?:really|just|also|only|always|absolutely|so|very|now|a|big|huge))* (?:into|crazy about|nuts about|mad about|obsessed with|fans? of|collecting|love|like|collect|want)|(?: (?:really|just|also|only|always|absolutely))* (?:loves?|likes?|adores?|collects?|enjoys?|wants?|asked for))|(?:(?:is|are|really|just|also|very|so|a|big|huge) )*(?:into|crazy about|nuts about|mad about|obsessed with|fans? of|collecting)|(?:(?:really|just|also|only|absolutely) )*(?:loves|likes|adores|collects|enjoys|wants)|(?:'s |whose |his |her |their )?favou?rites?(?: (?:cards?|players?|pok[eé]mons?|ones?))? (?:is|are))(?=\s+\S)/i;
+/** What is left of "my grandson is 9 and loves Mew". */
+const IS_NINE = /^(?:(?:who|he|she) )?(?:is|turns|(?:has )?just turned) \d{1,2}(?: (?:now|today|soon))?(?:,? and |, |$)/i;
 const tidy = (s: string) => s.replace(/\s+/g, " ").replace(/\s+([,.;:!?])/g, "$1").replace(/^[\s,.;:!?-]+|[\s,;:!?-]+$/g, "").replace(/^(?:for|pour|of|with|and)\s+|[\s,]+(?:for|pour|of|with|and)$/gi, "").trim();
 
 export interface Asked {
@@ -53,7 +61,11 @@ export function askedIn(typed: string): Asked | null {
     q = tidy(q.replace(END, ""));
   } while (q !== was);
   const out = (r: RegExp) => { const had = q; q = tidy(q.replace(r, " ")); return q !== had; };
-  const kids = out(KIDS), gift = out(GIFT);
+  let kids = out(KIDS);
+  const gift = out(GIFT);
+  if (kids || q === whole) kids = out(IS_NINE) || kids;
+  // Nothing else was left out: one thing at a time, so that each is looked for as a name before more of it goes.
+  if (q === whole && out(LOVES)) q = tidy(q.replace(ARTICLE, " "));
   out(CARTE);
   const spot = tidy(q.replace(BACK, ""));
   if (q !== whole && normalizeText(q).split(" ").every((w) => !w || POLITE.has(w) || SAID.has(w))) q = "";
@@ -69,6 +81,8 @@ export interface Asking<V extends PlaceVendor = PlaceVendor> {
   /** There is a Pokemon of that type. */
   has(type: PokemonType): boolean;
   kinds: readonly string[];
+  /** Everybody with a table. */
+  vendors: readonly V[];
 }
 export interface Understood<V extends PlaceVendor = PlaceVendor> {
   /** What is named in the hall: above the cards. */
@@ -79,20 +93,58 @@ export interface Understood<V extends PlaceVendor = PlaceVendor> {
   words: string;
   /** What is shown instead of them, or would be if somebody had it. */
   meant: Meant | null;
+  /** "Pikachu or Charizard": the cards of each. `words` says them in one line. */
+  any?: readonly string[];
+  /** "Vintage Vault gengar": what that table has of it. More than one only over several shows. */
+  tables?: readonly V[];
   /** It is a question, and nothing here answers it: no card that nobody has. */
   lost: boolean;
 }
 const LINE = { booth: "", mark: null, exit: false, kids: false, help: false, vendors: [], whole: false };
 
+/** What to give a search for these. */
+export const searchFor = (u: Pick<Understood, "words" | "meant" | "any">): string => u.any?.join(EITHER) ?? (u.meant?.found ? u.meant.q : u.words);
+
+function bothIn<V extends PlaceVendor>(q: string, wish: ReturnType<typeof wishesIn>, asked: Asked | null, at: Asking<V>): (Either<V> & { wishes: Wishes | null }) | null {
+  // "The Ortegas and Vintage Vault" has no wish in it.
+  const named = wish && /\b(?:vintage|graded|slabs?)\b/i.test(q) ? eitherIn(q, at, true) : null;
+  if (named?.vendors.length) return { ...named, wishes: null };
+  // With one of them missing, what is said around them goes first.
+  const e = eitherIn(wish ? wish.said : q, at, Boolean(asked));
+  return e && { ...e, wishes: wish?.wishes ?? null };
+}
+
+/** "Graded" or "vintage" and no more: both are in the names of shops. */
+const isNameWish = (w: Wishes) => Object.entries(w).every(([k, v]) => v === undefined || k === "graded" || (k === "to" && v === 1979)) && !w.from;
+
 /** `found`: the words as typed find a card. Then only a "$" is read, and a booth, a vendor or a place named beside it. */
-export function understand<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>): Understood<V> {
+export function understand<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /** Not when a table's name was looked for in these words before. */ tables = true): Understood<V> {
   const spot = q ? at.place(q) : null, plain: Understood<V> = { spot, wishes: null, words: q, meant: null, lost: false };
   if (!q || (found && !q.includes("$"))) return plain;
+  if (!spot && !found) {
+    // "Where can I get a card graded" is not a search for graded cards.
+    const said = plainly(q), named = said && at.place(said);
+    if (named) return { ...plain, spot: named, words: said };
+    // "Vintage" in the name of a table is no year.
+    const table = tables ? tableIn(q, at.vendors) : null;
+    if (table) {
+      const inner = understand(table.rest, at.finds(table.rest), at, false);
+      tables = false;
+      if (!inner.lost && (inner.any || inner.wishes || inner.meant?.found || (inner.words && at.finds(inner.words)))) return { ...inner, spot: { ...LINE, kids: inner.spot?.kids ?? false, vendors: table.vendors }, tables: table.vendors };
+    }
+  }
   // A booth, a vendor or a place is not read as "vintage" and a name.
   let wish = wishesIn(q, at.kinds);
   if (spot && wish?.q) wish = null;
   const words = wish ? wish.q : q, asked = askedIn(q);
   const beside = !spot && asked?.kids ? { ...LINE, kids: true } : spot;
+  const either = spot || found ? null : bothIn(q, wish, asked, at);
+  if (either) {
+    const { any, vendors } = either, at1 = vendors.length ? { ...LINE, ...beside, vendors } : beside;
+    // Of "A or B" only one is here.
+    if (any.length === 1 && !vendors.length) return { ...plain, spot: at1, wishes: either.wishes, meant: { q: any[0], found: true } };
+    return { ...plain, spot: at1, wishes: either.wishes, words: any.join(" or "), ...(any.length > 1 && { any }) };
+  }
   if (wish && (!words || at.finds(words))) return { ...plain, spot: beside, wishes: wish.wishes, words };
   if (spot || found) return plain;
   const type = typeIn(words);
@@ -100,16 +152,18 @@ export function understand<V extends PlaceVendor>(q: string, found: boolean, at:
   if (asked) {
     // "They back" is only shorter as a place: read again it would be itself, and again.
     const named = (asked.q && at.place(asked.q)) || (asked.spot && at.place(asked.spot)) || null;
-    const inner = named ? { ...plain, spot: named, words: asked.spot } : asked.q === q ? { ...plain, meant: at.meant(q) } : asked.q ? understand(asked.q, at.finds(asked.q), at) : { ...plain, words: "", lost: !asked.kids && !asked.gift };
+    const inner = named ? { ...plain, spot: named, words: asked.spot } : asked.q === q ? { ...plain, meant: at.meant(q) } : asked.q ? understand(asked.q, at.finds(asked.q), at, tables) : { ...plain, words: "", lost: !asked.kids && !asked.gift };
     const said = asked.kids || (asked.gift && !asked.q) ? { ...LINE, ...inner.spot, ...(asked.kids && { kids: true }), ...(asked.gift && !asked.q && { gift: true }), whole: inner.spot?.whole ?? !asked.q } : inner.spot;
-    const hit = !named && Boolean(inner.words) && !inner.wishes && !inner.meant && at.finds(inner.words);
+    const hit = !named && Boolean(inner.words) && !inner.wishes && !inner.meant && !inner.any && at.finds(inner.words);
     return {
       ...inner, spot: said, meant: hit ? { q: inner.words, found: true } : inner.meant,
       // Somebody asked, and it is no card: "where is the parking".
-      lost: inner.lost || (!hit && !said && !inner.wishes && !inner.meant?.found && isQuestion(q)),
+      lost: inner.lost || (!hit && !inner.any && !said && !inner.wishes && !inner.meant?.found && isQuestion(q)),
     };
   }
   const meant = words ? at.meant(words) : null;
+  // "Slab City Hobby", "Vintage Corner": nothing here is called City Hobby, so it was a name.
+  if (wish && !meant?.found && isNameWish(wish.wishes) && !speciesNames().some((s) => normalizeText(words).split(" ").includes(s))) return { ...plain, meant: at.meant(q), lost: isQuestion(q) };
   return { ...plain, wishes: wish?.wishes ?? null, words, meant, lost: !meant && isQuestion(q) };
 }
 /** Not "do you have": that one asks for a card. */
@@ -125,7 +179,8 @@ export function languageIn(words: string): { word: string; name: string; rest: s
 }
 
 /** The same search for the dividers of the boxes nobody lists: the years that were read out of the words are on those. */
-export function boxWords(u: Pick<Understood, "words" | "meant" | "wishes">): string {
+export function boxWords(u: Pick<Understood, "words" | "meant" | "wishes" | "any">): string {
+  if (u.any) return "";
   const said = u.meant?.q ?? u.words, { from, to } = u.wishes ?? {};
   return from || to ? `${said} ${from ?? 1800}-${to ?? 2099}`.trim() : said;
 }

@@ -12,6 +12,8 @@ export interface Not { kinds: string[]; name: string; from: number; to: number; 
 export interface Limits {
   /** First and last year they want. */
   from: number; to: number;
+  /** Said as what they have most of, "Fifties and sixties baseball", and not as a limit. */
+  about: boolean;
   /** "only" the women's game, "no" when they say so, "" when they say nothing. */
   women: "" | "only" | "no";
   raw: boolean; slab: boolean; common: boolean; modern: boolean; vintage: boolean;
@@ -75,7 +77,7 @@ function read(line: string): Limits {
   }
   const women = has(/\b(no|not) (wnba|womens?)\b|\bnba only\b/) ? "no" : has(/\b(wnba|womens?( s)?)\b/) && !has(/\b(nba|mens?( s)? and|also|too|as well|including)\b/) ? "only" : "";
   return {
-    from, to, women,
+    from, to, about: !any && !span && !(before || upTo || after || since) && decades.length > 0 && !has(/\bonly\b/), women,
     raw: has(/\bno raw\b|\b(slabs?|slabbed|graded)( cards?)? (only|please)\b|\bonly (slabs?|slabbed|graded)\b/), slab: has(/\bno (slabs?|graded)\b|\braw( cards?)? only\b|\bonly raw\b/),
     common: has(/\bno (commons|bulk|base)\b/), modern: has(/\b(no|not) modern\b|\bvintage only\b|\bonly vintage\b/), vintage: has(/\bno vintage\b|\bmodern only\b|\bonly modern\b/),
     pile: has(/\b(bulk|commons|fillers?|by the (box|pound|inch|foot))\b/) && !has(/\bno (commons|bulk)\b/),
@@ -87,13 +89,16 @@ function read(line: string): Limits {
 
 const WOMEN = /\b(wnba|womens?|caitlin clark|angel reese|paige bueckers|sabrina ionescu|a ?ja wilson|breanna stewart|cameron brink|juju watkins|diana taurasi|sue bird|candace parker|maya moore|arike ogunbowale|kelsey plum|trinity rodman|alex morgan|sophia smith|lisa leslie|sheryl swoopes)\b/;
 type Wanted = Pick<Thing, "kinds" | "era" | "year" | "words" | "towns" | "slab" | "sealed" | "bulk">;
+/** Old, a sport, and nothing says which. */
+export const whichSport = (t: Pick<Thing, "kinds">): boolean => t.kinds.includes("sport:old") && t.kinds.length === 1;
 const ERA_YEARS: Record<string, [number, number]> = { old: [0, 1979], "80s": [1980, 1999], "00s": [2000, 2009], new: [2010, 9999] };
-/** Whether the words say no to this card. A card that does not say its year is not refused for it. */
-export function leavesOut(l: Limits, t: Wanted): boolean {
+/** Whether the words say no to this card. A card that does not say its year is not refused for it. `named`: they ask for it by name. `old`: they tapped
+ *  "Vintage sports, before 1980" as well, so a card of 1972 is one to look at for "Fifties and sixties baseball". */
+export function leavesOut(l: Limits, t: Wanted, named = false, old = false): boolean {
   const pokemon = t.kinds[0]?.startsWith("pokemon");
   // Prizm, Optic and Mosaic have no year on many a label, and none of them is old.
   const [first, last] = t.year ? [t.year, t.year] : (!pokemon && ERA_YEARS[t.era]) || (/\b(prizm|optic|mosaic)\b/.test(t.words) ? [2012, 9999] : [0, 9999]);
-  if (last < l.from || first > l.to) return true;
+  if ((last < l.from || first > l.to) && !(old && l.about && last < 1980)) return true;
   if ((t.kinds.includes("basketball") || t.kinds.includes("soccer")) && l.women && (l.women === "only") !== WOMEN.test(t.words)) return true;
   if (!t.sealed && (t.slab ? l.slab : l.raw)) return true;
   if (t.bulk && l.common) return true;
@@ -103,6 +108,8 @@ export function leavesOut(l: Limits, t: Wanted): boolean {
   const modern = pokemon ? t.kinds.includes("pokemon:new") : first >= 2000, vintage = pokemon ? t.kinds.includes("pokemon:old") : last < 1980;
   if (l.not.some((n) => (!n.kinds.length || n.kinds.some((k) => (k === "pokemon" ? pokemon : t.kinds.includes(k)))) && (!n.name || isNamed(t as Thing, n.name)) && first >= n.from && last <= n.to &&
     (!n.modern || modern) && (!n.vintage || vintage) && (!n.slab || (t.slab && !t.sealed)) && (!n.raw || (!t.slab && !t.sealed)) && (!n.sealed || t.sealed) && (!n.bulk || t.bulk))) return true;
+  // "Vintage sports" and no word of which: whoever asks for Kaline knows what he played.
+  if (named && whichSport(t)) return false;
   // "Fifties and sixties baseball" with "vintage sports" tapped is baseball.
   return l.sports.length > 0 && t.kinds.includes("sport:old") && !t.kinds.some((k) => l.sports.includes(k));
 }

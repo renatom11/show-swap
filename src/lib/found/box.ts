@@ -25,7 +25,7 @@ export function choices(step: Step, a: Answers): readonly string[] {
   switch (step) {
     case "what": return WHAT;
     case "which": return a.what === "sports" ? SPORTS : OTHERS;
-    case "year": return ["old", "mid", "new", "mixed", "unsure"];
+    case "year": return ["old", "mid", "new", "mixed", ...(a.what === "pokemon" ? ["jp"] : []), "unsure"];
     case "cases": return ["yes", "no", "unsure"];
     case "many": return ["few", "box", "lots", "unsure"];
     case "plan": return ["sell", "know", "unsure"];
@@ -64,13 +64,16 @@ const GAMES: Record<string, string[]> = { yugioh: ["yu gi oh"], onepiece: ["one 
 /** They cannot say what it is, so tables that know many kinds are asked. */
 export const isGuess = (a: Answers) => a.what === "unsure" || (a.what === "other" && (a.which === "none" || a.which === "unsure"));
 
+/** The question with the small print is where somebody sees what they cannot read. Tables that buy these want nothing else of Pokemon. */
+export const isJapanese = (a: Answers) => a.what === "pokemon" && a.year === "jp";
+
 /** The box as src/lib/sell/match.ts reads it: one entry for each kind it may be, and more for the ones in hard cases and for a whole pile. */
 export function thingsOf(a: Answers): Thing[] {
   const sport = (k: string): Pick<Thing, "kinds" | "era"> => ({
     // No year to be found is most of all so on old ones, which often have none.
     kinds: a.year === "old" || a.year === "mixed" || a.year === "unsure" ? [k, "sport:old"] : [k], era: a.year === "old" ? "old" : a.year === "mid" ? "80s" : "",
   });
-  const plain = (kinds: string[]) => ({ kinds, era: "" }), pokemon = plain([isGameYear(a) && ["old", "mid", "new"].includes(a.year ?? "") ? `pokemon:${a.year}` : "pokemon"]);
+  const plain = (kinds: string[]) => ({ kinds, era: "" }), pokemon = plain([isJapanese(a) ? "pokemon:jp" : isGameYear(a) && ["old", "mid", "new"].includes(a.year ?? "") ? `pokemon:${a.year}` : "pokemon"]);
   const kinds = a.what === "sports" ? (MAIN.includes(a.which ?? "") ? [a.which!] : a.which === "several" ? [...MAIN, ...MORE] : MAIN).map(sport)
     : a.what === "pokemon" ? [pokemon] : a.what === "magic" ? [plain(["magic"])]
     : a.what === "other" && GAMES[a.which ?? ""] ? GAMES[a.which!].map((k) => plain(k === "non sport" ? [k, "marvel", "star wars"] : [k]))
@@ -82,7 +85,7 @@ export function thingsOf(a: Answers): Thing[] {
 // ---- The hall, as the server sends it (src/lib/data/found.ts) ----
 
 export interface FoundTable {
-  id: number; name: string; booth: string; says: Buying | null; full: boolean; total: number; slabs: number; kinds: [string, number][]; eras: [string, number][];
+  id: number; name: string; booth: string; says: Buying | null; /** Their own sentence, of those who buy Japanese cards: which ones is in it. */ line?: string; full: boolean; total: number; slabs: number; kinds: [string, number][]; eras: [string, number][];
   /** When they buy, when that is not all day. `late`: better at the end of the round. */
   timing: string; late: boolean;
   away: { about: string; until: number; minute: number } | null;

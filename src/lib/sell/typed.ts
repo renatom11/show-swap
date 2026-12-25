@@ -8,6 +8,8 @@ import { properWords } from "@/lib/search/meaning";
 import { speciesNames, standing } from "@/lib/search/names";
 import { MISSPELLED } from "@/lib/search/words";
 import { MAKERS, readLine } from "@/lib/tables/line";
+import { townsOf } from "@/lib/taste/towns";
+import { whichSport } from "./limits";
 import { BIG_ERA, kindsOf, thingOfLine, type KindOf, type Thing } from "./kinds";
 
 /** "199/165": sets since Sun & Moon by the number they count to. A name is one set; "sv" is an era; "new" is several eras. */
@@ -65,6 +67,24 @@ export function readTyped(t: Thing, said: string, hall: (words: string) => KindO
   const k = hall(words), found = k ? took(k) : t;
   // "1957 Topps Unitas": whatever the sport is, it is old, and "Vintage sports, before 1980" is for it.
   return found.year && found.year < 1980 && !found.kinds.includes("sport:old") && MAKERS.test(said) && (!k || isSport(k.kinds[0])) ? { ...found, kinds: [...found.kinds, "sport:old"], era: "old" } : found;
+}
+/** Who is on most cards from before 1980, for a hall that has none of them. Nobody who is not listed is guessed at. */
+const PLAYED: Record<string, string> = {
+  baseball: "al kaline|johnny bench|mickey mantle|willie mays|hank aaron|roberto clemente|sandy koufax|bob gibson|pete rose|nolan ryan|reggie jackson|tom seaver|ernie banks|frank robinson|brooks robinson|jackie robinson|ted williams|stan musial|yogi berra|whitey ford|warren spahn|harmon killebrew|carl yastrzemski|willie mccovey|willie stargell|joe morgan|rod carew|thurman munson|steve carlton|juan marichal|lou brock|duke snider|roger maris|babe ruth|lou gehrig|ty cobb|satchel paige|george brett|robin yount|mike schmidt",
+  football: "johnny unitas|jim brown|bart starr|joe namath|roger staubach|terry bradshaw|walter payton|gale sayers|dick butkus|fran tarkenton|oj simpson|franco harris|tony dorsett|ken stabler|don meredith|len dawson",
+  basketball: "wilt chamberlain|bill russell|jerry west|oscar robertson|elgin baylor|julius erving|kareem abdul jabbar|lew alcindor|pete maravich|walt frazier|john havlicek|willis reed|bill walton|rick barry|george mikan|bob cousy",
+  hockey: "gordie howe|bobby orr|bobby hull|jean beliveau|maurice richard|guy lafleur|phil esposito|bobby clarke|stan mikita|ken dryden|terry sawchuk|jacques plante|tony esposito|gilbert perreault|marcel dionne",
+};
+const playedBy = (name: string): string => Object.keys(PLAYED).find((s) => PLAYED[s].split("|").some((p) => ` ${name} `.includes(` ${p} `))) ?? "";
+/** "1965 Topps Al Kaline", tapped as vintage sports: the cards of that name in the hall say which sport, or the list above. Unknown stays unknown. */
+export function withSport(t: Thing, said: string, hall: (words: string) => KindOf | null): Thing {
+  if (!t.key.startsWith("l") || !isSport(t.kinds[0] ?? "")) return t;
+  const name = cardWords(readLine(said, 300).name).replace(MAKERS, " ").replace(/\b(?:rookie|rc|(?:18|19|20)\d\ds?|[2-9]0s)\b/g, " ").replace(/\s+/g, " ").trim();
+  // A card in My cards knows where its player is from, and so does a line: "Detroit baseball" is for Kaline.
+  if (name && !t.towns.length) t = { ...t, towns: townsOf(name) };
+  if (!whichSport(t)) return t;
+  const sport = playedBy(name) || (name && hall(name)?.kinds[0]);
+  return sport && isSport(sport) && sport !== "sport:old" ? { ...t, kinds: [sport, "sport:old"] } : t;
 }
 /** Somebody has to say what it is, or at least from which years. */
 export const isUnclear = (t: Thing) => unclear(t);

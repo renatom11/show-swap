@@ -66,7 +66,7 @@ const YEAR = String.raw`((?:19|20)\d\d)`;
 const FILLER = /(?<![\p{L}\d])(?:cards?|for|an?|the|my|me|our|child|children|kids?|son|daughter|grandson|granddaughter|nephew|niece|any|some|something|from|of|with|and|or|in|that|are|is|i|can|to|buy|want|looking|please|show|only|early|mid|late|worth|value|valued|about|around)(?![\p{L}\d])/giu;
 
 /** What was typed, as a search for the rest of the words and wishes. `kinds`: the categories at this show. Null: there is no wish in it. */
-export function wishesIn(typed: string, kinds: readonly string[] = []): { q: string; wishes: Wishes } | null {
+export function wishesIn(typed: string, kinds: readonly string[] = []): { q: string; /** The same with "or" and "and" still in it. */ said: string; wishes: Wishes } | null {
   const w: Wishes = {};
   let q = ` ${typed.replace(/[’‘]/g, "'")} `;
   /** Takes the first match that `does` can do something with out of the words. */
@@ -111,5 +111,6 @@ export function wishesIn(typed: string, kinds: readonly string[] = []): { q: str
   if (!hasWish(w)) return null;
   // Whoever says what they want to spend wants to buy.
   if (w.max !== undefined) w.buy = true;
-  return { q: q.replace(FILLER, " ").replace(/\s+/g, " ").replace(/^[\s,.;:!?-]+|[\s,.;:!?-]+$/g, ""), wishes: w };
+  const tidy = (s: string) => s.replace(/\s+/g, " ").replace(/^[\s,.;:!?-]+|[\s,.;:!?-]+$/g, "");
+  return { q: tidy(q.replace(FILLER, " ")), said: tidy(q), wishes: w };
 }

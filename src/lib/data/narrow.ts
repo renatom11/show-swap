@@ -5,7 +5,7 @@ import { letterOf, type PokemonType } from "@/lib/search/types";
 import { hasWish, type Wishes } from "@/lib/search/wishes";
 import { listedFor, type ShowSearch } from "./case";
 import { MANY, marketValues, valuesAt } from "./market";
-import { isAtTable, listedAt, sameNocase, type Listed } from "./sheets";
+import { isAtTable, isThere, listedAt, sameNocase, type Listed } from "./sheets";
 
 export interface Narrowed {
   filters: ShowSearch;
@@ -17,6 +17,8 @@ export interface Narrowed {
 const isPokemon = (l: Listed) => /^pok[eé]mon/i.test(l.category);
 /** Whether a Pokemon of this type is listed at a show. */
 export const typeAtShow = (showId: number, type: PokemonType): boolean => listedAt(showId).some((l) => isPokemon(l) && isOfType(l.name, letterOf(type)));
+/** How many a filter for the type lists. `there`: without what is gone, as the search over all shows lists it. */
+export const countType = (showId: number, type: PokemonType, there = false): number => listedAt(showId).filter((l) => (!there || isThere(l)) && isPokemon(l) && isOfType(l.name, letterOf(type))).length;
 /** `filters` with these wishes as well: hand the result to searchShowPage, countShowSearch or the map. The figures are the ones the pages print. */
 export function narrowSearch(showId: number, filters: ShowSearch, w: Wishes): Narrowed {
   let noValue = 0, noYear = 0;
