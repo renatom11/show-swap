@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  blockPerson, getOrCreateThread, getThread, sendMessage,
   askLent, gotLent, lendCards, notMine, offerLent, openLent, returnLent,
   helpAct, helpDesk, joinHelp, myHelp, openHelp, answerSplit, getLotPage, holdLot, makeLot, seekSplit,
   acceptTrade, addCardsToCase, confirmReservation, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
@@ -25,6 +26,7 @@ function openShow(from: number, to: number): { show: Show; id: (name: string) =>
   return { show: s, id: (name) => getCase(getRegistration(vendor.id, s.id)!.id).find((c) => c.name === name)!.show_card_id };
 }
 let id: (name: string) => number;
+const registerElsewhere = () => { const u = makeUser("Pulls"); registerForShow(u.id, show.id, "B2", ""); return u; };
 
 afterEach(() => { vi.useRealTimers(); });
 beforeEach(() => {
@@ -50,6 +52,26 @@ describe("what needs a vendor now", () => {
       `/my-shows/${show.slug}/table`, "/reservations?tab=requests", `/my-shows/${show.slug}/pack`, `/my-shows/${show.slug}/asks`, `/shows/${show.slug}/loops`,
       `/my-shows/${show.slug}/stamp`, `/my-shows/${show.slug}/sign`, `/shows/${show.slug}/vendors/${getRegistration(vendor.id, show.id)!.id}`,
     ]));
+  });
+
+  it("says that somebody wrote about the table, below the holds and until it was read", () => {
+    const ask = (u: User, card?: string, words = "Is it near mint?") => { const t = getOrCreateThread(u.id, vendor.id, { showId: show.id, showCardId: card ? id(card) : null }).id; sendMessage(u.id, t, words); return t; };
+    const lines = () => top().now.map((n) => [n.key, n.text, n.href]);
+    const about = ask(casey, "Vaporeon");
+    expect(lines()).toEqual([["messages", "Casey wrote to you about Vaporeon", `/inbox/${about}`]]);
+    ask(casey, "Mewtwo");
+    expect(lines()).toEqual([["messages", "Casey wrote to you about 2 cards", "/inbox"]]);
+    vi.setSystemTime(Date.now() + 60_000);
+    const plain = ask(dana);
+    requestReservation(casey.id, id("Mewtwo"), "", "");
+    expect(lines()).toEqual([["holds", "Casey asks you to hold Mewtwo", "/reservations?tab=requests"], ["messages", "Dana and 1 more wrote to you", "/inbox"]]);
+    // Read, or from somebody they blocked, or about no table of theirs.
+    getThread(vendor.id, plain);
+    blockPerson(vendor.id, casey.id);
+    expect(keys()).not.toContain("messages");
+    const own = getOrCreateThread(vendor.id, registerElsewhere().id, {}).id;
+    sendMessage(vendor.id, own, "Hello");
+    expect(keys()).not.toContain("messages");
   });
 
   it("says that a card is not theirs when somebody wants it back, and for all of them before the doors close", () => {

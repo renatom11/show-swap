@@ -31,7 +31,7 @@ import { showPhase, showToday, type Clock } from "@/lib/format";
 import { clockText, planRoute } from "@/lib/route";
 import { KINDS, WHEN_WORDS, buyingWords, kindFits, kindLabel, kindsOf, saysMoney, thingOfCard, thingOfLine, type KindOf, type Thing } from "@/lib/sell/kinds";
 import { leavesOut, limitsOf } from "@/lib/sell/limits";
-import { MAX_STOPS, chooseTables, dealsLine, fitOf, type Dealer } from "@/lib/sell/match";
+import { MAX_STOPS, asksFor, chooseTables, dealsLine, fitOf, type Dealer } from "@/lib/sell/match";
 import { cleanOps, type AskState, type SellCard, type SellPlan, type SellTable, type Sold } from "@/lib/sell/plan";
 import { isUnclear, readTyped } from "@/lib/sell/typed";
 import { openCases } from "./sheets";
@@ -316,7 +316,7 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
     const own = [...s.cards, ...s.also].map((k) => by.get(k)!);
     const listed = own.filter((t) => d.wants?.has(t.key));
     return {
-      id, vendor: d.name, booth: d.booth, why: s.why, cards: s.cards, also: s.also, ask: asks.get(id) ?? "", quote: s.why === "deals" ? "" : d.says?.line ?? "", timing: times.get(id)!.text,
+      id, vendor: d.name, booth: d.booth, why: s.why, cards: s.cards, also: s.also, named: own.filter((t) => asksFor(d, t)).map((t) => t.key), ask: asks.get(id) ?? "", quote: s.why === "deals" ? "" : d.says?.line ?? "", timing: times.get(id)!.text,
       reason: [listed.length ? `${names(listed)} ${listed.length === 1 ? "is" : "are"} on their want list` : "", s.why === "says" || (s.why === "wants" && d.says) ? buyingWords(d.says!) : s.why === "deals" ? dealsLine(d, own) : ""].filter(Boolean).join(". "),
       away: gone ? { about: gone.about, until: gone.until } : null, steps: leg?.steps ?? [], path: leg?.path ?? [], onMap: Boolean(leg), trades: (d.trades ?? 0) > 0,
     };

@@ -109,7 +109,7 @@ export {
 } from "./organizer";
 export { MAX_PAPER_LINES, PAPER_KEPT_DAYS, deletePaper, hasPaper, paperOf, savePaper, takeLastPaper, type Paper } from "./paper-list";
 export { sweepPastShows } from "./after-show";
-export { answerLine, callNumber, lineAt, lineAtStop, myLine, myTableLine, numberCame, sayLineCard, setNumbers, sweepLines, tableLine, takeNumber } from "./line";
+export { answerLine, callNumber, lineAt, lineAtStop, turnAhead, myLine, myTableLine, numberCame, sayLineCard, setNumbers, sweepLines, tableLine, takeNumber } from "./line";
 export { deviceOn, dropDevice, newSession, ringKey, saveDevice, sendRings, sweepRings, tryRing } from "./ring-send";
 export { hallGaps, type HallGaps } from "./hall-gaps";
 export { MAX_INVITES, NO_AGAIN_DAYS, acceptInvite, declineInvite, inviteFor, inviteVendor, invitesOff, setInvites, whoToInvite, type Invited, type Invitee } from "./invites";
@@ -122,7 +122,7 @@ export {
   type AlongEntry, type AlongNote, type AlongView, type CarriedList, type SentCard, type SentList,
 } from "./along";
 export {
-  LENT_CODE_OFF, MAX_LENT, askLent, dropLent, gotLent, lendCards, lentHere, lentNews, lentOptions, lentPage, lentThread, lentWaiting, notMine, offerLent, openLent, returnLent, whereLent,
+  LENT_CODE_OFF, MAX_LENT, askLent, dropLent, gotLent, lendCards, lentHere, lentNews, lentOptions, lentPage, lentThread, lentAsks, lentWaiting, notMine, offerLent, openLent, returnLent, whereLent,
   type LentCard, type LentOffer, type LentOption, type LentPage, type NotMine,
 } from "./lent";
 export {

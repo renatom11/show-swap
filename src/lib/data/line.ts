@@ -381,6 +381,18 @@ function numberOf(p: Mine, show: Show, at: Clock): MyNumber | null {
     why: over ? said(`${WHY[p.state as End]}.`, reg) : "",
   };
 }
+/**
+ * For the walk: the table where somebody is next or called, with the way there from `from` (a booth, or "" for the entrance). Null for whoever has
+ * no such number. `there`: they stand at it.
+ */
+export function turnAhead(userId: number, show: Show, from: string, at: Clock = new Date()): { n: MyNumber; steps: string[]; spot: string; there: boolean } | null {
+  if (!withLine().size) return null;
+  const next = myLine(userId, show, "", at).numbers.filter((n) => n.state === "called" || (n.state === "waiting" && !n.before && !n.away));
+  const n = next.find((x) => x.state === "called") ?? next[0];
+  if (!n) return null;
+  const map = n.booth ? getShowMap(show.id) : null, spots = map ? matchBooths(n.booth, boothIndex(map.booths.map((b) => b.label))) : [], there = spots.includes(from);
+  return { n, steps: map && spots.length && !there ? waysFrom(map, from, [n.booth])[0]?.steps ?? [] : [], spot: spots[0] ?? "", there };
+}
 /** The booth they said they are at, if that was lately. */
 function standsNow(userId: number, show: Show, at: Clock): string {
   const w = one<{ here: string; day: string; updated_at: string }>("SELECT here, day, updated_at FROM walks WHERE user_id = ? AND show_id = ?", userId, show.id);

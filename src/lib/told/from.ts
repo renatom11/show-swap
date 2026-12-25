@@ -7,7 +7,8 @@ import { keyFor, type Asked, type Copy } from "@/lib/told/told";
 type Seen = Omit<CopyFace, "image_url"> & { show_card_id: number };
 type At = { show_vendor_id: number; vendor_name: string; booth: string };
 const keyed = (c: Seen) => keyFor(keyOf(c), c.show_card_id, c.name);
-const labelOf = (c: Seen) => cardGradeLine(c) || "Condition not said";
+export const NO_SHAPE = "Condition not said";
+const labelOf = (c: Seen) => cardGradeLine(c) || NO_SHAPE;
 
 export const askedOf = (c: Seen, at: At, lot = 0): Asked => ({
   id: c.show_card_id, key: keyed(c), name: c.name, line: cardSetLine(c), label: labelOf(c), v: at.show_vendor_id, vendor: at.vendor_name, booth: at.booth, ...(lot > 1 && { lot }),

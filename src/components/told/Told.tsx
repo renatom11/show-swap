@@ -1,11 +1,12 @@
 "use client";
 // Where somebody stands at a table: one quiet line on a card's page and at a stop of the walk. What it writes down is on this phone only.
 import { AskIcon } from "@/components/icons";
-import { formatPrice, plural } from "@/components/format";
-import { saidBy } from "@/lib/pricing/types";
+import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
 import { forCard, heard, isFor, rowsOf, saidWords, termsOf, type Asked, type Copy } from "@/lib/told/told";
+import { NO_SHAPE } from "@/lib/told/from";
 import { useNow, useTold } from "./kept";
+import { MarketLine } from "./MarketLine";
 import { SMALL_LINK, ToldRow } from "@/components/told/ToldRow";
 import { useAsk, type PadPart, type Whose } from "./useAsk";
 
@@ -16,12 +17,14 @@ export interface ToldProps extends Whose {
   /** The copies here as they are now. Null: not looked, because the show is not on. */
   copies: readonly Copy[] | null;
   value: MarketValueData | null | undefined;
+  /** eBay's page of what was sold. */
+  sales?: string;
   /** It can be asked about at a table today. */
   can: boolean;
   pad?: PadPart;
 }
 /** On the page of a card. */
-export function Told({ card, copies, value, can, pad, ...whose }: ToldProps) {
+export function Told({ card, copies, value, sales, can, pad, ...whose }: ToldProps) {
   const book = useTold(whose.who, whose.slug), now = useNow(), ask = useAsk(whose, pad);
   const { same, other } = forCard(book, card.key);
   const any = same.length + other.length > 0;
@@ -40,7 +43,7 @@ export function Told({ card, copies, value, can, pad, ...whose }: ToldProps) {
           <p className="text-sm text-muted">Only on this phone. The vendor never sees it.</p>
           {same.length > 0 && rows(same)}
           {other.length > 0 && <><h3 className="mt-2 border-t border-line pt-3 font-bold">Not the same thing: {card.key.endsWith("#raw") ? "in a slab" : "without a slab"}</h3>{rows(other)}</>}
-          {value && <p className="border-t border-line py-2 leading-snug">Market value of the {card.label} on this page: <b>{formatPrice(value.cents)}</b> from {saidBy(value)}</p>}
+          {value && <MarketLine what={` for ${card.label === NO_SHAPE ? "the card" : `the ${card.label}`} on this page`} value={value} sales={sales} className="border-t border-line py-2 leading-snug" />}
           <p className="border-t border-line"><a href={`/shows/${whose.slug}/told`} className={SMALL_LINK}>Before you decide</a></p>
         </section>
       )}

@@ -179,7 +179,9 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             {entry.status !== "available" && <StatusBadge status={entry.status} className="mb-3 px-3! py-1! text-base! leading-6!" />}
             <h1 className="type-display text-2xl wrap-break-word md:text-5xl">{entry.name}</h1>
             <p className="mt-1.5 text-muted wrap-anywhere md:text-lg">{cardSetLine(entry)}</p>
-            {grade && <p className="font-bold md:text-lg">{grade}</p>}
+            {/* A word such as LP is all there is about the shape of a raw card, unless the vendor wrote more. */}
+            {grade && (entry.grader ? <p className="font-bold md:text-lg">{grade}</p>
+              : <p className="leading-snug wrap-anywhere md:text-lg" data-condition><b>Condition {grade}</b>, given by the {entry.lent ? "owner" : "vendor"}.{!entry.notes.trim() && !own && canAct && " Not described further: ask."}</p>)}
             <MarketValue value={values[entry.id]} layout="block" className="mt-3 md:mt-4" />
         </div>
         <div className="w-full min-w-0 space-y-6 md:w-auto md:col-span-1 md:col-start-2">
@@ -218,7 +220,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
           {entry.intent !== "pc" && !behind && (
             <Told who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} card={askedOf(entry, entry, lot?.size)}
-              copies={copies && copies.map((c) => copyOf(c, held?.status === "confirmed" && c.show_card_id === entry.show_card_id))} value={values[entry.id]} can={open && !gone} />
+              copies={copies && copies.map((c) => copyOf(c, held?.status === "confirmed" && c.show_card_id === entry.show_card_id))} value={values[entry.id]} sales={market.links.find((l) => l.source === "ebay")?.url} can={open && !gone} />
           )}
 
           {/* For two people at the table who cannot talk: it is loud, or they share no language. */}

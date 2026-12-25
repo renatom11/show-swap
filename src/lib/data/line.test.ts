@@ -3,10 +3,10 @@ import { getDb } from "@/lib/db";
 import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
 import type { Show, User } from "@/lib/types";
 import type { Told } from "@/lib/line/words";
-import { keepMinutes } from "@/lib/line/words";
+import { keepMinutes, turnSays } from "@/lib/line/words";
 import {
   addCardsToCase, answerLine, blockPerson, callNumber, createShow, getCase, getRegistration, helpAct, helpingNow, joinHelp, leaveShow, lineAt, listNotifications, myHelp, myLine, numberCame, openHelp, registerForShow, saveImport,
-  saveShowMap, sayLineCard, setNumbers, setShowHours, setStatus, setWalkHere, sweepLines, tableLine, takeNumber, tapAway,
+  saveShowMap, sayLineCard, setNumbers, setShowHours, setStatus, setWalkHere, sweepLines, tableLine, takeNumber, tapAway, turnAhead,
 } from ".";
 import { endOpen } from "./ending";
 import { demoLineAt, leavingLine } from "./line";
@@ -49,6 +49,21 @@ describe("a number", () => {
     take(casey); take(dana); take(casey);
     expect([mine(casey), mine(dana)]).toMatchObject([{ number: 1, before: 0, state: "waiting" }, { number: 2, before: 1, untried: true }]);
     expect(line()).toMatchObject({ waiting: 2, next: 1, called: [] });
+  });
+  it("comes before the walk once it is next or called, with the way there", () => {
+    saveShowMap(organizer.id, show.id, addRows({ ...EMPTY_MAP, cols: 14, rows: 14 }, { from: "A", to: "D", perRow: 12, aisleEvery: 2, gapEvery: 0, twoDigits: false, direction: "across" }));
+    expect(turnAhead(casey.id, show, "D1")).toBeNull();
+    take(dana); take(casey);
+    expect(turnAhead(casey.id, show, "D1")).toBeNull();
+    const far = turnAhead(dana.id, show, "D1")!, at = turnAhead(dana.id, show, "A3")!;
+    expect(far).toMatchObject({ n: { number: 1 }, there: false, spot: "A3" });
+    expect(far.steps[0]).toMatch(/^Facing D1, /);
+    expect(turnSays(far.n, false).title).toBe("Your turn is close at A3. Go there first");
+    expect(at).toMatchObject({ there: true, steps: [] });
+    later(1); free(1);
+    const called = turnAhead(dana.id, show, "D1")!;
+    expect(turnSays(called.n, called.there)).toEqual({ title: "It is your turn at A3. Go there first", text: `Number 1. Your place is kept until ${called.n.until}.` });
+    expect(turnAhead(casey.id, show, "D1")!.n.number).toBe(2);
   });
   it("leaves nothing behind at a table where nobody takes one", () => {
     lineAt(casey.id, show, vault.user && getRegistration(vault.user.id, show.id)!);

@@ -30,9 +30,9 @@ export async function walkStopAction(showId: number, showVendorId: number, _prev
   return run(showId, form, (userId) => void act(userId, showId, toId(showVendorId) ?? 0), act === reopenStop ? { said: "Back on your walk." } : { at: "stop-title" });
 }
 
-/** "I'm here": a booth, or nothing for the entrance. */
+/** "I'm here": a booth, or nothing for the entrance. `turn`: said at the top of the page, about the table where it is their turn. */
 export async function walkHereAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
-  return run(showId, form, (userId) => void setWalkHere(userId, showId, str(form.get("booth"), 40)), { at: "you-are" });
+  return run(showId, form, (userId) => void setWalkHere(userId, showId, str(form.get("booth"), 40)), { at: form.get("turn") === "1" ? "stop-title" : "you-are" });
 }
 
 export async function restartWalkAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {

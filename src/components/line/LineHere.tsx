@@ -82,7 +82,7 @@ function Waiting({ who, n, walk, cards, busy, send, trouble }: { who: number | n
           {says.more && <p className="leading-snug text-muted">{says.more}</p>}
         </div>
       </div>
-      <p className="mt-3 leading-snug">{walk && n.before > 0 && "Go on to the next stop meanwhile. "}Your turn shows on every page here. {NO_HOLD}</p>
+      <p className="mt-3 leading-snug">{walk && n.before > 0 && "Go on to the next stop meanwhile. "}Leave a page of ShowSwap open: within a minute your turn shows on it by itself, and a screen reader says it. {NO_HOLD}</p>
       {who !== null && <Ring who={who} why="line" className="mt-3" />}
       {cards.length > 0 && (chosen
         ? <p className="mt-2 leading-snug wrap-anywhere">They see that number {n.number} comes for <b>{chosen.title}</b>. <button type="button" disabled={busy} className={PLAIN} onClick={() => send(n.id, "card", 0)}>Don’t say</button></p>

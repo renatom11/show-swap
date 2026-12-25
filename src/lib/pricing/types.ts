@@ -28,6 +28,19 @@ export function notFor(source: PriceSource, c: Pick<Card, "condition" | "grader"
 /** After "from": who says so, and whether it is for this card's condition. */
 export const saidBy = (v: { source: PriceSource; not_for?: string; from?: string }): string => `${fileApp(v.from) ? `${fileApp(v.from)!.app} (the owner’s file, ${fileApp(v.from)!.day || "no date"}), not checked by ShowSwap` : PRICE_SOURCE_LABEL[v.source]}${v.not_for ? `, not for this condition (${v.not_for})` : ""}`;
 
+/** Another number for the same card, more than double or less than half of the one that is shown: both have to be seen. */
+export interface Apart { cents: number; source: PriceSource; from?: string }
+/** Out of all figures of a card, best first: the one that is furthest from the best. undefined: none is more than double apart. */
+export function farApart(quotes: readonly Pick<PriceQuote, "cents" | "source" | "from">[]): Apart | undefined {
+  const [best, ...rest] = quotes, times = (q: { cents: number }) => Math.max(q.cents / best.cents, best.cents / q.cents);
+  const [far] = rest.filter((q) => times(q) > 2).sort((a, b) => times(b) - times(a));
+  return far && { cents: far.cents, source: far.source, ...(far.from && { from: far.from }) };
+}
+/** Before that number. */
+export const otherSays = (a: Apart): string => (a.source !== "import" ? `${PRICE_SOURCE_LABEL[a.source]} says` : `The vendor’s own file${fileApp(a.from) ? ` (${fileApp(a.from)!.app})` : ""}, which nobody checked, says`);
+/** eBay's page of what was sold, for these words. */
+export const soldOnEbay = (words: string): string => `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: words, LH_Sold: "1", LH_Complete: "1" })}`;
+
 /** One market reference for one card. Never a vendor's asking price: ShowSwap has none. */
 export interface PriceQuote {
   card_id: number;

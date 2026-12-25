@@ -1,6 +1,6 @@
 // "Ask about corners, creases, centering and back": the question, and the answer in the note only when the vendor puts it there.
 import { beforeEach, describe, expect, it } from "vitest";
-import { asksCondition, conditionAsk } from "@/lib/condition-ask";
+import { asksCondition, conditionAsk, withQuestion } from "@/lib/condition-ask";
 import type { User } from "@/lib/types";
 import * as D from "./index";
 import { freshDb, makeUser } from "./testkit";
@@ -23,6 +23,16 @@ beforeEach(() => {
   show = s.id;
   reg = D.registerForShow(vendor.id, show, "A1").id;
   D.addCardsToCase(vendor.id, show, [D.createCard(vendor.id, { name: "Mewtwo", notes: "From my own binder" }).id, D.createCard(vendor.id, { name: "Lugia", grader: "PSA", grade: "9" }).id]);
+});
+
+describe("the question in the field", () => {
+  const q = conditionAsk("Mays");
+  it("is there every time, under what was begun there and never instead of it", () => {
+    expect(withQuestion("", q)).toBe(q);
+    expect(withQuestion("Is it still", q)).toBe(`Is it still\n${q}`);
+    expect(withQuestion(`${q} And the back?`, q)).toBe(`${q} And the back?`);
+    expect(withQuestion("Is it still ")).toBe("Is it still ");
+  });
 });
 
 describe("an answer about a raw card", () => {

@@ -154,6 +154,19 @@ describe("times", () => {
     expect(getWalk(fan.id, show.id, at(11))).toMatchObject({ stops: [], aside: [{ text: "Vault, booth A12. You said “Tomorrow morning”." }] });
     expect(getWalk(fan.id, show.id, at(11, 0, plus(1))).stops[0]).toMatchObject({ booth: "A12", timing: null });
   });
+  it("names a hold for another day, and takes it along today once they put it on this walk", () => {
+    const a = vendor("Vault", "A12", ["Lugia"]);
+    const r = requestReservation(fan.id, a.id.Lugia, "", "Tomorrow morning");
+    getDb().prepare("UPDATE reservations SET updated_at = ? WHERE id = ?").run(at(9), r.id);
+    expect(getWalk(fan.id, show.id, at(11)).aside).toMatchObject([{ hold: { card: a.id.Lugia, day: plus(1), at: "A12" } }]);
+    // The button on the card says what the walk does.
+    expect(walkOverview(fan.id, show.id, at(11))).toEqual({ booths: 0, cards: {} });
+    addToWalk(fan.id, a.id.Lugia, at(11));
+    expect(getWalk(fan.id, show.id, at(11))).toMatchObject({ aside: [], stops: [{ booth: "A12", timing: null, items: [{ reason: "asked", eta: "Tomorrow morning" }] }] });
+    expect(walkOverview(fan.id, show.id, at(11))).toEqual({ booths: 1, cards: { [a.id.Lugia]: "saved" } });
+    removeFromWalk(fan.id, a.id.Lugia);
+    expect(getWalk(fan.id, show.id, at(11))).toMatchObject({ stops: [], aside: [{ hold: { day: plus(1) } }] });
+  });
   it("shows their words when the time is anyone's guess", () => {
     const a = vendor("Vault", "A12", ["Lugia"]);
     requestReservation(fan.id, a.id.Lugia, "", "after lunch");

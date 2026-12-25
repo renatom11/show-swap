@@ -17,7 +17,7 @@ import {
   canProposeIn, getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, marketValues, ownValues,
 } from "@/lib/data";
-import { asksCondition, conditionAsk } from "@/lib/condition-ask";
+import { conditionAsk } from "@/lib/condition-ask";
 import type { Message } from "@/lib/types";
 import { TradeCard } from "@/app/trades/_components/TradeCard";
 import { tradeEventText } from "@/app/trades/_lib/state";
@@ -67,8 +67,8 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
   const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
-  // "Ask about corners…" on a raw card: the question is in the field, until it was asked.
-  const start = query.ask === "condition" && entry && !entry.grader && !thread.i_am_vendor && !messages.some((m) => m.sender_id === user.id && asksCondition(m.body)) ? conditionAsk(entry.name) : undefined;
+  // "Ask about corners…" on a raw card: the question is in the field every time, also in a conversation that has messages.
+  const start = query.ask === "condition" && entry && !entry.grader && !thread.i_am_vendor ? conditionAsk(entry.name) : undefined;
   const notes = thread.i_am_vendor ? answersForNote(user.id, entry, messages.filter((m) => !steps[m.id])) : undefined;
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const tradeValues = ownValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
@@ -121,7 +121,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
       </div>
 
       <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0 @max-[17rem]:static @max-[17rem]:px-3">
-        {closed ? <p className="py-2 text-muted">{closed}.</p> : <Composer threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} start={start} />}
+        {closed ? <p className="py-2 text-muted">{closed}.</p> : <Composer key={thread.id} me={user.id} threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} start={start} />}
       </div>
       <AutoRefresh everyMs={4000} now={justRead} />
     </div>

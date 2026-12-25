@@ -49,6 +49,8 @@ export type Fact =
   | { kind: "split"; id: number; lot: number; name: string; size: number; yes: number; left: number }
   | { kind: "trade"; id: number; thread: number; who: string; get: string; give: string }
   | { kind: "seen"; request: number; name: string }
+  /** A vendor has their cards in hand (src/lib/data/lent.ts) and nothing goes on without their yes. */
+  | { kind: "lent"; id: number; who: string; booth: string; cards: string[] }
   // Before the doors open
   | { kind: "pack"; trade: string; name: string; who: string }
   | { kind: "ask"; card: number; name: string; who: string }
@@ -251,6 +253,15 @@ export function put(f: Fact, m: Moment): Said {
         text: `${f.who} is waiting for your answer: their ${f.get} for your ${f.give}.`,
         short: `Answer ${f.who}: their ${f.get} for your ${f.give}`,
       };
+    case "lent": {
+      const what = f.cards.length === 1 ? f.cards[0] : count(f.cards.length, "card"), who = f.booth ? `${f.who}, booth ${f.booth},` : f.who;
+      return {
+        // Somebody stands there with the cards and can do nothing: before everything else.
+        ...quiet, key: `lent:${f.id}`, about: [`lent:${f.id}`], href: `${m.base}/lent`, loss: 1, idle: 1, action: "See it and answer",
+        text: `${who} waits for your yes: they have your ${what} in their hand, for their case.`,
+        short: `${f.who} waits for your yes about your ${what}`,
+      };
+    }
     case "seen":
       return {
         ...quiet, key: `seen:${f.request}`, about: [`eyes:${f.request}`], href: `/eyes/${f.request}`, loss: 0.55, care: 0.9, idle: 0.45, action: "Read what they saw",

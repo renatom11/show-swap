@@ -125,7 +125,7 @@ export interface WalkDone { show_vendor_id: number; vendor_name: string; booth: 
 /** Something the route showed before that is no longer to be had. */
 export interface WalkGone { show_card_id: number; text: string }
 /** Something on the person's list that is no reason to walk anywhere today. */
-export interface WalkAside { key: string; title: string; text: string; href: string }
+export interface WalkAside { key: string; title: string; text: string; href: string; /** An open hold for another day: they can go there today all the same. */ hold?: { card: number; day: string; /** The booth, or whose table. */ at: string } }
 
 export interface Walk {
   phase: ShowPhase;
@@ -348,11 +348,12 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
         text: `Meet at ${entry.booth ? `booth ${entry.booth}, ` : ""}${entry.vendor_name}, tomorrow at ${clockText(r.lot.minute)}.`, href: `/shows/${show.slug}/lots/${r.lot.lot_id}`,
       });
     }
-    if (r.when.day && r.when.day > day && (r.reason === "held" || r.reason === "asked")) {
+    // For another day, unless they have put it on this walk themselves.
+    if (r.when.day && r.when.day > day && (r.reason === "held" || r.reason === "asked") && !marks.get(entry.show_card_id)?.saved_at) {
       r.pulls = false;
       aside.push({
         key: `later:${entry.show_card_id}`, title: cardTitle(entry),
-        text: `${entry.vendor_name}${entry.booth ? `, booth ${entry.booth}` : ""}. You said “${r.eta}”.`, href,
+        text: `${entry.vendor_name}${entry.booth ? `, booth ${entry.booth}` : ""}. You said “${r.eta}”.`, href, hold: { card: entry.show_card_id, day: r.when.day, at: entry.booth || entry.vendor_name },
       });
     }
     reasons.push(r);

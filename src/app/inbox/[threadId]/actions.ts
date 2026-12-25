@@ -9,6 +9,7 @@ export interface SendState {
   error?: string;
   /** The rejected text, so it is not lost. */
   body?: string;
+  sent?: boolean;
 }
 
 export async function sendReply(_prev: SendState, formData: FormData): Promise<SendState> {
@@ -23,7 +24,7 @@ export async function sendReply(_prev: SendState, formData: FormData): Promise<S
     return { body, error: err instanceof NotAllowedError ? "Conversation not found" : errorMessage(err) };
   }
   revalidatePath("/", "layout");
-  return {};
+  return { sent: true };
 }
 
 /** The vendor's own answer about a raw card goes into the note buyers see, or out of it. */

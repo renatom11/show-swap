@@ -25,6 +25,7 @@ import { formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { Say, SayLink } from "@/components/say/Say";
 import { LineHere } from "@/components/line/LineHere";
+import { TurnWatch } from "@/components/line/TurnWatch";
 import { ToldAtStop, ToldJustLeft, ToldLink } from "@/components/told/Told";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { tasteFor } from "@/app/_lib/taste";
@@ -32,13 +33,14 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, guessAtStop, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, guessAtStop, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, turnAhead, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { cardTitle, showPhase } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
+import { turnSays } from "@/lib/line/words";
 import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf } from "@/lib/told/from";
 import type { Show } from "@/lib/types";
-import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
+import { dismissGoneAction, restartWalkAction, saveToWalkAction, walkHereAction, walkStopAction } from "./actions";
 import { RememberWalk, ScrollToStop } from "./RememberWalk";
 import { WalkMap } from "./WalkMap";
 
@@ -121,6 +123,8 @@ export default async function WalkPage({ params }: Props) {
   // What friends at home have been asked, and what came back: that is read first, wherever on the page the card is.
   const waits = stops.flatMap((stop) => stop.items.flatMap((item) => item.carried?.flatMap((c) => (WAITS.has(c.state) ? [{ stop, item, c }] : [])) ?? [])), said = waits.filter((w) => w.c.state !== "asked");
   const { empty } = walk;
+  // Next in line somewhere else: that table comes first, and the walk goes on from there. The heading that leads has the id "stop-title".
+  const turn = live ? turnAhead(user.id, show, walk.start?.kind === "booth" ? walk.start.label : "", readAt) : null, before = turn && turn.n.table !== current?.show_vendor_id ? turn : null;
   // At a table nobody is at. Once they go on to the next one, and will hear about this one, there is nothing more to say.
   const atEmpty = empty && (empty.stop === current || !empty.reminded) && (
     <EmptyTable
@@ -140,7 +144,7 @@ export default async function WalkPage({ params }: Props) {
             <span className="sr-only">: {current.booth && `booth ${current.booth}, `}{current.vendor_name}</span>
           </p>
         )}
-        {live && <SayAloud text={current ? `Stop ${current.number} of ${walk.total}: ${current.booth && `booth ${current.booth}, `}${current.vendor_name}.` : done.length ? "That is everything on your list." : ""} />}
+        {live && <SayAloud text={`${before ? `${turnSays(before.n, before.there).title}. ` : ""}${current ? `Stop ${current.number} of ${walk.total}: ${current.booth && `booth ${current.booth}, `}${current.vendor_name}.` : done.length ? "That is everything on your list." : ""}`} />}
       </div>
       {hunt && <Friends hunt={hunt} base={base} />}
       {walk.along && (
@@ -165,12 +169,14 @@ export default async function WalkPage({ params }: Props) {
         <Notice className="mb-4">This is your walk as it stands. It keeps up as vendors fill their cases, and it starts when the doors open.</Notice>
       )}
 
+      {before && <Turn turn={before} showId={show.id} />}
+      {live && <TurnWatch who={user.id} slug={show.slug} drawn={turn ? `${turn.n.id}.${turn.n.state}` : ""} />}
       {!current && left}
       {!current && hunt && <div className="mb-5"><Found hunt={hunt} showId={show.id} base={base} /></div>}
       {!current ? (
         done.length > 0 ? (
           <Panel>
-            <h2 className="type-title text-2xl">That is everything on your list</h2>
+            <h2 id={before ? undefined : "stop-title"} className="type-title text-2xl">That is everything on your list</h2>
             <p className="mt-1 text-muted">{plural(done.length, "booth")} done. A new match or a confirmed hold brings a stop back here.</p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button href={base}>Search the show</Button>
@@ -197,7 +203,7 @@ export default async function WalkPage({ params }: Props) {
             <CurrentStop
               who={user.id} told={live && !helps.includes(current.show_vendor_id)}
               say={live && !done.length && !helps.includes(current.show_vendor_id) && newHere(user, readAt.getTime())}
-              key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
+              key={current.show_vendor_id} stop={current} leads={!before} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
               away={empty?.stop === current ? atEmpty : walk.left && <JustLeft showId={show.id} vendorName={current.vendor_name} away={walk.left.away} instead={walk.left.instead} onMap={current.on_map} />}
             />
             {hunt && <Found hunt={hunt} showId={show.id} base={base} />}
@@ -259,7 +265,30 @@ function Found({ hunt, showId, base }: { hunt: HuntOnWalk; showId: number; base:
 const toldOf = (who: number, show: Show) => ({ who, slug: show.slug, show: { name: show.name, timezone: show.timezone, ends_on: show.ends_on } });
 const askable = (c: { intent: string }) => c.intent !== "pc";
 
-function CurrentStop({ who, told, say, stop, show, live, canSkip, eyes, away }: { who: number; told: boolean; /** They are new, and this is their first table. */ say: boolean; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
+/** A table where they are next or called, before the stop they were on their way to. */
+function Turn({ turn: { n, steps, spot, there }, showId }: { turn: NonNullable<ReturnType<typeof turnAhead>>; showId: number }) {
+  const says = turnSays(n, there);
+  return (
+    <section aria-labelledby="stop-title" className="@container mb-5 rounded-xl border-2 border-line-strong bg-surface p-4" data-turn>
+      <h2 id="stop-title" className="type-title text-xl wrap-anywhere">{says.title}</h2>
+      <p className="mt-1 leading-snug wrap-anywhere">{says.text} {n.booth && <Link href={n.href} className={link}>{n.vendor}</Link>}</p>
+      <Steps steps={steps} className="mt-2" />
+      {spot && !there && (
+        <ActionForm action={walkHereAction.bind(null, showId)} className="mt-2">
+          <input type="hidden" name="booth" value={spot} /><input type="hidden" name="turn" value="1" />
+          <SubmitButton variant="secondary" size="sm" className="min-h-11!">I’m at {spot} now</SubmitButton>
+        </ActionForm>
+      )}
+    </section>
+  );
+}
+/** Turn by turn. Numbered, so that whoever scrolls knows which one they were on. */
+function Steps({ steps, className }: { steps: string[]; className?: string }) {
+  if (!steps.length) return null;
+  return <ol className={cx("space-y-1.5 text-lg leading-snug font-semibold", steps.length > 1 && "list-decimal pl-[1.4em] @max-[17rem]:list-inside @max-[17rem]:pl-0", className)}>{steps.map((d, i) => <li key={i} className="wrap-anywhere">{d}</li>)}</ol>;
+}
+
+function CurrentStop({ who, told, say, stop, leads, show, live, canSkip, eyes, away }: { /** Nothing comes before it. */ leads: boolean; who: number; told: boolean; /** They are new, and this is their first table. */ say: boolean; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
   const act = walkStopAction.bind(null, show.id, stop.show_vendor_id);
   // On the way there, or under a list long enough to hide it: then it stands before the cards.
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
@@ -268,25 +297,22 @@ function CurrentStop({ who, told, say, stop, show, live, canSkip, eyes, away }: 
   const guess = live && !away && guessAtStop(show, stop.show_vendor_id, who);
   const lies = live ? inCasePhoto(show, stop.show_vendor_id, stop.items.flatMap((i) => i.cards.map((c) => c.show_card_id))) : null;
   return (
-    <section id="current-stop" aria-labelledby="stop-title" className="rounded-xl border-2 border-line-strong bg-surface shadow-case">
-      <div className="felt rounded-t-[0.6rem] p-4 md:p-5">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="flex min-w-20 shrink-0 flex-col items-center rounded-lg bg-[#ffe23d] px-3 py-2.5 text-[#171500]">
+    // With large text (fewer than 17rem on a line) nothing stays put over the steps: "Done here" stands where the stop ends.
+    <section id="current-stop" aria-labelledby={leads ? "stop-title" : "stop-name"} className="@container rounded-xl border-2 border-line-strong bg-surface shadow-case">
+      <div className="felt rounded-t-[0.6rem] p-4 md:p-5 @max-[17rem]:p-3">
+        <div className="flex flex-wrap items-center gap-4 @max-[17rem]:gap-2">
+          <span className="flex min-w-20 shrink-0 flex-col items-center rounded-lg bg-[#ffe23d] px-3 py-2.5 text-[#171500] @max-[17rem]:flex-row @max-[17rem]:gap-2 @max-[17rem]:py-1">
             <span className="text-sm leading-none font-bold">Booth</span>
-            <span className={cx("type-number mt-1 leading-none wrap-anywhere", stop.booth.length > 5 ? "text-2xl" : "text-5xl")}>{stop.booth || "TBA"}</span>
+            <span className={cx("type-number mt-1 leading-none wrap-anywhere @max-[17rem]:mt-0", stop.booth.length > 5 ? "text-2xl" : "text-5xl @max-[17rem]:text-4xl")}>{stop.booth || "TBA"}</span>
           </span>
           <div className="min-w-0 flex-1 basis-32">
-            <p className="text-sm font-bold text-on-felt-muted">{!live ? "First stop" : stop.skipped ? "You put this one off" : "Go to"}</p>
-            <h2 id="stop-title" className="type-title text-2xl wrap-anywhere">
+            <p className={cx("text-sm font-bold text-on-felt-muted", live && leads && !stop.skipped && "@max-[17rem]:hidden")}>{!live ? "First stop" : !leads ? "After that" : stop.skipped ? "You put this one off" : "Go to"}</p>
+            <h2 id={leads ? "stop-title" : "stop-name"} className="type-title text-2xl wrap-anywhere @max-[17rem]:scroll-mt-14 @max-[17rem]:text-xl">
               <Link href={`/shows/${show.slug}/vendors/${stop.show_vendor_id}`} className="underline-offset-4 hover:underline">{stop.vendor_name}</Link>
             </h2>
           </div>
         </div>
-        {stop.directions.length > 0 && (
-          <ol className="mt-4 space-y-1.5 text-lg leading-snug font-semibold">
-            {stop.directions.map((d, i) => <li key={i}>{d}</li>)}
-          </ol>
-        )}
+        <Steps steps={stop.directions} className="mt-4 @max-[17rem]:mt-2" />
       </div>
       {away}
       {stop.timing && <p className={cx("px-4 py-2.5 font-bold md:px-5", stop.due ? "bg-reserved-bg text-reserved-fg" : "bg-sunken")}>{stop.timing}</p>}
@@ -332,7 +358,7 @@ function CurrentStop({ who, told, say, stop, show, live, canSkip, eyes, away }: 
       </div>
       {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
       {live && (
-        <ActionForm action={act} className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:bottom-0 md:p-4">
+        <ActionForm action={act} className={cx("z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:p-4", /* "Here" is not this table while another one comes first. */ leads && "sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] @max-[17rem]:static md:bottom-0")}>
           <div className="flex flex-wrap items-center gap-2">
             <SubmitButton name="op" value="done" size="lg" className="min-w-0 flex-1 basis-40 px-3!" pendingLabel="Finding the next one…">{canSkip ? "Done here, next stop" : "Done here"}</SubmitButton>
             {canSkip && <SubmitButton name="op" value="skip" variant="ghost" size="lg" className="shrink-0 px-3! text-base!">Skip for now</SubmitButton>}
@@ -447,12 +473,28 @@ function Carry({ bring, packing, folded }: { bring: Walk["bring"]; packing: bool
   );
 }
 
+const weekday = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 /** What is behind them, and what is not for today. */
 function Rest({ walk, show, live }: { walk: Walk; show: Show; live: boolean }) {
-  const { done, aside } = walk;
-  if (!done.length && !aside.length) return null;
+  const { done } = walk, holds = walk.aside.filter((a) => a.hold), aside = walk.aside.filter((a) => !a.hold);
+  if (!done.length && !walk.aside.length) return null;
   return (
     <div className="mt-8 grid gap-6 lg:grid-cols-2">
+      {holds.length > 0 && (
+        <section aria-labelledby="other-day" data-other-day>
+          <h2 id="other-day" className="type-title mb-2 text-xl">Also asked, for another day</h2>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {holds.map((a) => (
+              <li key={a.key} className="px-4 py-3">
+                <p className="font-bold wrap-anywhere">{a.hold!.at}, {weekday(a.hold!.day)}</p>
+                <Link href={a.href} className="wrap-anywhere underline underline-offset-4">{a.title}</Link>
+                <p className="mt-0.5 text-sm text-muted wrap-anywhere">{a.text}</p>
+                <ActionForm action={saveToWalkAction.bind(null, a.hold!.card, true)}><SubmitButton variant="ghost" size="sm" className="-ml-3 min-h-11!" pendingLabel="Adding…">Put on this walk<span className="sr-only">: {a.title}</span></SubmitButton></ActionForm>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {done.length > 0 && (
         <section aria-labelledby="done-title">
           <h2 id="done-title" className="type-title mb-2 text-xl">Done</h2>

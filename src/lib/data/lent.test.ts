@@ -44,6 +44,22 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
+describe("while the vendor waits for the yes", () => {
+  const first = (u: User) => data.whatNow(show, u.id).suggestions[0];
+  it("is the first thing the show's page says to the owner, and to nobody else", () => {
+    // Something else that is urgent.
+    requestReservation(owner.id, data.getCase(data.getRegistration(vendor.id, show.id)!.id)[0].show_card_id, "", "now");
+    offerLent(owner.id, show.id, [card.id]);
+    openLent(vendor.id, show.id, offer().code);
+    expect(first(owner).key).not.toMatch(/^lent/);
+    gotLent(vendor.id, offer().id, [card.id]);
+    expect(first(owner)).toMatchObject({ text: "Vintage Vault, booth A12, waits for your yes: they have your Charizard in their hand, for their case.", href: `/shows/${show.slug}/lent`, action: "See it and answer" });
+    for (const u of [vendor, other, buyer]) expect(data.whatNow(show, u.id).suggestions.some((s) => s.key.startsWith("lent"))).toBe(false);
+    lendCards(owner.id, offer().id, offer().v);
+    expect(data.whatNow(show, owner.id).suggestions.some((s) => s.key.startsWith("lent"))).toBe(false);
+  });
+});
+
 describe("going in", () => {
   it("counts only when both have said yes, and to what is in the vendor's hand", () => {
     const second = createCard(owner.id, { name: "Blastoise", intent: "for_sale" });
