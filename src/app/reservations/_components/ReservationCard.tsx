@@ -95,11 +95,11 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
                 </h3>
                 <MarketValue value={value} layout="stack" className="max-w-full shrink-0" />
               </div>
-              {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
+              {details && <p className="text-sm leading-snug text-muted">{details}</p>}
               {own && <p className="text-sm font-semibold wrap-anywhere">{own}</p>}
               <p className="mt-1 text-sm">{r.show_name}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm">
-                {side === "requester" && <><BoothTag card booth={r.booth} /><span className="min-w-0 truncate">{r.vendor_name}</span></>}
+                {side === "requester" && <><BoothTag card booth={r.booth} /><span className="min-w-0 wrap-break-word">{r.vendor_name}</span></>}
                 {open && <LocationBadge location={r.location} />}
               </div>
             </div>
