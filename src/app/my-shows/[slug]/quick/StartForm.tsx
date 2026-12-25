@@ -5,17 +5,18 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type SyntheticEvent } from "react";
 import { Button, Input, Notice } from "@/components/ui";
 import { OffMap, offMap } from "../../_components/BoothField";
+import { isThatYou } from "@/lib/paper-list";
 import { startAction, type Start, type Started } from "./actions";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
 /** Booth number, and for somebody without an account the three things an account needs. Nothing typed here is lost when the signal goes. */
-export function StartForm({ slug, signedIn, minPassword, labels }: { slug: string; signedIn: boolean; minPassword: number; /** On the show's map. */ labels?: string[] }) {
+export function StartForm({ slug, signedIn, minPassword, labels, given = { booth: "", name: "" } }: { slug: string; signedIn: boolean; minPassword: number; /** On the show's map. */ labels?: string[]; /** What the invitation says: asked with one question, and to be changed. */ given?: { booth: string; name: string } }) {
   const router = useRouter();
-  const [v, setV] = useState<Start>({ booth: "", name: "", email: "", password: "" });
+  const [v, setV] = useState<Start>({ ...given, email: "", password: "" });
   const [told, setTold] = useState<Started>({}), [pending, setPending] = useState(false);
   // Another table has their name: from then on what stands in the field is the name they take.
-  const [renames, setRenames] = useState(false), busy = useRef(false);
+  const [renames, setRenames] = useState(false), ask = isThatYou(given.booth, given.name), [other, setOther] = useState(false), busy = useRef(false);
   const field = (name: Exclude<keyof Start, "rename">) => ({ name, value: v[name], onChange: (e: { target: { value: string } }) => setV((was) => ({ ...was, [name]: e.target.value })), error: told.field === name ? told.error : undefined });
   const go = async (input: Start) => {
     if (busy.current) return;
@@ -33,10 +34,18 @@ export function StartForm({ slug, signedIn, minPassword, labels }: { slug: strin
     busy.current = false;
     setPending(false);
   };
+  // What the invitation did not say, what they want to change, and what was refused.
+  const showBooth = other || !given.booth || told.field === "booth" || v.booth !== given.booth, showName = signedIn ? renames : other || !given.name || renames || told.field === "name";
   return (
     <form onSubmit={(e: SyntheticEvent) => { e.preventDefault(); void go(v); }} className="space-y-4">
       {told.error && !told.field && <Notice tone="error">{told.error}</Notice>}
-      <div>
+      {ask && !other && (
+        <div>
+          <p className="type-title text-xl wrap-anywhere">{ask}</p>
+          <button type="button" className={`${LINK} text-left`} onClick={() => setOther(true)}>No, or something is different</button>
+        </div>
+      )}
+      {showBooth && <div>
         <Input label="Booth or table number" {...field("booth")} maxLength={20} placeholder="B14" autoCapitalize="characters" autoComplete="off" />
         <OffMap typed={offMap(v.booth, labels)} go="You can go on anyway." />
         {told.field === "booth" && (told.taken || told.free) && (
@@ -45,8 +54,8 @@ export function StartForm({ slug, signedIn, minPassword, labels }: { slug: strin
             {told.taken && <Link href={told.taken} className={LINK}>See their table</Link>}
           </p>
         )}
-      </div>
-      {(!signedIn || renames) && (
+      </div>}
+      {showName && (
         <div>
           <Input label="Your name or your shop’s" {...field("name")} autoComplete="organization" required maxLength={80} hint={signedIn ? "This becomes your name on ShowSwap. You can change it under Account." : undefined} />
           {told.field === "name" && told.taken && <Link href={told.taken} className={LINK}>See their table</Link>}

@@ -46,7 +46,7 @@ import type { TickSay } from "@/lib/pocket/names";
 import { aloud } from "@/components/aloud";
 import { tick } from "@/components/walk/ticks";
 import { stopNumber, type PocketCard, type PocketMine, type PocketShow } from "@/lib/pocket/format";
-import { cardsShown, hallLine } from "@/lib/tables/hall";
+import { cardsShown, hallLine, isShopName, notHereLine } from "@/lib/tables/hall";
 import { INTENT_LABEL, LOCATION_LABEL, type CardLocation, type Intent } from "@/lib/types";
 
 export interface ViewProps {
@@ -225,7 +225,8 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             <div className="mt-3">
               {found.length > 0
                 ? <CardList key={q} cards={found} base={base} mine={mine} vendor />
-                : named ? null : lost ? <EmptyState title={`Nothing here for “${q}”`}>This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name.</EmptyState>
+                : named ? null : isShopName(q) ? <EmptyState title={`“${q}” is not in the saved copy`}>{notHereLine({ joined: vendors.filter((v) => v.card_count > 0).length, tables: copy.tables || map?.booths.length || 0 }, phase)}</EmptyState>
+                : lost ? <EmptyState title={`Nothing here for “${q}”`}>This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name.</EmptyState>
                 : language ? <EmptyState title={noLanguage} action={language.rest && <a href={`${base}?q=${encodeURIComponent(language.rest)}`} className={buttonClass()}>Search “{language.rest}”</a>}>A vendor may have one all the same: few of them write down the language. Ask at the table.</EmptyState>
                 : beside?.boxes.length ? null : <EmptyState title={wish ? "Nothing in the saved copy fits all of that" : q ? `“${q}” is not in the saved copy` : "No cards match"}>{hallLine({ joined: vendors.filter((v) => v.card_count > 0).length, tables: copy.tables || map?.booths.length || 0 }, phase)} Or try fewer words, just the name.</EmptyState>}
               {beside?.type && <TypeLine type={beside.type} href={`${base}?type=${beside.type}`} />}

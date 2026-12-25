@@ -6,7 +6,7 @@ import type { Show, User } from "@/lib/types";
 import {
   addCardsToCase, addToWalk, answerFix, blockPerson, breakAt, callNumber, confirmReservation, createShow, fixBooth, fromOrganizer, getCase, getRegistration, getShowMap, getVendor, getWalk, hushOrganizer,
   leaveShow, listNotifications, listThreads, markNotHere, myAway, myLine, noteToVendors, organizerDesk, registerForShow, report, requestReservation, saveImport, saveShowMap, sayHere, sendMessage, getOrCreateThread, setShowHours,
-  setStatus, takeBackNotHere, takeNumber, tapAway, updateRegistration,
+  TakenError, moveToTable, paperOf, savePaper, swapBooths, setStatus, takeBackNotHere, takeNumber, tapAway, updateRegistration,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
 
@@ -89,6 +89,80 @@ describe("a wrong booth number", () => {
     updateRegistration(vault.user.id, vault.at, { booth: "16" });
     expect(() => fixBooth(organizer.id, vault.at, "17", "47")).toThrow("Vault has changed it meanwhile. It is 16 now");
     expect(booth()).toBe("16");
+  });
+});
+
+describe("two vendors who swap", () => {
+  const tables = (at: number) => getCase(at).map((e) => e.at_table), taken = (run: () => void) => { try { run(); } catch (e) { return e as TakenError; } throw new Error("went through"); };
+  it("is asked where a number is taken, and is one tap: no invented number, and one message each with the booth they have now", () => {
+    const e = taken(() => fixBooth(organizer.id, vault.at, "12", "47"));
+    expect([e.message, e.swap]).toEqual(["Booth 12 is taken by Slabs. Swap the two?", { id: slabs.at, booth: "12", note: "Vault goes to 12, and Slabs to 47. Both are told." }]);
+    swapBooths(organizer.id, vault.at, slabs.at, ["47", "12"]);
+    expect([booth(), booth(slabs.at)]).toEqual(["12", "47"]);
+    expect(heard(vault.user)).toEqual(["Your booth at Big Show is 12 now. The organizer swapped you with Slabs at 10:00am; you were at 47. A sign you have printed shows the old number, and its code still works. Not right? Write to the organizer."]);
+    expect(heard(slabs.user)).toHaveLength(1);
+    expect(heard(slabs.user)[0]).toMatch(/^Your booth at Big Show is 47 now\./);
+    // Nothing on My case offers to put half of it back, and the two do not "disagree".
+    expect([said().fix, said(slabs).fix, desk().apart, desk(slabs.at).apart]).toEqual([null, null, [], []]);
+    expect(getCase(vault.at).map((c) => c.booth)).toEqual(["12", "12"]);
+  });
+  it("goes with every table of both. The same number of tables keeps the layout, any other is asked again, and no card is lost", () => {
+    updateRegistration(vault.user.id, vault.at, { booth: "1, 2" }); updateRegistration(slabs.user.id, slabs.at, { booth: "2, 3" });
+    updateRegistration(slabs.user.id, slabs.at, { booth: "3, 4" });
+    moveToTable(vault.user.id, [vault.cards[0]], "1"); moveToTable(vault.user.id, [vault.cards[1]], "2"); moveToTable(slabs.user.id, [slabs.cards[0]], "4");
+    swapBooths(organizer.id, vault.at, slabs.at, ["1, 2", "3, 4"]);
+    expect([booth(), tables(vault.at).sort(), booth(slabs.at), tables(slabs.at).sort()]).toEqual(["3, 4", ["3", "4"], "1, 2", ["", "2"]]);
+    expect(heard(vault.user)[0]).toContain("Your cards went along, table for table.");
+    const lugia = vendor("Lugia Shop", "9");
+    swapBooths(organizer.id, vault.at, lugia.at, ["3, 4", "9"]);
+    expect([booth(), tables(vault.at), booth(lugia.at), tables(lugia.at)]).toEqual(["9", ["", ""], "3, 4", ["", ""]]);
+  });
+  it("keeps a layout whose old and new numbers overlap", () => {
+    updateRegistration(vault.user.id, vault.at, { booth: "1, 2" });
+    moveToTable(vault.user.id, [vault.cards[0]], "1"); moveToTable(vault.user.id, [vault.cards[1]], "2");
+    updateRegistration(slabs.user.id, slabs.at, { booth: "2, 1" });
+    swapBooths(organizer.id, vault.at, slabs.at, ["1, 2", "2, 1"]);
+    const by = new Map(getCase(vault.at).map((e) => [e.show_card_id, e.at_table]));
+    expect(vault.cards.map((c) => by.get(c))).toEqual(["2", "1"]);
+  });
+  it("happens to both or to neither", () => {
+    getDb().exec(`CREATE TRIGGER no BEFORE INSERT ON booth_fixes WHEN NEW.show_vendor_id = ${slabs.at} BEGIN SELECT RAISE(ABORT, 'power cut'); END`);
+    expect(() => swapBooths(organizer.id, vault.at, slabs.at, ["47", "12"])).toThrow("power cut");
+    expect([booth(), booth(slabs.at), heard(vault.user), heard(slabs.user)]).toEqual(["47", "12", [], []]);
+  });
+  it("is refused when a number has changed meanwhile, when a third is at one of them, for no number, and for two at once", () => {
+    expect(() => swapBooths(organizer.id, vault.at, slabs.at, ["47", "13"])).toThrow("Slabs has changed it meanwhile. It is 12 now");
+    expect(() => swapBooths(other.id, vault.at, slabs.at, ["47", "12"])).toThrow("Only the organizer");
+    expect(() => swapBooths(organizer.id, vault.at, vendor("There", "12", theirs).at, ["47", "12"])).toThrow("not at this show");
+    const guest = vendor("Guest", "12, 13");
+    expect(() => swapBooths(organizer.id, vault.at, slabs.at, ["47", "12"])).toThrow("Booth 12, 13 is Guest’s too");
+    const two = taken(() => fixBooth(organizer.id, vault.at, "12", "47"));
+    expect([two.message, two.swap]).toEqual(["Booth 12 is taken by Slabs (12) and Guest (12, 13). Swap with one of them at a time", undefined]);
+    const none = vendor("None", "TBA");
+    expect(taken(() => fixBooth(organizer.id, none.at, "47", "TBA"))).toMatchObject({ message: "Booth 47 is taken by Vault, and None has no number to swap. Put that one right first", swap: undefined });
+    updateRegistration(guest.user.id, guest.at, { booth: "30" });
+    for (let i = 0; i < 3; i++) swapBooths(organizer.id, vault.at, slabs.at, i % 2 ? ["12", "47"] : ["47", "12"]);
+    expect(() => swapBooths(organizer.id, vault.at, slabs.at, ["12", "47"])).toThrow("3 times today");
+  });
+});
+
+describe("the organizer's own list follows their moves", () => {
+  const list = () => paperOf(organizer.id, show.id), booths = () => list().text.split("\n");
+  it("has the new numbers after a swap, and says \"typed\" only of a number the vendor typed", () => {
+    updateRegistration(vault.user.id, vault.at, { booth: "8, 9, 10" });
+    savePaper(organizer.id, show.id, "8, 9, 10, Vault, Ann, Not paid\n12, Slabs, Bo, Paid\n20, Slabs, Cy, Paid\n21, Zebra");
+    expect(list().ready.map((l) => l.sameBooth)).toEqual([true, true]);
+    swapBooths(organizer.id, vault.at, slabs.at, ["8, 9, 10", "12"]);
+    expect(booths()).toEqual(["12, Vault, Ann, Not paid", "8, 9, 10, Slabs, Bo, Paid", "20, Slabs, Cy, Paid", "21, Zebra"]);
+    expect(list()).toMatchObject({ ready: [{ on: { id: slabs.at }, sameBooth: true }, { on: { id: vault.at }, sameBooth: true }], missing: [{ booth: "20" }, { booth: "21" }], extra: [] });
+    fixBooth(organizer.id, vault.at, "13", "12");
+    expect(booths()[0]).toBe("13, Vault, Ann, Not paid");
+    updateRegistration(vault.user.id, vault.at, { booth: "14" });
+    expect(list().ready.find((l) => l.on!.id === vault.at)).toMatchObject({ booth: "13", sameBooth: false, on: { booth: "14", moved: false } });
+    // The spreadsheet from before the swap, pasted again: they typed nothing.
+    updateRegistration(slabs.user.id, slabs.at, { booth: "8, 9, 10" });
+    savePaper(organizer.id, show.id, "12, Slabs");
+    expect(list().ready[0]).toMatchObject({ sameBooth: false, on: { id: slabs.at, moved: true } });
   });
 });
 

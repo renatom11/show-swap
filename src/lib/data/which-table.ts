@@ -30,6 +30,22 @@ export function settleTables(showVendorId: number): void {
   db.prepare("DELETE FROM case_places WHERE show_vendor_id = ? AND at_table NOT IN (SELECT value FROM json_each(?))").run(showVendorId, still);
 }
 
+/**
+ * Two vendors changed places. A vendor who has as many tables as before keeps their layout: what was at the first is at the first. Otherwise nobody
+ * knows which card is where, and it is "Not said". `was`: the booth field before. Returns whether cards went along, or have to be said again.
+ */
+export function moveTables(showVendorId: number, was: string): "" | "along" | "ask" {
+  const db = getDb(), { booth } = db.prepare("SELECT booth FROM show_vendors WHERE id = ?").get(showVendorId) as { booth: string }, from = tablesOf(was), to = tablesOf(booth);
+  const said = db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND at_table <> '' LIMIT 1").get(showVendorId) !== undefined, fits = from.length > 0 && from.length === to.length;
+  if (fits) {
+    // All in one go: a number can be old and new at once.
+    const pairs = JSON.stringify(Object.fromEntries(from.map((t, i) => [t, to[i]])));
+    for (const t of ["show_cards", "case_places"]) db.prepare(`UPDATE ${t} SET at_table = (SELECT value FROM json_each(?) WHERE key = at_table) WHERE show_vendor_id = ? AND at_table IN (SELECT key FROM json_each(?))`).run(pairs, showVendorId, pairs);
+  }
+  settleTables(showVendorId);
+  return !said ? "" : fits ? "along" : to.length ? "ask" : "";
+}
+
 // updated_at stays: of a card that is gone it says when it went.
 const SET = "UPDATE show_cards SET at_table = ? WHERE at_table <> ? AND id IN (SELECT value FROM json_each(?))";
 const put = (table: string, ids: readonly number[]): number => (ids.length ? getDb().prepare(SET).run(table, table, JSON.stringify(ids)).changes : 0);

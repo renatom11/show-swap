@@ -29,6 +29,9 @@ export function knockLine(u: (Unanswered & { card?: string }) | null, phase: "up
   return `${people(u.today || u.people)} looked for ${what} at this show${u.today ? " today" : ""}, and no table on ShowSwap has what they want.`;
 }
 
+/** The same to one line of the organizer's list, after "Booth S6, Slab City Hobby. Is that you?" (src/lib/paper-list). The link follows. */
+export const inviteRest = (p: { show: string; when: string; most: (Unanswered & { card?: string }) | null; phase: "upcoming" | "live" }): string =>
+  `This is about your table at ${p.show}, ${p.when}. ${knockLine(p.most, p.phase)} List ten cards in three minutes, and people find your booth:`;
 /** What an organizer sends to a vendor who is not here yet. `when`: "Jan 9, 2027". */
 export const inviteText = (p: { show: string; when: string; most: (Unanswered & { card?: string }) | null; phase: "upcoming" | "live"; url: string }): string =>
   `Do you have a table at ${p.show}, ${p.when}? ${knockLine(p.most, p.phase)} List ten cards in three minutes, and people find your booth: ${p.url}`;

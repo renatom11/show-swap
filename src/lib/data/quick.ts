@@ -5,6 +5,7 @@ import { plainText } from "@/lib/plain-text";
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
+import { sameBooth } from "@/lib/paper-list";
 import { isSport } from "@/lib/boxes/sets";
 import { clausesOf } from "@/lib/sell/clauses";
 import { kindsIn, limitsOf, nameIn, type Limits, type Not } from "@/lib/sell/limits";
@@ -42,18 +43,19 @@ export const MAX_BOUGHT = 400;
 
 // ---------------------------------------------------------------- whose booth it is
 
+type Holder = { show_vendor_id: number; name: string; booth: string };
 /** The other vendor at this show who is at one of the booths this text names, if there is one. A case that was taken down holds no booth. */
-export function boothHolder(showId: number, booth: string, exceptUserId = 0): { show_vendor_id: number; name: string; booth: string } | null {
-  if (isNoBooth(booth)) return null;
+export const boothHolder = (showId: number, booth: string, exceptUserId = 0): Holder | null => boothHolders(showId, booth, exceptUserId)[0] ?? null;
+/** All of them. */
+export function boothHolders(showId: number, booth: string, exceptUserId = 0): Holder[] {
+  if (isNoBooth(booth)) return [];
   const map = getShowMap(showId), labels = map ? boothIndex(map.booths.map((b) => b.label)) : null;
-  const own = boothIndex([booth]), at = new Set(labels ? matchBooths(booth, labels) : []);
+  const at = new Set(labels ? matchBooths(booth, labels) : []), out: Holder[] = [];
   for (const c of openCases(showId)) {
     if (c.user_id === exceptUserId || isNoBooth(c.booth)) continue;
-    if (matchBooths(c.booth, own).length || matchBooths(booth, boothIndex([c.booth])).length || (labels && matchBooths(c.booth, labels).some((l) => at.has(l)))) {
-      return { show_vendor_id: c.id, name: c.name, booth: c.booth };
-    }
+    if (sameBooth(booth, c.booth) || (labels && matchBooths(c.booth, labels).some((l) => at.has(l)))) out.push({ show_vendor_id: c.id, name: c.name, booth: c.booth });
   }
-  return null;
+  return out;
 }
 export class BoothTakenError extends ValidationError {
   constructor(readonly holder: { show_vendor_id: number; name: string; booth: string }) {

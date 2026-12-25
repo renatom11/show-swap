@@ -5,14 +5,13 @@ import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { PlaceLinks } from "@/components/floormap/PlaceLinks";
 import { mapVendors } from "@/components/floormap/vendors";
-import { plural } from "@/components/format";
 import { SearchForm } from "@/components/SearchForm";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { getCurrentUser } from "@/lib/auth";
 import { MIN_CROWD } from "@/lib/crowd";
 import { breaksAt, crowdOn, getShowBySlug, getShowMap, listVendors } from "@/lib/data";
-import { cardsShown } from "@/lib/tables/hall";
+import { cardsShown, tablesLine } from "@/lib/tables/hall";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { sweepBreaksLater } from "../../../_lib/away";
 import { one } from "../../../_lib/form";
@@ -63,13 +62,13 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
   const crowd = crowdOn(show, map);
   const asked = one((await searchParams).booth).slice(0, 40);
   const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
-  const filled = map.booths.filter((b) => byBooth[b.label]?.length);
+  const filled = map.booths.filter((b) => byBooth[b.label]?.length), listed = filled.filter((b) => byBooth[b.label].some((v) => v.cards > 0)).length;
   return (
     <div className="page">
       {back}
       <PageHeader
         title="Floor map"
-        subtitle={`${plural(map.booths.length, "booth")}, ${filled.length.toLocaleString("en-US")} with a case on ShowSwap. Tap a filled booth to see who is there.`}
+        subtitle={`${tablesLine(map.booths.length, listed)}${filled.length ? " Tap a filled booth to see who is there." : ""}`}
         actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
       />
       <SearchForm action={base} label="Which booths have your card?" placeholder="Card or player" className="mb-3 max-w-2xl" />

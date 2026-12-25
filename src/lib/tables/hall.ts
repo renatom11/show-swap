@@ -22,6 +22,8 @@ export function standingLine(joined: number, tables: number, vendors: number, ca
   if (!joined) return `None of about ${num(tables)} tables ${past ? "had" : "has"} cards on ShowSwap${past ? "" : " yet"}`;
   return `${num(joined)} of about ${num(tables)} tables ${past ? (joined === 1 ? "was" : "were") : joined === 1 ? "is" : "are"} on ShowSwap${phase === "upcoming" ? " so far" : ""} · ${num(cards)} ${cards === 1 ? "card" : "cards"}`;
 }
+/** Over the floor map: "300 tables, 1 has put its cards here." */
+export const tablesLine = (tables: number, listed: number): string => `${num(tables)} ${tables === 1 ? "table" : "tables"}, ${listed ? num(listed) : "none"} ${listed === 1 ? "has put its" : listed ? "have put their" : "has put its"} cards here${listed ? "" : " yet"}.`;
 /** They have all joined, as far as anybody can tell. */
 export const isFull = (h: Hall) => h.tables > 0 && h.joined >= h.tables;
 
@@ -42,6 +44,21 @@ export function hallLine(h: Hall, phase: Phase): string {
   if (past) return `${n}, so ${few ? "it may well have been there" : "one of the others may have had it"}.`;
   if (phase === "live") return `${n}, so ${few ? "it may well be here" : "one of the others may have it"}.`;
   return `${n}, so ${few ? "it may well turn up" : "one of the others may bring it"}.`;
+}
+
+/** How the name of a shop ends. Not "cards": "Mewtwo cards" is no vendor. */
+const SHOP = /\s(?:hobby|hobbies|collectibles?|collectables?|memorabilia|breaks|sports ?cards|shop|store|cards? co(?:mpany)?)$/i, ANY = /^(?:(?:the|a|any|card|hobby|sports?|trading|pokemon|vintage|old|used|local|good|best|rare|cheap|shop|store|cards|collectibles?|memorabilia|breaks) ?)+$/i;
+const AFTER = /(?:\s+(?:ii|iii|2|north|south|east|west|of \p{L}+|(?:&|and) sons?|llc|inc))+$/iu;
+/** Somebody looks for a vendor and not for a card, as far as the words say. Asked only when no card, vendor or place was found, and never compared with any list. */
+export function isShopName(q: string): boolean {
+  const said = q.trim().replace(/[.!?]+$/, "").replace(AFTER, "");
+  return said.length <= 60 && SHOP.test(said) && !ANY.test(said) && !/\d\d/.test(said) && !/^(?:find|show|where|who|what|do|does|is|are|i|looking)\b/i.test(said);
+}
+/** A name that is not here: nothing about whether that vendor comes, because nobody asked them. `h`: 0 tables when not said. */
+export function notHereLine(h: Hall, phase: Phase): string {
+  const past = phase === "past", are = past ? (h.joined === 1 ? "was" : "were") : h.joined === 1 ? "is" : "are", ask = past ? "" : phase === "live" ? " Ask at the entrance." : " Ask the organizer.";
+  if (isFull(h) || !h.tables) return `Not every table of this show ${past ? "was" : "is"} here, so ${past ? "it may have been in the hall" : phase === "live" ? "it may well be in the hall" : "it may well come"}.${ask}`;
+  return `${h.joined ? num(h.joined) : "None"} of about ${num(h.tables)} tables ${are}, so ${past ? "it may well have been in the hall" : phase === "live" ? "it may well be in the hall" : "it may well come"}.${ask}`;
 }
 
 /** After the first cards: how many of them people looked for here today. "" for none. `total`: how many there are. */

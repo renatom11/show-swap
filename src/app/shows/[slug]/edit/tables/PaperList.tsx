@@ -1,17 +1,19 @@
-import Link from "@/components/Link";
+import { headers } from "next/headers";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { plural } from "@/components/format";
 import { Panel, SubmitButton, Textarea } from "@/components/ui";
-import { PAPER_KEPT_DAYS, paperOf, type Paper } from "@/lib/data";
-import { sameName, type Compared } from "@/lib/paper-list";
+import { PAPER_KEPT_DAYS, paperOf, wantedHere, type Paper } from "@/lib/data";
+import { formatDateRange } from "@/lib/format";
+import { siteOrigin } from "@/lib/origin";
+import { inviteRest } from "@/lib/tables/words";
 import type { Show } from "@/lib/types";
 import { dropPaperAction, lastPaperAction, paperAction } from "./actions";
+import { PaperLines, type Listed } from "./PaperLines";
 
-const LINK = "inline-flex min-h-11 items-center font-bold underline underline-offset-4";
 const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underline underline-offset-4";
 
 /** The organizer's own list next to who has signed up. One folded line until there is one. Only on the page of whoever runs the show. */
-export function PaperList({ show, live, past = false }: { show: Show; live: boolean; past?: boolean }) {
+export async function PaperList({ show, live, past = false }: { show: Show; live: boolean; past?: boolean }) {
   const p = paperOf(show.organizer_id, show.id), base = `/shows/${show.slug}`;
   if (!p.total) {
     return past ? null : p.offer ? (
@@ -33,27 +35,15 @@ export function PaperList({ show, live, past = false }: { show: Show; live: bool
       </details>
     );
   }
+  const seen = new Map<string, number>(), lines = ([
+    ...p.missing.map((l) => ({ ...l, group: "missing" as const })), ...p.nameless.map((booth) => ({ booth, name: "", on: null, by: "" as const, sameBooth: false, group: "nameless" as const })),
+    ...p.off.map((l) => ({ ...l, group: "off" as const })), ...p.bare.map((l) => ({ ...l, group: "bare" as const })), ...p.ready.map((l) => ({ ...l, group: "ready" as const })),
+  ]).map((l): Listed => { const same = `${l.booth}\t${l.name}`, n = (seen.get(same) ?? 0) + 1; seen.set(same, n); return { ...l, key: `${same}\t${n}` }; });
+  const origin = past || show.called_off || !p.missing.length ? null : siteOrigin(await headers()), phase = live ? "live" : "upcoming";
+  const invite = origin ? { url: `${origin}/my-shows/${show.slug}/quick`, rest: inviteRest({ show: show.name, when: formatDateRange(show.starts_on, show.ends_on), most: wantedHere(show.organizer_id, show), phase }) } : null;
   return (
     <Panel title="Your own list" className="mb-6">
-      <p className="mb-3 text-muted">Only you see this. {plural(p.total, "line")}.</p>
-      <Group title="Not joined" lines={p.missing} base={base} open={!live && !past}>
-        {!past && !show.called_off && <p><Link href={`${base}#invite`} className={LINK}>The message with the link to send them</Link></p>}
-      </Group>
-      {p.nameless.length > 0 && (
-        <details className="border-t border-line">
-          <summary className={FOLD}>{plural(p.nameless.length, "table")} without a name</summary>
-          <p className="pb-3 wrap-anywhere">On your list with only a number: {p.nameless.join(", ")}.</p>
-        </details>
-      )}
-      {p.off.length > 0 && <Group title="Taken off your show" lines={p.off} base={base} />}
-      <Group title="Joined, without cards" lines={p.bare} base={base} fix={!past} />
-      <Group title="Joined, with cards" lines={p.ready} base={base} fix={!past} />
-      {p.extra.length > 0 && (
-        <details className="border-t border-line">
-          <summary className={FOLD}>Joined, but not on your list: {p.extra.length}</summary>
-          <p className="pb-3 wrap-anywhere">{p.extra.map((v) => (v.booth ? `${v.name} (${v.booth})` : v.name)).join(", ")}</p>
-        </details>
-      )}
+      <PaperLines showId={show.id} base={base} lines={lines} extra={p.extra} open={!live && !past} past={past} invite={invite} />
       <details className="border-t border-line">
         <summary className={FOLD}>Change or delete this list</summary>
         {!past && <Write show={show} p={p} />}
@@ -70,41 +60,11 @@ function Write({ show, p }: { show: Show; p: Paper }) {
   return (
     <ActionForm action={paperAction.bind(null, show.id)} className="space-y-3">
       {p.from && <p>These are the lines of your list for {p.from}. They count here once you save them.</p>}
-      <Textarea key={p.text} name="list" label="Booth and name, one table on each line" rows={8} defaultValue={p.text} placeholder={"17 Dot’s Cards\n18 Motor City Slabs"} autoComplete="off" spellCheck={false} required />
+      <Textarea key={p.text} name="list" label="Booth and name, one table on each line" rows={8} defaultValue={p.text} placeholder={"17 Dot’s Cards\n18, 19 Motor City Slabs"} autoComplete="off" spellCheck={false} required />
       <p className="text-sm text-muted">
         Paste it from a note or a spreadsheet. You then read who has joined and who has not. Only you see the list. Phone numbers and emails are left out. It is deleted {PAPER_KEPT_DAYS} days after the show.
       </p>
       <SubmitButton variant="secondary" pendingLabel="Saving…">Save the list</SubmitButton>
     </ActionForm>
-  );
-}
-
-function Group({ title, lines, base, open = false, fix = false, children }: { title: string; lines: readonly Compared[]; base: string; open?: boolean; fix?: boolean; children?: React.ReactNode }) {
-  if (!lines.length) return <p className="flex min-h-11 items-center border-t border-line font-bold">{title}: 0</p>;
-  return (
-    <details open={open} className="border-t border-line">
-      <summary className={FOLD}>{title}: {lines.length}</summary>
-      <ul className="divide-y divide-line">
-        {lines.map((l, i) => (
-          <li key={i} className="py-2 wrap-anywhere">
-            <span className="font-bold">{l.booth || "No number"}</span> {l.name}
-            {l.on && <Note l={l} on={l.on} base={base} fix={fix} />}
-          </li>
-        ))}
-      </ul>
-      {children}
-    </details>
-  );
-}
-/** Where the list and ShowSwap do not say the same. */
-function Note({ l, on, base, fix }: { l: Compared; on: NonNullable<Compared["on"]>; base: string; fix: boolean }) {
-  if (l.by === "booth") return <span className="block text-sm">{l.name ? `Booth ${on.booth} is ${on.name} on ShowSwap. The same vendor?` : `${on.name} on ShowSwap`}</span>;
-  const other = l.booth && !l.sameBooth;
-  return (
-    <>
-      {!sameName(l.name, on.name) && <span className="block text-sm text-muted">{on.name} on ShowSwap</span>}
-      {other && <span className="block text-sm font-semibold text-reserved-fg">{on.booth ? `They typed booth ${on.booth}.` : "They typed no booth number."}</span>}
-      {other && fix && <Link href={`${base}/edit/tables?table=${on.id}#table-${on.id}`} className={LINK}>Put the number right<span className="sr-only"> of {on.name}</span></Link>}
-    </>
   );
 }
