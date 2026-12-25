@@ -28,6 +28,10 @@ export interface ImportedCard {
   /** The shop's own number for it, and where it keeps it ("Case A"). Never public (src/lib/data/shop-marks.ts). */
   sku?: string;
   place?: string;
+  /** What stood in a cell that nobody could read, and what was saved: 'Your file: Qty “lot”. Saved as 1.' For the owner alone. */
+  doubt?: string;
+  /** The quantity is a guess: a card that is here already keeps its own. */
+  unsure?: true;
   /** The note in the file, when only the owner is to see it. `notes` is what buyers read. */
   file_note?: string;
 }

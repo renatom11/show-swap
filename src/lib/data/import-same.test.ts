@@ -70,12 +70,12 @@ describe("the same file after changes", () => {
     const lines = COLLECTR.trim().split("\n");
     const later = [...lines.slice(0, 4), lines[1].replace("Umbreon", "Sylveon").replace("215", "212")].join("\n");
     const r = read(me.id, later);
-    expect(notInFile(r.owned, r.cards)).toEqual(["Charizard"]);
+    expect(notInFile(r.owned, r.cards).rows.map((c) => c.name)).toEqual(["Charizard"]);
     expect(load(me.id, later)).toMatchObject({ created: 1, updated: 3 });
     expect(listMyCards(me.id)).toHaveLength(5);
     // Another part of the collection is not "everything is gone".
     const other = read(me.id, REAL.collectr2026);
-    expect(notInFile(other.owned, other.cards)).toEqual([]);
+    expect(notInFile(other.owned, other.cards).rows).toEqual([]);
   });
 });
 

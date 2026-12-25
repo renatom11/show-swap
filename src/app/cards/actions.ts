@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, wentOf, withoutValue, type CardInput, type NoValue, getMyCard,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, aboutGone, looksRight, markGone, putBack, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, wentOf, withoutValue, type CardInput, type NoValue, getMyCard,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -39,6 +39,7 @@ export async function quickEditCard(
       intent,
       notes: String(patch.notes ?? "").slice(0, 2000),
     });
+    looksRight(user.id, [id]);
   } catch (e) {
     return failure(e);
   }
@@ -217,6 +218,7 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
     // The form always says how many. Unchanged on a card that is marked traded, that is no word that it is theirs again: "I still have it" is.
     if (cardId !== null && input.quantity === 1 && wentOf(user.id, [cardId]).get(cardId)?.as === "traded") delete input.quantity;
     card = cardId === null ? once(user.id, await tapId(), () => createCard(user.id, input)) : updateCard(user.id, toId(cardId) ?? 0, input);
+    looksRight(user.id, [card.id]);
     // New details can change what the sources say the card goes for.
     refreshPricesLater([card.id], true);
   } catch (e) {
@@ -266,6 +268,47 @@ export async function undoSoldAction(cardId: number, n: number): Promise<ActionR
   }
   refresh();
   return { ok: true, message: "Not sold after all. It counts again" };
+}
+
+const promised = (names: string[]) => `${names.length === 1 ? "1 is" : `${names.length.toLocaleString("en-US")} are`} promised to somebody: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${(names.length - 5).toLocaleString("en-US")} more` : ""}. Answer that first.`;
+/** "Mark as", "Sold or gone". Without `sure` it only says what that would be about. */
+export async function goneAction(cardIds: number[], sure = false): Promise<ActionResult & { ask?: { question: string; left: string; n: number } }> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  let gone: number[];
+  try {
+    const picked = toIds(cardIds ?? []), about = aboutGone(user.id, picked), n = about.ids.length, left = about.promised.length ? promised(about.promised) : "";
+    if (!n) throw new ValidationError(left || "Those are marked sold or traded already");
+    if (sure !== true) return { ok: false, message: "", ask: {
+      question: `${plural(n, "card")}${about.cases.map((c, i) => `${i ? " and" : ","} ${n === 1 ? "" : `${c.n.toLocaleString("en-US")}${i ? "" : " of them"} `}in your case at ${c.show}`).join("")}. Visitors will not find ${n === 1 ? "it" : "them"} any more.`,
+      left, n,
+    } };
+    gone = markGone(user.id, picked);
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  revalidatePath("/shows", "layout");
+  return { ok: true, message: `${plural(gone.length, "card")} marked sold or gone.`, gone };
+}
+const settled = async (cardIds: number[], how: (userId: number, ids: number[]) => number, says: (n: number) => string): Promise<ActionResult> => {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  try {
+    const n = how(user.id, toIds(cardIds ?? []));
+    refresh();
+    revalidatePath("/shows", "layout");
+    return { ok: true, message: `${plural(n, "card")} ${says(n)}.` };
+  } catch (e) {
+    return failure(e);
+  }
+};
+export async function putBackAction(cardIds: number[]): Promise<ActionResult> {
+  return settled(cardIds, putBack, (n) => (n === 1 ? "is back as it was" : "are back as they were"));
+}
+/** Cards with a cell that the import could not read: what was saved is right. */
+export async function looksRightAction(cardIds: number[]): Promise<ActionResult> {
+  return settled(cardIds, looksRight, () => "settled");
 }
 
 /** It was marked sold in a case that is gone: the card counts again. */

@@ -5,7 +5,8 @@ import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
 import { matchImport, rowsByKey } from "./import-match";
-import { noteKeeper } from "./file-notes";
+import { fileListsOf, type FileList } from "./file-lists";
+import { cardsByNote, noteKeeper } from "./file-notes";
 import { cardsByPlace, cardsBySku, markKeeper } from "./shop-marks";
 import { followPlaces } from "./which-table";
 import { slabKey } from "@/lib/scan/missing";
@@ -14,7 +15,7 @@ import { noteDeleted } from "./case-out";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
 import { categoryOf } from "@/lib/sets/kind";
-import { INTENTS, SOURCES, assertOneOf, cardIndexer, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
+import { INTENTS, SOURCES, assertOneOf, cardIndexer, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, showTodaySql, tokenClauses, tx } from "./util";
 import { assertNotLent, lentIntent, lentLocked } from "./lent-settle";
 import { assertActive } from "./standing";
 import { dropPhotos } from "./taken-photos";
@@ -30,6 +31,8 @@ export interface CardFilters {
   notAtShow?: number;
   /** Only cards that were sold or traded, the last copy of them. */
   went?: boolean;
+  /** Only cards on one of the lists that imports leave, and not sold since (./file-lists.ts). What lies in a case at a show comes first. */
+  only?: FileList;
   /** Only cards in a company's slab, whichever company. */
   graded?: boolean;
   limit?: number;  // default 500, max 2000
@@ -75,7 +78,7 @@ function quantity(v: number | undefined): number {
   return v;
 }
 
-function whereFor(userId: number, f: CardFilters): { where: string; params: (string | number)[] } {
+function whereFor(userId: number, f: CardFilters): { where: string; params: (string | number)[]; /** Found only by a note of their own: they come last. */ noted?: string } {
   const where = ["c.owner_id = ?", `NOT ${HANDED("c")}`];
   const params: (string | number)[] = [userId];
   if (f.intent) { where.push("c.intent = ?"); params.push(assertOneOf(f.intent, INTENTS, "intent")); }
@@ -88,22 +91,29 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
     where.push("c.id NOT IN (SELECT sc.card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ?)");
     params.push(f.notAtShow, userId);
   }
-  if (f.notAtShow !== undefined || f.went) where.push(`${f.went ? "" : "NOT "}(c.quantity <= 1 AND ${MARKED_GONE("c")})`);
+  // The id of a card that was deleted can be another's by now, one that was typed in.
+  if (f.only) { where.push("c.source <> 'manual' AND c.id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify([...fileListsOf(userId)[f.only].keys()])); }
+  if (f.notAtShow !== undefined || f.went || f.only) where.push(`${f.went ? "" : "NOT "}(c.quantity <= 1 AND ${MARKED_GONE("c")})`);
   if (f.graded) where.push("c.grader <> ''");
   // "bin 12" is what lies there and no card besides: it can all go into the case at once.
   const there = cardsByPlace(userId, f.q);
   if (there.length) { where.push("c.id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(there)); return { where: where.join(" AND "), params }; }
-  const t = tokenClauses(f.q, "c"), sku = t.sql.length ? cardsBySku(userId, f.q) : [];
-  if (sku.length) { where.push(`((${t.sql.join(" AND ")}) OR c.id IN (SELECT value FROM json_each(?)))`); params.push(...t.params, JSON.stringify(sku)); }
+  const t = tokenClauses(f.q, "c"), noted = t.params.length ? cardsByNote(userId, f.q) : [], also = t.sql.length ? [...cardsBySku(userId, f.q), ...noted] : [];
+  if (also.length) { where.push(`((${t.sql.join(" AND ")}) OR c.id IN (SELECT value FROM json_each(?)))`); params.push(...t.params, JSON.stringify(also)); }
   else { where.push(...t.sql); params.push(...t.params); }
-  return { where: where.join(" AND "), params };
+  return { where: where.join(" AND "), params, ...(noted.length && { noted: JSON.stringify(noted) }) };
 }
 
+/** SQL: card `c` lies in a case of its owner's at a show that is not over. Binds the day it is at each show. */
+const IN_A_CASE = `EXISTS (SELECT 1 FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE sc.card_id = c.id AND sc.lent = 0
+  AND sc.status IN ('available','reserved') AND s.ends_on >= (SELECT value FROM json_each(?) WHERE key = s.timezone))`;
 /** The user's master inventory, name order. */
 export function listMyCards(userId: number, filters: CardFilters = {}): Card[] {
-  const { where, params } = whereFor(userId, filters);
+  const { where, params, noted } = whereFor(userId, filters), first = `${filters.only ? `${IN_A_CASE} DESC, ` : ""}${noted ? "c.id IN (SELECT value FROM json_each(?)), " : ""}`;
+  if (filters.only) params.push(showTodaySql().params[0]);
+  if (noted) params.push(noted);
   return getDb()
-    .prepare(`SELECT c.* FROM cards c WHERE ${where} ORDER BY c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, c.id LIMIT ? OFFSET ?`)
+    .prepare(`SELECT c.* FROM cards c WHERE ${where} ORDER BY ${first}c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, c.id LIMIT ? OFFSET ?`)
     .all(...params, clampLimit(filters.limit, 500, 2000), clampOffset(filters.offset)) as Card[];
 }
 
@@ -199,7 +209,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   }
   if (patch.year !== undefined) { sets.push("year = ?"); params.push(yearOrNull(patch.year)); }
   // Saying how many they have is also saying that they have it: a finished trade no longer counts against the card.
-  if (patch.quantity !== undefined) { sets.push("quantity = ?", "mine_at = ?"); params.push(quantity(patch.quantity), nowIso()); }
+  if (patch.quantity !== undefined) { sets.push("quantity = ?", "mine_at = ?"); params.push(quantity(patch.quantity), nowIso()); if (patch.quantity !== before.quantity) sets.push("gone_qty = 0"); }
   if (patch.market_cents !== undefined) { sets.push("market_from = ''", "market_cents = ?"); params.push(centsOrNull(patch.market_cents, "Market value")); }
   if (patch.intent !== undefined) { sets.push("intent = ?"); params.push(assertOneOf(patch.intent, INTENTS, "intent")); }
   // Another slab from now on: what the old number was, and how long it was here, says nothing about this one (./missing.ts).
@@ -296,6 +306,8 @@ export interface SaveImportResult {
   cardIds: number[];
   /** Cards in the file that this person handed over on ShowSwap. They did not come back; `copies` is how many were left out. */
   leftOut: LeftOut[];
+  /** The cards that a cell of the file nobody could read is about, by id (./file-lists.ts). */
+  doubts: Map<number, string>;
 }
 
 /**
@@ -353,7 +365,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
     let updated = 0;
     const cardIds: number[] = [];
     const seen = new Set<number>();
-    const leftOut: LeftOut[] = [];
+    const leftOut: LeftOut[] = [], doubts = new Map<number, string>();
     const relabelled: number[] = [];
     const keyed = importedCards.map((c) => ({ ...c, dedupe_key: (c.dedupe_key ?? "").trim() || fallbackKey(c) }));
     for (const c of matchImport(owned, keyed)) {
@@ -381,15 +393,18 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         external_id: (c.external_id ?? "").trim(),
         dedupe_key: c.dedupe_key,
       };
-      const existing = owned.get(row.dedupe_key), sold = existing && copies.get(existing.id);
+      const existing = owned.get(row.dedupe_key), left = existing && !existing.handed ? existing : undefined;
+      // "lot" says nothing about how many, and nor does an old file about a line that went as a whole.
+      const stays = left && (c.unsure && left.quantity || (left.gone && left.gone_qty)), sold = existing && !stays && copies.get(existing.id);
+      if (stays) row.quantity = left.quantity!;
       row.category ||= existing?.category || categoryOf(row);
       if (sold) {
         const inFile = row.quantity;
         row.quantity = countedOut(existing.id, existing.handed ? 1 : existing.quantity!, sold, inFile);
-        const left = inFile > row.quantity && copyHanded(existing.id);
-        if (left) leftOut.push({ ...left, copies: Math.min(left.copies, inFile - row.quantity) });
+        const theirs = inFile > row.quantity && copyHanded(existing.id);
+        if (theirs) leftOut.push({ ...theirs, copies: Math.min(theirs.copies, inFile - row.quantity) });
       }
-      const still = gone.has(row.dedupe_key) ? stillTheirs(userId, source, row.dedupe_key, row.quantity) : { copies: row.quantity, left: null };
+      const still = !stays && gone.has(row.dedupe_key) ? stillTheirs(userId, source, row.dedupe_key, row.quantity) : { copies: row.quantity, left: null };
       if (still.left) {
         leftOut.push(still.left);
         row.quantity = still.copies;
@@ -423,11 +438,12 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       const note = (c.file_note ?? "").trim();
       if ((c.sku || c.place) && keepMark(id, { sku: c.sku ?? "", place: c.place ?? "" })) moved.push(id);
       if (note && note !== (existing ? existing.notes : row.notes)) keepNote(id, note);
+      if (c.doubt) doubts.set(id, c.doubt);
       if (!seen.has(id)) { seen.add(id); cardIds.push(id); }
     }
     dropPhotos(userId);
     settleMissing(relabelled);
     followPlaces(userId, moved);
-    return { created, updated, cardIds, leftOut };
+    return { created, updated, cardIds, leftOut, doubts };
   });
 }

@@ -105,10 +105,13 @@ export function fillSame(userId: number, cards: readonly ImportedCard[], rows: R
   });
 }
 
-/** The cards of the last import from this app that the new file does not have. Nothing is said when the two files have little in common. */
-export function notInFile(owned: ReadonlyMap<string, OwnedRow>, cards: readonly ImportedCard[]): string[] {
-  const inFile = new Set(cards.map((c) => c.dedupe_key));
+/**
+ * The cards of the last import from this app that the new file does not have. `cards` as matchImport returned them, `here`: the rows that
+ * sameCards found for others of them. Nothing is said when the two files have little in common.
+ */
+export function notInFile(owned: ReadonlyMap<string, OwnedRow>, cards: readonly ImportedCard[], here: Iterable<number> = []): { rows: OwnedRow[]; /** More than one in five: the file may be only a part of what they have. */ part: boolean } {
+  const inFile = new Set(cards.map((c) => c.dedupe_key)), known = new Set(here);
   const rows = [...owned.values()].filter((r) => !r.handed && !r.gone && r.quantity !== 0);
-  const out = rows.filter((r) => !inFile.has(r.dedupe_key));
-  return out.length * 2 > rows.length ? [] : out.map((r) => r.name);
+  const out = rows.filter((r) => !inFile.has(r.dedupe_key) && !known.has(r.id));
+  return { rows: out.length * 2 > rows.length ? [] : out, part: out.length * 5 > rows.length };
 }

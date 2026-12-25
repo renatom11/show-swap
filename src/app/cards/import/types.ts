@@ -32,8 +32,10 @@ export interface ImportPreview {
   forCase: { typed: number; fresh: number };
   /** The one thing worth asking about this file, or what they have just answered. */
   question: Question | null;
-  /** Names of cards from the last file of this app that are not in this one. */
-  notInFile: string[];
+  /** Cards from the last file of this app that are not in this one, the first of them one by one. `part`: so many that this file may be only a part. */
+  notInFile: { count: number; part: boolean; cards: { id: number; name: string; about: string }[] };
+  /** Cards with a cell that nobody could read: "Needs a look" in My cards. */
+  look: number;
   withNotes: number;
   /** The notes of the new cards, for whoever wants buyers to read them. */
   notes: { name: string; note: string }[];
@@ -56,6 +58,8 @@ export interface ImportPreview {
 export interface ImportSaved {
   created: number;
   updated: number;
+  /** What there is to look at in My cards now: not in this file, and cells that nobody could read. */
+  notInFile: { count: number; part: boolean }; look: number;
   /** Cards that were here from somewhere else, and lacked something that the file knows. */
   filled: number;
   sourceLabel: string;

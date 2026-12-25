@@ -22,6 +22,7 @@ import { getShowMap } from "./maps";
 import { meantAmongMine, meantAtShow } from "./meant";
 import { notify } from "./notifications";
 import { getShow } from "./shows";
+import { cardsByNote } from "./file-notes";
 import { cardsByPlace, shopMarksOf } from "./shop-marks";
 import { sightingsOf } from "./sightings";
 import { assertActive, assertReach, closedTo } from "./standing";
@@ -67,19 +68,20 @@ function open(userId: number, showId: number): ReturnType<typeof here> {
 
 // ---------------------------------------------------------------- who has it
 
-/** The vendor's own cards for this question that are not in the case at this show. */
+/** The vendor's own cards for this question that are not in the case at this show, those that only a note of theirs names at the end. */
 function atHome(userId: number, showVendorId: number, q: string, there: number[]): HomeCard[] {
-  const t = there.length ? { sql: ["c.id IN (SELECT value FROM json_each(?))"], params: [JSON.stringify(there)] } : tokenClauses(q, "c");
-  const rows = getDb()
+  const read = (sql: string, params: string[], most: number) => getDb()
     .prepare(
       `SELECT c.*, COALESCE((SELECT l.name FROM list_cards lc JOIN lists l ON l.id = lc.list_id WHERE lc.card_id = c.id ORDER BY l.id DESC LIMIT 1), '') AS list FROM cards c
-       WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.show_vendor_id = ?)
+       WHERE c.owner_id = ? AND ${sql} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.show_vendor_id = ?)
          AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) AND NOT ${HANDED("c")}
        ORDER BY c.name COLLATE NOCASE, c.id LIMIT ?`,
     )
-    .all(userId, ...t.params, showVendorId, there.length ? MOST_THERE : MOST_HOME) as (Card & { list: string })[];
+    .all(userId, ...params, showVendorId, most) as (Card & { list: string })[];
+  const these = (ids: number[], most: number) => (ids.length ? read("c.id IN (SELECT value FROM json_each(?))", [JSON.stringify(ids)], most) : []), t = tokenClauses(q, "c");
+  const noted = there.length ? [] : these(cardsByNote(userId, q), MOST_HOME), rows = there.length ? these(there, MOST_THERE) : [...read(t.sql.join(" AND "), t.params, MOST_HOME), ...noted];
   const marks = shopMarksOf(userId, rows.map((c) => c.id));
-  return rows.map((c) => ({ card_id: c.id, keep: c.intent === "pc", name: c.name, line: lineOf(c), list: c.list, ...(marks.get(c.id)?.place && { place: marks.get(c.id)!.place }) }));
+  return rows.map((c) => ({ card_id: c.id, keep: c.intent === "pc", name: c.name, line: lineOf(c), list: c.list, ...(marks.get(c.id)?.place && { place: marks.get(c.id)!.place }), ...(noted.includes(c) && { noted: true as const }) }));
 }
 
 /** Whose turn it is, for ./not-me: today's sends by this vendor, and by how many others; and who sent this vendor somebody who came. */
@@ -108,7 +110,7 @@ export function whoHasIt(userId: number, showId: number, text: string, at: Clock
   return other.home?.length || other.booths.length || other.apart.length || other.gone ? { ...other, q: typed, meant: meant.q } : answer;
 }
 function ownInCase(userId: number, showId: number, q: string): boolean {
-  const reg = getRegistration(userId, showId), ids = new Set(shownWith([q]));
+  const reg = getRegistration(userId, showId), ids = new Set([...shownWith([q]), ...cardsByNote(userId, q)]);
   return Boolean(reg && ids.size && listedIn(reg.id, userId).some((l) => ids.has(l.card_id)));
 }
 function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAnswer {
@@ -145,7 +147,7 @@ export function askedAtTable(userId: number, showId: number, text: string, at: C
     const t = tokenClauses(words, "c");
     return !t.params.length || Boolean(getDb().prepare(`SELECT 1 FROM cards c WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} LIMIT 1`).get(userId, ...t.params));
   };
-  if (own(q) || cardsByPlace(userId, q).length || meantAmongMine(userId, q)?.found) return false;
+  if (own(q) || cardsByPlace(userId, q).length || cardsByNote(userId, q).length || meantAmongMine(userId, q)?.found) return false;
   return recordTableAsk(userId, showId, q, new Date(ms(at)));
 }
 

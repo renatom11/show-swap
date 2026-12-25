@@ -4,6 +4,8 @@
 // Before this, a note from a file was public at once. Those stay as they are; their owner is told once, under My cards (notesFromFiles),
 // and says whether they stay public.
 import { getDb } from "@/lib/db";
+import { noteText } from "@/lib/db/text";
+import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import { HANDED } from "./handed";
 import { assertActive } from "./standing";
 import { nowIso, tx } from "./util";
@@ -14,6 +16,24 @@ export function fileNotesOf(userId: number, cardIds: readonly number[]): Map<num
     .prepare("SELECT n.card_id AS id, n.note FROM file_notes n JOIN cards c ON c.id = n.card_id WHERE n.card_id IN (SELECT value FROM json_each(?)) AND c.owner_id = ? AND n.note <> c.notes")
     .all(JSON.stringify(cardIds), userId) as { id: number; note: string }[];
   return new Map(rows.map((r) => [r.id, r.note]));
+}
+
+/**
+ * Their own cards that this search finds only with what they wrote about them: "griffey rookies" is one that says "RC!!" in the note.
+ * For the owner's own searches. Nothing that a visitor or a helper searches with may ask here: that a card is found would tell what the note says.
+ */
+export function cardsByNote(ownerId: number, q: string | undefined): number[] {
+  const needles = searchNeedles(q);
+  if (!needles?.length) return [];
+  return (getDb().prepare("SELECT c.id, t.text, c.notes, n.note FROM cards c JOIN card_search t ON t.card_id = c.id LEFT JOIN file_notes n ON n.card_id = c.id WHERE c.owner_id = ? AND (c.notes <> '' OR n.note IS NOT NULL)")
+    .all(ownerId) as { id: number; text: string; notes: string; note: string | null }[])
+    .filter((c) => matchesNeedles(c.text + noteText(c.notes, c.note), needles) && !matchesNeedles(c.text, needles)).map((c) => c.id);
+}
+
+/** What they wrote about these cards of theirs, as text to search in (lookIn in src/lib/search/look.ts). */
+export function ownNotes(ownerId: number, cardIds: readonly number[]): Map<number, string> {
+  const rows = getDb().prepare("SELECT c.id, c.notes, n.note FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value LEFT JOIN file_notes n ON n.card_id = c.id WHERE c.owner_id = ? AND (c.notes <> '' OR n.note IS NOT NULL)").all(JSON.stringify(cardIds), ownerId) as { id: number; notes: string; note: string | null }[];
+  return new Map(rows.map((r) => [r.id, noteText(r.notes, r.note)]));
 }
 
 const PUBLIC = `c.owner_id = ? AND c.source <> 'manual' AND c.notes <> ''`;

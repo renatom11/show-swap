@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SOURCES, addCardsToList, asBefore, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, matchImport, noTableYet, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
+import { INTENTS, SOURCES, addCardsToList, asBefore, noteFile, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, matchImport, noTableYet, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
 import { addUnlessMissing } from "@/app/_lib/missing";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { showPhase } from "@/lib/format";
@@ -25,13 +25,13 @@ export async function POST(request: Request): Promise<Response> {
 
   // The show they come from, when they have a table there: the same tap puts the cards in its case.
   const show = getShow(toId(req.body.show) ?? 0), reg = show && getRegistration(req.user.id, show.id), typed = req.body.typed === true;
-  let saved, filled = 0, mine: number[] = [];
+  let saved, filled = 0, notHere = { count: 0, part: false }, look = 0, mine: number[] = [];
   try {
     // A note in a file can be meant for nobody else ("at PSA, back jan"). Buyers read it when the vendor says so.
     let cards = asBefore(req.user.id, result.source, result.cards).map((c) => (req.body.showNotes === true || !c.notes ? c : { ...c, notes: "", file_note: c.notes }));
     const owned = rowsByKey(req.user.id, result.source), before = new Set([...owned.values()].map((r) => r.id)), here: number[] = [];
+    const keyed = matchImport(owned, cards);
     if (req.answers.same !== "add") {
-      const keyed = matchImport(owned, cards);
       const { keys, rows } = sameCards(req.user.id, result.source, owned, keyed);
       here.push(...rows.values());
       filled = fillSame(req.user.id, keyed, rows);
@@ -39,6 +39,10 @@ export async function POST(request: Request): Promise<Response> {
     }
     noteSeen(req.user.id);
     saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom);
+    // Only noted down for whoever asks for it: nothing is marked, deleted or taken off a show here.
+    const { rows, part } = notInFile(owned, keyed, here);
+    look = noteFile(req.user.id, result.source, [...saved.cardIds, ...here], typed ? [] : rows.map((r) => r.id), saved.doubts);
+    if (!typed) notHere = { count: rows.length, part };
     // Every card on a line that was typed. Of a file only what is new: the rest was in My cards, where they left it.
     if (reg) mine = meantForCase(req.user.id, typed ? [...saved.cardIds, ...here] : saved.cardIds.filter((id) => !before.has(id)));
   } catch (e) {
@@ -60,7 +64,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const missing = [...noticesForCards(req.user.id, saved.cardIds).values()];
   sawMissing(req.user.id, missing.map((n) => n.id));
-  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, ...(mine.length <= MOST_IDS && { ids: mine }), put, putError, sourceLabel: result.app ?? importerLabel(result.source), list: null,
+  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, notInFile: notHere, look, ...(mine.length <= MOST_IDS && { ids: mine }), put, putError, sourceLabel: result.app ?? importerLabel(result.source), list: null,
     noTable: listMyShows(req.user.id).flatMap((s) => { const cards = showPhase(s) === "past" ? 0 : noTableYet(req.user.id, s.show_vendor_id); return cards ? [{ slug: s.slug, name: s.name, cards }] : []; }),
     leftOut: saved.leftOut.map((l) => ({ id: l.handover_id, title: l.title, where: l.show_name, copies: l.copies })) };
   const listId = toId(req.body.listId);

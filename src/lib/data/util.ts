@@ -263,7 +263,7 @@ export function applyShowCardStatus(
     db.prepare("UPDATE show_cards SET status = 'available', updated_at = ?, gone_at = '', gone_by = NULL WHERE card_id = ? AND id != ? AND status IN ('sold','traded')")
       .run(now, cur.card_id, showCardId);
     db.prepare("UPDATE reservations SET outcome = 'available' WHERE outcome IN ('sold','traded') AND show_card_id IN (SELECT id FROM show_cards WHERE card_id = ?)").run(cur.card_id);
-    db.prepare("UPDATE cards SET mine_at = ? WHERE id = ?").run(now, cur.card_id);
+    db.prepare("UPDATE cards SET mine_at = ?, quantity = MAX(quantity, gone_qty), gone_qty = 0 WHERE id = ?").run(now, cur.card_id);
   }
   if (isGone(cur.status)) {
     const back = db.prepare("SELECT id FROM show_cards WHERE card_id = ?").all(cur.card_id) as { id: number }[];

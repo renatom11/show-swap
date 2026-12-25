@@ -64,6 +64,8 @@ export type CaseItem = CardTileData & {
   sku?: string;
   /** "Binder 1", from the vendor's file. Only with several tables. */
   place?: string;
+  /** Their own words about it, only to search by. */
+  note?: string;
   /** Headline market value, loaded once by the page. */
   value: MarketValueData | null;
 };
@@ -398,7 +400,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
   const asked = askedFor(query);
-  const look = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked), { only, exactly } = look;
+  const look = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked, (i) => i.note), { only, exactly, noted } = look;
   const { hits, found: matches } = skuFirst(items, query, look.found), meant = hits ? "" : look.meant;
   // The last one was put back: this is the whole case again.
   if (kind && !pending && !items.some((i) => i.status === kind)) setKind(null);
@@ -570,7 +572,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       )}
                     </p>
                   )}
-                  {(card.sku || ((card.table !== undefined || card.place) && !isGone(card))) && (
+                  {(card.sku || noted?.has(card) || ((card.table !== undefined || card.place) && !isGone(card))) && (
                     <p className="flex flex-wrap gap-x-3 px-3 pb-2 text-sm wrap-anywhere md:px-4">
                       {card.table !== undefined && !isGone(card) && (
                         <button type="button" className="min-h-11 text-left" data-table aria-expanded={placing === card.show_card_id} onClick={() => setPlacing(placing === card.show_card_id ? null : card.show_card_id)}>
@@ -579,6 +581,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       )}
                       {card.place && !isGone(card) && <span className="self-center font-bold">{card.place}</span>}
                       {card.sku && <span className="self-center text-muted" data-sku>{card.sku}</span>}
+                      {/* Not what it says: somebody may be looking on. */}
+                      {noted?.has(card) && <span className="self-center text-muted" data-noted>in your note</span>}
                       {placing === card.show_card_id && !isGone(card) && (
                         <span role="group" aria-label={`Which table is ${card.name} on?`} className="flex basis-full flex-wrap gap-2 pb-1">
                           {[...tables, ""].filter((t) => t !== card.table).map((t) => (

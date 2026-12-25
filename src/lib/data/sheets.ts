@@ -111,7 +111,7 @@ function pack(showVendorId: number, had?: Packed, changed?: Changed): Packed {
   ).all(showVendorId, ...(ids ? [JSON.stringify([...ids])] : [])) as Pick<Listed & { added_at: string; at_table: string }, "id" | "card_id" | "status" | "location" | "set_key" | "slot" | "total" | "added_at" | "lent" | "at_table" | "held">[]).map((r) => {
     const c = print.get(r.card_id)!;
     return [
-      r.id, r.card_id, (c.quantity > 1 ? r.held * 128 : 0) + (isSoldCopy(c) ? 64 : 0) + STATUSES.indexOf(r.status) * 16 + PLACES.indexOf(r.location) * 4 + INTENTS.indexOf(c.intent), word(c.name), word(c.set_name), c.card_number, word(c.variant), word(c.category), word(c.grader), word(c.grade), word(r.set_key), r.slot, r.total,
+      r.id, r.card_id, (c.quantity > 1 ? r.held * 128 : 0) + (isSoldCopy(c) || (c.gone_qty && r.status === "sold") ? 64 : 0) + STATUSES.indexOf(r.status) * 16 + PLACES.indexOf(r.location) * 4 + INTENTS.indexOf(c.intent), word(c.name), word(c.set_name), c.card_number, word(c.variant), word(c.category), word(c.grader), word(c.grade), word(r.set_key), r.slot, r.total,
       r.added_at ? Date.parse(r.added_at) : 0, c.year || Number(/\b(?:19|20)\d\d\b/.exec(c.set_name)?.[0]) || null, ...(r.at_table ? [r.lent, r.at_table] : r.lent ? [r.lent] : []) as [number?, string?],
     ];
   });
