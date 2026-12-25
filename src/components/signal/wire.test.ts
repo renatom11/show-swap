@@ -104,6 +104,29 @@ describe("a tap", () => {
     (document as { visibilityState: string }).visibilityState = "hidden"; await vi.advanceTimersByTimeAsync(60_000); expect(p.is()).toEqual(["yes"]);
     (document as { visibilityState: string }).visibilityState = "visible"; await vi.advanceTimersByTimeAsync(20_000); expect(p.is()).toEqual([]);
   });
+  it("that the site refused keeps its reason on every page after, is not asked about again, and one lost with the signal can still be sent again", async () => {
+    let p = await page(); net = down;
+    click("Ask them to hold it"); void p.send(); await vi.advanceTimersByTimeAsync(100);
+    net = () => Response.json({ tap: "no" }); p = await page(); await vi.advanceTimersByTimeAsync(200);
+    const id = posts()[0].tap; expect(p.wire.signalNow().taps).toMatchObject([{ is: "no", form: { body: "[]" } }]);
+    const why = "Not sent. You have 15 requests at this show that nobody has answered yet. Go to booth B14 and ask there";
+    net = (url) => (url.includes("of=tap") ? Response.json({ tap: "no" }) : new Response(`0:{"a":"$@1"}\n1:{"error":"${why}"}`, RSC));
+    p.wire.again(id); await vi.advanceTimersByTimeAsync(200);
+    // The first page still asks in here; in a browser it is gone.
+    vi.clearAllTimers();
+    for (let n = 0; n < 3; n++) {
+      expect(p.wire.signalNow().taps).toMatchObject([{ is: "heard", said: why }]);
+      calls = []; p = await page(); await vi.advanceTimersByTimeAsync(20_000);
+      expect(calls).toEqual([]);
+    }
+  });
+  it("that arrived is not said for longer because the signal went again", async () => {
+    let p = await page(); net = down; click("Send"); void p.send(); await vi.advanceTimersByTimeAsync(100);
+    net = () => Response.json({ tap: "done" }); p = await page(); await vi.advanceTimersByTimeAsync(200);
+    net = down; p = await page(); expect(p.is()).toEqual(["yes"]);
+    await vi.advanceTimersByTimeAsync(9_000); expect(p.is()).toEqual([]);
+    p = await page(); expect(p.is()).toEqual([]);
+  });
   it("with a password in it is never kept", async () => {
     const p = await page(); net = down;
     const form = new FormData(); form.set("1_password", "hunter2");

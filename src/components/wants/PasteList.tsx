@@ -4,9 +4,11 @@
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { saveListAction, type ListState } from "@/app/wants/actions";
 import { aloud } from "@/components/aloud";
+import { ourAnswer } from "@/components/answer";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Button, Input, Notice, SubmitButton, Textarea } from "@/components/ui";
+import { properLabel } from "@/lib/search/label";
 import { readWants } from "@/lib/wants/paste";
 import type { PastedWant } from "@/lib/wants/words";
 
@@ -24,6 +26,15 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set()), [change, setChange] = useState<number | null>(null), [name, setName] = useState("");
   const [why, setWhy] = useState<{ saved: number; left: { raw: string; why: string }[] } | null>(null), [none, setNone] = useState(given.trim() !== "" && !begun.wants.length);
   const sent = useRef<Row[]>([]), seen = useRef<ListState | null>(null), head = useRef<HTMLHeadingElement>(null);
+  /** By what is written in a line, so that changing it takes the question away. */
+  const [slips, setSlips] = useState<Readonly<Record<string, string>>>({});
+  const check = (wants: readonly PastedWant[]) => {
+    const all = [...new Set(wants.map((w) => w.query))];
+    // Only help: without an answer the list is saved as it is.
+    if (all.length) void fetch("/wants/slips", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines: all }) }).then((r) => ourAnswer<{ slips?: Record<number, string> }>(r, "slips"))
+      .then((a) => setSlips(Object.fromEntries(Object.entries(a?.slips ?? {}).map(([i, s]) => [all[Number(i)], properLabel(s)]))), () => {});
+  };
+  useEffect(() => { check(begun.wants); }, [begun]);
   const [state, save] = useActionState(saveListAction, {});
 
   const read = (t: string) => {
@@ -31,6 +42,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     setNone(!r.wants.length);
     setSkipped(r.skipped); setLines(r.lines); setPicked(new Set()); setChange(null); setWhy(null);
     setRows(rowsOf(r.wants));
+    check(r.wants);
     aloud(r.wants.length ? `${r.wants.length} of ${r.lines} read. Look through them, then save.` : "");
   };
   useEffect(() => { head.current?.focus({ preventScroll: true }); }, [rows === null]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -99,6 +111,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
                 <p className="flex flex-wrap gap-x-5"><button type="button" className={LINK} onClick={() => setChange(null)}>Done</button><button type="button" className={LINK} onClick={() => { setRows((l) => l!.filter((x) => x.id !== r.id)); setLines((n) => n - 1); setChange(null); }}>Leave it out</button></p>
               </div>
             ) : (
+              <>
               <div className="flex items-start gap-1">
                 <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 py-1.5">
                   <input type="checkbox" checked={picked.has(r.id)} onChange={() => setPicked((p) => { const n = new Set(p); if (!n.delete(r.id)) n.add(r.id); return n; })} className="mt-0.5 size-6 shrink-0 accent-ink" />
@@ -109,6 +122,8 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
                 </label>
                 <button type="button" className={cx(LINK, "shrink-0 text-sm")} onClick={() => setChange(r.id)}>Change<span className="sr-only"> {r.query}</span></button>
               </div>
+              {slips[r.query] && <p className="pl-9 leading-snug" data-slip>Did you mean <button type="button" className={cx(LINK, "wrap-anywhere")} onClick={() => put(r.id, { query: slips[r.query] })}>{slips[r.query]}</button>?</p>}
+              </>
             )}
           </li>
         ))}

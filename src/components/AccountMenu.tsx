@@ -3,7 +3,8 @@
 import Link from "@/components/Link";
 import { useId, useRef, useState } from "react";
 import { forgetMine } from "@/components/pocket/store";
-import { forgetTold } from "@/components/told/kept";
+import { CopyFirst, type Left } from "@/components/told/Forget";
+import { forgetTold, notCopied } from "@/components/told/kept";
 import { ROUTES } from "@/components/routes";
 
 export interface AccountMenuProps {
@@ -19,7 +20,7 @@ const ITEM = "flex min-h-12 w-full items-center px-4 text-left font-semibold hov
 export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuProps) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
-  const [noSignal, setNoSignal] = useState(false);
+  const [noSignal, setNoSignal] = useState(false), [left, setLeft] = useState<Left>(null);
   const close = () => ref.current?.hidePopover();
   return (
     <>
@@ -35,6 +36,8 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
         id={id}
         ref={ref}
         popover="auto"
+        // Copied in the meantime, perhaps: asked anew each time.
+        onToggle={() => setLeft(null)}
         className="fixed top-(--header-h) right-[max(1rem,calc((100vw-72rem)/2+1.5rem))] left-auto w-60 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-var(--header-h)-var(--tabs-h))] overflow-y-auto rounded-xl border border-line-strong bg-surface text-ink shadow-xl"
       >
         <p className="truncate border-b border-line px-4 py-3 text-sm text-muted">Signed in as <b className="text-ink">{name}</b></p>
@@ -56,6 +59,8 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
           <form
             action={signOutAction}
             onSubmit={(e) => {
+              const now = left || !navigator.onLine ? null : notCopied();
+              if (now) { e.preventDefault(); setLeft(now); return; }
               // At once, so a phone that has no signal to sign out with keeps nothing personal either.
               void forgetMine();
               setNoSignal(!navigator.onLine);
@@ -65,7 +70,8 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
             }}
             className="border-t border-line"
           >
-            <button type="submit" className={ITEM}>Sign out</button>
+            {left && <CopyFirst left={left} onClick={close} className="px-4 pt-3 text-sm" />}
+            <button type="submit" className={ITEM}>{left ? "Sign out anyway" : "Sign out"}</button>
             {noSignal && (
               <p role="alert" className="px-4 pb-3 text-sm">
                 <b>You are still signed in.</b> Signing out needs signal. Your saved walk and holds are off this phone; try again when you have signal.

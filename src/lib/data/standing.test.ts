@@ -33,7 +33,7 @@ may("takes something back, or says no, in words of ours",
   "bring:withdrawBring", "day-share:stopSharingDay", "sightings:withdrawSightingAsks", "case:removeFromCase", "case:removeManyFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
   "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:declineAll", "reservations:cancelReservation", "reservations:notMyHold",
   "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
-may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "loops:finishLoop");
+may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "trades:sayTrade", "trades:setTradeStatus", "loops:finishLoop");
 may("puts a card somebody bought where it belongs",
   "handover:readHandover", "handover:takeByCode", "handover:holdByCode", "handover:redeemHolds", "handover:claimDeal", "handover:offerCards", "handover:takeBack", "handover:giveBack", "lots:claimShare");
 may("a page that is read, and tidies up on the way",

@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { Button, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { sendTrade, type TradeActionState } from "../actions";
 import { CardPicker, type PickerCard } from "./CardPicker";
-import { ReferenceNote, SideTotal, TradeCardRow } from "./TradeSide";
+import { GivesMore, ReferenceNote, SideTotal, TradeCardRow } from "./TradeSide";
 
 export interface TradeBuilderProps {
   threadId: number | null;
@@ -48,6 +48,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
     give: { cards: p.give, selected: give, onToggle: (id: number) => setGive(toggle(id)) },
     get: { cards: p.get, selected: get, onToggle: (id: number) => setGet(toggle(id)) },
   };
+  const valuesOf = (cards: PickerCard[], ids: number[]) => cards.filter((c) => ids.includes(c.id)).map((c) => c.value);
   const theirs = p.iAmVendor ? `Cards ${p.otherName} has ${p.counterId === null ? "shown you" : "offered"}` : `${p.otherName}’s case`;
   const mine = p.iAmVendor ? "Your case" : "Your collection";
 
@@ -65,7 +66,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
           <Side title="You get" {...sides.get} empty={p.emptyGet} pickLabel={`Pick from ${p.iAmVendor ? "their cards" : "their case"}`} onPick={() => setPicking("get")} />
           <Side title="You give" {...sides.give} empty={p.emptyGive} pickLabel={`Pick from ${p.iAmVendor ? "your case" : "your collection"}`} onPick={() => setPicking("give")} />
         </div>
-        <ReferenceNote values={[...p.get.filter((c) => get.includes(c.id)), ...p.give.filter((c) => give.includes(c.id))].map((c) => c.value)} />
+        {!give.length || !get.length ? <ReferenceNote values={[...valuesOf(p.get, get), ...valuesOf(p.give, give)]} /> : null}
         <Textarea
           label={`Note to ${p.otherName}`}
           name="note"
@@ -76,6 +77,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
+        {give.length > 0 && get.length > 0 && <GivesMore give={valuesOf(p.give, give)} get={valuesOf(p.get, get)} />}
         {state.error && <Notice tone="error">{state.error}.</Notice>}
         {missing ? (
           <div className="space-y-2">

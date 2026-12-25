@@ -60,6 +60,27 @@ export function SideTotal({ values }: { values: (MarketValueData | null | undefi
   );
 }
 
+type Values = readonly (MarketValueData | null | undefined)[];
+/** Closer together than this part of the larger side is "about equal": the figures are not that exact. */
+const EVEN = 0.05;
+/** Who gives more, in one sentence, for the person who gives `give`. No difference at all while a card has no value that fits it. */
+export function givesMore(give: Values, get: Values): string {
+  const all = [...give, ...get], none = all.filter((v) => !v).length, unfit = all.filter((v) => v?.not_for).length;
+  if (none + unfit) return `${!unfit ? `${plural(none, "card")} ${none === 1 ? "has" : "have"} no value` : !none ? `The value of ${plural(unfit, "card")} is for another condition` : `${none + unfit} cards have no value, or one for another condition`}, so this cannot say who gives more.`;
+  const mine = addUp(give).cents, theirs = addUp(get).cents, more = Math.abs(mine - theirs);
+  const says = more <= Math.max(mine, theirs) * EVEN ? "Both sides are about equal." : `By these values you ${mine > theirs ? "give" : "get"} ${formatPrice(more)} more.`;
+  return all.some(isOwn) ? `${says} Part of this is from an owner’s own file. Nobody checked it.` : says;
+}
+/** Above "Send", and in a trade that is not over yet. */
+export function GivesMore({ give, get }: { give: Values; get: Values }) {
+  const [first, ...rest] = givesMore(give, get).split(/(?<=\.) /);
+  return (
+    <p className="rounded-lg bg-sunken px-3 py-2 text-sm" data-gives-more>
+      <b className="block text-base">{first}</b> {[...rest, "Values are only a reference. You settle any difference at the table."].join(" ")}
+    </p>
+  );
+}
+
 /** `values`: those on the page, for whether they come from outside at all. */
 export function ReferenceNote({ values, className }: { values: readonly (MarketValueData | null | undefined)[]; className?: string }) {
   const own = values.some(isOwn), outside = values.some((v) => v && !isOwn(v));

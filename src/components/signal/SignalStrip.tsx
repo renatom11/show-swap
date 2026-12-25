@@ -18,7 +18,7 @@ function words(t: Tap): [string, string] {
     case "yes": case "came": return ["Sent.", ` ${What(t)} arrived.${t.said ? ` ${t.said}` : ""}${t.is === "came" ? " No signal now. This page shows it as soon as there is." : ""}`];
     case "again": return ["Sending again:", ` ${what(t)}.`];
     case "no": return ["Not sent.", ` ${What(t)} did not arrive.`];
-    case "heard": return t.said ? ["Not done.", ` ${What(t)}: ${t.said}`] : ["It arrived.", ` ${What(t)}. What came of it is on its page.`];
+    case "heard": return t.said ? ["Not done.", ` ${What(t)}: ${t.said.replace(/^Not sent\. /, "")}`] : ["It arrived.", ` ${What(t)}. What came of it is on its page.`];
     default: return [`We don’t know yet if ${what(t)} arrived.`, t.old ? " We look as soon as there is signal." : " Stay on this page. We look as soon as there is signal."];
   }
 }

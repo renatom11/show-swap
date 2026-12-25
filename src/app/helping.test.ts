@@ -94,6 +94,7 @@ denied("an account, its alerts and its wants: only their own", {
   "app/today/route.ts": "GET",
   "app/wants/actions.ts": "saveWantAction saveListAction changeWantAction",
   "app/wants/tell.ts": "tellMeAction",
+  "app/wants/slips/route.ts": "POST",
   "components/sightings/actions.ts": "askSightingAction withdrawSightingAction",
 });
 denied("a show, the desk, a trade night: only who runs it", {

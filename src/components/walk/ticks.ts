@@ -43,6 +43,12 @@ function putSent(next: Kept[]): void {
 // Before anybody else hears that something was sent: a copy that is older than this does not know of it.
 box.onSent(() => putSent(readSent().map((k) => (k.open && !box.waiting().some((u) => u.tap === k.tap) ? { ...k, open: undefined, came: true, at: Date.now() } : k))));
 
+/** "It arrived" is said once, soon after. */
+export const CAME_MS = 2 * 60_000;
+export function toldCame(): void {
+  if (readSent().some((k) => k.came)) putSent(readSent().map((k) => (k.came ? { ...k, came: undefined } : k)));
+}
+
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 export function tick(who: number, base: string, stop: number, say: TickSay, tap?: string): void {
   const at = Date.now(), id = tap ?? newId();
@@ -73,6 +79,8 @@ export function useTicks(who: number, base: string): { ticks: Tick[]; trouble: s
 /** On the live walk. A field "tick" of its forms names the booth; with the saved copy on the phone, the walk goes on in there.
  *  `next`: the stop on the page. The live page may have found a better order than the copy has, and the signal goes before that is renewed. */
 export function WalkOn({ who, base, next }: { who: number; base: string; next: number }) {
+  // This page shows what is done: no need to say later that it arrived.
+  useEffect(toldCame, []);
   useEffect(() => {
     if (next) putSent([...readSent().filter((k) => k.say !== "next"), { who, base, stop: next, say: "next", tap: "", at: Date.now() }]);
   }, [who, base, next]);

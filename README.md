@@ -198,6 +198,10 @@ pages under `src/app/trades`). Proposals, counter-offers and answers live in the
 private: the vendor sees only the cards put into a proposal. Accepting makes ordinary confirmed reservations, and "Trade
 done" marks the vendor's cards traded. There is no money field: any difference is settled at the table.
 
+- **"Trade done" is the vendor's word** (`trades.says`). The other person reads "Vintage Vault says the cards changed hands", with "Yes, they did" and "That did not happen" (`src/lib/data/trade-happened.ts`), and gets one alert. After a no the trade counts for nobody, their own cards are theirs again, and both read what each one said. ShowSwap does not decide who is right.
+- **Cert numbers** of the slabs are on the page once both have agreed, as they were at that moment (`trade_cards.cert_number`), never before.
+- **"Who gives more"** (`givesMore`) names a sum only when every card in the trade has a value.
+
 It marks what the attendee gave as well (`src/lib/data/gave-away.ts`, three-way trades too): from then on no card counts as theirs for a
 selling list, an offer, a hold or a question they sent ahead. Nothing is deleted. "I still have it" on the card's page undoes the mark, and the
 other side can add the card to theirs as before.
@@ -885,7 +889,7 @@ show, walk and lot pages have gone out.
 Every search, want and question in the Ask Log reads its words in one place (`src/lib/search`), on the server and on the phone.
 
 - "Legend of Blue Eyes White Dragon" is written short on both sides (`shortSet` in `src/lib/db/text.ts`), or every card of that set answers to "bewd".
-- **Wishes** (`wishes.ts`): "under 40 dollars", "1950s", "vintage", "graded", two kinds at once. Read only where the words as typed find nothing (or have a "$"),
+- **Wishes** (`wishes.ts`): "under 40 dollars", "forty dollars" (number words only right before "dollars" or "bucks"), "1950s", "vintage", "graded", two kinds at once. Read only where the words as typed find nothing (or have a "$"),
   and then they are the same filters as under "Filter and sort" (`src/lib/data/narrow.ts`, on the lists that are kept). Whoever says what they want to spend sees what is for sale here; with "Can buy here" what is on hold comes last in every order and is counted by itself. A tap on a sport, a kind or an order takes along what was typed and ticked (`KeepTyped.tsx`). The page says how many cards have no value or no year. The copy on the phone knows them too (`narrowPocket`).
 - **What collectors say** (`words.ts`): nicknames, set abbreviations, shorthand, each as another way to write what is on the card. This is the
   file to add a word to, one line each; `words.test.ts` checks the form. A nickname for one printing has that printing's number or art in it.
@@ -938,6 +942,7 @@ Without signal `/reservations` and `/wants` show the holds and wants that came w
 `src/components/signal/wire.ts` stands between every page and the network (`src/instrumentation-client.ts`), so no button needs an answer of its own to this:
 - **A tap** (any server action somebody pressed a button for) carries an id, `x-tap`. When no answer comes, the page stays as it is, with what was typed, and a strip says "We don't know yet if your hold for Lucas Raymond arrived" (`data-sends` on a form gives it the word). The strip has a place of its own under the header, never over the foot of a page, and what else stays up there stands below it (`--top-h`). It is in the saved copy too, and goes at sign-out. Once there is signal the phone asks `/shows/-/live?of=tap`. It arrived: the same request goes out again with the same id, brings the answer, and the strip says "Sent" for a few seconds. It did not: "Not sent", with "Send again", also from another page: the form, without files, sign-in or anything secret, waits in `sessionStorage`.
 - **Sent twice is done once:** an action that makes something new, or whose second try would be refused, does it inside `once(userId, await tapId(), …)` (`src/lib/data/once.ts`). The deed and its id are one transaction in `taps`, kept for two days. An action that only sets how something is does not need it. A new action that creates something does.
+- **What the site refused** keeps its reason on the next pages and is never offered to be sent again. **"It arrived"** is said once, soon after.
 - **A page that refreshes itself** waits for the signal instead of being thrown away. **A link** opens the saved copy; where there is none it says so and opens by itself later.
 - **The walk goes on:** ticks wait on the phone (`src/components/walk/ticks.ts`) and are laid over the saved walk (`src/lib/pocket/ticks.ts`), marked "Not sent yet". A tick on the live page without an answer goes there as well. Whatever page opens next sends them, and has them counted before it is drawn: until they are sent they also travel in the cookie `showswap_ticks` (`getCurrentUser`), and the id makes each count once. The personal part of the copy is renewed after every other tap on a page of the show (about 560 rows read for a visitor with a full walk), and otherwise every nine minutes instead of five.
 - `src/app/error.tsx` and `global-error.tsx` stand in for the framework's own page. A page that came halfway is loaded again once by itself.
@@ -1116,7 +1121,7 @@ page and at a stop of the walk (the button says "They told me a price, or I boug
 
 - **The numbers are only in `localStorage`** (`src/components/told/kept.ts`, one entry per account and show, 200 answers and 20 shows at most). There is no table,
   route or action for them, and none may be added: no vendor, helper, message, hold, alert or link learns of one. `told.test.ts` fails when code that talks to the server reads them.
-- They stay after the show. They go when the person clears them, signs out, or somebody else signs in on that phone, and with the browser's data. A session that ran out only hides them.
+- They stay after the show. The first tap on "Sign out" says how many amounts of purchases were never copied (`notCopied`). They go when the person clears them, signs out, or somebody else signs in on that phone, and with the browser's data. A session that ran out only hides them.
 - **Nothing is judged.** The newest answer is first, never the lowest; the market value stands there with its source and no comparison. When only the vendor's own file has a number, it says so, with a link to recent sales. The pad does not show what another table said, because the vendor can see the screen.
 - `src/lib/told/told.ts` is all of the logic: what counts as the same card (raw and slabs apart), when an answer is old (two hours, or another show day), a card listed again under a new number, a table that moved, and the next step.
 - **"I bought it"** ends the want it was for, or takes one off "2x". That is in the account (`bought`, `src/lib/data/bought.ts`; the want keeps `paused = 2`, so "Undo" brings it back) and goes through the same outbox as a tick of the walk.

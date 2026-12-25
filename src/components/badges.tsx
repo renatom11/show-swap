@@ -48,10 +48,15 @@ const STATUS: Record<ShowCardStatus, { tone: BadgeTone; text: string }> = {
   sold: { tone: "sold", text: "Sold" },
   traded: { tone: "sold", text: "Traded" },
 };
+export const isHeldFor = (status: ShowCardStatus, mine: "held" | "asked" | undefined): boolean => mine === "held" && status === "reserved";
+export const ASKED = "You asked, no answer yet";
 export interface StatusBadgeProps {
+  /** What whoever reads it has asked for on this card (myHolds in @/lib/data). Nobody else is told. */
+  mine?: "held" | "asked";
   status: ShowCardStatus;
   className?: string;
 }
-export function StatusBadge({ status, className }: StatusBadgeProps) {
+export function StatusBadge({ status, className, mine }: StatusBadgeProps) {
+  if (isHeldFor(status, mine)) return <Badge tone="sale" className={className} icon={<span aria-hidden="true">✓</span>}>Held for you</Badge>;
   return <Badge tone={STATUS[status].tone} className={className}>{STATUS[status].text}</Badge>;
 }

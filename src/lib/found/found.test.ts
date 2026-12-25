@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Route, Slip } from "@/components/found/Route";
 import { NO_BUYING, type Buying } from "@/lib/sell/kinds";
 import { MOST_TABLES, choices, drawLot, nextStep, readPlace, routeFor, stepsFor, thingsOf, writePlace, type Answers, type FoundHall, type FoundTable } from "./box";
-import { ELSEWHERE, GOOD_TO_KNOW, choiceWords, hallWord, kindsWord, question, whyAt } from "./words";
+import { ELSEWHERE, GOOD_TO_KNOW, choiceWords, hallWord, kindsWord, question, slip, whyAt } from "./words";
 
 vi.mock("@/app/shows/[slug]/walk/WalkMap", () => ({ WalkMap: () => null }));
 
@@ -171,6 +171,11 @@ describe("which tables", () => {
 });
 
 describe("small things that are said", () => {
+  it("tells the vendor that old Pokémon cards may be Japanese, which the person has perhaps not seen", () => {
+    const title = (a: Answers) => slip(a).title;
+    expect(title({ what: "pokemon", year: "old" })).toBe("Old Pokémon cards, maybe Japanese");
+    expect([title({ what: "pokemon", year: "jp" }), title({ what: "pokemon", year: "new" }), title({ what: "magic", year: "old" })]).toEqual(["Japanese Pokémon cards", "Pokémon cards", "Old Magic cards"]);
+  });
   it("puts kinds into one sentence", () => {
     expect(kindsWord(["baseball"])).toBe("baseball cards");
     expect(kindsWord(["baseball", "football", "sport:old"])).toBe("baseball and football cards, and sports cards from before 1980");

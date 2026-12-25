@@ -35,7 +35,7 @@ import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
 import { sweepBreaksLater } from "../../../../_lib/away";
 import { LineHere } from "@/components/line/LineHere";
-import { buyingOf, digTableAt, lineAt } from "@/lib/data";
+import { buyingOf, digTableAt, lineAt, myHolds, type MyHold } from "@/lib/data";
 import { saysWords, sortWords } from "@/lib/dig/boxes";
 import { WHEN_WORDS, buyingWords, isBuying } from "@/lib/sell/kinds";
 import { BlockPerson, Report } from "@/components/Report";
@@ -81,14 +81,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** "About you" of the vendor's account, under the line for this show. */
 const ABOUT = "mt-1 max-w-2xl text-sm whitespace-pre-line text-muted wrap-anywhere", ABOUT_SHORT = 160;
 
-function Tiles({ entries, base, values, called, lots }: { entries: CaseEntry[]; base: string; values: MarketValues; called: ReadonlySet<number>; lots: ReadonlyMap<number, LotTag> }) {
+function Tiles({ entries, base, values, called, lots, holds }: { holds: ReadonlyMap<number, MyHold>; entries: CaseEntry[]; base: string; values: MarketValues; called: ReadonlySet<number>; lots: ReadonlyMap<number, LotTag> }) {
   // Several tables, and the vendor has said for some of the cards which one: then it stands on each.
   const tables = entries.some((e) => e.at_table);
   return (
     <ul className="card-grid">
       {entries.map((e) => (
         <li key={e.show_card_id} className="flex min-w-0">
-          <CardTile card={e} value={values[e.id]} status={e.status} booth={tables && e.location !== "off_site" ? e.booth : undefined} href={`${base}/cards/${e.show_card_id}`} className="flex-1" called={called.has(e.show_card_id)} lot={lots.has(e.show_card_id) ? { size: lots.get(e.show_card_id)!.size } : undefined} />
+          <CardTile card={e} value={values[e.id]} status={e.status} mine={holds.get(e.show_card_id)} booth={tables && e.location !== "off_site" ? e.booth : undefined} href={`${base}/cards/${e.show_card_id}`} className="flex-1" called={called.has(e.show_card_id)} lot={lots.has(e.show_card_id) ? { size: lots.get(e.show_card_id)!.size } : undefined} />
         </li>
       ))}
     </ul>
@@ -116,7 +116,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const q = found.entries.length < SEARCH_FROM ? "" : one(sp.q).trim().slice(0, 100), look = q ? lookIn(entries, cardSearchText, q, one(sp.exact) !== "1") : null, hits = look && new Set(look.found);
   const phase = showPhase(show);
   const user = await getCurrentUser();
-  const mine = user?.id === vendor.user_id;
+  const mine = user?.id === vendor.user_id, holds = myHolds(phase === "past" || !user ? null : user.id);
   const runs = Boolean(user) && user!.id === show.organizer_id, toldToo = Boolean(user) && !runs && show.organizer_id !== vendor.user_id;
 
   const twins = nameTwins(show.id, vendor);
@@ -338,7 +338,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           {groups.filter((g) => part(g.entries).length > 0 && !put(g.location)).map((g) => (
             <DisplayCase key={g.location} title={g.title} booth={g.booth} aside={<span className="font-bold tabular-nums">{plural(g.entries.length, "card")}</span>}>
               <p className="mb-3 font-semibold text-on-felt">{g.says}</p>
-              <Tiles called={called} lots={lotOf} entries={part(g.entries)} base={base} values={values} />
+              <Tiles holds={holds} called={called} lots={lotOf} entries={part(g.entries)} base={base} values={values} />
             </DisplayCase>
           ))}
           {!q && open.length === 0 && (
@@ -351,12 +351,12 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
                 <span aria-hidden="true" className="text-xl leading-none group-open:rotate-180">⌄</span>
               </summary>
               <div className="space-y-6 pt-4">
-                {folds && part(home).length > 0 && <section><p className="mb-3 text-muted">{groups[2].says}</p><Tiles called={called} lots={lotOf} entries={part(home)} base={base} values={values} /></section>}
+                {folds && part(home).length > 0 && <section><p className="mb-3 text-muted">{groups[2].says}</p><Tiles holds={holds} called={called} lots={lotOf} entries={part(home)} base={base} values={values} /></section>}
                 {part(left).length > 0 && (
                   <section aria-labelledby="gone-title">
                     <h2 id="gone-title" className="type-title text-lg">Sold or traded</h2>
                     <p className="mt-1 mb-3 text-sm text-muted">These left the case during the show.</p>
-                    <Tiles called={called} lots={lotOf} entries={part(left)} base={base} values={values} />
+                    <Tiles holds={holds} called={called} lots={lotOf} entries={part(left)} base={base} values={values} />
                   </section>
                 )}
               </div>

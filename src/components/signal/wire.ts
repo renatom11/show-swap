@@ -344,7 +344,14 @@ export function install(): void {
   try { left = JSON.parse(sessionStorage.getItem(KEPT) ?? "[]") as Tap[]; } catch {}
   if (!Array.isArray(left) || !left.length) return;
   const arrived = (t: Tap) => t.is === "yes" || t.is === "came";
-  state = { taps: left.map((t) => ({ ...t, is: arrived(t) ? "yes" : "wait", old: true })), page: false };
-  for (const t of left) void reach(t.id, 100).then((told) => (arrived(t) ? (window.dispatchEvent(new Event(TAPPED)), thanked(t.id)) : settle(t.id, told)));
+  /** The site has refused it, and said why. That stays so: asked again, it may not remember, and it would look like a tap that never arrived. */
+  const refused = (t: Tap) => t.is === "heard" && Boolean(t.said);
+  state = { taps: left.map((t) => ({ ...t, is: arrived(t) ? "yes" : refused(t) ? "heard" : "wait", old: true })), page: false };
+  for (const t of left) {
+    if (refused(t)) continue;
+    // Said once: without signal it would stand there for many pages.
+    if (arrived(t)) thanked(t.id);
+    void reach(t.id, 100).then((told) => (arrived(t) ? window.dispatchEvent(new Event(TAPPED)) : settle(t.id, told)));
+  }
 }
 

@@ -163,7 +163,7 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
             <span className="block truncate text-sm text-muted @max-[17rem]:whitespace-normal">{thread.show_name}</span>
             <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <BoothTag card booth={entry.booth} />
-              {gone ? <StatusBadge status={entry.status} /> : <LocationBadge location={entry.location} />}
+              {gone ? <StatusBadge status={entry.status} mine={!thread.i_am_vendor && r?.status === "confirmed" ? "held" : undefined} /> : <LocationBadge location={entry.location} />}
             </span>
           </span>
           <MarketValue value={marketValues([entry.id])[entry.id]} layout="stack" className="shrink-0 self-start @max-[17rem]:ml-auto" />

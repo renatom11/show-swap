@@ -475,15 +475,15 @@ export function handAcross(fromId: number, toId: number, cardId: number, { showI
   return got;
 }
 
-/** Tell the receiver of a finished reservation or trade that the card can come along. Never throws. */
-export function offerCards(userId: number, kind: "reservation" | "trade", ref: number): void {
+/** Tell the receiver of a finished reservation that the card can come along. A trade says so by itself (./trades.ts). Never throws. */
+export function offerCards(userId: number, kind: "reservation", ref: number): void {
   try {
     const cards = dealCards(userId).filter((d) => d.kind === kind && d.ref === ref && d.card_id === null);
     if (!cards.length) return;
-    const deal = getDb().prepare(`SELECT id, created_at FROM ${kind === "trade" ? "trades" : "reservations"} WHERE id = ?`).get(ref) as { id: number; created_at: string };
+    const deal = getDb().prepare("SELECT id, created_at FROM reservations WHERE id = ?").get(ref) as { id: number; created_at: string };
     const more = cards.length > 1 ? ` and ${cards.length - 1} more` : "";
     notify(userId, {
-      kind: "handover", dedupeKey: `handover:${kind}:${rowKey(deal)}`, href: kind === "trade" ? "/trades" : "/reservations",
+      kind: "handover", dedupeKey: `handover:${kind}:${rowKey(deal)}`, href: "/reservations",
       text: `${cards[0].title}${more} can go straight into My cards, with ${cards.length > 1 ? "their passports" : "its passport"}. One tap, nothing to type.`,
     });
   } catch (err) {

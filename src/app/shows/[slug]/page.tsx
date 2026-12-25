@@ -33,7 +33,7 @@ import {
   INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, getShowBySlug, getShowHours, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
-import { askingAt, boxesFor, casesSay, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, titleAsk, titleWords, typeAtShow } from "@/lib/data";
+import { askingAt, boxesFor, casesSay, myHolds, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, titleAsk, titleWords, typeAtShow } from "@/lib/data";
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull, isShopName, notHereLine } from "@/lib/tables/hall";
@@ -192,6 +192,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const called = calledCards(show);
   const calledHere = new Set(called.map((c) => c.show_card_id));
   if (called.length) sweepLastCallLater(show.id);
+  const holds = phase === "past" ? myHolds(null) : myHolds(user?.id ?? null);
   const lotsHere = phase === "past" ? 0 : countLots(show.id);
   const lotOf = lotTags(lotsHere ? entries.map((e) => e.show_card_id) : []);
   if (lotsHere) sweepLotsLater(show.id);
@@ -301,6 +302,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             value={values[e.id]}
             location={e.location}
             status={e.status}
+            mine={holds.get(e.show_card_id)}
             vendor_name={e.vendor_name}
             booth={e.booth}
             href={`${base}/cards/${e.show_card_id}`}
