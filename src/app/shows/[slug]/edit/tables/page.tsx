@@ -8,6 +8,7 @@ import { plural } from "@/components/format";
 import { Badge, Button, EmptyState, Input, PageHeader, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { backWords } from "@/lib/away";
+import { NO_CARDS_LINE } from "@/lib/tables/none";
 import { MAX_NOTE, MAX_NOTES, getShowBySlug, listVendors, organizerDesk, tablesOff, type OrganizerTable } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { PaperList } from "./PaperList";
@@ -116,6 +117,7 @@ function Table({ t, base, live, open }: { t: OrganizerTable; base: string; live:
         {t.away && <Badge tone="reserved" className="whitespace-normal!">{backWords(t.about)}</Badge>}
         {t.off_map && <span className="text-sm font-bold text-reserved-fg">Not on your map</span>}
       </div>
+      {t.line !== undefined && <p className="mt-1 leading-snug wrap-anywhere">{NO_CARDS_LINE}.{t.line && ` They write: “${t.line}”`}</p>}
       {t.apart.map((a) => <p key={a} className="mt-1.5 rounded-lg bg-reserved-bg px-3 py-2 font-semibold text-reserved-fg wrap-anywhere">{a} Settle it at the table.</p>)}
       {t.number && <ActionForm action={fixBoothAction.bind(null, t.id, t.booth)} className="mt-1.5"><input type="hidden" name="booth" value={t.booth} /><SubmitButton variant="secondary" pendingLabel="One moment…">{t.booth} is right<span className="sr-only">: {t.name}</span></SubmitButton></ActionForm>}
       {t.lost && <p className="mt-1.5 rounded-lg bg-reserved-bg px-3 py-2 font-semibold text-reserved-fg wrap-anywhere">{t.lost}</p>}

@@ -50,6 +50,7 @@ import { CAME_MS, tick, toldCame } from "@/components/walk/ticks";
 import { stopNumber, type PocketCard, type PocketMine, type PocketShow } from "@/lib/pocket/format";
 import { askAt } from "@/lib/booths";
 import { cardsShown, hallLine, isShopName, notHereLine } from "@/lib/tables/hall";
+import { NO_CARDS_TABLE, noCards } from "@/lib/tables/none";
 import { INTENT_LABEL, LOCATION_LABEL, type CardLocation, type Intent } from "@/lib/types";
 
 export interface ViewProps {
@@ -351,16 +352,18 @@ export function VendorView(props: ViewProps & { id: number }) {
   const vendor = copy.vendors.find((v) => v.id === id);
   const [q, setQ] = useState(""), all = useMemo(() => searchPocket(copy, { vendorId: id }), [copy, id]), { found: cards, meant } = useLook(all, cardSearchText, useDeferredValue(q.trim().slice(0, 100)));
   if (!vendor) return <Missing base={base} name={copy.show.name} what="vendor" />;
+  const none = noCards(vendor) && !all.length;
   return (
     <div className="page">
       <Back href={base}>{copy.show.name}</Back>
       <div className="flex items-center gap-4"><BoothTag booth={vendor.booth} size="lg" /><h1 className="type-display min-w-0 text-heading wrap-anywhere md:text-4xl">{vendor.name}</h1><AwayTag away={awayInPocket(copy, id)} /></div>
+      {none && vendor.blurb && <p className="mt-2 max-w-2xl text-muted wrap-anywhere md:text-lg">{vendor.blurb}</p>}
       <div className="mt-6 grid items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 max-md:order-2">
-          <h2 className="type-title mb-3 text-xl">{cardsShown(showPhase(copy.show) === "past" ? all.length : all.filter((c) => !isGone(c)).length, vendor.partial)}</h2>
+          <h2 className="type-title mb-3 text-xl">{none ? NO_CARDS_TABLE : cardsShown(showPhase(copy.show) === "past" ? all.length : all.filter((c) => !isGone(c)).length, vendor.partial)}</h2>
           {all.length >= SEARCH_FROM && <div className="mb-3"><Input label="Search this case" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Card or player" enterKeyHint="search" autoComplete="off" />{q.trim() && <p className="mt-2 font-bold" role="status">{plural(cards.length, "card")} for “{meant || q.trim()}” in this case</p>}</div>}
           {cards.some((c) => c.value) && <NotThePrice at={showPhase(copy.show) === "past" ? "the vendor" : askAt(vendor.booth)} />}
-          {cards.length > 0 ? <CardList key={q} cards={cards} base={base} mine={mine} /> : !all.length && <EmptyState title="Nothing in this case yet" />}
+          {cards.length > 0 ? <CardList key={q} cards={cards} base={base} mine={mine} /> : !all.length && !none && <EmptyState title="Nothing in this case yet" />}
         </div>
         <div className="min-w-0 space-y-4">
           <Way {...props} booth={vendor.booth} />

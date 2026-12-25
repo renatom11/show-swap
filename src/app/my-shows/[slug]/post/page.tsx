@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
+import { noCards } from "@/lib/tables/none";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getRegistration, getShowBySlug, postDesk } from "@/lib/data";
@@ -21,7 +22,8 @@ export default async function PostPage({ params }: RouteProps<"slug">) {
   const user = await requireUser(`/my-shows/${slug}/post`);
   const show = getShowBySlug(slug);
   if (!show) notFound();
-  if (!getRegistration(user.id, show.id)) redirect(`/my-shows/${show.slug}`);
+  const reg = getRegistration(user.id, show.id);
+  if (!reg || noCards(reg)) redirect(`/my-shows/${show.slug}`);
   const base = `/my-shows/${show.slug}`, phase = showPhase(show);
   const desk = postDesk(user.id, show.id);
   const nothing = phase === "past"

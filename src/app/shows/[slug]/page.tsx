@@ -16,6 +16,7 @@ import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
 import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
+import { serves } from "@/lib/search/place";
 import { AtTable, BoxLines, EachAlone, OnlySurname, TypeFirst } from "@/components/search/Beside";
 import { boxWords, isQuestion, languageIn, searchFor, understand } from "@/lib/search/ask";
 import { searchText, typeIn, withoutArticle } from "@/lib/search/types";
@@ -37,6 +38,7 @@ import { askingAt, boxesFor, casesSay, myHolds, countType, hallOf, languageAt, p
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull, isShopName, notHereLine } from "@/lib/tables/hall";
+import { noCards } from "@/lib/tables/none";
 import { needsVendors } from "@/lib/tables/needs";
 import { WISH_PARAMS, hasWish, readWishes, wishParams, wishWords, type Wishes } from "@/lib/search/wishes";
 import { hoursLine } from "@/lib/hours";
@@ -263,7 +265,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // What is on, for the closed control on a phone.
   const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], (location ?? wishes.at) && LOCATION_SHORT[(location ?? wishes.at)!], byTaste ? "Cards you may like first" : sort && `Value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
-  const count = total === 0 ? (only ? `${plural(only.cards.length, "card")} listed only as “${properLabel(only.surname)}”` : spot?.help || spot?.worth ? "Looking for a card instead?" : spot && about ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
+  const count = total === 0 ? (only ? `${plural(only.cards.length, "card")} listed only as “${properLabel(only.surname)}”` : spot?.help || spot?.worth ? "Looking for a card instead?" : spot && about && !spot.vendors.some(serves) ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
   const chipRows = (
     <>
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={on.length ? on : ""} />}
@@ -517,7 +519,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
               />
             </section>
 
-            <section aria-labelledby="cards-title" className="mt-10 md:mt-14">
+            {/* Where every table is one that sells no cards, none are to come. */}
+            {(total > 0 || !vendors.every(noCards)) && <section aria-labelledby="cards-title" className="mt-10 md:mt-14">
               <h2 id="cards-title" className="type-title text-xl md:text-2xl">{copy.cards}</h2>
               {total === 0 ? (
                 <EmptyState className="mt-4" title="No cards posted yet">Vendors have signed up but haven’t filled their cases. Check back closer to the show.</EmptyState>
@@ -529,7 +532,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {total > FIRST_CARDS && <Button href={`${base}?all=1`} variant="secondary" size="lg" block className="mt-4">See all {total.toLocaleString("en-US")} cards</Button>}
                 </>
               )}
-            </section>
+            </section>}
           </>
         )}
 

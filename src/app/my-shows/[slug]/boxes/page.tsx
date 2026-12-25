@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { noCards } from "@/lib/tables/none";
 import { Button, EmptyState } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { boxCards, boxesToSay, getRegistration, getShowBySlug, myBoxes, myDigBoxes } from "@/lib/data";
@@ -21,6 +22,7 @@ export default async function BoxesPage({ params }: Props) {
   const base = `/my-shows/${show.slug}`;
   const user = await requireUser(`${base}/boxes`);
   const reg = getRegistration(user.id, show.id);
+  if (noCards(reg)) redirect(base);
   const cards = reg ? boxCards(reg.id) : [];
   return (
     <div className="page max-w-3xl!">

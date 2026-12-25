@@ -6,6 +6,7 @@ import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { helpingAt, justListed, listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
+import { noCards } from "@/lib/tables/none";
 import { lookingLine } from "@/lib/worth/words";
 import type { RouteProps } from "../cards/_lib/options";
 import { caseCount } from "./_lib/caseCount";
@@ -28,9 +29,9 @@ function MyShowRow({ show, today, looking }: { show: MyShow; today: string; look
         <p className="mt-1 text-sm font-semibold">{formatDateRange(show.starts_on, show.ends_on)}</p>
         {place && <p className="text-sm text-muted">{place}</p>}
         <p className="mt-3 text-sm font-bold tabular-nums">
-          {caseCount(show.case)}
+          {caseCount(show.case, noCards(show))}
         </p>
-        {looking && <p className="mt-1 text-sm">{lookingLine(looking, true)}</p>}
+        {looking && !noCards(show) && <p className="mt-1 text-sm">{lookingLine(looking, true)}</p>}
       </div>
     </article>
   );
@@ -63,7 +64,7 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
 
       {current.length > 0 && (
         <section aria-labelledby="mine">
-          <h2 id="mine" className="type-title mb-3 text-xl">Open your case</h2>
+          <h2 id="mine" className="type-title mb-3 text-xl">{current.every(noCards) ? "Open your table" : "Open your case"}</h2>
           <div className="panel-grid">{current.map((s) => <MyShowRow key={s.id} show={s} today={today} looking={looking.get(s.id)} />)}</div>
         </section>
       )}

@@ -17,7 +17,7 @@ import { Badge, Button, SubmitButton } from "@/components/ui";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
   answersForNote, dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
-  canProposeIn, getCaseEntry, getRegistration, getShow, getThread, shopMarksOf, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
+  canProposeIn, getCaseEntry, getRegistration, getShow, getThread, getVendor, shopMarksOf, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, type TradeView, marketValues, ownValues,
   fixedAsk, whyNoWords,
 } from "@/lib/data";
@@ -25,6 +25,7 @@ import { NoNew, RestToday } from "@/components/FirstFrom";
 import { whichOfMine } from "@/lib/booths";
 import { showPhase } from "@/lib/format";
 import { conditionAsk } from "@/lib/condition-ask";
+import { noCards } from "@/lib/tables/none";
 import type { Message } from "@/lib/types";
 import { TradeCard } from "@/app/trades/_components/TradeCard";
 import { tradeEventText, tradeState } from "@/app/trades/_lib/state";
@@ -90,6 +91,9 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const tradeValues = ownValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
 
+  // Before the first message: what the table says of itself, which may be the answer already.
+  const table = messages.length || thread.i_am_vendor || thread.runs_show || thread.show_id === null || closed ? null : getVendor(getRegistration(thread.vendor_id, thread.show_id)?.id ?? 0);
+
   // With large text (the width holds fewer than 17rem) nothing stays put but the site's own two bars: the messages need the screen.
   return (
     <div className="@container mx-auto flex w-full max-w-3xl flex-col">
@@ -104,9 +108,10 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
       </header>
 
       <div role="log" aria-label={`Messages with ${thread.other_name}`} className="px-4 pt-5 pb-2 @max-[17rem]:px-3">
+        {table && <TheySay name={thread.other_name} text={ownLines(table)} />}
         {messages.length === 0 && (
-          <p className="py-10 text-center text-muted">
-            {shut ? "No messages yet." : "No messages yet. Ask about the card, a trade, or a good time to come by."}
+          <p className={cx("text-center text-muted", table && ownLines(table) ? "py-4" : "py-10")}>
+            {shut ? "No messages yet." : noCards(table) ? `Ask ${thread.other_name} a question.` : "No messages yet. Ask about the card, a trade, or a good time to come by."}
           </p>
         )}
         <ol>
@@ -150,6 +155,20 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
       </div>
       <AutoRefresh everyMs={4000} now={justRead} />
     </div>
+  );
+}
+
+/** The line at this show and "About you", as they stand on the table's page. */
+const ownLines = ({ blurb, bio }: { blurb: string; bio: string }) => [blurb, bio === blurb ? "" : bio].map((s) => s.trim()).filter(Boolean).map((s, i, all) => (i < all.length - 1 && /[\p{L}\p{N})]$/u.test(s) ? `${s}.` : s)).join(" ");
+/** Longer than this it is folded, so that the field to write in stays in sight on a small phone. */
+const SAID_SHORT = 180;
+function TheySay({ name, text }: { name: string; text: string }) {
+  if (!text) return null;
+  const said = <><b>{name} says:</b> {text}</>, box = "rounded-xl border border-line-strong bg-surface px-4 py-3 leading-snug wrap-anywhere";
+  return text.length <= SAID_SHORT ? <p className={box} data-they-say>{said}</p> : (
+    <details className={cx("group", box)} data-they-say>
+      <summary className="list-none [&::-webkit-details-marker]:hidden"><span className="line-clamp-4 group-open:line-clamp-none">{said}</span><span className="flex min-h-11 items-center text-sm font-bold underline decoration-2 underline-offset-4 group-open:hidden">Read all of it</span></summary>
+    </details>
   );
 }
 

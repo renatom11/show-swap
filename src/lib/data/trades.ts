@@ -8,6 +8,7 @@ import { forgetHold, forgetKey } from "./hold-news";
 import { getDb, kept } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import { aboutFees, notOrganizer } from "@/lib/look-alike";
+import { noCards } from "@/lib/tables/none";
 import type { Card, CardLocation, Show, ShowCardStatus, Thread, TradeStatus } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { getCase, getCaseEntry } from "./case";
@@ -576,7 +577,8 @@ function sideIn(userId: number, t: Pick<Thread, "starter_id" | "vendor_id" | "sh
 export function canProposeIn(userId: number, thread: Pick<Thread, "id" | "starter_id" | "vendor_id" | "show_id">): boolean {
   if (sideIn(userId, thread) === null || pauseOf(userId) || whyApart(userId, thread.starter_id === userId ? thread.vendor_id : thread.starter_id)) return false;
   const show = showOf(thread);
-  return !!show && showPhase(show) !== "past" && !pendingInThread(thread.id);
+  // Nothing to trade for at a table that sells no cards.
+  return !!show && showPhase(show) !== "past" && !noCards(getRegistration(thread.vendor_id, show.id)) && !pendingInThread(thread.id);
 }
 
 /** The form for a new proposal that starts from an existing conversation. */

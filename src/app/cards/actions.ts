@@ -11,6 +11,7 @@ import {
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
 import { addUnlessMissing } from "../_lib/missing";
+import { TICK_OFF } from "@/lib/tables/none";
 import { refreshPricesLater } from "../_lib/prices";
 import { plural } from "@/components/format";
 import { cardErrors, type CardErrors } from "./_lib/check";
@@ -114,6 +115,7 @@ export async function bulkAddToShow(cardIds: number[], showId: number, location:
     message = `Added ${plural(r.added, "card")} to your case${show ? ` for ${show.name}` : ""}`;
     if (r.alreadyInCase) message += `. ${plural(r.alreadyInCase, "card")} already in it.`;
     if (r.skippedSold) message += `${message.endsWith(".") ? "" : "."} ${plural(r.skippedSold, "card")} left out: sold, traded or with somebody else.`;
+    if (r.tickOff) message += `${message.endsWith(".") ? "" : "."} ${TICK_OFF}`;
     if (r.notices.length) message += `. ${plural(r.notices.length, "slab")} left out: there is a notice about ${r.notices.length === 1 ? "it. Open the card" : "them. Open each card"} to read it.`;
   } catch (e) {
     return failure(e);

@@ -66,7 +66,7 @@ export interface ShowVendor {
   id: number; show_id: number; user_id: number; booth: string; blurb: string; created_at: string;
   /** Set when the site's owner took this case off the public pages (src/lib/data/reports.ts). */
   removed_at?: string;
-  /** 1: there is more at the table than the case lists. */
+  /** 1: there is more at the table than the case lists. 2: the table sells no cards (src/lib/tables/none.ts). */
   partial?: number;
   /** 1: no notes of the organizer to all vendors, please (src/lib/data/organizer.ts). */
   hush?: number;

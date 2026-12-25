@@ -76,7 +76,7 @@ function build(show: Show, old: Built | undefined, now: number): Built {
   const b: Built = { show, checkedAt: now, from: new Map(), json: { ...old?.json }, hashes: { ...old?.hashes }, token: "" };
   const cases = openCases(show.id);
   const away = breaksAt(show, new Date(now)), boxes = new Map(digBoxesAt(show.id).map((t) => [t.show_vendor_id, t.boxes.map(({ kind, says }) => ({ kind, says }))]));
-  put(b, "hall", packHall(show, cases.filter((c) => !c.unlisted).map((c) => ({ id: c.id, name: c.name, booth: c.booth, partial: c.partial, away: away.get(c.id), kids: kidsLine(c.kids), boxes: boxes.get(c.id) })), getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? [])), show.table_count, onTables(cases)));
+  put(b, "hall", packHall(show, cases.filter((c) => !c.unlisted).map((c) => ({ id: c.id, name: c.name, booth: c.booth, partial: c.partial, blurb: c.blurb, away: away.get(c.id), kids: kidsLine(c.kids), boxes: boxes.get(c.id) })), getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? [])), show.table_count, onTables(cases)));
 
   /** Makes a part when something it is made from is not what it was. */
   const part = (name: string, from: readonly unknown[], make: () => unknown) => {

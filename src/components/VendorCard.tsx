@@ -4,6 +4,7 @@ import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import { cardsShown } from "@/lib/tables/hall";
+import { NO_CARDS } from "@/lib/tables/none";
 
 export interface VendorCardProps {
   name: string;
@@ -40,7 +41,7 @@ export function VendorCard({ name, booth, blurb, card_count, all_gone, partial, 
         {blurb && <p className="mt-0.5 line-clamp-2 text-sm text-muted">{blurb}</p>}
         {card_count !== undefined && (
           <p className="mt-2 text-sm font-bold tabular-nums">
-            {card_count === 0 ? all_gone ? "All sold or traded" : "No cards listed" : cardsShown(card_count, partial)}
+            {card_count === 0 && partial !== NO_CARDS ? all_gone ? "All sold or traded" : "No cards listed" : cardsShown(card_count, partial)}
             {card_count > 0 && floor_count !== undefined && !partial && `, ${floor_count === card_count && card_count > 1 ? "all" : floor_count.toLocaleString("en-US")} at the table`}
           </p>
         )}

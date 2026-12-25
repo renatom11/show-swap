@@ -8,7 +8,7 @@ import { isNotToday } from "@/lib/away";
 import { LANDMARK_LABEL, boothIndex, boothKey, matchBooths, type FloorMap } from "@/lib/floormap";
 import { FairNumber } from "@/components/FairNumber";
 import type { KindTable } from "@/lib/kids/types";
-import { BOTHERED, URGENT, urgentOf, type Place, type PlaceVendor } from "@/lib/search/place";
+import { BOTHERED, URGENT, serves, urgentOf, type Place, type PlaceVendor } from "@/lib/search/place";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const NAMED = 6;
@@ -89,6 +89,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
               <AwayTag away={gone} />
               {to && !isNotToday(gone) && walk(to)}
             </p>
+            {serves(v) && <p className="pb-2 leading-snug wrap-anywhere">“{serves(v)}”</p>}
           </div>
         );
       })}
@@ -98,4 +99,4 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
 
 /** The same in one sentence, for whoever hears the page. */
 export const placeSays = (p: Place): string =>
-  p.child || p.hurt || p.bothered ? `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}` : p.mark || p.help ? (p.exit ? "The way out is the entrance" : p.mark ? LANDMARK_LABEL[p.mark] : "Lost something, or a problem?") : p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.kids ? "Tables glad to see kids" : p.worth ? "What is a card worth? Look at what the same card sold for lately" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : p.hours ? "Door times" : "";
+  p.child || p.hurt || p.bothered ? `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}` : p.mark || p.help ? (p.exit ? "The way out is the entrance" : p.mark ? [LANDMARK_LABEL[p.mark], ...p.vendors.filter(serves).map((v) => `${v.name}, booth ${v.booth}`)].join("; ") : "Lost something, or a problem?") : p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.kids ? "Tables glad to see kids" : p.worth ? "What is a card worth? Look at what the same card sold for lately" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : p.hours ? "Door times" : "";

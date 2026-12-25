@@ -1,3 +1,4 @@
+import { TickNote } from "@/app/my-shows/_components/TickNote";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { PageHeader } from "@/components/ui";
@@ -17,7 +18,8 @@ export default async function ImportPage({ searchParams }: RouteProps) {
   const user = await requireUser("/cards/import");
   const { show: slug, list } = await searchParams;
   const show = typeof slug === "string" ? getShowBySlug(slug) : null;
-  const forShow = show && getRegistration(user.id, show.id) ? { id: show.id, slug: show.slug, name: show.name, all: countMyCards(user.id) === 0 } : undefined;
+  const reg = show && getRegistration(user.id, show.id);
+  const forShow = show && reg ? { id: show.id, slug: show.slug, name: show.name, all: countMyCards(user.id) === 0 } : undefined;
   // From the quick table, which takes only so many: the field to type in comes first.
   const typing = list === "1" && forShow !== undefined;
   const have = countCardsBySource(user.id);
@@ -48,6 +50,7 @@ export default async function ImportPage({ searchParams }: RouteProps) {
         title={typing ? "The long list" : "Import your collection"}
         subtitle={typing ? "Paste a list from your notes, or type as many cards as you like. It stays on this phone until you save it." : "You do this once. After that your cards are here for every show."}
       />
+      <TickNote reg={reg} />
       <ImportFlow who={user.id} choices={choices} lists={listLists(user.id).map((l) => ({ id: l.id, name: l.name }))} forShow={forShow} sample={typing ? undefined : sampleFile()} typing={typing ? `${user.id}:${show!.slug}:list` : undefined} />
     </div>
   );

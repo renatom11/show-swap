@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS show_vendors (
   blurb      TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   removed_at TEXT NOT NULL DEFAULT '',       -- the case is on no public page: taken down by the site's owner, or 'organizer:…' off their show by its organizer (src/lib/data/organizer.ts). '' = as usual
-  partial    INTEGER NOT NULL DEFAULT 0,     -- 1 = there is more at the table than the case lists, and every page says so
+  partial    INTEGER NOT NULL DEFAULT 0,     -- 1 = there is more at the table than the case lists, 2 = the table sells no cards (src/lib/tables/none.ts); every page says so
   kids       TEXT NOT NULL DEFAULT '',       -- what the table says to families, '-' to be left out of their hunts, '' = nothing (src/lib/data/kids.ts)
   covers     TEXT NOT NULL DEFAULT '',       -- slabs whose label is covered for "Guess the grade", JSON (src/lib/data/guess.ts), '' = none ever
   hush       INTEGER NOT NULL DEFAULT 0,     -- 1 = no notes of this show's organizer to all vendors, please

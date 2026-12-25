@@ -6,6 +6,7 @@ import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { cardsShown } from "@/lib/tables/hall";
+import { NO_CARDS_LINE, noCards } from "@/lib/tables/none";
 import type { FloorMap } from "@/lib/floormap";
 import { CrowdKey, CrowdShape, type CrowdSpot } from "./CrowdShape";
 import { BoothShape, HallShape, UNIT } from "./shapes";
@@ -144,7 +145,7 @@ export function FloorMapView({ map, vendors, matches, crowd, next, turn, initial
             const shape = <BoothShape label={b.label} tone={tone(b.label)} count={matches?.[b.label]} dashed={empty(b.label)} />;
             if (!shown(b.label)) return <g key={b.label} transform={at} aria-hidden="true">{shape}</g>;
             const who = (vendors[b.label] ?? []).map((v) => v.name).join(" and ");
-            const cards = matches ? plural(matches[b.label], "matching card") : plural((vendors[b.label] ?? []).reduce((n, v) => n + v.cards, 0), "card");
+            const cards = matches ? plural(matches[b.label], "matching card") : cardsHere(vendors[b.label] ?? []);
             return (
               <g
                 key={b.label} transform={at} role="button" tabIndex={0} aria-pressed={open === b.label} data-booth={b.label}
@@ -209,6 +210,8 @@ export function FloorMapView({ map, vendors, matches, crowd, next, turn, initial
   );
 }
 
+/** A booth that says it sells none is not at "0 cards". */
+const cardsHere = (at: readonly MapVendor[]) => { const n = at.reduce((sum, v) => sum + v.cards, 0); return !n && at.some(noCards) ? NO_CARDS_LINE : plural(n, "card"); };
 function Key({ box, children }: { box: string; children: string }) {
   return <li className="flex items-center gap-1.5"><span aria-hidden="true" className={cx("size-4 rounded-sm", box)} />{children}</li>;
 }

@@ -72,7 +72,7 @@ export interface ImportSaved {
   /** The ones for the case of the show they came from, unless they are very many: typed, or new in the file, and not their personal collection. */
   ids?: number[];
   /** They are in it already, with the same tap. Or why not. */
-  put?: { added: number; alreadyInCase: number; skippedSold: number; notices: number[] };
+  put?: { added: number; alreadyInCase: number; skippedSold: number; notices: number[]; tickOff?: true };
   putError?: string;
   /** Set when the cards were saved but the list step failed. */
   listError?: string;

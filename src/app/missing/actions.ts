@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { toId, type FormState } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
+import { noticeParam } from "@/app/_lib/missing";
 import { getCurrentUser } from "@/lib/auth";
 import {
   addCardsToCase, disputeMissing, foundMissing, getShowBySlug, readMissing, renewMissing, saveMissingPhoto, saveMissingPolice, startMissing, writeToMissingOwner, once,
@@ -60,6 +61,6 @@ export async function missingToCaseAction(id: number, slug: string): Promise<For
     const show = getShowBySlug(String(slug));
     if (!view?.holding || !show) return "/my-shows";
     const r = addCardsToCase(me, show.id, [view.holding.card_id], "on_floor");
-    return `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}`;
+    return `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam({ notices: [], tickOff: r.tickOff })}`;
   });
 }

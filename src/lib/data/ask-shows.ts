@@ -62,7 +62,7 @@ export function askEveryShow(q: string, each: number, today?: Clock, literal = f
   let found = searchEachShow(q, each, today);
   const shows = listShowsOnly({ upcoming: true, today }), ids = shows.map((s) => s.id);
   const plain: EveryShow["asked"] = { spot: null, wishes: null, words: q, meant: null, lost: false };
-  const vendorsAt = (show: Show) => listedCases(show.id).map((c): AskedVendor => ({ id: c.id, name: c.name, booth: c.booth, show }));
+  const vendorsAt = (show: Show) => listedCases(show.id).map((c): AskedVendor => ({ id: c.id, name: c.name, booth: c.booth, blurb: c.blurb, partial: c.partial, show }));
   const asked = literal || (found.length && !q.includes("$")) ? { ...plain, spot: literal || !q ? null : tablesCalled(shows.flatMap(vendorsAt), q) } : understand<AskedVendor>(q, found.length > 0, {
     // The soonest show first, and a whole name before the beginning of one.
     place: (text) => {

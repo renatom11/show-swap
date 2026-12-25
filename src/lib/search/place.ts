@@ -2,10 +2,13 @@
 // one in the copy on a phone. Only the whole search counts: "lost origin" and "stage 1" are cards, and cards are searched as ever.
 import { asksForBoxes } from "@/lib/dig/boxes";
 import { LANDMARKS, boothIndex, boothKey, isNoBooth, matchBooths, type FloorMap, type LandmarkKind } from "@/lib/floormap";
+import { aboutGrading, noCards } from "@/lib/tables/none";
 import { urgent } from "./missing";
 import { kindOf, spotName, spotOf, upperFirst } from "@/lib/route/spot";
 
-export interface PlaceVendor { id: number; name: string; booth: string }
+export interface PlaceVendor { id: number; name: string; booth: string; /** Its line, read only at a table that sells no cards (@/lib/tables/none): see `serves`. */ blurb?: string; partial?: number }
+/** What a table says it does, for a search. "" for everybody who sells cards, whatever their line says, and without a number to walk to. */
+export const serves = (v: PlaceVendor): string => (noCards(v) && !isNoBooth(v.booth) ? v.blurb ?? "" : "");
 export interface Place<V extends PlaceVendor = PlaceVendor> {
   /** The booth that was typed, as the map or the vendor writes it. "" when it was no booth. */
   booth: string;
@@ -53,7 +56,8 @@ export const urgentOf = (p: Pick<Place, "foundChild" | "hurt" | "bothered">): ke
 
 /** Asked for at the help desk, or on the help page at a show whose map has no such desk. */
 const DESK = /^(?:help(?: desk)?|(?:front|info|information) desk|security|lost and found)$/;
-const MARK_WORDS: Partial<Record<string, RegExp>> = { help: DESK, restrooms: /^(?:restroom|bathroom|toilet|washroom)s?$/, entrance: /^(?:entrance|exit)$/ };
+const MARK_WORDS: Partial<Record<string, RegExp>> = { help: DESK, restrooms: /^(?:restroom|bathroom|toilet|washroom)s?$/, entrance: /^(?:entrance|exit)$/,
+  grading: /^(?:(?:card|cards|psa|bgs|beckett|cgc|sgc|slab) )?(?:grading|graders?)(?: (?:table|booth|service|company|companies)s?)?$|^(?:card|psa|bgs|beckett|cgc|sgc|grading) submissions?$|^grade (?:a |my |our )?cards?$|^slabbing$/ };
 const KIDS = /^(?:beginners?|kids?)$/;
 const HELP = /^(?:stolen|stole|theft|robbed|fakes?|counterfeits?|damaged(?: card)?|(?:i )?lost(?:(?: (?:my|a))? (?:slab|card|binder|wallet|phone)s?)?|refunds?|complaints?|complain|(?:(?:i )?a?m |im )?(?:not (?:so |very |at all )?happy|unhappy)(?: with .+)?|(?:i )?(?:was |got |been )?(?:ripped off|cheated|scammed)|(?:i |we |somebody |someone )?found (?:(?:a|an|some|somebodys|someones) )?(?:slab|card|wallet|phone|binder|bag|keys?))$/;
 /** The words of the menu, and what somebody says who has a box and no idea. */
@@ -65,7 +69,7 @@ const BOXES = /^(?:(?:dollar|buck|quarter|dime|nickel|penny|cheap|bargain|discou
 const WORTH = /^(?:(?:what|how much)(?: is|s| are| would)? (?:(?:my|our|this|these|a|the|some|old) )*(?:cards?|slabs?|collection)(?: (?:be|really))? worth|(?:what|whats|what is|how much is|is (?:this|that|it)) (?:a |it )?(?:fair|good) (?:offer|price|value|number|deal)|(?:a )?(?:fair|good|low) (?:offer|price|value|deal)s?|(?:card|market) (?:values?|worth)|value of (?:my|a) cards?|worth|low ?ball(?:ed|s)?|(?:the |his |her |their |this )?offer (?:is |was )?too low|is (?:this|that|the|his|her|their) offer fair)(?: (?:for (?:my|a|this) cards?|here|please))*$/;
 /** These begin a word in the name of half the vendors. */
 const COMMON = new Set(["the", "and", "for", "card", "cards"]);
-const MAX_VENDORS = 3;
+const MAX_VENDORS = 3, MAX_SERVING = 6;
 
 const words = (s: string) => s.normalize("NFKD").replace(/[\p{M}'’]/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const markOf = (said: string): LandmarkKind | null => LANDMARKS.find((l) => said === l.label.toLowerCase() || MARK_WORDS[l.kind]?.test(said))?.kind ?? null;
@@ -84,7 +88,9 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
   if (!said) return null;
   const now = urgent(q);
   if (now) return { booth: "", mark: null, exit: false, kids: false, help: true, ...(now === "bothered" ? { bothered: true } : now === "hurt" ? { hurt: true } : { child: true }), ...(now === "found" && { foundChild: true }), vendors: [], whole: true };
-  const desk = DESK.test(said), at = markOf(said), mark = desk && !map?.landmarks.some((m) => m.kind === at) ? null : at;
+  const desk = DESK.test(said), at = markOf(said), grades = at === "grading" ? vendors.filter((v) => aboutGrading(serves(v))).slice(0, MAX_SERVING) : [];
+  // The hall's own corner beside the tables that grade. One that is on no map has nothing to add to them.
+  const mark = (desk || grades.length) && !map?.landmarks.some((m) => m.kind === at) ? null : at;
   const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), worth = WORTH.test(said);
   let booth = "", found: V[] = [];
   const key = /^[\p{L}\p{N}\s#.-]+$/u.test(q) && !isNoBooth(q) ? boothKey(q) : "";
@@ -94,11 +100,11 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
     if (label || /\d/.test(key)) found = vendors.filter((v) => matchBooths(v.booth, own).length > 0);
     if (label || found.length) booth = label ?? key;
   }
-  let whole = Boolean(booth || mark || kids || help || sell || gift || boxes || hours || worth);
+  let whole = Boolean(booth || mark || grades.length || kids || help || sell || gift || boxes || hours || worth);
   if (!booth) {
     const fit = vendors.map((v) => ({ v, r: rank(typed, v.name) })).filter((x) => x.r < 3).sort((a, b) => a.r - b.r || Number(isNoBooth(a.v.booth)) - Number(isNoBooth(b.v.booth)) || a.v.booth.localeCompare(b.v.booth, "en", { numeric: true }));
     whole ||= fit[0]?.r === 0;
-    found = fit.slice(0, MAX_VENDORS).map((x) => x.v);
+    found = [...grades, ...fit.slice(0, MAX_VENDORS).map((x) => x.v).filter((v) => !grades.includes(v))];
   }
   return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(worth && { worth }), vendors: found, whole } : null;
 }
@@ -132,6 +138,7 @@ export function tableIn<V extends PlaceVendor>(q: string, vendors: readonly V[])
 /** One line for somebody who is still typing. `about`: what to say of a table that is empty right now. */
 export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | null, about: (v: V) => string = () => ""): string {
   if (p.child || p.hurt || p.bothered) return `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}`;
+  if (p.mark && p.vendors.some(serves)) return `${tablesIn(p, about)} · ${placeLine({ ...p, vendors: [] }, map)}`;
   if (p.mark) return map?.landmarks.some((m) => m.kind === p.mark) ? `${upperFirst(spotName(spotOf(p.mark)))}: on the map` : `This show’s map does not show ${spotName(spotOf(p.mark))}`;
   if (p.kids) return "The tables that are glad to see kids";
   if (p.help) return "Lost something, or a problem? Here is what to do";
@@ -141,8 +148,9 @@ export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | nu
   if (p.worth) return "What is a card worth? Search for it to see how to find out";
   if (p.gift) return "A present? Add a name, or what you want to spend";
   if (!p.vendors.length) return `Booth ${p.booth} is on the map, and not on ShowSwap yet`;
-  return p.vendors.map((v) => `${v.booth ? `Booth ${v.booth}: ` : ""}${v.name}${about(v) && `. ${about(v)}`}`).join(" · ");
+  return tablesIn(p, about);
 }
+const tablesIn = <V extends PlaceVendor>(p: Place<V>, about: (v: V) => string) => p.vendors.map((v) => `${v.booth ? `Booth ${v.booth}: ` : ""}${v.name}${about(v) && `. ${about(v)}`}`).join(" · ");
 
 /** A booth or a place that somebody typed as where they are or want to go, as routes write it (src/lib/route/spot.ts). "" when the map has no such thing. */
 export function readSpot(text: string, map: FloorMap): string {

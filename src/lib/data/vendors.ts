@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
+import { aboutGrading, noCards } from "@/lib/tables/none";
 import { isSoldCopy } from "./handed";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
@@ -13,6 +14,7 @@ import { backInCase } from "./kept-sales";
 import { getShow } from "./shows";
 import { getUser, updateProfile } from "./accounts";
 import { assertNameFree, assertNameOwn, assertLine, assertOwnLine, assertOwnProfile } from "./own-line";
+import { notify } from "./notifications";
 import { linesAt, nameAt } from "./old-names";
 import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
@@ -38,7 +40,7 @@ export type VendorSummary = ShowVendor & {
 };
 
 /** One of my registrations joined with its show. */
-export type MyShow = Show & { show_vendor_id: number; booth: string; blurb: string; card_count: number; case: CaseCount };
+export type MyShow = Show & { show_vendor_id: number; booth: string; blurb: string; /** 2: no cards here at all (src/lib/tables/none.ts). */ partial: number; card_count: number; case: CaseCount };
 /** What is still there, and what was sold or traded: that stays listed, copies one by one. */
 export interface CaseCount { there: number; gone: number }
 export function countCase(showVendorId: number, userId: number): CaseCount {
@@ -105,7 +107,17 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
   else if (patch.blurb !== undefined) assertLine(userId, reg.show_id, blurb);
   getDb().prepare("UPDATE show_vendors SET booth = ?, blurb = ? WHERE id = ?").run(booth, blurb, showVendorId);
   if (booth !== reg.booth) settleTables(showVendorId);
+  if (blurb !== reg.blurb && noCards(reg)) tellGrading(showVendorId);
   return getDb().prepare("SELECT * FROM show_vendors WHERE id = ?").get(showVendorId) as ShowVendor;
+}
+/** Somebody who takes other people's cards along should be known to whoever runs the show. One alert for a table, however often its line changes. */
+export function tellGrading(showVendorId: number): void {
+  const reg = getDb().prepare("SELECT * FROM show_vendors WHERE id = ?").get(showVendorId) as ShowVendor | undefined, show = reg && getShow(reg.show_id);
+  if (!reg || !show?.organizer_id || show.organizer_id === reg.user_id || reg.removed_at || !noCards(reg) || !aboutGrading(reg.blurb)) return;
+  notify(show.organizer_id, {
+    kind: "organizer", dedupeKey: `organizer:${reg.id}:grading`, href: `/shows/${show.slug}/edit/tables?table=${reg.id}#table-${reg.id}`,
+    text: `${nameAt(show.id, reg.user_id, getUser(reg.user_id)!.name)} says it takes cards in for grading. Do you know them?`,
+  });
 }
 
 /** Withdraw from a show: deletes your registration, your case for that show and its reservations. No-op if not registered. Not while somebody else's card is on record there. */
@@ -139,7 +151,7 @@ export function getRegistration(userId: number, showId: number): ShowVendor | nu
 export function listMyShows(userId: number): MyShow[] {
   return (getDb()
     .prepare(
-      `SELECT s.*, sv.id AS show_vendor_id, sv.booth AS booth, sv.blurb AS blurb
+      `SELECT s.*, sv.id AS show_vendor_id, sv.booth AS booth, sv.blurb AS blurb, sv.partial AS partial
        FROM show_vendors sv JOIN shows s ON s.id = sv.show_id
        WHERE sv.user_id = ? AND s.removed_at = '' AND sv.removed_at NOT LIKE '${LEFT_MARK}%' ORDER BY s.starts_on, s.id`,
     )
