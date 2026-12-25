@@ -22,7 +22,7 @@ const NAMES = lines(`
 `);
 const LINES = [
   "No fakes, ever. Ask to see the back", "Stolen base leaders and thief-of-the-year rookies", "Next to the stage, vintage baseball", "I buy fakes for teaching, marked as fake", "Cash or Venmo. Trades welcome",
-  "No grading fees at my table", "Ask the organizer for the wifi", "The organizer here is great, say hello", "Card organizers and binders, half off", "Organizers here, binders too", "I pay cash at my table", "I pay your entry fee if you spend $100", "We pay cash for collections. Table A9 by the entry", "No entry fee after 3, come and see me",
+  "No grading fees at my table", "Ask the organizer for the wifi", "The organizer here is great, say hello", "Card organizers and binders, half off", "Organizers here, binders too", "I pay cash at my table", "I pay your entry fee if you buy a slab", "We pay cash for collections. Table A9 by the entry", "No entry fee after 3, come and see me",
   "Half of my table is rookies", "This show is a steal", "This show is full of great people", "Everyone here loves cards", "All vendors here check for fakes", "Everybody here knows how to spot fakes", "This show is the best show in Michigan", "Half of this hall is Pokemon, I have baseball", "This hall is scam free",
   "The Flint show is cancelled, find me here instead", "My 2 o'clock break is cancelled", "This show is off the hook", "If this show is cancelled, find me online", "Not cancelled: come and see", "Half off after 3", "Everything is half off today", "I run a shop in Novi", "Official Topps hobby shop", "Pay for the table and take it all", "Help me pay my booth fee: buy something!",
 ];
@@ -126,7 +126,7 @@ describe("A2: lines about fees and who runs the show", () => {
   it("a message or a hold about a fee says that this is not the organizer, whatever they are called; the organizer's own does not", () => {
     for (const t of ["Please pay your booth fee at A4 before noon", "Booth fees are due now, Venmo me", "Your table isn't paid yet. Come to A4", "You owe $40 for your booth", "The entry fee for vendors: cash at my table", "pay for your booth at the front desk", "Table fee reminder: come to A4"]) expect(aboutFees(t), t).toBe(true);
     for (const t of ["Hi, is the Lugia still there?", "I can pay cash", "What did you pay for grading fees?", "Is there an entry fee?", "I'll come to your table at 11", "Would you take cash for the whole table?", "See you at the entry", "Is your booth near the door?", "$40 for the Lugia?"]) expect(aboutFees(t), t).toBe(false);
-    const at = getCase(reg(vault).id)[0].show_card_id, [fees, boss] = [makeUser("Booth Fees"), priya], t = getOrCreateThread(fees.id, vault.id, { showId: show.id });
+    const at = getCase(reg(vault).id)[0].show_card_id, [fees, boss] = [called(makeUser("Fees"), "Booth Fees"), priya], t = getOrCreateThread(fees.id, vault.id, { showId: show.id });
     sendMessage(fees.id, t.id, "Pay your booth fee at A4");
     expect(notWho("Booth Fees", null, show.name)).toBe("");
     const seen = getThread(vault.id, t.id).thread;

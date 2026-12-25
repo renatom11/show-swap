@@ -150,6 +150,9 @@ function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /
     // "Vintage" in the name of a table is no year.
     const table = tables ? tableIn(q, at.vendors) : null;
     if (table) {
+      // "Where is the help desk" is the hall's own, also when a table is called that.
+      const hall = at.place(askedIn(q)?.q ?? "");
+      if (hall?.mark || hall?.help) return { ...plain, spot: hall, words: "" };
       const rest = plainName(table.rest), inner = read(rest, at.finds(rest), at, false);
       tables = false;
       if (!inner.lost && (inner.any || inner.wishes || inner.meant?.found || (inner.words && at.finds(inner.words)))) return { ...inner, spot: { ...LINE, kids: inner.spot?.kids ?? false, vendors: table.vendors }, tables: table.vendors };

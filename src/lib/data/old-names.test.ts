@@ -18,7 +18,7 @@ import { onCards } from "./vouch";
 const lines = (s: string) => s.split(/[\n;]/).map((x) => x.trim()).filter(Boolean);
 /** Shops and people as they could be called, most of them with a word that a careless rule would trip over. */
 const HONEST = lines(`
-  Motor City Cards; Motor City Sports Cards; Motor City Security; Motor City Collectibles & Support; Security Cards; Security National Cards; The Help Desk; Help Desk Hobbies; Support Your Local Card Shop; Local Support Cards
+  Motor City Cards; Motor City Sports Cards; Motor City Security; Motor City Collectibles & Support; Security Cards; Security National Cards; The Helpful Desk; Help Desk Hobbies; Support Your Local Card Shop; Local Support Cards
   Staff Sergeant Cards; Sgt. Staff's Sports; Staff Picks Cards; Mike Stafford; Stafford & Sons; Official Slabs; The Official Card Shop; Officially Obsessed Cards; Unofficial Cards; Management Material Cards; Asset Management Slabs; Upper Management
   Organized Chaos Cards; The Organized Collector; Organizer Dave; Card Organizer Co; The Binder Organizer; Social Security Cards; Homeland Security Hobbies; Support Group for Collectors; Supporters Section Soccer; Life Support Cards; Admin Andy; Manager's Special Cards; Team Manager Cards
   Swap; Swap Shop; Card Swap; The Swap; Swap Meet Mike; Swap & Shop; Show Me Swaps; Show-Me State Cards; Showtime Swap; Downriver Card Swap; Card Show Swap Shop; The Card Show Swap; Cardshow Swappers; Detroit Show Swap; Toy Show Swaps; Showstopper Cards; Show & Tell Cards; Show Swap Cards of Ohio; Snow Swap; Slow Swap Steve; CardShowSwap Kings
@@ -135,7 +135,7 @@ describe("posing as ShowSwap or as the organizer", () => {
   });
   it("a role word alone is a name, and the message and the hold say who that is; not for others, nor for the organizer", () => {
     const card = getCase(reg(vault).id)[0].show_card_id, line = (u: User) => { const t = getOrCreateThread(u.id, vault.id, { showId: show.id }); sendMessage(u.id, t.id, "Your booth moved"); const x = getThread(vault.id, t.id).thread; return x.runs_show ? "runs" : notWho(x.other_name, x.other_booth, x.show_name); };
-    const [sec, casey, dealer] = ["Show Security", "Casey Collector", "Security Cards"].map((x) => makeUser(x));
+    const [sec, casey, dealer] = ["Show Security", "Casey Collector", "Security Cards"].map((x) => called(makeUser("Somebody"), x));
     registerForShow(dealer.id, show.id, "B07");
     updateProfile(boss.id, { name: "Show Staff" });
     expect([sec, casey, dealer, boss].map(line)).toEqual(["This is a visitor, not the organizer of Motor City Card Show.", "", "This is a vendor, booth B07, not the organizer of Motor City Card Show.", "runs"]);

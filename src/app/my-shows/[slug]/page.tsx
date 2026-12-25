@@ -18,7 +18,7 @@ import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
-import { cameFor, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
+import { cameFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -30,7 +30,7 @@ import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
 import { BoothField } from "../_components/BoothField";
 import { SameName } from "@/components/SameName";
-import { NewName } from "@/components/NewName";
+import { NewName, OldLine } from "@/components/NewName";
 import { FromOrganizer, OrganizerNotes } from "../_components/FromOrganizer";
 import { MoreTools, NowList, ToolRow } from "../_components/CaseTop";
 import { ReadBetter } from "../_components/ReadBetter";
@@ -155,7 +155,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   // A table that lists no cards has people in front of it as well.
   const away = phase === "live" && (entries.length > 0 || !reg.removed_at) ? myAway(user.id, show.id, readAt) : null;
   const line = phase === "live" && !reg.removed_at ? { who: user.id, base: `/shows/${show.slug}`, help: 0, first: tableLine(reg.id, show, readAt) } : null;
-  const said = phase !== "past" && !reg.removed_at ? fromOrganizer(reg, show, readAt) : null, twins = said ? nameTwins(show.id, { id: reg.id, name: user.name }) : [], asked = said && nameAsk(show, user.id);
+  const said = phase !== "past" && !reg.removed_at ? fromOrganizer(reg, show, readAt) : null, twins = said ? nameTwins(show.id, { id: reg.id, name: user.name }) : [], asked = said && nameAsk(show, user.id), oldLine = said && lineAsk(show.id, user.id);
   if (phase === "live") sweepBreaksLater(show.id);
   // The vendor is back from filling the case.
   if (phase === "upcoming") sweepWorthLater(show.id);
@@ -197,6 +197,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {line && <TableLine {...line} />}
       {said && <FromOrganizer id={reg.id} said={said} />}
       {asked && <NewName ask={asked} name={user.name} />}
+      {oldLine && <OldLine why={oldLine} />}
       {twins.length > 0 && <SameName twins={twins} base={`/shows/${show.slug}`} ask={(t) => (show.organizer_id === user.id || t.user_id === show.organizer_id ? 0 : t.id)} className="mb-4 rounded-xl border border-line px-4 py-2" />}
       <div className="mb-6 flex flex-col">
         {(phase === "live" || open) && entries.length > 0 && <AskFor have={phase === "live"} buy={open} />}

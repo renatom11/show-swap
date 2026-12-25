@@ -1,5 +1,6 @@
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { newNameAction } from "@/app/my-shows/[slug]/organizer-actions";
+import Link from "@/components/Link";
 import { Input, SubmitButton } from "@/components/ui";
 import type { NameAsk } from "@/lib/data";
 
@@ -12,5 +13,14 @@ export const NewName = ({ ask, name }: { ask: NameAsk; name: string }) => (
       <Input label="Your name or your shop’s" name="name" defaultValue={name} required maxLength={80} autoComplete="off" />
       <SubmitButton pendingLabel="Saving…">Save the name</SubmitButton>
     </ActionForm>
+  </section>
+);
+
+/** The same for what stands at a table and visitors do not read. The words are still in their field. */
+export const OldLine = ({ why }: { why: string }) => (
+  <section aria-label="What you wrote" className="mb-4 rounded-xl border-2 border-line-strong p-4" data-old-line>
+    <h2 className="type-title text-lg">Please write this in other words</h2>
+    <p className="mt-1 wrap-anywhere">{why}.</p>
+    <Link href={/^Visitors do not read “About you”/.test(why) ? "/account" : "#booth"} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Change it</Link>
   </section>
 );

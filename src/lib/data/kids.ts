@@ -11,7 +11,6 @@ import { showPhase, showToday, type Clock } from "@/lib/format";
 import { makeHunt } from "@/lib/kids/make";
 import type { HuntItem } from "@/lib/kids/tasks";
 import { KIDS_LINES, MAX_KIDS_LINE, NO_KIDS, forTrade, kidsLine, type Hunt, type HuntCard, type KindTable, type Length, type Level } from "@/lib/kids/types";
-import { saysMoney } from "@/lib/sell/kinds";
 import type { Show } from "@/lib/types";
 import { unfitWords } from "./ask-text";
 import { breaksAt } from "./away";
@@ -25,7 +24,7 @@ import { getShow } from "./shows";
 import { enough } from "./small-groups";
 import { assertActive } from "./standing";
 import { updateRegistration } from "./vendors";
-import { assertOwnLine } from "./own-line";
+import { assertLine, assertOwnLine } from "./own-line";
 
 // ---------------------------------------------------------------- what a table says
 
@@ -37,7 +36,7 @@ export function setKidsLine(userId: number, showVendorId: number, said: string):
   const line = said.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim();
   if (line !== NO_KIDS && !(KIDS_LINES as readonly string[]).includes(line)) {
     if (line.length > MAX_KIDS_LINE) throw new ValidationError(`Keep the line for kids to ${MAX_KIDS_LINE} letters`);
-    if (saysMoney(line)) throw new ValidationError("Leave prices out of the line for kids. You agree those at the table.");
+    assertLine(userId, reg.show_id, line);
     if (unfitWords(line)) throw new ValidationError("That line will not do for families. No links, addresses or phone numbers, and no rough words.");
     if (line !== reg.kids) assertOwnLine(userId, reg.show_id, reg.booth, line);
   }

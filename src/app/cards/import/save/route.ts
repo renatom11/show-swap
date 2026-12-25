@@ -3,6 +3,7 @@ import { INTENTS, SOURCES, addCardsToList, asBefore, noteFile, notInFile, create
 import { addUnlessMissing } from "@/app/_lib/missing";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { showPhase } from "@/lib/format";
+import { namesPrice } from "@/lib/sell/kinds";
 import { oneOf, toId } from "../../_lib/options";
 import { failure } from "../../_lib/server";
 import { importerLabel, json, parse, readImportRequest } from "../importing";
@@ -28,7 +29,7 @@ export async function POST(request: Request): Promise<Response> {
   let saved, filled = 0, notHere = { count: 0, part: false }, look = 0, mine: number[] = [];
   try {
     // A note in a file can be meant for nobody else ("at PSA, back jan"). Buyers read it when the vendor says so.
-    let cards = asBefore(req.user.id, result.source, result.cards).map((c) => (req.body.showNotes === true || !c.notes ? c : { ...c, notes: "", file_note: c.notes }));
+    let cards = asBefore(req.user.id, result.source, result.cards).map((c) => (!c.notes || req.body.showNotes === true && !namesPrice(c.notes) ? c : { ...c, notes: "", file_note: c.notes }));
     const owned = rowsByKey(req.user.id, result.source), before = new Set([...owned.values()].map((r) => r.id)), here: number[] = [];
     const keyed = matchImport(owned, cards);
     if (req.answers.same !== "add") {

@@ -135,10 +135,10 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
 }
 
 function Person({ r, reported, blocked, above }: { r: ReservationView } & NonNullable<ReservationCardProps["person"]>) {
-  const words = Boolean(r.note || r.eta) && (isOpen(r) || r.status === "declined" || reported), block = blocked || isOpen(r) && !above, hall = hallHelp({ ...r, slug: r.show_slug });
+  const words = isOpen(r) || r.status === "declined" && Boolean(r.note || r.eta) || reported, block = blocked || isOpen(r) && !above, hall = hallHelp({ ...r, slug: r.show_slug });
   return (words || block) && (
     <div className="-my-2 flex flex-wrap items-start gap-x-6">
-      {words && <Report kind="hold_note" id={r.id} label={r.note ? "Report the note" : "Report what they wrote"} reported={reported} hall={hall} />}
+      {words && <Report kind="hold_note" id={r.id} label={r.note ? "Report the note" : r.eta ? "Report what they wrote" : "Report this hold"} reported={reported} hall={hall} />}
       {block && <BlockPerson id={r.requester_id} name={r.requester_name} blocked={blocked} hall={hall} className="wrap-anywhere" />}
     </div>
   );

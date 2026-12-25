@@ -4,7 +4,8 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import { NotFoundError, ValidationError } from "./errors";
-import { assertNotPosing } from "./old-names";
+import { NO_PRICES } from "@/lib/sell/kinds";
+import { assertNotPosing, lineOff } from "./old-names";
 import { assertOwnWords } from "./own-line";
 import { nowIso } from "./util";
 import { assertActive } from "./standing";
@@ -147,7 +148,8 @@ export function updateProfile(userId: number, patch: { name?: string; bio?: stri
   if (!name) throw new ValidationError("Name cannot be empty");
   const bio = patch.bio !== undefined ? patch.bio.trim() : current.bio;
   assertNotPosing(name, userId, undefined, current.name);
-  assertOwnWords(userId, { name, words: bio !== current.bio ? bio : "" });
+  if (patch.bio !== undefined && lineOff(bio, name, undefined, userId, false)) throw new ValidationError(NO_PRICES);
+  assertOwnWords(userId, { name, words: bio !== current.bio ? bio : "", same: patch.bio !== undefined ? bio : "" });
   getDb().prepare("UPDATE users SET name = ?, bio = ? WHERE id = ?").run(name, bio, userId);
   return getUser(userId)!;
 }

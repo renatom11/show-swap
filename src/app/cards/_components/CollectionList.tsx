@@ -20,7 +20,7 @@ export type CollectionCard = Pick<
   Card,
   | "id" | "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade"
   | "cert_number" | "quantity" | "image_url" | "notes" | "intent"
-> & { sourceLabel: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Looked at after an import: the show whose case it lies in, and what the file said that nobody could read. */ at?: string; unread?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** In an agreed trade. */ promised?: Promised; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
+> & { sourceLabel: string; /** Why buyers do not read the note as it is. */ noteOff?: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Looked at after an import: the show whose case it lies in, and what the file said that nobody could read. */ at?: string; unread?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** In an agreed trade. */ promised?: Promised; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
 
 export interface CollectionListProps {
   cards: CollectionCard[];
@@ -131,6 +131,7 @@ export function CollectionList({ cards, all, more, look, values, lists, shows, s
                     </span>
                   )}
                   {card.notes && <span className="line-clamp-2 min-w-0 basis-full pb-1 text-ink">Note: {card.notes}</span>}
+                  {card.noteOff && <b className="min-w-0 basis-full pb-1 text-ink">{card.noteOff}</b>}
                   {card.fileNote && <span className="line-clamp-2 min-w-0 basis-full pb-1">Only you see: {card.fileNote}</span>}
                 </div>
               )}
@@ -262,7 +263,7 @@ function QuickEdit({ card, onCancel, onDone }: { card: CollectionCard; onCancel:
   const [intent, setIntent] = useState<string>(card.intent);
   const [notes, setNotes] = useState(card.notes);
   const [pending, start] = useTransition();
-  const [error, setError] = useState("");
+  const [error, setError] = useState(card.noteOff ?? "");
   return (
     <form
       className="grid gap-3 border-t border-line bg-sunken px-3 py-3 md:grid-cols-[13rem_minmax(0,1fr)_auto] md:items-start md:px-4"

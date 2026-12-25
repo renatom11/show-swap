@@ -96,12 +96,13 @@ function find(userId: number, kind: ReportKind, id: number): Target {
   }
   if (kind === "hold_note") {
     // Only the vendor who was asked, and only what was written with that one request.
-    const r = row<{ about: number; note: string; eta: string; card: string; show_name: string }>(
-      `SELECT r.requester_id AS about, r.note, r.eta, c.name AS card, s.name AS show_name FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id
-       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE r.id = ? AND sv.user_id = ?`, id, userId);
+    const r = row<{ about: number; who: string; note: string; eta: string; card: string; show_name: string }>(
+      `SELECT r.requester_id AS about, u.name AS who, r.note, r.eta, c.name AS card, s.name AS show_name FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id JOIN users u ON u.id = r.requester_id WHERE r.id = ? AND sv.user_id = ?`, id, userId);
     const text = [r?.eta, r?.note].filter(Boolean).join("\n");
-    if (!r || !text) throw gone();
-    return { about: r.about, shown: { title: "Words with a hold", where: `Sent with a request to hold ${r.card}, ${r.show_name}`, text } };
+    if (!r) throw gone();
+    // Without a word in it there is still the name that it came under.
+    return { about: r.about, shown: { title: text ? "Words with a hold" : "A hold without a note", where: `Sent with a request to hold ${r.card}, ${r.show_name}`, text: text || `Nothing but their name: ${r.who}` } };
   }
   if (kind === "vendor") {
     const v = getVendor(id);
@@ -255,7 +256,8 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     if (trade?.note) db.prepare("UPDATE trades SET note = '' WHERE id = ?").run(trade.id);
   } else if (kind === "hold_note") {
     const r = row<{ note: string; eta: string }>("SELECT note, eta FROM reservations WHERE id = ?", id);
-    if (!r) return false;
+    // Only a name: there is nothing to take off it, and nobody is told that something was.
+    if (!r?.note && !r?.eta) return false;
     keep({ note: r.note, eta: r.eta });
     db.prepare("UPDATE reservations SET note = '', eta = '' WHERE id = ?").run(id);
   } else if (kind === "photo") {

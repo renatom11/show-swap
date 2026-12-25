@@ -149,6 +149,21 @@ export const isBuying = (b: Buying) => b.kinds.length > 0 || b.names.length > 0 
 export const saysMoney = (text: string) =>
   /[$€£¥%]|\b\d+(?:[.,]\d+)?\s*(?:k\b|dollars?|bucks|usd|cents?|percent|pct|per ?cent|(?:of\s+|on\s+)?(?:comps?|market|tcg ?(?:player|low|mid)?|ebay|value)\b)|\b(?:pay|pays|paying|offer|offers|offering|budget|spend|up to|max)\s+(?:of\s+|is\s+)?\d+(?!\d|\s*(?:cards?|slabs?|boxes)\b)|\b(?:percent|per cent|budget)\b/i.test(text);
 
+/**
+ * The same for a line about a whole table or a card, or for a profile, where more is said that only looks like a price: "1999 to 2007", "up to 40 cards", "100% authentic",
+ * "90% vintage", "the 2021 Bucks", a "$" in somebody's name. So a sum needs its sign or its word, and a share something it is a share of.
+ */
+export const namesPrice = (text: string): boolean =>
+  /(?<![\p{L}$€£¥])[$€£¥]\s?\.?\d|\b(?:us|ca)\$\s?\d|\d\s?[$€£¥](?![$\p{L}])|\d\s?¢|(?<!\b(?:booth|table)\s)\b(?!(?:18|19|20)\d\d\s+bucks)\d+\s*(?:dollars?|bucks|usd|euros?|cents|obo|cent (?:box|bin|cards?))\b|\b(?:two|three|four|five|ten|fifteen|twenty|fifty|hundred|thousand) (?:dollars|bucks)\b/iu.test(text)
+  || /\bpay(?:s|ing)?\s+(?:(?:up to|about|around|only|of)\s+)?\d+(?=\s*(?:$|[^\p{L}\p{N}\s]|k\b|(?:for|of|on|cash|a|per|and|or|to|each)\b))|\basking\s+\d|\d\s+(?:of|on) (?:the )?(?:comps?|market(?! day))\b/iu.test(text)
+  || [...text.matchAll(/\b(\d+)\s?(?:%|(?:percent|pct|per cent)\b)/gi)].some((m) => {
+    const after = text.slice(m.index + m[0].length), before = text.slice(0, m.index);
+    return /\b(?:pay(?:s|ing)?|paid|offer(?:s|ing)?|at)\s+(?:(?:up to|about|around)\s+)?(?:\d+\s?[-–]\s?)?$/i.test(before) || /^\s*(?:(?:of|under|below|over|above) (?:the |tcg )?(?:comps?|market|value|ebay|low)|comps?|market|cash|trade|credit|off|fees?|discount|commission)\b/i.test(after) || m[1] !== "100" && !/^\s*(?:of\s+)?\p{L}/iu.test(after);
+  });
+export const NO_PRICES = "Leave out prices and percentages. You agree a price at the table.";
+/** For the owner of a card with a note from before that rule, which buyers do not read. */
+export const noteOff = (note: string): string | undefined => (namesPrice(note) ? `Buyers do not read this note. ${NO_PRICES}` : undefined);
+
 /** What they tapped, in words: "Pokémon, 1999 to 2003; Charizard. Slabs only. Bulk too." */
 export function buyingWords(b: Buying): string {
   const what = [...b.kinds.map(kindLabel), ...b.names];

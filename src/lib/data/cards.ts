@@ -7,6 +7,7 @@ import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCo
 import { matchImport, rowsByKey } from "./import-match";
 import { fileListsOf, type FileList } from "./file-lists";
 import { cardsByNote, noteKeeper } from "./file-notes";
+import { NO_PRICES, namesPrice } from "@/lib/sell/kinds";
 import { cardsByPlace, cardsBySku, markKeeper } from "./shop-marks";
 import { followPlaces } from "./which-table";
 import { slabKey } from "@/lib/scan/missing";
@@ -163,6 +164,7 @@ export function createCard(userId: number, input: CardInput): Card {
   assertActive(userId);
   const name = (input.name ?? "").trim();
   if (!name) throw new ValidationError("Card name is required");
+  if (input.notes && namesPrice(input.notes)) throw new ValidationError(NO_PRICES);
   const intent = input.intent ? assertOneOf(input.intent, INTENTS, "intent") : "for_sale";
   const info = getDb()
     .prepare(
@@ -191,6 +193,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   const before = getMyCard(userId, cardId);
   if (isSoldCopy(before)) patch = { ...patch, quantity: undefined }; // one that went is not counted here (./copies.ts)
   if (isHandedOver(cardId)) throw new ValidationError(HANDED_MESSAGE);
+  if (patch.notes && namesPrice(patch.notes)) throw new ValidationError(NO_PRICES);
   if (ON_THE_CARD.some((f) => patch[f] !== undefined && String(patch[f] ?? "").trim() !== String(before[f] ?? ""))) assertNotLent(userId, [cardId]);
   if (patch.intent !== undefined) lentIntent(userId, [cardId], patch.intent);
   if ((["name", "category", "set_name"] as const).some((f) => patch[f] !== undefined)) {

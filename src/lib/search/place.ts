@@ -52,7 +52,7 @@ export const BOTHERED = "bothered";
 export const urgentOf = (p: Pick<Place, "foundChild" | "hurt" | "bothered">): keyof typeof URGENT => (p.bothered ? "bothered" : p.hurt ? "hurt" : p.foundChild ? "found" : "missing");
 
 /** Asked for at the help desk, or on the help page at a show whose map has no such desk. */
-const DESK = /^(?:help(?: desk)?|lost and found)$/;
+const DESK = /^(?:help(?: desk)?|(?:front|info|information) desk|security|lost and found)$/;
 const MARK_WORDS: Partial<Record<string, RegExp>> = { help: DESK, restrooms: /^(?:restroom|bathroom|toilet|washroom)s?$/, entrance: /^(?:entrance|exit)$/ };
 const KIDS = /^(?:beginners?|kids?)$/;
 const HELP = /^(?:stolen|stole|theft|robbed|fakes?|counterfeits?|damaged(?: card)?|(?:i )?lost(?:(?: (?:my|a))? (?:slab|card|binder|wallet|phone)s?)?|refunds?|complaints?|complain|(?:(?:i )?a?m |im )?(?:not (?:so |very |at all )?happy|unhappy)(?: with .+)?|(?:i )?(?:was |got |been )?(?:ripped off|cheated|scammed)|(?:i |we |somebody |someone )?found (?:(?:a|an|some|somebodys|someones) )?(?:slab|card|wallet|phone|binder|bag|keys?))$/;
@@ -80,7 +80,7 @@ function rank(typed: readonly string[], name: string): number {
 }
 
 export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null, vendors: readonly V[]): Place<V> | null {
-  const typed = words(q), said = typed.join(" ");
+  const typed = words(q), said = typed.join(" ").replace(/^the (?=.)/, "");
   if (!said) return null;
   const now = urgent(q);
   if (now) return { booth: "", mark: null, exit: false, kids: false, help: true, ...(now === "bothered" ? { bothered: true } : now === "hurt" ? { hurt: true } : { child: true }), ...(now === "found" && { foundChild: true }), vendors: [], whole: true };

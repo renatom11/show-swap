@@ -17,7 +17,7 @@ const KIND: Record<ReportKind, string> = {
 };
 /** What "Take it down" does, so that nobody has to guess. */
 const DOWN: Record<ReportKind, string> = {
-  eyes_answer: "It stays hidden.", eyes_question: "It stays hidden.", message: "Both people see that a message was taken down.", hold_note: "The words go from the request. The hold itself stays as it is.",
+  eyes_answer: "It stays hidden.", eyes_question: "It stays hidden.", message: "Both people see that a message was taken down.", hold_note: "The words go from the request. The hold itself stays as it is. For a name, pause the account.",
   vendor: "The case leaves this show’s pages and the profile text is emptied. Holds on its cards stay.",
   photo: "The photo goes from all their cards, and an import does not bring it back.", story: "The story goes. The card stays.",
   show: "The show and every case at it leave the site.",
@@ -98,7 +98,7 @@ function Item({ r }: { r: DeskReport }) {
   return (
     <Panel as="li">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted"><Badge>{KIND[r.kind]}</Badge> Reported {timeAgo(r.since)}{r.hidden && <b className="text-ink">Hidden until you decide</b>}</p>
-      <h3 className="type-title mt-2 text-lg wrap-anywhere">{r.kind === "message" || r.kind === "hold_note" ? `${r.about.name} wrote` : r.shown.title}</h3>
+      <h3 className="type-title mt-2 text-lg wrap-anywhere">{r.kind === "message" || r.shown.title === "Words with a hold" ? `${r.about.name} wrote` : r.shown.title}</h3>
       {r.shown.where && <p className="text-sm text-muted wrap-anywhere">{r.shown.where}</p>}
       {r.shown.text && <p className={`mt-3 rounded-xl bg-sunken p-4 whitespace-pre-wrap wrap-anywhere ${quote ? "text-lg leading-snug" : ""}`}>{r.shown.text}</p>}
       {/* Straight from its own source or private: not through the image optimizer. */}
