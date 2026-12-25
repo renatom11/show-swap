@@ -4,6 +4,7 @@
 //   useAloud(action, …)   instead of useActionState: says `said` or `message` of the answer, and puts the focus on the element with the id `at`
 //   <SayAloud text at />  the page says how it is now: heard when it changes, and on arrival after a form was sent
 //   aloud(text, at)       from code of the phone's own
+//   aloudNews(text)       what came by itself, not after a press: never in the place of something else that is being said
 // Without `at` the focus stays, or goes to what stands where the pressed button stood. Nobody who uses a mouse or a finger is scrolled
 // anywhere, except to an answer that would be out of sight. Without a script nothing of this happens, and forms work as they did.
 import { useActionState, useEffect, useRef } from "react";
@@ -18,6 +19,9 @@ const WATCH_MS = 4000, OURS_MS = 30_000, KEEP_MS = 15_000;
 interface Press { el: HTMLElement; up: { el: Element; near: Element | null }[]; /** With a key, not a pointer. */ keys: boolean; at: number; /** It sent a form. */ sent: boolean }
 let press: Press | null = null;
 let words: ReturnType<typeof setTimeout> | undefined;
+/** When something was last said, and what waits for its turn: a message that comes together with "You are next" is heard as well. */
+let told = 0, waiting: string[] = [], turn: ReturnType<typeof setTimeout> | undefined;
+const LET_SPEAK_MS = 4000;
 let watch: { of: Press | null; id?: string; end: () => void } | null = null;
 
 function heard(e: MouseEvent): void {
@@ -45,6 +49,7 @@ function speak(text: string): void {
   const region = over ? over.querySelector<HTMLElement>("[data-aloud]") ?? own() : document.getElementById(REGION);
   if (!region || !text) return;
   clearTimeout(words);
+  told = Date.now();
   // Emptied first: the same words twice are two pieces of news.
   region.textContent = "";
   words = setTimeout(() => {
@@ -104,6 +109,24 @@ function place(id: string | undefined, sent = false): void {
 export function aloud(text: string, at?: string): void {
   speak(text);
   place(at);
+}
+
+/** `first`: before the other news of the same moment. */
+export function aloudNews(text: string, first?: boolean): void {
+  if (!text) return;
+  waiting = first ? [text, ...waiting] : [...waiting, text];
+  const say = () => {
+    clearTimeout(turn);
+    const left = told + LET_SPEAK_MS - Date.now();
+    turn = setTimeout(() => {
+      // Somebody pressed something in the meantime: its answer comes first.
+      if (Date.now() < told + LET_SPEAK_MS) return say();
+      const all = waiting.join(" ");
+      waiting = [];
+      aloud(all);
+    }, Math.max(left, 50));
+  };
+  say();
 }
 
 /** useActionState, and the answer is heard. */

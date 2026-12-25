@@ -3,7 +3,7 @@
 // then with the answers to questions that this phone asks anyway. Kept in memory only: a page that is opened anew brings its own.
 import { useSyncExternalStore } from "react";
 import type { HoldLine, News } from "@/lib/data";
-import { aloud } from "../aloud";
+import { aloudNews } from "../aloud";
 import { ourAnswer } from "../answer";
 
 /** `came`: it arrived while the page with this address was open. */
@@ -37,7 +37,7 @@ export function hearNews(news: News | null | undefined): void {
   const had = new Map(now.holds.map((h) => [h.key, h])), came = news.holds.filter((h) => !had.has(h.key)), wrote = news.wrote && news.wrote.id > (now.wrote?.id ?? 0) ? news.wrote : null;
   set({ ...news, wrote: news.wrote ?? now.wrote, who: now.who, holds: news.holds.map((h) => had.get(h.key) ?? { ...h, came: location.pathname }) });
   const say = [...came.map((h) => h.text).reverse(), wrote && location.pathname !== `/inbox/${wrote.thread}` ? `${wrote.who} wrote to you.` : ""].filter(Boolean).join(" ");
-  if (say) aloud(say);
+  aloudNews(say);
 }
 /** The address of a question, with what this phone knows already. */
 export const withNews = (href: string) => (now ? `${href}&n=${encodeURIComponent(now.v)}` : href);

@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { News } from "@/lib/data";
 
 const heard = vi.hoisted(() => [] as string[]);
-vi.mock("../aloud", () => ({ aloud: (t: string) => { heard.push(t); } }));
+vi.mock("../aloud", () => ({ aloudNews: (t: string) => { if (t) heard.push(t); } }));
 const hold = (id: number, text: string) => ({ id, key: `${id}@x`, text, href: `/shows/a/cards/${id}` });
 const news = (n: number, more: Partial<News> = {}): News => ({ v: `b.${n}`, alerts: 0, unread: 0, holds: [], waits: true, wrote: null, ...more });
 let N: typeof import("./news"), sent: { url: string; body?: string }[];

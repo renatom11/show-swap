@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { atBooth, numberSays, type MyNumber, type Told } from "@/lib/line/words";
 import { poll } from "@/lib/poll";
 import { useAwake } from "../awake";
-import { aloud } from "../aloud";
+import { aloud, aloudNews } from "../aloud";
 import { useHeight } from "../height";
 import { ask, gaveUp, keyOf, mineAt, putAway, show, tell, type Gave, type Kept } from "./kept";
 
@@ -41,7 +41,7 @@ export function LineBar({ kept, lost, shown, news }: { kept: Kept; lost: boolean
   // Their call is an alert below. That they are next is said once as well, when it comes while a page is open.
   const next = numbers.find((n) => n.state === "waiting" && !n.before && path !== n.href), was = useRef(numbers.filter((n) => n.before).map((n) => n.id));
   useEffect(() => {
-    if (next && was.current.includes(next.id)) aloud(`Number ${next.number}, ${atBooth(next)}: ${numberSays(next).how}. ${numberSays(next).now}`);
+    if (next && was.current.includes(next.id)) aloudNews(`Number ${next.number}, ${atBooth(next)}: ${numberSays(next).how}. ${numberSays(next).now}`, true);
     was.current = numbers.filter((n) => n.before).map((n) => n.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when their place changes
   }, [numbers]);
