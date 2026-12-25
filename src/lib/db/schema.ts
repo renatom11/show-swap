@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS show_cards (
   updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   added_at       TEXT NOT NULL DEFAULT '',   -- '' = before this was written down
   moved_at       TEXT NOT NULL DEFAULT '',   -- when the vendor last said that it is somewhere else. '' = never, or before this was written down
+  lent           INTEGER NOT NULL DEFAULT 0, -- a row of lent_cards: the card is not the vendor's. For as long as the entry is there
   UNIQUE (show_vendor_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
@@ -602,7 +603,8 @@ CREATE TABLE IF NOT EXISTS handovers (
   to_name      TEXT NOT NULL DEFAULT '',     -- the same for a vendor who got it at their own booth
   sold_at      TEXT NOT NULL,
   done_at      TEXT NOT NULL DEFAULT '',
-  created_at   TEXT NOT NULL
+  created_at   TEXT NOT NULL,
+  desk_id      INTEGER REFERENCES users(id) ON DELETE SET NULL  -- a card that was in somebody else's case (lent_cards): whose. from_id is its owner
 );
 CREATE UNIQUE INDEX IF NOT EXISTS handovers_deal ON handovers(deal) WHERE deal <> '';
 CREATE UNIQUE INDEX IF NOT EXISTS handovers_code ON handovers(code) WHERE code <> '';
@@ -1377,6 +1379,42 @@ CREATE INDEX IF NOT EXISTS binder_swaps_until ON binder_swaps(until);
 -- The one somebody is in, however many are over: asked for by both phones every few seconds.
 CREATE INDEX IF NOT EXISTS binder_swaps_host_on ON binder_swaps(host_id) WHERE status IN ('code','asked','open');
 CREATE INDEX IF NOT EXISTS binder_swaps_guest_on ON binder_swaps(guest_id) WHERE status IN ('code','asked','open');
+-- "Put mine in your case" (src/lib/data/lent.ts). What somebody holds out to a vendor until both have said yes: one at a time, gone after.
+CREATE TABLE IF NOT EXISTS lent_offers (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id       INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  show_id        INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  cards          TEXT NOT NULL,                    -- JSON: ids of the owner's cards
+  code           TEXT NOT NULL DEFAULT '',         -- '' from the moment a vendor has used it
+  until          INTEGER NOT NULL,                 -- ms since 1970: when this step runs out
+  show_vendor_id INTEGER REFERENCES show_vendors(id) ON DELETE CASCADE,
+  got            TEXT NOT NULL DEFAULT '[]',       -- JSON: the ids the vendor ticked, with their yes
+  v              INTEGER NOT NULL DEFAULT 1        -- moves with every step: what the phones ask for, and what a yes is to
+);
+CREATE UNIQUE INDEX IF NOT EXISTS lent_offers_code ON lent_offers(code) WHERE code <> '';
+CREATE INDEX IF NOT EXISTS lent_offers_table ON lent_offers(show_vendor_id) WHERE show_vendor_id IS NOT NULL;
+-- One card that was put in somebody else's case: the record both of them have. Numbers never come back: show_cards.lent names them.
+CREATE TABLE IF NOT EXISTS lent_cards (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_id      INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  owner_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  vendor_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  card_id      INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+  show_card_id INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
+  title        TEXT NOT NULL,
+  booth        TEXT NOT NULL DEFAULT '',
+  state        TEXT NOT NULL DEFAULT 'in' CHECK (state IN ('in','sold','traded','back')),
+  at           TEXT NOT NULL,                      -- when both had said yes
+  asked_at     TEXT NOT NULL DEFAULT '',           -- the owner would like it back
+  owner_at     TEXT NOT NULL DEFAULT '',           -- "it is back with me"
+  vendor_at    TEXT NOT NULL DEFAULT '',           -- "I gave it back"
+  moved_at     TEXT NOT NULL DEFAULT ''            -- when the state last changed
+);
+CREATE UNIQUE INDEX IF NOT EXISTS lent_cards_in ON lent_cards(card_id) WHERE state = 'in' AND card_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS lent_cards_owner ON lent_cards(owner_id, show_id);
+CREATE INDEX IF NOT EXISTS lent_cards_vendor ON lent_cards(vendor_id, show_id);
+CREATE INDEX IF NOT EXISTS lent_cards_card ON lent_cards(card_id) WHERE card_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS lent_cards_entry ON lent_cards(show_card_id) WHERE show_card_id IS NOT NULL;
 -- "Send your list along" (src/lib/data/along.ts). Neither number may come back: a tap without signal can arrive late.
 CREATE TABLE IF NOT EXISTS along_lists (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

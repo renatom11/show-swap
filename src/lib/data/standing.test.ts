@@ -91,6 +91,11 @@ may("only their own phone, or it only ends something: the words are ours, and no
 may("called by other functions of the data layer, after their own check: whether a phone should ring for what they did", "ring:ring", "ring:hush", "ring:ringAsked", "ring:ringHold", "ring:ringLost", "ring:ringClosing", "ring:hushHold");
 may("housekeeping by the site itself: its key, what is due by the clock, and tidying up", "ring-send:ringKey", "ring-send:sendRings", "ring-send:sweepRings", "line:lineByClock");
 
+may("a page that is read, and tidies up on the way", "lent:lentPage");
+may("about a card that is in somebody else's case already, after both said yes: it only goes back", "lent:askLent", "lent:returnLent", "lent:dropLent");
+may("called by other functions of the data layer after their own check, about a card in somebody else's case", "lent-settle:lentIntent", "lent-settle:lentMoved", "lent-settle:endLent", "lent-settle:lentAgain", "lent-settle:lentMissing", "ring:ringCollect");
+may("called by ./ending and ./leave-account, or tidies up after a show", "lent-settle:partLent", "lent-settle:leavingLent", "lent-settle:sweepLent");
+
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);
 

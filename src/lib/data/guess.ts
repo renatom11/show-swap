@@ -43,8 +43,8 @@ type Reg = Pick<ShowVendor, "id" | "user_id" | "covers">;
 type Dated = Pick<Show, "id" | "slug" | "starts_on" | "ends_on" | "timezone">;
 
 /** Can its label be covered? */
-export const canCover = (l: Pick<Listed, "status" | "location" | "intent" | "grader" | "grade">): boolean =>
-  l.status === "available" && l.location === "on_floor" && l.intent !== "pc" && fairGrade(l) !== null;
+export const canCover = (l: Pick<Listed, "status" | "location" | "intent" | "grader" | "grade" | "lent">): boolean =>
+  !l.lent && l.status === "available" && l.location === "on_floor" && l.intent !== "pc" && fairGrade(l) !== null;
 
 interface Out { cover: Cover; card: Listed }
 function coveredIn(reg: Reg): Out[] {

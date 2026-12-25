@@ -26,7 +26,7 @@ import {
   INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
-import { boxesFor, hallOf, pictureAlt } from "@/lib/data";
+import { boxesFor, hallOf, pictureAlt, lentHere } from "@/lib/data";
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull } from "@/lib/tables/hall";
@@ -166,7 +166,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, asked: next.suggestions[0]?.href === `${base}/warm-up` }) : [];
+  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), lent: user && lentHere(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, asked: next.suggestions[0]?.href === `${base}/warm-up` }) : [];
   if (next && isOrganizer) ways.push(...organizerWays(base, phase, next.floor));
   const inviting = next !== null && isOrganizer && phase !== "past" && needsVendors(next.floor.hall);
   /** The short form takes a visitor without an account through both. */

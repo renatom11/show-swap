@@ -72,6 +72,7 @@ denied("a hold, a trade, a conversation, a handover: only the two people in it",
   "app/inbox/[threadId]/actions.ts": "sendReply",
   "app/reservations/actions.ts": "updateReservation openReservationThread",
   "app/shows/[slug]/away-actions.ts": "awayAction",
+  "app/shows/[slug]/lent/actions.ts": "lentAction",
   "app/shows/[slug]/vendors/[showVendorId]/table/actions.ts": "showTableAction endTableAction tableCardAction quietAction",
   "app/trades/actions.ts": "answerTrade sendTrade",
 });

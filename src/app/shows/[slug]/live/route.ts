@@ -7,6 +7,7 @@
 //   ?of=table&at=12    a visitor at that table: has the list on the screen changed
 //   ?of=line           the numbers somebody took at busy tables, for their own phone only; &v= what it knows already
 //   ?of=table and ?of=help also say who waits in line there, in numbers: that changes often, and the page around it does not
+//   ?of=lent           two people and the cards one of them puts in the other's case: has either said something
 //   ?of=ring           a phone that wants to ring when it is locked: the key its browser asks for, and whether it is on. No show: /shows/-/live
 //   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold; &offer=: a card somebody wants to sell
 // What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, everything about a number in line, and not to a server action, because
@@ -15,7 +16,7 @@ import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser, sessionToken } from "@/lib/auth";
-import { answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, myLine, myTableLine, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, lentNews, myLine, myTableLine, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -50,6 +51,7 @@ export async function GET(request: Request, { params }: Props): Promise<Response
     try { return answer(helpOffer(user.id, show.id, readAsk(ask))); } catch (e) { return answer({ error: failure(e).message }, 422); }
   }
   if (of === "night") return answer((show && nightPulse(show.id, user.id, ask.has("room"))) || { v: "", left: 0, round: 0 });
+  if (of === "lent") return answer({ v: show ? lentNews(user.id, show.id) : "" });
   if (of === "line") return answer(show ? myLine(user.id, show, ask.get("v") ?? "") : { v: "", numbers: [] });
   if (of === "help" && show) return answer(helpingNow(user.id, show.id));
   return answer({ line: show && of === "table" ? myTableLine(user.id, show) : null, v: !show ? "" : of === "along" ? alongNews(user.id, show.id) : of === "table" ? tableNews(tablesAt(user.id, show.id), sentToMe(user.id, show)) + helpNews(user.id, show.id) + spotsWaiting(user.id, show.id).v : "" });

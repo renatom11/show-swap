@@ -9,6 +9,7 @@ import { showPhase, type Clock } from "@/lib/format";
 import type { CaseEntry, Show } from "@/lib/types";
 import { backAtTable } from "./away-end";
 import { CASE_SELECT, getCaseEntry } from "./case";
+import { asShown } from "./lent-settle";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { appSecret } from "./secrets";
 import { getShow } from "./shows";
@@ -132,7 +133,7 @@ function readCode(userId: number | null, target: StampTarget, raw: string, at: C
     ? [one]
     : (getDb()
         .prepare(`${CASE_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' AND c.intent = 'pc' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' ORDER BY sc.id`)
-        .all(show.id) as CaseEntry[]);
+        .all(show.id) as CaseEntry[]).map(asShown);
   if (code.length === STAMP_CODE_LENGTH) {
     const key = secret();
     const window = Math.floor(now / STAMP_CODE_MS);

@@ -10,6 +10,7 @@ import { sweepGuesses } from "./guess";
 import { sweepHallGaps } from "./hall-gaps";
 import { sweepHelp } from "./helping";
 import { sweepInvites } from "./invites";
+import { sweepLent } from "./lent-settle";
 import { sweepLines } from "./line";
 import { sweepRings } from "./ring-send";
 import { sweepHunts } from "./hunt-share";
@@ -29,5 +30,6 @@ export function sweepPastShows(at: Clock = new Date()): void {
   sweepCasePhotos(at);
   sweepGuesses(at);
   sweepLines(at);
+  sweepLent(at);
   sweepRings(at instanceof Date ? at.getTime() : Date.parse(at));
 }

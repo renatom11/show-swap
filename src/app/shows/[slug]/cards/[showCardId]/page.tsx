@@ -31,7 +31,7 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, walkOverview, whereLent } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase, type ShowPhase } from "@/lib/format";
@@ -78,11 +78,11 @@ function locationText({ location, booth }: CaseEntry, phase: ShowPhase, back?: s
 const acrossCard = ({ name, category, set_name, card_number, year, variant, condition, grader, grade, image_url, intent }: CaseEntry) => ({ name, category, set_name, card_number, year, variant, condition, grader, grade, image_url, intent });
 
 /** What to do about it. Never a price: that is named at the booth. */
-function intentText({ intent, booth, show_card_id }: CaseEntry, tradeable: boolean): ReactNode {
+function intentText({ intent, booth, show_card_id, lent }: CaseEntry, tradeable: boolean): ReactNode {
   const at = booth ? `at booth ${booth}` : "at the booth";
   switch (intent) {
     case "for_sale": return `Ask the vendor for their price ${at}`;
-    case "for_trade": return "The vendor wants a trade, not cash: bring something to offer";
+    case "for_trade": if (lent) return `For trade, not for cash: talk about it ${at}`; return "The vendor wants a trade, not cash: bring something to offer";
     case "sale_or_trade": return <>Ask for their price {at}, or {tradeable ? <Link href={`/trades/new?card=${show_card_id}`} prefetch={false} className="font-bold underline decoration-2 underline-offset-4">offer a trade</Link> : "offer a trade"}</>;
     case "pc": return "Not for sale, but the vendor is happy to show it";
   }
@@ -108,7 +108,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   // Check the sources after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater([entry.id, ...others.map((e) => e.id)]);
   // A card at its first show has no story to tell yet.
-  const passport = publicPassport(entry.id);
+  const passport = publicPassport(entry.id, undefined, entry.lent > 0);
   const travelled = passport && (passport.shows > 1 || passport.moves > 0) ? passport : null;
   const called = calledIds(show);
   // A card in a lot is neither held nor traded on its own: one panel says so instead.
@@ -118,14 +118,17 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const spot = gone ? null : inCasePhoto(show, entry.show_vendor_id, [entry.show_card_id]);
   const canAct = !gone && !showIsOver(show);
   const live = showPhase(show) === "live", own = user?.id === entry.vendor_id;
+  /** Shown for a collector, and that is who reads this. */
+  const yours = entry.lent && user && !own ? whereLent(user.id, entry.id) : null;
   const open = live && entry.intent !== "pc" && user?.id !== entry.vendor_id;
   const copies = open ? copiesOf(entry, user?.id ?? null) : null;
   const away = gone || entry.location === "off_site" ? undefined : breakAt(show, entry.show_vendor_id) ?? undefined;
   const askFor = canAct ? buyerPlace(entry) : "";
-  const todo = user?.id === entry.vendor_id ? { label: "Manage this card", href: "#hold" }
+  const todo = yours ? { label: "How it stands", href: yours.href }
+    : user?.id === entry.vendor_id ? { label: "Manage this card", href: "#hold" }
     : lot ? { label: "See the lot it is in", href: "#lot" }
     : entry.location === "off_site" ? { label: "Ask for it to be brought", href: "#bring" }
-    : entry.intent === "for_trade" ? { label: "Offer a trade", href: "#trade" }
+    : entry.intent === "for_trade" && !entry.lent ? { label: "Offer a trade", href: "#trade" }
     : held ? { label: "See your hold", href: "#hold" }
     : onTrail(entry) ? { label: "Go and see it", href: `/shows/${show.slug}/trail/${entry.show_card_id}` }
     : { label: entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it", href: user ? "#hold" : `/signup?next=${encodeURIComponent(`/shows/${show.slug}/cards/${entry.show_card_id}#hold`)}` };
@@ -139,7 +142,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const base = `/shows/${show.slug}`, eyes = gone ? null : eyesOnCard(user?.id ?? null, entry.show_card_id);
   // Whoever is at the table needs none of these, so they share one line.
   const other = [
-    canAct && !lot && openToTrade(entry.intent) && (entry.status === "available" || held?.status === "confirmed") && entry.location !== "off_site" && user?.id !== entry.vendor_id
+    canAct && !lot && !entry.lent && openToTrade(entry.intent) && (entry.status === "available" || held?.status === "confirmed") && entry.location !== "off_site" && user?.id !== entry.vendor_id
       && { key: "up", short: "trade up to it", href: `${base}/trade-up?card=${entry.show_card_id}`, title: "Trade up to it", note: "From your cards to this one, one trade at a time" },
     eyes && !eyes.why_not && !(eyes.mine && (eyes.mine.status === "open" || eyes.mine.answers > 0))
       && { key: "eyes", short: "have somebody look at it", href: `${base}/cards/${entry.show_card_id}/eyes`, title: "Ask for a second pair of eyes", note: "Not at the show? Somebody passing the booth can look at it for you" },
@@ -184,9 +187,10 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
               </li>
               <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Badge tone={INTENT_TONE[entry.intent]} className="text-sm!">{INTENT_LABEL[entry.intent]}</Badge>
-                {showPhase(show) !== "past" && <span>{intentText(entry, canAct && !lot && !own)}</span>}
+                {showPhase(show) !== "past" && <span>{intentText(entry, canAct && !lot && !own && !entry.lent)}</span>}
                 {fresh && !atHold && <SayLink />}
               </li>
+              {entry.lent > 0 && <li data-lent>{yours ? <>This is your card. <span className="font-normal">Visitors read “Shown for a collector”.</span></> : own ? <>This card is not yours. <Link href={`${base}/lent`} className="font-bold underline decoration-2 underline-offset-4">Whose it is</Link></> : "Shown for a collector"}</li>}
               {called.has(entry.show_card_id) && <li><CallTag className="text-base! leading-6!" /></li>}
               {entry.status === "reserved" && <li>The vendor is holding it for {held?.status === "confirmed" ? "you" : "someone"} right now.</li>}
             </ul>
@@ -197,7 +201,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           {canAct && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-act>
               <Button href={todo.href} size="lg" className="flex-1 basis-48 sm:flex-none">{todo.label}</Button>
-              {entry.location !== "off_site" && user?.id !== entry.vendor_id && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
+              {entry.location !== "off_site" && user?.id !== entry.vendor_id && !yours && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
               {askedAbove && <p className="w-full text-sm text-muted">{entry.status === "reserved" ? "They are holding it for someone else, who may not show up. " : ""}A hold takes a free account, so the vendor knows who is coming.</p>}
             </div>
           )}
@@ -241,11 +245,11 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           {!gone && entry.location !== "off_site" && <FindBooth map={getShowMap(show.id)} booth={entry.booth} slug={show.slug} />}
 
           {/* What can be done about it. */}
-          <div id="bring" className="empty:hidden">{!gone && <BringIt entry={entry} show={show} user={user} />}</div>
+          <div id="bring" className="empty:hidden">{!gone && !yours && <BringIt entry={entry} show={show} user={user} />}</div>
           <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
-          {entry.intent === "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} threads={threads} askedAbove={askedAbove} back={away?.about} say={atHold} />}</div>
-          {entry.intent !== "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
+          {entry.intent === "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions entry={entry} show={show} user={user} threads={threads} askedAbove={askedAbove} back={away?.about} say={atHold} />}</div>
+          {entry.intent !== "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           <SecondEyes eyes={eyes} />
 
           {/* What there is to know about it, and what few people need. */}
@@ -321,7 +325,7 @@ function WayFrom({ entry, from }: { entry: CaseEntry; from: number | null }) {
 
 /** The two things on this page that are the vendor's own words and picture. */
 function Reports({ entry, userId }: { entry: CaseEntry; userId: number }) {
-  const story = getStories([entry.id]).get(entry.id);
+  const story = entry.lent ? undefined : getStories([entry.id]).get(entry.id);
   return (
     <div className="flex flex-wrap items-start gap-x-6 empty:hidden">
       {entry.image_url && <Report kind="photo" id={entry.id} label="Report the photo" reported={myOpenReports(userId, "photo").has(entry.id)} />}

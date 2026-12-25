@@ -43,6 +43,7 @@ export interface Passport {
 interface Raw {
   kind: "show" | "move"; at: string; show_id: number | null; show_name: string; timezone: string; booth: string;
   from_name: string; to_name: string; from_id: number | null; to_id: number | null; people: number; vendors: number;
+  /** Whose case it was. Not kept: only for a page of a show that this row's owner may have been at with a table. */ by?: number;
 }
 type PassportCard = Pick<Card, "id" | "name" | "quantity" | "owner_id" | "created_at">;
 
@@ -53,7 +54,7 @@ function shown(card: PassportCard, at: Clock, onlyShowCard?: number): Raw[] {
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT sc.id AS sc_id, sc.status AS status, sc.updated_at AS updated_at, sc.added_at AS added_at, sv.booth AS booth, u.name AS vendor,
+      `SELECT sc.id AS sc_id, sc.status AS status, sc.updated_at AS updated_at, sc.added_at AS added_at, sv.booth AS booth, u.name AS vendor, u.id AS vendor_id,
               s.id AS show_id, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone,
               (sc.location <> 'off_site' OR EXISTS (SELECT 1 FROM pack_marks m WHERE m.show_card_id = sc.id AND m.back_day <> '')
                 OR EXISTS (SELECT 1 FROM stamps st WHERE st.card_id = sc.card_id AND st.show_id = s.id)) AS there,
@@ -62,7 +63,7 @@ function shown(card: PassportCard, at: Clock, onlyShowCard?: number): Raw[] {
        WHERE sc.card_id = ? AND sv.removed_at = '' ORDER BY s.starts_on, sc.id`,
     )
     .all(card.id) as {
-      sc_id: number; status: string; updated_at: string; added_at: string; booth: string; vendor: string; show_id: number; show_name: string;
+      sc_id: number; status: string; updated_at: string; added_at: string; booth: string; vendor: string; vendor_id: number; show_id: number; show_name: string;
       starts_on: string; ends_on: string; timezone: string; there: number; people: number;
     }[];
   const gone = rows.filter((r) => r.status === "sold" || r.status === "traded").map((r) => r.updated_at).sort()[0];
@@ -79,7 +80,7 @@ function shown(card: PassportCard, at: Clock, onlyShowCard?: number): Raw[] {
     })
     .map((r): Raw => ({
       kind: "show", at: arrived > r.starts_on ? arrived : r.starts_on, show_id: r.show_id, show_name: r.show_name, timezone: r.timezone, booth: r.booth,
-      from_name: r.vendor, to_name: "", from_id: null, to_id: null, people: r.people, vendors: -1,
+      from_name: r.vendor, to_name: "", from_id: null, to_id: null, people: r.people, vendors: -1, by: r.vendor_id,
     }));
 }
 
@@ -91,7 +92,7 @@ function lastMove(cardId: number): Raw[] {
   return getDb()
     .prepare(
       `SELECT 'move' AS kind, h.sold_at AS at, h.show_id AS show_id, h.show_name AS show_name, COALESCE(s.timezone, '') AS timezone, h.booth AS booth,
-              h.from_name AS from_name, h.to_name AS to_name, h.from_id AS from_id, h.to_id AS to_id, 0 AS people, -1 AS vendors
+              CASE WHEN h.desk_id IS NULL THEN h.from_name ELSE '' END AS from_name, h.to_name AS to_name, CASE WHEN h.desk_id IS NULL THEN h.from_id END AS from_id, h.to_id AS to_id, 0 AS people, -1 AS vendors
        FROM handovers h LEFT JOIN shows s ON s.id = h.show_id WHERE h.card_id = ? AND h.status = 'done' AND h.whole = 1`,
     )
     .all(cardId) as Raw[];
@@ -124,21 +125,23 @@ const visitors = (cardId: number) => (getDb().prepare(`SELECT COUNT(*) AS n FROM
  * For whoever looks at a card in a case. While a show is on, what changed hands there is not said yet: "bought here an hour ago" would
  * weigh on the vendor's side of the table, and in a small hall it tells who sold it. The owner reads the whole of it (getPassport).
  */
-export const publicPassport = (cardId: number, at: Clock = new Date()): Passport | null => getPassport(cardId, at, true);
+export const publicPassport = (cardId: number, at: Clock = new Date(), /** Shown for a collector: nothing here says whose it is. */ lent = false): Passport | null => getPassport(cardId, at, true, lent);
 
 /** Null for a card that is gone from ShowSwap, or an entry for several copies. Names nobody who did not ask to be named. */
-export function getPassport(cardId: number, at: Clock = new Date(), forVisitors = false): Passport | null {
+export function getPassport(cardId: number, at: Clock = new Date(), forVisitors = false, lent = false): Passport | null {
   const card = cardRow(cardId);
   if (!card || card.quantity > 1) return null;
   const db = getDb();
   const before = [...inherited(cardId), ...lastMove(cardId)];
   const raw = inOrder([...(forVisitors ? withoutLive(before, at) : before), ...shown(card, at)]);
+  if (lent) for (const r of raw) if (r.kind === "move" && r.to_id === card.owner_id) r.to_name = "";
   const ids = [...new Set(raw.flatMap((r) => [r.from_id, r.to_id]).filter((id): id is number => id !== null))];
   const named = new Map(
     (db.prepare("SELECT u.id AS id, u.name AS name FROM users u JOIN passport_names n ON n.user_id = u.id WHERE u.id IN (SELECT value FROM json_each(?))").all(JSON.stringify(ids)) as {
       id: number; name: string;
     }[]).map((u) => [u.id, u.name]),
   );
+  if (lent) named.delete(card.owner_id);
   const slugs = new Map(
     (db.prepare("SELECT id, slug FROM shows WHERE removed_at = '' AND id IN (SELECT value FROM json_each(?))").all(JSON.stringify(raw.flatMap((r) => r.show_id ?? []))) as { id: number; slug: string }[]).map((s) => [s.id, s.slug]),
   );
@@ -148,7 +151,7 @@ export function getPassport(cardId: number, at: Clock = new Date(), forVisitors 
     r.kind === "show"
       ? {
           kind: "show", at: r.at, show_name: r.show_name, slug: slugs.get(r.show_id ?? 0) ?? null, timezone: r.timezone, booth: r.booth,
-          vendor: r.from_name, people: r.people >= MIN_SEEN ? r.people : null, small: isSmall(r, vendors),
+          vendor: lent && r.by === card.owner_id ? PRIVATE_OWNER : r.from_name, people: r.people >= MIN_SEEN ? r.people : null, small: isSmall(r, vendors),
         }
       : { kind: "move", at: r.at, show_name: r.show_name, timezone: r.timezone, from: who(r.from_name, r.from_id), to: who(r.to_name, r.to_id) },
   );
@@ -176,7 +179,7 @@ export function passportLine(p: Passport): string | null {
   return stood ? `${been} and ${stood}.` : `${been}.`;
 }
 
-export interface Move { at: string; show_id: number | null; show_name: string; timezone: string; booth: string; from_name: string; to_name: string; from_id: number; to_id: number }
+export interface Move { at: string; show_id: number | null; show_name: string; timezone: string; booth: string; from_name: string; to_name: string; /** Null: out of somebody else's case. The show says at which table; whose it was is left out. */ from_id: number | null; to_id: number }
 /**
  * Write the card's whole history onto the row its new owner gets, and the move itself. A copy: what the old owner does later,
  * and whether they or the show stay on ShowSwap, no longer matters. One of several copies only takes the show it was sold at.

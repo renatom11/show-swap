@@ -10,7 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { MarketQuotes } from "@/components/MarketQuotes";
 import { rawCardWords } from "@/lib/guess/eye";
 import { myGuesses } from "../../_lib/eye";
-import { besideKind, showToSellAt, cardMarket, getCard, getPassport, getStories, isHandedOver, myMissing, noticesForCards, sawMissing } from "@/lib/data";
+import { besideKind, showToSellAt, cardMarket, getCard, getPassport, getStories, isHandedOver, myMissing, noticesForCards, sawMissing, whereLent } from "@/lib/data";
 import { plural } from "@/components/format";
 import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm } from "../_components/CardForm";
@@ -46,6 +46,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
   const notice = noticesForCards(user.id, [card.id]).get(card.id);
   if (notice) sawMissing(user.id, [notice.id]);
   const mine = myMissing(user.id, card.id);
+  const lent = whereLent(user.id, card.id);
   const market = cardMarket(card);
   const passport = getPassport(card.id);
   // Whoever holds a raw card may be about to pay for a grade.
@@ -59,6 +60,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
       <PageHeader title="Edit card" subtitle={cardTitle(card)} />
       {sp.found && <Notice tone="success" className="mb-5">Good to hear. The notice is over, and everybody who was told knows. If the card is in a case, check where it says the card is.</Notice>}
       {notice && <MissingNote notice={notice} className="mb-5" />}
+      {lent && <Notice className="mb-5">{lent.words} <Link href={lent.href} className="font-bold underline underline-offset-4">How it stands</Link>. Until it is back you can only change your note, its value, its photo and whether it is for sale.</Notice>}
       {mine && mine.status !== "removed" && (
         <Notice className="mb-5">{mine.status === "paused" ? "Your missing notice about this slab is paused." : "You put up a notice that this slab is missing."} <Link href={`/cards/${card.id}/missing`} className="font-bold underline underline-offset-4">Open the notice</Link></Notice>
       )}

@@ -145,7 +145,7 @@ function carried(userId: number, showId: number): Carried[] {
     reg
       ? db.prepare(
           `SELECT ${MATCH_COLUMNS} FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-           WHERE sc.show_vendor_id = ? AND sc.status = 'available' AND sc.location <> 'off_site' AND c.intent <> 'pc' ORDER BY c.id`,
+           WHERE sc.show_vendor_id = ? AND sc.lent = 0 AND sc.status = 'available' AND sc.location <> 'off_site' AND c.intent <> 'pc' ORDER BY c.id`,
         ).all(reg.id)
       // What they said they would trade first: a long collection is cut off at the end.
       : db.prepare(

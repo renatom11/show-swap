@@ -168,7 +168,8 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
   const { show, reg } = registration(userId, showId);
   const phase = showPhase(show, at);
   const today = showToday(show.timezone, at);
-  const all = getCase(reg.id);
+  // Somebody else's cards are not packed into the vendor's boxes: they go back to whose they are (./lent.ts).
+  const all = getCase(reg.id).filter((e) => !e.lent);
   const holds = openHolds(reg.id);
   const lots = lotTags(all.map((e) => e.show_card_id));
   const visitors = phase === "past" ? new Map<number, BringVisitor[]>() : bringVisitors(reg.id, today);
@@ -233,7 +234,7 @@ function sellable(userId: number, cardIds: readonly number[]): Card[] {
         .prepare(
           `SELECT c.* FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.id IN (${placeholders(part.length)})
            AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status IN ('sold','traded')))
-           AND NOT ${HANDED("c")}`,
+           AND NOT EXISTS (SELECT 1 FROM lent_cards l WHERE l.card_id = c.id AND l.state = 'in') AND NOT ${HANDED("c")}`,
         )
         .all(userId, ...part) as Card[],
   );
@@ -281,8 +282,8 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
   const today = showToday(show.timezone, at);
   const done = (outcome: PackResult["outcome"], message = ""): PackResult => ({ cardId: tick.cardId, outcome, message });
   const find = () =>
-    db.prepare("SELECT id, location, status FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(showVendorId, tick.cardId) as
-      | { id: number; location: CardLocation; status: ShowCardStatus }
+    db.prepare("SELECT id, location, status, lent FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(showVendorId, tick.cardId) as
+      | { id: number; location: CardLocation; status: ShowCardStatus; lent: number }
       | undefined;
   const packing = tick.do === "floor" || tick.do === "behind" || tick.do === "home" || tick.do === "undo";
   if (packing && phase === "past") throw new ValidationError("This show has ended");
@@ -297,6 +298,7 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
     if (r.skippedSold) throw new ValidationError("You already sold or traded that card at another show");
     sc = find()!;
   }
+  if (sc.lent) throw new NotAllowedError("That card is not yours. Give it back to whose it is");
   const m = db.prepare("SELECT * FROM pack_marks WHERE show_card_id = ?").get(sc.id) as Mark | undefined;
   const tapped = new Date(Date.now() - Math.min(Math.max(tick.ageMs, 0), MAX_AGE_MS)).toISOString();
   if (m && (m.device === tick.device ? m.device_clock > tick.clock : m.marked_at > tapped)) return done("stale", "Changed on another device since. That later tick stands.");

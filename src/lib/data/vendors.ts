@@ -4,6 +4,7 @@ import { getCase } from "./case";
 import { leavingPhotos } from "./case-photo";
 import { NotAllowedError, NotFoundError } from "./errors";
 import { leavingCase, leavingTables } from "./leaving";
+import { assertNoneLent } from "./lent-settle";
 import { leavingLine } from "./line";
 import { settleLoopsOf } from "./loop-settle";
 import { getShow } from "./shows";
@@ -54,10 +55,11 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
   return getDb().prepare("SELECT * FROM show_vendors WHERE id = ?").get(showVendorId) as ShowVendor;
 }
 
-/** Withdraw from a show: deletes your registration, your case for that show and its reservations. No-op if not registered. */
+/** Withdraw from a show: deletes your registration, your case for that show and its reservations. No-op if not registered. Not while somebody else's card is on record there. */
 export function leaveShow(userId: number, showId: number): void {
   tx(() => {
     const reg = getRegistration(userId, showId);
+    if (reg) assertNoneLent(reg.id);
     if (reg) leavingCase((getDb().prepare("SELECT id FROM show_cards WHERE show_vendor_id = ?").all(reg.id) as { id: number }[]).map((r) => r.id), true);
     if (reg) leavingPhotos(reg.id);
     if (reg) leavingLine(reg.id);

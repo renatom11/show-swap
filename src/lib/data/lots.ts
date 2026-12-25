@@ -101,7 +101,8 @@ function lottable(userId: number, showId: number, showCardIds: readonly number[]
   const elsewhere = unavailableCollectionCards(entries.map((e) => e.id));
   const promised = promisedCards(ids);
   for (const e of entries) {
-    const why = tags.has(e.show_card_id) ? lotReason(tags.get(e.show_card_id)!)
+    const why = e.lent ? "is not your card, so it cannot go in a lot"
+      : tags.has(e.show_card_id) ? lotReason(tags.get(e.show_card_id)!)
       : e.status === "sold" || e.status === "traded" ? `has been ${e.status}`
       : e.status === "reserved" ? "is on hold. Release it first"
       : e.location === "off_site" ? "is not at the show. Mark it as here first"

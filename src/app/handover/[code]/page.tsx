@@ -35,7 +35,7 @@ export default async function TakeCardPage({ params }: Props) {
   if (r.state === "yours") redirect(`/cards/${r.card_id}/arrived`);
   const { entry, from } = r.offer;
   const next = `?next=${encodeURIComponent(`${ROUTES.handover}/${r.offer.code}`)}`;
-  const passport = publicPassport(entry.id);
+  const passport = publicPassport(entry.id, undefined, entry.lent > 0);
   const notice = noticesForCards(user?.id ?? 0, [entry.id]).get(entry.id);
   if (notice && user) sawMissing(user.id, [notice.id]);
   return (

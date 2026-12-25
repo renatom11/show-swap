@@ -14,6 +14,7 @@ import { setLocation } from "./case";
 import { deskOwners } from "./desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isHandedOver } from "./handed";
+import { lentMissing } from "./lent-settle";
 import { getOrCreateThread, sendMessage } from "./messages";
 import { LET_GO, endMissing, holds, knowsOf, missingById, missingShown, othersWith, slabName, type MissingRow, type MissingStatus } from "./missing-settle";
 import { notify, rowKey } from "./notifications";
@@ -155,7 +156,8 @@ export function startMissing(userId: number, cardId: number, input: MissingInput
     const out = db
       .prepare(`SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE sc.card_id = ? AND sc.location <> 'off_site' AND s.ends_on >= ${t.sql}`)
       .all(c.id, ...t.params) as { id: number }[];
-    for (const e of out) setLocation(userId, e.id, "off_site");
+    const elsewhere = lentMissing(out.map((e) => e.id));
+    for (const e of out) if (!elsewhere.has(e.id)) setLocation(userId, e.id, "off_site");
     return id;
   });
   const row = missingById(id)!;

@@ -55,6 +55,8 @@ export interface ShowVendor {
 }
 export interface ShowCard {
   id: number; show_vendor_id: number; card_id: number; location: CardLocation; status: ShowCardStatus; updated_at: string;
+  /** Not 0: somebody else’s card, by its record in lent_cards (src/lib/data/lent.ts). */
+  lent: number;
 }
 export interface Reservation {
   id: number; show_card_id: number; requester_id: number; note: string; eta: string;
@@ -72,6 +74,8 @@ export interface Message { id: number; thread_id: number; sender_id: number; bod
 export interface CaseEntry extends Card {
   show_card_id: number; show_id: number; show_vendor_id: number;
   location: CardLocation; status: ShowCardStatus;
+  /** Not 0: shown for a collector. Then owner_id is the vendor's too, and what is only the owner's is left out (asShown in src/lib/data/lent-settle.ts). */
+  lent: number;
   vendor_id: number; vendor_name: string; booth: string;
 }
 

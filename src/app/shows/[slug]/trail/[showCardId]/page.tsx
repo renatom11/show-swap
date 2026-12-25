@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, showCardId } = await params;
   const found = load(slug, showCardId);
   if (!found) return { title: "Card not found" };
-  const story = getStories([found.entry.id]).get(found.entry.id);
+  const story = found.entry.lent ? undefined : getStories([found.entry.id]).get(found.entry.id);
   return { title: `${cardTitle(found.entry)} just to see`, description: story ? `“${story}” ${found.entry.vendor_name}, at ${found.show.name}.` : `From the collection of ${found.entry.vendor_name}, at ${found.show.name}. Not for sale: go and see it.` };
 }
 

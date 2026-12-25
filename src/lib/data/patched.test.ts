@@ -15,6 +15,7 @@ import { cameLaterIn, cardsIn, howIn, listedAt, openCases } from "./sheets";
 import { comingTo } from "./set-room";
 import { ownedInSets, setNames } from "./sets";
 import { searchShow } from "./case";
+import { gotLent, lendCards, offerLent, openLent, returnLent } from "./lent";
 import { freshDb, imported, makeUser } from "./testkit";
 
 beforeEach(() => freshDb());
@@ -41,13 +42,13 @@ describe("what is kept about a hall", () => {
       sets: [ownedInSets([...vendors, ...fans].map((p) => p.id), [JUNGLE]), setNames([{ id: 1, key: JUNGLE, have: new Map(), total: null } as never])],
     });
     const plain = (x: unknown) => JSON.parse(JSON.stringify(x)) as unknown;
-    let compared = 0;
+    let compared = 0, lent = 0;
     const worked = new Set<number>();
     for (let i = 0; i < 260; i++) {
       const k = dice(3), v = vendors[k], fan = one(fans), show = one(shows), cards = ids("SELECT id FROM cards WHERE owner_id = ?", v.id);
       const mine = ids("SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ?", v.id), asked = (status: string) => ids(`SELECT r.id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND r.status = '${status}'`, v.id);
       const deals = (status: string) => ids(`SELECT id FROM trades WHERE vendor_id = ? AND status = '${status}'`, v.id);
-      const what = dice(27);
+      const what = dice(31);
       try {
         if (what < 2 || !cards.length) createCard(v.id, { name: one(names), category: "Pokemon", set_name: "Jungle", card_number: `${1 + dice(60)}/64`, quantity: 1 + dice(2), intent: "sale_or_trade" });
         else if (what === 2) saveQuick(v.id, show, [{ key: `q-${i}abcd`, text: `${one(names)} Jungle PSA ${1 + dice(9)}` }]);
@@ -70,6 +71,19 @@ describe("what is kept about a hall", () => {
         else if (what === 23) { if (dice(3)) completeTrade(v.id, one(deals("accepted"))); else cancelTrade(v.id, one(deals("accepted"))); }
         else if (what === 24) updateRegistration(v.id, one(ids("SELECT id FROM show_vendors WHERE user_id = ?", v.id)), { booth: `B${i}` });
         else if (what === 25) { if (getRegistration(v.id, show) && dice(2)) leaveShow(v.id, show); else registerForShow(v.id, show, `C${i}`); applyListToCase(v.id, show, cards.slice(0, 5).map((id) => ({ card_id: id })) as never); }
+        // Somebody else's card in this case: put there, asked for, given back by one of the two or by both.
+        else if (what === 27 || what === 28) {
+          const from = dice(2) ? fan : one(vendors);
+          if (from === fan && dice(2)) createCard(fan.id, { name: one(names), category: "Pokemon", grader: "PSA", grade: "9", cert_number: `${7000 + i}`, quantity: 1 + dice(2), intent: "sale_or_trade" });
+          offerLent(from.id, show, [one(ids("SELECT id FROM cards WHERE owner_id = ?", from.id))]);
+          const o = db.prepare("SELECT id, code, cards FROM lent_offers WHERE owner_id = ?").get(from.id) as { id: number; code: string; cards: string };
+          openLent(v.id, show, o.code); gotLent(v.id, o.id, JSON.parse(o.cards) as number[]);
+          lendCards(from.id, o.id, (db.prepare("SELECT v FROM lent_offers WHERE id = ?").get(o.id) as { v: number }).v);
+          lent++;
+        } else if (what === 29) {
+          const r = db.prepare("SELECT id, owner_id FROM lent_cards WHERE vendor_id = ? AND state = 'in' ORDER BY id LIMIT 1").get(v.id) as { id: number; owner_id: number };
+          if (dice(2)) returnLent(r.owner_id, r.id, true); else { returnLent(v.id, r.id, true); if (dice(2)) returnLent(r.owner_id, r.id, true); }
+        } else if (what === 30) { const c = one(ids("SELECT card_id AS id FROM lent_cards WHERE state = 'in'")); const by = (db.prepare("SELECT owner_id AS id FROM cards WHERE id = ?").get(c) as { id: number }).id; updateCard(by, c, dice(2) ? { intent: one(["pc", "for_sale"] as const) } : { market_cents: 100 * i }); }
         else if (dice(4) === 0) { deleteAccount(v.id, "password12"); vendors[k] = vendor(); }
         worked.add(what);
       } catch { /* most of them are not allowed at some moment, and what was half written is taken back */ }
@@ -82,6 +96,7 @@ describe("what is kept about a hall", () => {
       compared++;
     }
     expect(compared).toBeGreaterThan(20);
+    expect(lent, "cards that went into somebody else's case").toBeGreaterThan(2);
     expect(worked.size, "kinds of change that went through").toBeGreaterThan(18);
   }, 120_000);
 });

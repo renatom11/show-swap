@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  askLent, gotLent, lendCards, notMine, offerLent, openLent, returnLent,
   helpAct, helpDesk, joinHelp, myHelp, openHelp, answerSplit, getLotPage, holdLot, makeLot, seekSplit,
   acceptTrade, addCardsToCase, confirmReservation, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
   saveImport, showTable, stampCode, stampWithCode, todayIso, tradesWaitingAt,
@@ -49,6 +50,28 @@ describe("what needs a vendor now", () => {
       `/my-shows/${show.slug}/table`, "/reservations?tab=requests", `/my-shows/${show.slug}/pack`, `/my-shows/${show.slug}/asks`, `/shows/${show.slug}/loops`,
       `/my-shows/${show.slug}/stamp`, `/my-shows/${show.slug}/sign`, `/shows/${show.slug}/vendors/${getRegistration(vendor.id, show.id)!.id}`,
     ]));
+  });
+
+  it("says that a card is not theirs when somebody wants it back, and for all of them before the doors close", () => {
+    const [mew] = saveImport(casey.id, "generic", [imported({ name: "Mew", grader: "PSA", grade: "9", cert_number: "55501234" })]).cardIds, at = () => { const others = notMine(vendor.id, show.id); return caseTop(vendor.id, show, getRegistration(vendor.id, show.id)!, { offMap: false }, null, others); };
+    offerLent(casey.id, show.id, [mew]);
+    const code = () => getDb().prepare("SELECT id, code, v FROM lent_offers").get() as { id: number; code: string; v: number };
+    openLent(vendor.id, show.id, code().code);
+    expect(at().now).toMatchObject([{ key: "bringing", person: true, href: `/shows/${show.slug}/lent` }]);
+    gotLent(vendor.id, code().id, [mew]);
+    expect(at().now).toEqual([]);
+    lendCards(casey.id, code().id, code().v);
+    expect(at().now).toEqual([]);
+    expect(at().tools.find((t) => t.title === "Cards of others")).toMatchObject({ note: "1 card here is not yours", rest: true });
+    const { id } = getDb().prepare("SELECT id FROM lent_cards").get() as { id: number };
+    askLent(casey.id, id);
+    expect(at().now.map((n) => n.text)).toEqual([expect.stringMatching(/^Casey would like Mew.* back$/)]);
+    returnLent(casey.id, id, true);
+    expect(at().now.map((n) => n.text)).toEqual([expect.stringMatching(/^Casey says that Mew.* is back with them\. Is it\?$/)]);
+    returnLent(casey.id, id, false);
+    getDb().prepare("UPDATE lent_cards SET asked_at = ''").run();
+    const over = { ...show, starts_on: day(-3), ends_on: day(-1) };
+    expect(caseTop(vendor.id, over, getRegistration(vendor.id, show.id)!, { offMap: false }, null, notMine(vendor.id, show.id)).now).toContainEqual({ key: "lent", href: `/shows/${show.slug}/lent`, text: "1 card here is not yours: Casey" });
   });
 
   it("keeps the four tools of the moment in sight on a phone", () => {

@@ -10,6 +10,7 @@ import { noteDeleted } from "./case-out";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
 import { INTENTS, SOURCES, assertOneOf, cardIndexer, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
+import { assertNotLent, lentIntent, lentLocked } from "./lent-settle";
 import { assertActive } from "./standing";
 import { dropPhotos } from "./taken-photos";
 
@@ -158,11 +159,15 @@ export function createCard(userId: number, input: CardInput): Card {
   return getCard(id)!;
 }
 
+/** What a vendor has said yes to when the card is in their case (./lent.ts), and how many there are. */
+const ON_THE_CARD = ["name", "category", "set_name", "card_number", "year", "variant", "condition", "grader", "grade", "cert_number", "quantity"] as const;
 /** Owner only. Only the keys present in `patch` change. */
 export function updateCard(userId: number, cardId: number, patch: Partial<CardInput>): Card {
   assertActive(userId);
   const before = getMyCard(userId, cardId);
   if (isHandedOver(cardId)) throw new ValidationError(HANDED_MESSAGE);
+  if (ON_THE_CARD.some((f) => patch[f] !== undefined && String(patch[f] ?? "").trim() !== String(before[f] ?? ""))) assertNotLent(userId, [cardId]);
+  if (patch.intent !== undefined) lentIntent(userId, [cardId], patch.intent);
   const sets: string[] = [];
   const params: (string | number | null)[] = [];
   for (const f of TEXT_FIELDS) {
@@ -194,6 +199,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
 /** Owner only. Also removes the card from lists, cases and (by cascade) its reservations. */
 export function deleteCard(userId: number, cardId: number): void {
   getMyCard(userId, cardId);
+  assertNotLent(userId, [cardId]);
   tx(() => {
     leavingCollection([cardId]);
     noteDeleted([cardId]);
@@ -206,6 +212,7 @@ export function deleteCard(userId: number, cardId: number): void {
 export function bulkDeleteCards(userId: number, cardIds: readonly number[]): number {
   const ids = assertOwnsCards(userId, cardIds);
   if (!ids.length) return 0;
+  assertNotLent(userId, ids);
   const db = getDb();
   const n = tx(() => {
     leavingCollection(ids);
@@ -227,16 +234,17 @@ export function bulkSetIntent(userId: number, cardIds: readonly number[], intent
   if (!ids.length) return 0;
   const db = getDb();
   const now = nowIso();
-  const n = tx(() =>
-    chunks(ids).reduce(
+  const n = tx(() => {
+    lentIntent(userId, ids, intent);
+    return chunks(ids).reduce(
       (n, part) =>
         n +
         db
           .prepare(`UPDATE cards SET intent = ?, updated_at = ? WHERE owner_id = ? AND id IN (${placeholders(part.length)})`)
           .run(intent, now, userId, ...part).changes,
       0,
-    ),
-  );
+    );
+  });
   settleLoopsOf(userId);
   return n;
 }
@@ -312,7 +320,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
   return tx(() => {
     const index = cardIndexer();
     const owned = rowsByKey(userId, source);
-    const gone = handedKeys(userId, source);
+    const gone = handedKeys(userId, source), lent = lentLocked(userId);
     let created = 0;
     let updated = 0;
     const cardIds: number[] = [];
@@ -354,6 +362,11 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       let id: number;
       if (existing && !existing.handed) {
         id = existing.id;
+        // In somebody else's case: what both said yes to stays as it was. The next import brings it up to date.
+        if (lent.has(id)) {
+          if (!seen.has(id)) { seen.add(id); cardIds.push(id); }
+          continue;
+        }
         update.run({ ...row, id, now: nowIso(), unpriced: c.unpriced ? 1 : 0 }); // the statement has no notes or intent: those stay as set
         if ((row.cert_number && row.cert_number !== existing.cert_number) || (row.grader && row.grader !== existing.grader)) relabelled.push(id);
         // Usually only the value changed. Fields the file leaves empty kept their old text, so the row is read again.

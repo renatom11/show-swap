@@ -136,7 +136,7 @@ function OwnerActions({ entry, show, user }: { entry: CaseEntry; show: Show; use
   const reservations = listForVendor(user.id, { showId: show.id }).filter((r) => r.show_card_id === entry.show_card_id);
   return (
     <section className="space-y-4">
-      <Panel title="This is your card">
+      <Panel title={entry.lent ? "This card is in your case" : "This is your card"}>
         <p className="mb-4 text-muted">Change where it is, or mark it sold or traded, from your case.</p>
         <Button href={`/my-shows/${show.slug}`} block>Manage it in your case</Button>
       </Panel>

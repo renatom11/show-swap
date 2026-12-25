@@ -8,7 +8,7 @@ import { StoryForm } from "./StoryForm";
 /** On a personal collection card's page: its owner's story, how many people have been to see it, and the way to its exhibit. */
 export function OnTrail({ entry, show, userId }: { entry: CaseEntry; show: Show; userId?: number }) {
   if (entry.intent !== "pc" || entry.status === "sold" || entry.status === "traded") return null;
-  const story = getStories([entry.id]).get(entry.id) ?? "";
+  const story = entry.lent ? "" : getStories([entry.id]).get(entry.id) ?? "";
   const seen = seenLine(seenCounts([entry.id], show.id).get(entry.id) ?? { total: 0, here: 0 });
   const mine = userId === entry.vendor_id;
   const hung = onTrail(entry);

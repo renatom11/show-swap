@@ -83,7 +83,7 @@ function callable(show: Show, showVendorId: number, at: Clock): Set<number> {
   const rows = getDb()
     .prepare(
       `SELECT sc.id AS id FROM show_cards sc JOIN cards c ON c.id = sc.card_id
-       WHERE sc.show_vendor_id = ? AND sc.location <> 'off_site' AND c.intent <> 'pc' AND NOT ${SPOKEN_FOR}
+       WHERE sc.show_vendor_id = ? AND sc.lent = 0 AND sc.location <> 'off_site' AND c.intent <> 'pc' AND NOT ${SPOKEN_FOR}
          AND NOT EXISTS (SELECT 1 FROM pack_marks m WHERE m.show_card_id = sc.id AND m.back_day = ?)`,
     )
     .all(showVendorId, showToday(show.timezone, at)) as { id: number }[];

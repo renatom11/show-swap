@@ -39,9 +39,9 @@ export function changeBoxes(userId: number, ops: readonly BoxOp[]): BoxPlan {
   });
 }
 
-/** Every card of a case, as far as it matters for where it lies. */
+/** Every card of a case, as far as it matters for where it lies. Not somebody else's (./lent): those are in no box of the vendor's. */
 export function boxCards(showVendorId: number): BoxCard[] {
-  const rows = getCase(showVendorId).sort((a, b) => a.show_card_id - b.show_card_id).map(({ show_card_id, id, name, category, set_name, card_number, year, grader, grade, quantity, location, status }) =>
+  const rows = getCase(showVendorId).filter((e) => !e.lent).sort((a, b) => a.show_card_id - b.show_card_id).map(({ show_card_id, id, name, category, set_name, card_number, year, grader, grade, quantity, location, status }) =>
     ({ show_card_id, card_id: id, name, category, set_name, card_number, year, grader, grade, quantity, location, status }));
   const lots = lotTags(rows.map((r) => r.show_card_id)), values = caseValues(showVendorId, rows);
   return rows.map((r) => ({ ...r, cents: values[r.card_id]?.cents ?? null, lot: lots.has(r.show_card_id) }));

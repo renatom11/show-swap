@@ -96,7 +96,7 @@ function loadPool(show: Show, viewer: number, at?: Clock): Pool {
   const fromCases = kept(
     `SELECT ${CARD_COLUMNS}, sc.id AS show_card_id
      FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-     WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND sc.location <> 'off_site' AND c.intent IN ('for_trade','sale_or_trade')
+     WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND sc.lent = 0 AND sc.location <> 'off_site' AND c.intent IN ('for_trade','sale_or_trade')
        AND NOT (${HELD_ELSEWHERE}) AND NOT ${IN_LOT} ORDER BY c.id`,
     show.id, holdsToday(at),
   ) as LoopCard[];

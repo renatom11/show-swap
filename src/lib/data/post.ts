@@ -42,7 +42,7 @@ function showable(showVendorId: number): Row[] {
       `SELECT ${DEMAND_COLUMNS}, sc.id AS id, c.year AS year, c.category AS category, c.intent AS intent, sc.location AS location,
          EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'pending') AS asked
        FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id ${DEMAND_JOINS}
-       WHERE sc.show_vendor_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND sc.location <> 'off_site' AND NOT ${IN_LOT}
+       WHERE sc.show_vendor_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND sc.lent = 0 AND sc.location <> 'off_site' AND NOT ${IN_LOT}
          AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed')
          AND NOT EXISTS (SELECT 1 FROM missing_slabs m WHERE m.card_id = c.id AND m.status IN ('open','paused'))
        ORDER BY sc.id`,

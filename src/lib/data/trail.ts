@@ -8,6 +8,7 @@ import type { Clock } from "@/lib/format";
 import type { CaseEntry } from "@/lib/types";
 import { getMyCard } from "./cards";
 import { CASE_SELECT } from "./case";
+import { asShown } from "./lent-settle";
 import { ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { seenCounts, stampedCardIds, type SeenCount } from "./stamps";
@@ -29,7 +30,8 @@ export interface Exhibit extends CaseEntry {
 }
 
 /** Personal collection, still the owner's, and in the room. Aliases as in CASE_SELECT. */
-const ON_TRAIL = "c.intent = 'pc' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site'";
+/** Not a card shown for a collector: the vendor has no stamp and no story for it. */
+const ON_TRAIL = "c.intent = 'pc' AND sc.lent = 0 AND sc.status IN ('available','reserved') AND sc.location <> 'off_site'";
 
 /** Vendors in the order a visitor coming in at the entrance passes them; by booth number without a map. The same for everyone. */
 function hangingOrder(showId: number, vendors: readonly { id: number; booth: string }[]): number[] {
@@ -45,7 +47,7 @@ function hangingOrder(showId: number, vendors: readonly { id: number; booth: str
 
 /** Every exhibit at a show, in trail order (public). At one booth the oldest card comes first. */
 export function getTrail(showId: number): Exhibit[] {
-  const entries = getDb().prepare(`${CASE_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' AND ${ON_TRAIL} ORDER BY sc.id`).all(showId) as CaseEntry[];
+  const entries = (getDb().prepare(`${CASE_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' AND ${ON_TRAIL} ORDER BY sc.id`).all(showId) as CaseEntry[]).map(asShown);
   if (!entries.length) return [];
   const vendors = [...new Map(entries.map((e) => [e.show_vendor_id, { id: e.show_vendor_id, booth: e.booth }])).values()];
   const place = new Map(hangingOrder(showId, vendors).map((id, i) => [id, i]));
@@ -57,7 +59,7 @@ export function getTrail(showId: number): Exhibit[] {
   const ids = entries.map((e) => e.id);
   const stories = getStories(ids);
   const seen = seenCounts(ids, showId);
-  return entries.map((e, i) => ({ ...e, number: i + 1, story: stories.get(e.id) ?? "", seen: seen.get(e.id) ?? { total: 0, here: 0 } }));
+  return entries.map((e, i) => ({ ...e, number: i + 1, story: e.lent ? "" : stories.get(e.id) ?? "", seen: seen.get(e.id) ?? { total: 0, here: 0 } }));
 }
 
 /** For the one line on the show page. */
@@ -65,23 +67,23 @@ export function countTrail(showId: number): number {
   return listedAt(showId).reduce((n, l) => n + Number(onTrail(l)), 0);
 }
 
-export function onTrail(e: Pick<CaseEntry, "intent" | "status" | "location">): boolean {
+export function onTrail(e: Pick<CaseEntry, "intent" | "status" | "location" | "lent">): boolean {
   return e.intent === "pc" && (e.status === "available" || e.status === "reserved") && e.location !== "off_site";
 }
 
 /** Personal collection cards vendors have listed but left at home: worth a "Bring it" (public). */
 export function trailAtHome(showId: number): CaseEntry[] {
-  return getDb()
+  return (getDb()
     .prepare(
       `${CASE_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' AND c.intent = 'pc' AND sc.status IN ('available','reserved') AND sc.location = 'off_site'
        ORDER BY c.name COLLATE NOCASE, sc.id LIMIT 60`,
     )
-    .all(showId) as CaseEntry[];
+    .all(showId) as CaseEntry[]).map(asShown);
 }
 
 // ---------------------------------------------------------------- the owner's words
 
-/** Card id -> story, for the cards that have one (public). */
+/** Card id -> story, for the cards that have one (public, but not of a card shown for a collector: it says whose it is). */
 export function getStories(cardIds: readonly number[]): Map<number, string> {
   const out = new Map<number, string>();
   for (const ids of chunks(cleanIds(cardIds))) {
@@ -134,7 +136,7 @@ export interface TrailPiece extends CaseEntry { story: string; seen: SeenCount }
 /** The vendor's own personal collection cards in their case for a show: those in the room first, most visited first. */
 export function myTrailPieces(userId: number, showId: number): TrailPiece[] {
   const reg = getDb().prepare("SELECT id FROM show_vendors WHERE show_id = ? AND user_id = ?").get(showId, userId) as { id: number } | undefined;
-  const own = reg ? listedIn(reg.id, userId).filter((l) => l.intent === "pc" && isThere(l)) : [];
+  const own = reg ? listedIn(reg.id, userId).filter((l) => l.intent === "pc" && !l.lent && isThere(l)) : [];
   const entries = own.length === 0 ? [] : getDb()
     .prepare(`${CASE_SELECT} WHERE sc.id IN (SELECT value FROM json_each(?)) ORDER BY sc.location = 'off_site', c.name COLLATE NOCASE, sc.id`)
     .all(JSON.stringify(own.map((l) => l.id))) as CaseEntry[];

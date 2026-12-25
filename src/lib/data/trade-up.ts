@@ -146,7 +146,7 @@ export class Hall {
     if (l.status === "sold" || l.status === "traded") return `has been ${l.status}`;
     if (l.status === "reserved" && !this.held.has(l.id)) return "is held for somebody else right now";
     if (l.location === "off_site") return "is not at the show";
-    if (!openToTrade(l.intent)) return "is not open to a trade";
+    if (!openToTrade(l.intent) || l.lent) return "is not open to a trade";
     if (this.lots.has(l.id)) return "goes together with other cards";
     return null;
   }

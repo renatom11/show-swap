@@ -107,6 +107,10 @@ export {
   type AlongEntry, type AlongNote, type AlongView, type CarriedList, type SentCard, type SentList,
 } from "./along";
 export {
+  LENT_CODE_OFF, MAX_LENT, askLent, dropLent, gotLent, lendCards, lentHere, lentNews, lentOptions, lentPage, lentThread, lentWaiting, notMine, offerLent, openLent, returnLent, whereLent,
+  type LentCard, type LentOffer, type LentOption, type LentPage, type NotMine,
+} from "./lent";
+export {
   HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, MAX_HELPERS, answerHelp, behindTables, helpingNow, helpAct, helpDesk, helpGive, helpNews, helpOffer, helpingAt, helpsAt, helpingNews, isOwnHelpCode, joinHelp, myHelp, openHelp, peekHelp, stopHelp,
   type HelpAsked, type HelpCard, type HelpDesk, type HelpHold, type HelpLine, type HelpOffer, type HelpQuestion, type MyHelp,
 } from "./helping";

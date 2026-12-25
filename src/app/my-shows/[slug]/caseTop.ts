@@ -4,11 +4,11 @@
 //   - it needs an answer or a hand from the vendor right now  -> one now.push(...) in caseTop(), at its place in the order
 //   - it is a place to go                                     -> one tools.push(...), in the group of what people want to do
 // Nothing else goes above the cards: a vendor opens this page fifty times a day to get to a card.
-import { AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PictureIcon, PostIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
+import { AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PeopleIcon, PictureIcon, PostIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
 import { plural } from "@/components/format";
 import type { Way } from "@/components/WayList";
 import {
-  type MyHelp, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
+  type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
   vendorAsks,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
@@ -16,6 +16,7 @@ import { FEW_OUT } from "./scan/out";
 import { endsAt } from "@/components/table/time";
 import { spanText } from "@/lib/hours";
 import { ASKS } from "@/lib/helping/words";
+import { notYours } from "@/lib/lent/words";
 import type { Show } from "@/lib/types";
 
 /** One line, one tap. Listed only while there is something to do. */
@@ -44,8 +45,12 @@ const POST_DAYS = 3;
 const rank = (order: string[], title: string) => (order.includes(title) ? order.indexOf(title) : order.length);
 const and = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
+/** This long before the doors close for good, the cards of others are said at the top. */
+const CLOSING_MIN = 90;
+const whoseAll = (list: readonly NotMine[]) => and([...new Set(list.map((o) => o.owner))].slice(0, 3));
+
 /** `tables` is the version of the list of people at the table, for the watcher that refreshes the page (null: not watched). */
-export function caseTop(userId: number, show: Show, reg: { id: number; booth: string }, opts: { offMap: boolean }, help: MyHelp | null = null): { now: NowItem[]; tools: Tool[]; tables: string | null } {
+export function caseTop(userId: number, show: Show, reg: { id: number; booth: string; removed_at?: string }, opts: { offMap: boolean }, help: MyHelp | null = null, others: readonly NotMine[] = []): { now: NowItem[]; tools: Tool[]; tables: string | null } {
   const phase = showPhase(show);
   const base = `/my-shows/${show.slug}`;
   const at = phase === "past" ? [] : tablesAt(userId, show.id);
@@ -75,6 +80,13 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     const [{ who, title, ask }] = asked;
     now.push({ key: "help", count: asked.length, person: true, href: `/shows/${show.slug}/help?mine=1`, text: `${who} asks from your table, about ${title}: ${ASKS[ask].ask}` });
   }
+  // Somebody stands there with their cards. And at the end of the day: whatever is not the vendor's own goes back.
+  const bringing = phase === "past" || reg.removed_at ? 0 : lentWaiting(reg.id), theirs = others.filter((o) => !o.gone), said = theirs.filter((o) => o.says === "back"), wanted = theirs.filter((o) => o.says === "asked");
+  const lent = `/shows/${show.slug}/lent`, hours = doorsNow(show), closing = phase === "past" || (hours !== null && hours.day === show.ends_on && (hours.state === "closed" || (hours.left !== null && hours.left <= CLOSING_MIN)));
+  if (bringing) now.push({ key: "bringing", count: bringing, person: true, href: lent, text: "Somebody has cards for your case. Tick the ones you have in your hand" });
+  if (said.length) now.push({ key: "lent-back", count: said.length, href: lent, text: said.length === 1 ? `${said[0].owner} says that ${said[0].title} is back with them. Is it?` : "Cards that went back, as their owners say. Did they?" });
+  else if (wanted.length) now.push({ key: "lent-asked", count: wanted.length, href: lent, text: wanted.length === 1 ? `${wanted[0].owner} would like ${wanted[0].title} back` : "People would like their cards back" });
+  else if (closing && theirs.length) now.push({ key: "lent", href: lent, text: `${notYours(theirs.length)}: ${whoseAll(theirs)}` });
   if (spots.n) now.push({ key: "photo", count: spots.n, href: `${base}/photo`, text: spots.n === 1 ? "Somebody asks what a card in the photo of your case is" : "People ask what cards in the photo of your case are" });
   const coming = stillExpected(sent);
   if (coming.length) {
@@ -143,8 +155,9 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   if (phase !== "past") tools.push({ group: "table", title: "Your boxes", note: "Which row a card is in, and boxes nobody lists", href: `${base}/boxes`, icon: BinderIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Lay out my case", note: "What goes under the glass, and where", href: `${base}/glass`, icon: TableIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Photo of your case", note: "Visitors tap a card in it", href: `${base}/photo`, icon: PictureIcon });
+  if (phase !== "past" || others.length) tools.push({ group: "table", title: "Cards of others", note: theirs.length ? notYours(theirs.length) : "Somebody asks if you put theirs in your case", href: lent, icon: PeopleIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Guess the grade", note: "Cover a label, and visitors guess", href: `${base}/guess`, icon: EyeIcon });
-  const doors = doorsNow(show);
+  const doors = hours;
   if (doors && doors.state !== "closed") tools.push({ group: "table", title: "Last call", note: doors.left === null ? "Cards you’d rather not carry" : `${spanText(doors.left)} left`, href: `${base}/last-call`, icon: ClockIcon });
   tools.push({ group: "find", title: "What people ask for", note: "Next to what you own", href: `${base}/asks`, icon: AskIcon });
   tools.push({ group: "trade", title: "Three-way trades", note: loops ? `${loops} to answer` : "Your card, theirs, and back", href: `/shows/${show.slug}/loops`, icon: LoopIcon });
@@ -165,7 +178,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   if (phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone)) <= POST_DAYS * 86_400_000) daily[daily.indexOf("What visitors see")] = "Picture to post";
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
   // Set up once, or for a quiet hour: they do not stand in the way of what is asked at the table.
-  const rest = ["Your boxes", "Lay out my case", "Photo of your case", "Guess the grade", "Cards just to see", "Booth sign", "Picture to post"];
+  const rest = ["Your boxes", "Cards of others", "Lay out my case", "Photo of your case", "Guess the grade", "Cards just to see", "Booth sign", "Picture to post"];
   for (const t of tools) {
     t.daily = daily.includes(t.title);
     t.rest = !t.daily && rest.includes(t.title);

@@ -38,6 +38,14 @@ describe("everything at a show", () => {
     expect(line({ since: 6, tables: 2 })).toEqual(["6 at 2 tables since you were there"]);
     expect(line({ today: 9 }, { closed: "over" })).toEqual([]);
   });
+  it("has one line for a card in somebody else's case, which stays until it is back", () => {
+    const line = (o: Partial<WaysInput>) => all(o).find((w) => w.href === "/shows/x/lent"), lent = (n: number, sold = 0) => ({ n, sold, booths: n ? ["A12"] : [] });
+    expect(line({})).toMatchObject({ title: "Put mine in your case", mine: false });
+    for (const o of [{ registered: true }, { guest: true }, { closed: "over" as const }, { phase: "past" as const }]) expect(line(o)).toBeUndefined();
+    expect(line({ lent: lent(2), registered: true })).toMatchObject({ mine: true, note: "2 cards of yours are in a case at A12" });
+    expect(line({ lent: lent(1), closed: "over" })!.note).toBe("1 card of yours is in a case at A12. Pick it up");
+    expect(line({ lent: lent(0, 1), phase: "past" })!.note).toBe("1 card of yours went. See the vendor");
+  });
   it("offers Two binders only while people are at the show", () => {
     expect([titles(), titles({ closed: "today" }), titles({ closed: "over" }), titles({ phase: "upcoming" }), titles({ phase: "past" })].map((t) => t.includes("Two binders"))).toEqual([true, true, false, false, false]);
   });

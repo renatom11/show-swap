@@ -48,7 +48,7 @@ function seenCards(wants: readonly Pick<WantCriteria, "query">[], at: Clock): Se
     .prepare(
       `SELECT sc.id AS show_card_id, sc.status AS status, sc.updated_at AS updated_at, sc.added_at AS added_at, sv.user_id AS vendor_id, sv.user_id AS owner_id, u.name AS vendor,
               c.id AS card_id, c.name AS name, c.set_name AS set_name, c.card_number AS card_number, c.year AS year, c.variant AS variant, c.condition AS condition,
-              c.grader AS grader, c.grade AS grade, c.cert_number AS cert_number, c.quantity AS quantity,
+              c.grader AS grader, c.grade AS grade, CASE WHEN sc.lent > 0 THEN '' ELSE c.cert_number END AS cert_number, c.quantity AS quantity,
               s.id AS show_id, s.name AS show_name, s.slug AS slug, s.city AS city, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
        JOIN users u ON u.id = sv.user_id

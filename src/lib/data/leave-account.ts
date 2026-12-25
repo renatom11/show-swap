@@ -9,6 +9,7 @@ import { nowIso } from "@/lib/format";
 import { leavingPhotos } from "./case-photo";
 import { endOpen } from "./ending";
 import { NotAllowedError } from "./errors";
+import { leavingLent } from "./lent-settle";
 import { leavingCase, leavingCollection, leavingTables } from "./leaving";
 import { PRIVATE_OWNER } from "./passport";
 import { assertPassword } from "./own-password";
@@ -42,6 +43,8 @@ export const USER_COLUMNS: Record<string, string> = {
   "threads.starter_id": "the other person's messages", "threads.vendor_id": "the other person's messages", "messages.sender_id": "the place in the conversation, without the words",
   "trades.attendee_id": "the other person's record", "trades.vendor_id": "the other person's record", "trades.proposer_id": "the other person's record, without the note",
   "loop_legs.giver_id": "the other people's record", "loop_legs.receiver_id": "the other people's record",
+  "lent_offers.owner_id": "delete", "lent_cards.owner_id": "the vendor's record of a card that was in their case, without a name", "lent_cards.vendor_id": "the owner's record of where their card was, without a name",
+  "handovers.desk_id": "says at whose table it was sold, without a name",
   "handovers.from_id": "says that the card changed hands, without a name", "handovers.to_id": "says that the card changed hands, without a name",
   "passport_pages.from_id": "says that the card changed hands, without a name", "passport_pages.to_id": "says that the card changed hands, without a name",
   "passport_visitors.user_id": "only ever counted: how many people saw a card", "stamps.vendor_id": "somebody else's stamp, without the vendor's name",
@@ -86,9 +89,10 @@ function remove(me: number, name: string): void {
   );
   run("UPDATE passport_pages SET from_name = '' WHERE kind = 'move' AND from_id = ?", me);
   run("UPDATE passport_pages SET to_name = '' WHERE kind = 'move' AND to_id = ?", me);
-  run("UPDATE handovers SET from_name = '' WHERE from_id = ?", me);
+  // The name is the one at the table: with a card that was in somebody else's case, not its owner's.
+  run("UPDATE handovers SET from_name = '' WHERE COALESCE(desk_id, from_id) = ?", me);
   run("UPDATE handovers SET to_name = '' WHERE to_id = ?", me);
-  run("UPDATE handovers SET status = 'off', code = '', old_code = '' WHERE from_id = ? AND status IN ('open','held')", me);
+  run("UPDATE handovers SET status = 'off', code = '', old_code = '' WHERE COALESCE(desk_id, from_id) = ? AND status IN ('open','held')", me);
   run("UPDATE stamps SET vendor_name = ? WHERE vendor_id = ?", PRIVATE_OWNER, me);
 
   // ---- Shows nobody else is part of
@@ -104,6 +108,7 @@ function remove(me: number, name: string): void {
   }
 
   // ---- Cases and cards
+  leavingLent(me);
   const keepEntries = new Set(ids(`SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND ${SOMEBODYS}`, me));
   const entries = ids("SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ?", me).filter((id) => !keepEntries.has(id));
   leavingCase(entries, true);
@@ -159,8 +164,9 @@ function remove(me: number, name: string): void {
   run("UPDATE users SET email = ?, name = ?, bio = '', password_hash = '' WHERE id = ?", `gone-${me}-${randomBytes(8).toString("hex")}@deleted.invalid`, GONE_NAME, me);
 }
 
-/** SQL, alias sc: an entry that says what somebody else bought or got: a finished hold, trade or loop, or a handover. */
+/** SQL, alias sc: an entry that says what somebody else bought or got: a finished hold, trade or loop, or a handover. Or that somebody else's card was sold there. */
 const SOMEBODYS = `(EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'completed')
   OR EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.show_card_id = sc.id AND t.status = 'completed')
   OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.show_card_id = sc.id AND l.status = 'done')
-  OR EXISTS (SELECT 1 FROM handovers h WHERE h.show_card_id = sc.id AND h.status = 'done'))`;
+  OR EXISTS (SELECT 1 FROM handovers h WHERE h.show_card_id = sc.id AND h.status = 'done')
+  OR (sc.lent > 0 AND sc.status IN ('sold','traded')))`;

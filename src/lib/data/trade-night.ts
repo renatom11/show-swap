@@ -523,7 +523,7 @@ function dealWith(show: Show, vendorId: number, myId: number, cardIds: readonly 
   if (!cardIds.length || vendorId === myId || showPhase(show) === "past") return null;
   const e = getDb().prepare(
     `SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-     WHERE sv.show_id = ? AND sv.user_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND c.intent IN ('for_trade','sale_or_trade')
+     WHERE sv.show_id = ? AND sv.user_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND sc.lent = 0 AND c.intent IN ('for_trade','sale_or_trade')
        AND sc.card_id IN (SELECT value FROM json_each(?)) ORDER BY sc.id LIMIT 1`,
   ).get(show.id, vendorId, JSON.stringify(cardIds)) as { id: number } | undefined;
   return e ? `/trades/new?card=${e.id}` : null;

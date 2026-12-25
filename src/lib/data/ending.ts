@@ -11,6 +11,7 @@ import { openTables } from "./handshake-shown";
 import { partHelp } from "./helping";
 import { endTable } from "./handshake";
 import { endInvites } from "./invites-end";
+import { partLent } from "./lent-settle";
 import { partLine } from "./line";
 import { leaveLoop } from "./loops";
 import { dropSeeker, endSplit, lotById, type SplitRow } from "./lot-settle";
@@ -52,6 +53,7 @@ export function endOpen(userId: number, { withId, agreed }: EndOptions): void {
   each([userId], (id) => partHelp(id, withId));
   each([userId], (id) => partSpots(id, withId));
   each([userId], (id) => partLine(id, withId, agreed && withId === undefined));
+  each([userId], (id) => partLent(id, withId));
   // A pause only hides them (./invites).
   if (agreed) each([userId], (id) => endInvites(id, withId));
   // Groups first: their holds cannot be released one by one.

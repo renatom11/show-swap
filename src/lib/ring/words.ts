@@ -10,7 +10,7 @@ export type RingKind =
   /** Vendor: somebody asks for a hold. */ | "ask"
   /** The answer to a hold, or its end. */ | "hold"
   /** A message they have not read. */ | "msg"
-  /** The doors close and a card is still kept for them. */ | "close"
+  /** The doors close and a card is still kept for them, or a card of theirs is in somebody else's case. */ | "close"
   /** They asked to hear it once. */ | "try"
   /** What it was about is not in the database any more, so the words were written when it happened. */ | "said"
   /** Nothing to say: the line at a table where somebody with such a phone waits moves on by the clock. */ | "due";
@@ -60,8 +60,10 @@ export const SAID = {
   no: (booth: string) => ({ t: "The table can’t hold that card", b: `${at(booth)}Open to see which one.`, l: LATE }),
   ended: (booth: string) => ({ t: "Your hold has ended", b: `${at(booth)}The card is not kept for you any more.`, l: LATE }),
   gone: (booth: string) => ({ t: "A card you asked for is gone", b: `${at(booth)}It is not there any more. Open to see which one.`, l: LATE }),
+  lentSold: (booth: string) => ({ t: "A card of yours was sold", b: `${at(booth)}See the table there. Open to see which one.`, l: LATE }),
   message: (card: boolean) => ({ t: card ? "New message about a card" : "New message", b: "Open ShowSwap to read it.", l: LATE }),
   closing: (time: string, booth: string, n: number) => ({ t: `The doors close at ${time}`, b: n === 1 ? `${at(booth)}A card is still kept for you there.` : `${n} cards are still kept for you.`, l: LATE }),
+  collect: (time: string, booth: string, n: number) => ({ t: `The doors close at ${time}`, b: n === 1 ? `${at(booth)}A card of yours is still in the case there. Pick it up before you go.` : `${n} cards of yours are still in the cases of other tables. Pick them up before you go.`, l: LATE }),
   trying: () => ({ t: "This is how ShowSwap rings", b: "Your phone can stay locked in your pocket.", l: LATE }),
 } satisfies Record<string, (...a: never[]) => Omit<Words, "u">>;
 /** Added to the last one of the day. */

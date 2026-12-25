@@ -3,11 +3,12 @@ import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { one } from "@/app/_lib/form";
 import type { RouteProps } from "@/app/cards/_lib/options";
-import { Button, EmptyState, Tabs } from "@/components/ui";
+import { Button, EmptyState, Notice, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getRegistration, getShowBySlug, lastKnown, noticesForCards, packList, scanDesk } from "@/lib/data";
+import { getRegistration, getShowBySlug, lastKnown, noticesForCards, packList, scanDesk, notMine } from "@/lib/data";
 import { formatDateRange } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
+import { notYours } from "@/lib/lent/words";
 import { packRows } from "@/lib/rows";
 import { boxDesk } from "../boxes/desk";
 import { packDesk } from "../scan/desk";
@@ -41,7 +42,7 @@ export default async function PackPage({ params, searchParams }: RouteProps<"slu
         })),
       ];
   const desk = scanDesk(user.id, show.id, undefined, list);
-  const here = `/my-shows/${show.slug}/pack`;
+  const here = `/my-shows/${show.slug}/pack`, others = home ? notMine(user.id, show.id).filter((o) => !o.gone) : [];
 
   return (
     <div className="page max-w-3xl!">
@@ -57,6 +58,12 @@ export default async function PackPage({ params, searchParams }: RouteProps<"slu
           label="Which way" current={home ? "home" : "show"} className="mb-4"
           items={[{ key: "show", label: "To the show", href: here }, { key: "home", label: "Back home", href: `${here}?way=home` }]}
         />
+      )}
+      {others.length > 0 && (
+        <Notice className="mb-4">
+          <b>{notYours(others.length)}.</b> <Link href={`/shows/${show.slug}/lent`} className="font-bold underline underline-offset-4">Give back</Link> before you pack:
+          <ul>{others.map((o) => <li key={o.id} className="wrap-anywhere">{o.title}{o.cert && `, cert ends ${o.cert}`}: {o.owner}</li>)}</ul>
+        </Notice>
       )}
       {rows.length === 0 && (home ? list.sold + list.traded === 0 : true) ? (
         <EmptyState title={home ? "Nothing to take home" : "Nothing to pack yet"} action={!over && <Button href={`/my-shows/${show.slug}/add`}>Add cards to the case</Button>}>

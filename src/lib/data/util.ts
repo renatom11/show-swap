@@ -4,6 +4,7 @@ import { backAtTable } from "./away-end";
 import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { ValidationError } from "./errors";
+import { lentAllows, lentMoved } from "./lent-settle";
 import { saleUndone } from "./handed";
 import { tellHolders } from "./leaving";
 import { rememberLetGo, settleMissing } from "./missing-settle";
@@ -174,16 +175,18 @@ export function applyShowCardStatus(
   const db = getDb();
   const now = nowIso();
   const cur = db
-    .prepare("SELECT sc.status AS status, sc.updated_at AS since, sc.card_id AS card_id, c.quantity AS quantity FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?")
-    .get(showCardId) as { status: ShowCardStatus; since: string; card_id: number; quantity: number } | undefined;
+    .prepare("SELECT sc.status AS status, sc.updated_at AS since, sc.card_id AS card_id, sc.lent AS lent, c.quantity AS quantity FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?")
+    .get(showCardId) as { status: ShowCardStatus; since: string; card_id: number; lent: number; quantity: number } | undefined;
   if (!cur) return;
   const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
+  lentAllows({ id: showCardId, ...cur }, status, cur.status);
   if (isGone(cur.status) && !isGone(status)) {
     saleUndone(showCardId, cur.card_id, cur.quantity <= 1);
     // A mis-tap is noticed at once. "Not sold after all" hours later does not make a card one that can be called missing (./missing.ts).
     if (Date.parse(now) - Date.parse(cur.since) > MIS_TAP_MS) rememberLetGo([showCardId]);
   }
   db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, now, showCardId);
+  if (cur.lent) lentMoved(cur.lent, status);
   if (isGone(status)) {
     if (!opts.elsewhere) backAtTable(showCardId, opts.at);
     closeOpenReservations([showCardId], { exceptReservationId: opts.exceptReservationId, confirmedTo: opts.confirmedTo ?? "completed" });

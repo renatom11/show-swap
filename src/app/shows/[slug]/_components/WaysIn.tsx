@@ -30,6 +30,8 @@ export interface WaysInput {
   night: { note: string; mine: boolean } | null;
   /** The copies of a card they have compared, and the one they held last. */
   copies?: { id: number; count: number } | null;
+  /** Cards of theirs in somebody else's case here. */
+  lent?: { n: number; booths: string[]; sold: number } | null;
   /** Entries on their own list of cards to sell. */
   selling?: number | null;
   /** The friends they walk this show with, and how many answers wait for theirs. */
@@ -50,7 +52,7 @@ export interface WaysInput {
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest, asked }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest, asked, lent }: WaysInput): Way[] {
   const ways: Way[] = [], can = (what: Feature) => !floor || works(what, floor);
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
@@ -97,6 +99,14 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   // ---- At my table ----
   if (registered) ways.push({ group: "table", title: "My case", note: phase === "past" ? "How it went" : "Your cards at this show, and what people ask", href: `/my-shows/${slug}`, icon: BoothIcon, mine: true });
   else if (open) ways.push({ group: "table", title: "Set up my case", note: "Have a table here? Bring your collection in and give your booth number", href: `/my-shows/${slug}${guest ? "/quick" : ""}`, icon: BoothIcon });
+  // For whoever has no table: a vendor they know has one. Once a card of theirs is in a case the line stays until it is back, not only as long as the doors are open.
+  if (lent?.n || lent?.sold || (open && !registered && !guest && can("walk"))) {
+    const at = lent?.booths.length ? ` at ${lent.booths.slice(0, 3).join(", ")}` : "", many = lent?.n !== 1;
+    ways.push({
+      group: "table", title: "Put mine in your case", href: `${base}/lent`, icon: BoxIcon, mine: Boolean(lent?.n || lent?.sold),
+      note: lent?.n ? `${plural(lent.n, "card")} of yours ${many ? "are" : "is"} in a case${at}${phase === "past" || closed ? `. Pick ${many ? "them" : "it"} up` : ""}` : lent?.sold ? `${plural(lent.sold, "card")} of yours went. See the vendor` : "No table? A vendor you know can show your cards for the day",
+    });
+  }
   return ways;
 }
 

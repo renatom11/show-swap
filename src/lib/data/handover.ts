@@ -17,6 +17,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, isHandedOver } from "./handed";
 import { notify, rowKey } from "./notifications";
 import { PRIVATE_OWNER, namedInPassports, returnPassport, sendPassport, type Move } from "./passport";
+import { lentAgain } from "./lent-settle";
 import { putOutPlaces, type PutOutPlace } from "./put-out";
 import { myBuiltSets } from "./sets";
 import { applyShowCardStatus, goneFromOwnCases, indexCard, tx } from "./util";
@@ -56,6 +57,8 @@ interface HandoverRow {
   deal: string; status: "open" | "held" | "done" | "back" | "off"; code: string; old_code: string; code_until: string; hold_key: string; hold_until: string;
   whole: number; had: number; from_source: string; from_key: string; title: string; show_name: string; booth: string; from_name: string; to_name: string;
   sold_at: string; done_at: string; created_at: string;
+  /** The vendor, when the card was somebody else's in their case (./lent.ts). They hand it over; from_id is whose it was. */
+  desk_id: number | null;
 }
 
 const msOf = (at: Clock): number => {
@@ -100,14 +103,15 @@ function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
   const single = card.quantity <= 1;
   const to = copyFor(toId, card);
   const move: Move = {
-    at: h.sold_at, show_id: h.show_id, show_name: h.show_name, timezone: "", booth: h.booth, from_name: h.from_name, to_name: h.to_name, from_id: h.from_id, to_id: toId,
+    at: h.sold_at, show_id: h.show_id, show_name: h.show_name, timezone: "", booth: h.booth, from_name: h.desk_id === null ? h.from_name : "", to_name: h.to_name, from_id: h.desk_id === null ? h.from_id : null, to_id: toId,
   };
   if (h.show_id !== null) move.timezone = (db.prepare("SELECT timezone FROM shows WHERE id = ?").get(h.show_id) as { timezone: string } | undefined)?.timezone ?? "";
   sendPassport(card.id, to, move, h.show_card_id, single);
   // Two binders is no sale from the case: when the entry says sold there, that is another copy, which may be waiting for its buyer.
   if (!single && !h.deal.startsWith("b:")) {
     const entry = h.show_card_id === null ? null : getCaseEntry(h.show_card_id);
-    if (entry && isGone(entry.status)) applyShowCardStatus(entry.show_card_id, "available");
+    // One of several that was in somebody else's case: it was that copy, and there is no other in it.
+    if (entry && !entry.lent && isGone(entry.status)) applyShowCardStatus(entry.show_card_id, "available");
   }
   db.prepare("UPDATE handovers SET status = 'done', to_id = ?, new_card_id = ?, whole = ?, had = ?, from_source = ?, from_key = ?, title = ?, hold_key = '', done_at = ? WHERE id = ?")
     .run(toId, to, single ? 1 : 0, Math.max(1, card.quantity), card.source, card.dedupe_key, cardTitle(card), iso(msOf(at)), h.id);
@@ -159,8 +163,8 @@ export function handoverDesk(userId: number, showCardId: number, at: Clock = new
     const now = msOf(at);
     const last = db.prepare("SELECT * FROM handovers WHERE show_card_id = ? AND status IN ('open','held','done') ORDER BY id DESC LIMIT 1").get(showCardId) as HandoverRow | undefined;
     const whole = db.prepare("SELECT * FROM handovers WHERE card_id = ? AND status = 'done' AND whole = 1").get(e.id) as HandoverRow | undefined;
-    const done = whole ?? (last?.status === "done" && !isGone(e.status) ? last : undefined);
-    if (done && !(again && !whole)) return { state: "done", handover_id: done.id, can_take_back: canTakeBack(done, now), left: whole ? 0 : e.quantity };
+    const done = whole ?? (last?.status === "done" && (e.lent || !isGone(e.status)) ? last : undefined);
+    if (done && !(again && !whole)) return { state: "done", handover_id: done.id, can_take_back: canTakeBack(done, now), left: whole || e.lent ? 0 : e.quantity };
     if (!isGone(e.status)) throw new ValidationError("Mark the card sold or traded first, then hand it over");
     const known =
       (db
@@ -177,10 +181,11 @@ export function handoverDesk(userId: number, showCardId: number, at: Clock = new
       const id = Number(
         db
           .prepare(
-            `INSERT INTO handovers (from_id, card_id, show_card_id, show_id, status, title, show_name, booth, from_name, sold_at, created_at)
-             SELECT ?, ?, ?, s.id, 'open', ?, s.name, ?, ?, ?, ? FROM shows s WHERE s.id = ?`,
+            `INSERT INTO handovers (from_id, desk_id, card_id, show_card_id, show_id, status, title, show_name, booth, from_name, sold_at, created_at)
+             SELECT ?, ?, ?, ?, s.id, 'open', ?, s.name, ?, ?, ?, ? FROM shows s WHERE s.id = ?`,
           )
-          .run(userId, e.id, showCardId, cardTitle(e), e.booth, e.vendor_name, sold.updated_at, iso(now), e.show_id).lastInsertRowid,
+          // Out of its owner's collection, not the vendor's.
+          .run(e.lent ? cardById(e.id)!.owner_id : userId, e.lent ? userId : null, e.id, showCardId, cardTitle(e), e.booth, e.vendor_name, sold.updated_at, iso(now), e.show_id).lastInsertRowid,
       );
       open = load(id)!;
     }
@@ -229,7 +234,7 @@ export function readHandover(raw: string, who: { userId: number | null; holds?: 
   }
   if (h.status === "done") return TAKEN;
   if (!entry || h.card_id === null) return OFF;
-  if (h.from_id === who.userId) return no("own", "This is your own code. The buyer scans it with their phone.");
+  if (h.from_id === who.userId || (h.desk_id !== null && h.desk_id === who.userId)) return no("own", "This is your own code. The buyer scans it with their phone.");
   const offer: HandoverOffer = { handover_id: h.id, code, entry, from: h.from_name };
   if (h.status === "held") {
     if (Date.parse(h.hold_until) <= now) return no("old", "That code has run out. Ask the vendor to show you a new one.");
@@ -285,7 +290,7 @@ export function redeemHolds(userId: number, holds: readonly string[], at: Clock 
       const h = heldBy(hold, at);
       const card = h && cardById(h.card_id);
       // A vendor trying it out on their own phone does not sell to themselves.
-      return h && card && h.from_id !== userId && !isHandedOver(card.id) ? [finish(h, card, userId, at)] : [];
+      return h && card && h.from_id !== userId && h.desk_id !== userId && !isHandedOver(card.id) ? [finish(h, card, userId, at)] : [];
     }),
   );
 }
@@ -341,7 +346,7 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
       .all(userId, since) as DealRow[]),
     ...(db
       .prepare(
-        `SELECT 'r:' || r.id AS deal, r.id AS ref, 'reservation' AS kind, sv.user_id AS from_id, r.requester_id AS to_id, sc.card_id AS card_id,
+        `SELECT 'r:' || r.id AS deal, r.id AS ref, 'reservation' AS kind, CASE WHEN sc.lent > 0 THEN (SELECT owner_id FROM cards WHERE id = sc.card_id) ELSE sv.user_id END AS from_id, r.requester_id AS to_id, sc.card_id AS card_id,
                 sc.id AS show_card_id, sv.show_id AS show_id, r.updated_at AS at, r.created_at AS since, sv.user_id AS host_id
          FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
          WHERE r.requester_id = ? AND r.status = 'completed' AND r.updated_at >= ?
@@ -417,14 +422,15 @@ export function claimDeal(userId: number, deal: string, at: Clock = new Date()):
       )
       .get(r.host_id, r.show_id) as { show_name: string; booth: string | null; host: number | null; name: string | null } | undefined;
     const named = (id: number) => (place?.host === id ? place.name! : "");
+    const desk = r.kind === "reservation" && r.host_id !== r.from_id ? r.host_id : null;
     const id = Number(
       db
         .prepare(
-          `INSERT INTO handovers (from_id, card_id, show_card_id, show_id, deal, status, show_name, booth, from_name, to_name, sold_at, created_at)
-           VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO handovers (from_id, desk_id, card_id, show_card_id, show_id, deal, status, show_name, booth, from_name, to_name, sold_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`,
         )
         // 'open' only inside this transaction. Without the show card: a code may be waiting on it.
-        .run(r.from_id, r.card.id, null, r.show_id, deal, place?.show_name ?? "", place?.booth ?? "", named(r.from_id), named(userId), r.at, iso(msOf(at))).lastInsertRowid,
+        .run(r.from_id, desk, r.card.id, null, r.show_id, deal, place?.show_name ?? "", place?.booth ?? "", named(desk ?? r.from_id), named(userId), r.at, iso(msOf(at))).lastInsertRowid,
     );
     const card_id = finish({ ...load(id)!, show_card_id: r.show_card_id }, r.card, userId, at);
     db.prepare("UPDATE handovers SET show_card_id = ? WHERE id = ?").run(r.show_card_id, id);
@@ -513,6 +519,8 @@ function relist(card: Card): void {
   const entry = getDb().prepare("SELECT id FROM show_cards WHERE card_id = ? AND status IN ('sold','traded') ORDER BY updated_at DESC, id DESC LIMIT 1").get(card.id) as { id: number } | undefined;
   if (entry) applyShowCardStatus(entry.id, "available");
 }
+/** Who was at the table when it went, and can take it back there: the vendor, also when the card was somebody else's in their case. */
+const atDesk = (h: HandoverRow) => h.desk_id ?? h.from_id;
 
 /**
  * Giver only, and soon after: the wrong person had it, or the sale fell through at the table. The card leaves the other
@@ -521,7 +529,7 @@ function relist(card: Card): void {
 export function takeBack(userId: number, handoverId: number, at: Clock = new Date()): void {
   tx(() => {
     const h = load(handoverId);
-    if (!h || h.from_id !== userId) throw new NotFoundError("That handover is not one of yours");
+    if (!h || atDesk(h) !== userId) throw new NotFoundError("That handover is not one of yours");
     if (h.status !== "done") throw new ValidationError("There is nothing to take back");
     if (!canTakeBack(h, msOf(at))) throw new ValidationError("It has been in their collection for a while now. Ask them to give it back, or say that you have it again");
     if (h.new_card_id !== null) getDb().prepare("DELETE FROM cards WHERE id = ?").run(h.new_card_id);
@@ -543,6 +551,7 @@ export function haveItAgain(userId: number, handoverId: number, at: Clock = new 
     if (!h || h.from_id !== userId) throw new NotFoundError("That handover is not one of yours");
     if (h.status !== "done") return { card_id: h.card_id };
     const card = restore(h, at);
+    if (card && h.show_card_id !== null) lentAgain(h.show_card_id);
     if (card && h.whole) relist(card);
     if (h.to_id !== null && h.new_card_id !== null) {
       notify(h.to_id, { kind: "handover", dedupeKey: `handover:${h.id}:again`, href: `/cards/${h.new_card_id}`, text: `${h.from_name || "The person you got it from"} says they have ${h.title} again. If you still have yours, there is nothing to do. If not, remove it from your cards.` });
@@ -564,7 +573,10 @@ export function giveBack(userId: number, cardId: number, at: Clock = new Date())
       returnPassport(cardId, card.id);
     }
     getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
-    if (h.whole) relist(card);
+    // From somebody else's case it goes back into that one: that is where it was bought. Its owner hears so (./lent-settle.ts).
+    if (h.desk_id !== null && h.show_card_id !== null && cardById(h.card_id)) applyShowCardStatus(h.show_card_id, "available");
+    else if (h.whole) relist(card);
+    if (h.desk_id !== null) notify(h.desk_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: "/my-shows", text: `The buyer gave ${h.title} back. It was in your case for a collector, and they have heard it too.` });
     notify(h.from_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: `/cards/${card.id}`, text: `${h.title} is back in your cards. The buyer gave it back.` });
   });
 }
@@ -593,7 +605,7 @@ export function cardJourney(userId: number, cardId: number, at: Clock = new Date
   const from = arrivedBy(userId, cardId);
   const now = msOf(at);
   return {
-    gone: gone ? { handover_id: gone.id, at: gone.done_at, show_name: gone.show_name, can_take_back: canTakeBack(gone, now) } : null,
+    gone: gone ? { handover_id: gone.id, at: gone.done_at, show_name: gone.show_name, can_take_back: atDesk(gone) === userId && canTakeBack(gone, now) } : null,
     from: from ? { name: from.from_name || PRIVATE_OWNER, at: from.sold_at, show_name: from.show_name, can_give_back: keepsIt(from, now) === null } : null,
     named: namedInPassports(userId),
   };

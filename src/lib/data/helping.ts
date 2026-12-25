@@ -296,7 +296,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
   const inCase = getCase(t.reg.id), lots = lotTags(inCase.map((e) => e.show_card_id)), open = holdsIn(t.reg.id).filter((r) => r.status === "pending" || r.status === "confirmed");
   const apart = new Set([...new Set(open.map((r) => r.requester_id))].filter((id) => id !== t.helper && anyApart([t.helper, id])));
   const { boxes } = myBoxes(t.owner), values = boxes.length ? caseValues(t.reg.id, inCase.map((e) => ({ card_id: e.id }))) : {};
-  const layout = boxes.length ? layOut(boxes, inCase.map((e) => ({ ...e, card_id: e.id, cents: values[e.id]?.cents ?? null, lot: lots.has(e.show_card_id) }))) : null;
+  const layout = boxes.length ? layOut(boxes, inCase.filter((e) => !e.lent).map((e) => ({ ...e, card_id: e.id, cents: values[e.id]?.cents ?? null, lot: lots.has(e.show_card_id) }))) : null;
   const cards = inCase.map((e): HelpCard => {
     const place = layout?.where(e.show_card_id), held = open.find((r) => r.show_card_id === e.show_card_id && r.status === "confirmed");
     return {

@@ -9,6 +9,7 @@ import { handedOverIds } from "./handed";
 import { noteTakenOut, wasIn } from "./case-out";
 import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
+import { asShown, assertOwnEntries, lentNow } from "./lent-settle";
 import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
 import { cardsIn, inOrder, isAtTable, listedAt, listedIn, openCases, sameNocase, type Listed } from "./sheets";
@@ -24,7 +25,7 @@ import { assertActive } from "./standing";
 /** SELECT producing CaseEntry rows. Aliases: sc show_cards, sv show_vendors, c cards, u users (vendor). */
 export const CASE_SELECT = `
   SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
-         sc.location AS location, sc.status AS status, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth
+         sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth
   FROM show_cards sc
   JOIN show_vendors sv ON sv.id = sc.show_vendor_id
   JOIN cards c ON c.id = sc.card_id
@@ -33,7 +34,7 @@ export const CASE_SELECT = `
 export interface AddToCaseResult {
   added: number;
   alreadyInCase: number;
-  /** Left out because the card (quantity 1) is already sold or traded in another of your cases, or was handed over. */
+  /** Left out because the card (quantity 1) is already sold or traded in another of your cases, or was handed over. Or it is in somebody else's case at this show. */
   skippedSold: number;
 }
 
@@ -88,12 +89,12 @@ export function addCardsToCase(
   const insert = db.prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, added_at) VALUES (?, ?, ?, ?)");
   const fresh: number[] = [];
   const now = nowIso(), before = wasIn(reg.id, ids);
-  const handed = handedOverIds(ids);
+  const handed = handedOverIds(ids), lent = lentNow(ids);
   const done = tx(() => {
     const result: AddToCaseResult = { added: 0, alreadyInCase: 0, skippedSold: 0 };
     for (const id of ids) {
       if (inCase.get(reg.id, id)) result.alreadyInCase++;
-      else if (handed.has(id) || goneElsewhere.get(id, reg.id)) result.skippedSold++;
+      else if (handed.has(id) || lent.get(id)?.show_id === showId || goneElsewhere.get(id, reg.id)) result.skippedSold++;
       else if (insert.run(reg.id, id, location, before.get(id) ?? now).changes) {
         result.added++;
         fresh.push(id);
@@ -200,7 +201,8 @@ export function bulkUpdateCase(
 
 /** Vendor only. The card stays in the inventory; reservations on this entry are deleted with it. */
 export function removeFromCase(userId: number, showCardId: number): void {
-  const { card_id } = ownShowCard(userId, showCardId);
+  const { card_id, lent } = ownShowCard(userId, showCardId);
+  if (lent) assertOwnEntries([{ lent, name: getCaseEntry(showCardId)?.name ?? "This" }], "Give it back instead: whose it is says so too");
   tx(() => {
     leavingCase([showCardId]);
     noteTakenOut([showCardId]);
@@ -208,11 +210,11 @@ export function removeFromCase(userId: number, showCardId: number): void {
   });
   settleLoops([card_id]);
 }
-/** The same for many at once, in one go. Ids that are not in a case of theirs (any more) are passed over. Returns how many went. */
+/** The same for many at once, in one go. Ids that are not in a case of theirs (any more), and cards that are not theirs, are passed over. Returns how many went. */
 export function removeManyFromCase(userId: number, showCardIds: readonly number[]): number {
   const db = getDb();
   const mine = db
-    .prepare("SELECT sc.id AS id, sc.card_id AS card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND sc.id IN (SELECT value FROM json_each(?)) ORDER BY sc.id")
+    .prepare("SELECT sc.id AS id, sc.card_id AS card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND sc.lent = 0 AND sc.id IN (SELECT value FROM json_each(?)) ORDER BY sc.id")
     .all(userId, JSON.stringify(cleanIds(showCardIds))) as { id: number; card_id: number }[];
   if (!mine.length) throw new NotFoundError("Those cards are not in your case any more");
   tx(() => {
@@ -230,12 +232,13 @@ export function getCase(showVendorId: number): CaseEntry[] {
     "SELECT sv.show_id AS show_id, sv.id AS show_vendor_id, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", showVendorId);
   if (!of) return [];
   const print = cardsIn(showVendorId);
-  return inOrder(listedIn(showVendorId, of.vendor_id)).map((l) => ({ ...print.get(l.card_id)!, ...of, show_card_id: l.id, location: l.location, status: l.status }));
+  return inOrder(listedIn(showVendorId, of.vendor_id)).map((l) => asShown({ ...print.get(l.card_id)!, ...of, show_card_id: l.id, location: l.location, status: l.status, lent: l.lent }));
 }
 
 /** One case entry by show card id (public). Null when missing, or when the site's owner took the case down. */
 export function getCaseEntry(showCardId: number): CaseEntry | null {
-  return (getDb().prepare(`${CASE_SELECT} WHERE sc.id = ? AND sv.removed_at = ''`).get(showCardId) as CaseEntry | undefined) ?? null;
+  const e = getDb().prepare(`${CASE_SELECT} WHERE sc.id = ? AND sv.removed_at = ''`).get(showCardId) as CaseEntry | undefined;
+  return e ? asShown(e) : null;
 }
 
 /** For "add to case" pickers: which of the user's card ids are already in their case for this show. */
@@ -307,7 +310,7 @@ export function getCaseEntries(showCardIds: readonly number[]): CaseEntry[] {
   }
   for (const part of chunks(showCardIds.filter((id) => !byId.has(id)))) {
     const rows = db.prepare(`${CASE_SELECT} WHERE sv.removed_at = '' AND sc.id IN (${placeholders(part.length)})`).all(...part) as CaseEntry[];
-    for (const r of rows) {
+    for (const r of rows.map(asShown)) {
       byId.set(r.show_card_id, r);
       where.set(r.show_card_id, r.show_vendor_id);
       seenIn(r.show_vendor_id).set(r.show_card_id, r);
@@ -358,7 +361,7 @@ export type GlobalCaseEntry = CaseEntry &
   Pick<Show, "starts_on" | "ends_on" | "city" | "region" | "venue" | "timezone"> & { show_slug: string; show_name: string };
 
 const EVERY_SHOW = `SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
-              sc.location AS location, sc.status AS status, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth,
+              sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth,
               s.slug AS show_slug, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on,
               s.city AS city, s.region AS region, s.venue AS venue, s.timezone AS timezone
        FROM show_cards sc
@@ -376,13 +379,13 @@ export function searchAllShows(q: string, opts: { limit?: number; offset?: numbe
   const t = shownClauses(q, "c");
   if (!t.sql.length) return [];
   const today = showTodaySql(opts.today);
-  return getDb()
+  return (getDb()
     .prepare(
       `${EVERY_SHOW} WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id
        LIMIT ? OFFSET ?`,
     )
-    .all(...today.params, ...t.params, clampLimit(opts.limit, 60), clampOffset(opts.offset)) as GlobalCaseEntry[];
+    .all(...today.params, ...t.params, clampLimit(opts.limit, 60), clampOffset(opts.offset)) as GlobalCaseEntry[]).map(asShown);
 }
 /** The same search for a page: the first `each` of every show, what is on hold last, and how many there are at each, however many that is. */
 export function searchEachShow(q: string, each: number, today?: Clock): { matches: number; entries: GlobalCaseEntry[] }[] {
@@ -399,6 +402,6 @@ export function searchEachShow(q: string, each: number, today?: Clock): { matche
   const by = new Map<number, number[]>();
   for (const f of found) { const g = by.get(f.show_id); if (g) g.push(f.id); else by.set(f.show_id, [f.id]); }
   const first = JSON.stringify([...by.values()].flatMap((ids) => ids.slice(0, each)));
-  const entries = new Map((db.prepare(`${EVERY_SHOW} WHERE sc.id IN (SELECT value FROM json_each(?))`).all(first) as GlobalCaseEntry[]).map((e) => [e.show_card_id, e]));
+  const entries = new Map((db.prepare(`${EVERY_SHOW} WHERE sc.id IN (SELECT value FROM json_each(?))`).all(first) as GlobalCaseEntry[]).map((e) => [e.show_card_id, asShown(e)]));
   return [...by.values()].map((ids) => ({ matches: ids.length, entries: ids.slice(0, each).flatMap((id) => entries.get(id) ?? []) }));
 }

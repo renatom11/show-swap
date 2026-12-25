@@ -58,6 +58,7 @@ import { cameInToday, comesInThisHour } from "./fresh";
 import { gotAwayThere } from "./got-away";
 import { invited } from "./invited";
 import { twoBinders } from "./binders";
+import { shownForCasey } from "./lent";
 import { helped, rollHelped } from "./helped";
 import { sentAlong } from "./along";
 import { kidsWelcome } from "./kids";
@@ -1130,6 +1131,7 @@ const PIECES: Piece[] = [
   { key: "guess", add: guessing },
   { key: "comes-in", add: comesInThisHour },
   { key: "in-line", add: inLine },
+  { key: "lent", add: shownForCasey },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

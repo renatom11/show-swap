@@ -46,6 +46,8 @@ export type CaseItem = CardTileData & {
   lot?: { lot_id: number; name: string };
   /** "Guess the grade": its label is covered, or could be. */
   cover?: "on" | "can";
+  /** Somebody else's card, shown for them: whose, and the end of its cert number. */
+  of?: { owner: string; cert: string };
   /** Headline market value, loaded once by the page. */
   value: MarketValueData | null;
 };
@@ -286,11 +288,13 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const few = asking && matches.length <= FEW;
   const { boxes, say } = useBoxes(plan ?? NO_BOXES, showSlug);
   // Only once somebody asks: most visits to this page are not about a box.
-  const layout = useMemo(() => (asking && boxes.length ? layOut(boxes, items.map((i) => ({ ...i, cents: i.value?.cents ?? null, lot: i.lot !== undefined }))) : null), [asking, boxes, items]);
+  const layout = useMemo(() => (asking && boxes.length ? layOut(boxes, items.filter((i) => !i.of).map((i) => ({ ...i, cents: i.value?.cents ?? null, lot: i.lot !== undefined }))) : null), [asking, boxes, items]);
   const selected = items.filter((i) => picked.has(i.show_card_id)).map((i) => i.show_card_id);
   const hidden = selected.filter((id) => !visible.some((i) => i.show_card_id === id)).length;
   // Only cards that are loose and still there can go in a lot.
-  const loose = items.filter((i) => picked.has(i.show_card_id) && !i.lot && i.status === "available").map((i) => i.show_card_id);
+  const loose = items.filter((i) => picked.has(i.show_card_id) && !i.lot && !i.of && i.status === "available").map((i) => i.show_card_id);
+  /** What only an owner does, taking out and for sale or not, leaves out the cards that are somebody else's. */
+  const own = items.filter((i) => picked.has(i.show_card_id) && !i.of), ownIds = own.map((i) => i.show_card_id);
   const toggle = (ids: number[], on: boolean) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -298,7 +302,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       return next;
     });
   // A question about the selection goes stale when the selection changes.
-  const bulkAsk = ask?.bulk && ask.ids.length === selected.length && ask.ids.every((id) => picked.has(id)) ? ask : null;
+  const bulkAsk = ask?.bulk && ask.ids.length === (ask.remove ? ownIds : selected).length && ask.ids.every((id) => picked.has(id)) ? ask : null;
 
   // Two questions, one field: what is typed stays when they change their mind.
   const questions = offer && (
@@ -359,7 +363,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
           {undo(just)}
         </div>
       ) : asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}</p>}
-      {asking && !just && layout && matches.length > 0 && <InBoxes key={asked} cards={matches} layout={layout} boxes={boxes} say={say} />}
+      {asking && !just && layout && matches.length > 0 && <InBoxes key={asked} cards={matches.filter((i) => !i.of)} layout={layout} boxes={boxes} say={say} />}
       {/* Sold it themselves a moment ago: nobody asks who else has one. */}
       {room && !just && (
         <WhoHasIt
@@ -429,6 +433,11 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       )}
                     </p>
                   )}
+                  {card.of && (
+                    <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4" data-not-yours>
+                      Not yours: <Link href={`/shows/${showSlug}/lent`} className="underline decoration-2 underline-offset-4">{card.of.owner}</Link>{card.of.cert && <span className="font-normal">, cert ends {card.of.cert}</span>}
+                    </p>
+                  )}
                   {card.lot && (
                     <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4">
                       In the lot <Link href={`/shows/${showSlug}/lots/${card.lot.lot_id}`} className="underline decoration-2 underline-offset-4">{card.lot.name}</Link>. <span className="font-normal text-muted">It is held and sold as a whole.</span>
@@ -483,18 +492,18 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       What visitors see
                     </Link>
                     {/* A row that is gone needs the space for handing it over. */}
-                    {card.status !== "sold" && card.status !== "traded" && (
+                    {card.status !== "sold" && card.status !== "traded" && !card.of && (
                       <Link href={`/cards/${card.card_id}?case=${showSlug}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
                         Edit card
                       </Link>
                     )}
-                    <button
+                    {card.of ? <Link href={`/shows/${showSlug}/lent`} aria-label={`Give it back: ${card.name}`} className="ml-auto flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Give it back</Link> : <button
                       type="button" className="ml-auto flex min-h-11 items-center font-bold text-danger-text underline decoration-2 underline-offset-4"
                       aria-label={`Take out ${card.name}`}
                       onClick={() => pickRemove([card.show_card_id], false, card.name)}
                     >
                       Take out
-                    </button>
+                    </button>}
                   </div>}
                 </li>
                 );
@@ -544,13 +553,14 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                 {sorting && (
                   <Segmented
                     label="The selected cards are" options={WHAT}
-                    onPick={(intent) => act({ ids: selected, intent }, () => bulkIntent(items.filter((i) => selected.includes(i.show_card_id)).map((i) => i.card_id), intent), true)}
+                    onPick={(intent) => act({ ids: ownIds, intent }, () => bulkIntent(own.map((i) => i.card_id), intent), true)}
                   />
                 )}
-                <div className="grid grid-cols-2 gap-2">
+                {own.length > 0 && <div className="grid grid-cols-2 gap-2">
                   <Button size="sm" variant="secondary" aria-expanded={sorting} onClick={() => setSorting(!sorting)}>Sale, trade or PC</Button>
-                  <Button size="sm" variant="secondary" onClick={() => pickRemove(selected, true)}>Take out</Button>
-                </div>
+                  <Button size="sm" variant="secondary" onClick={() => pickRemove(ownIds, true)}>Take out</Button>
+                </div>}
+                {own.length > 0 && own.length < selected.length && <p className="text-sm">Those two are for your own cards. {plural(selected.length - own.length, "card")} here {selected.length - own.length === 1 ? "is" : "are"} not yours.</p>}
                 {lots && loose.length > 0 && (loose.length > 1 || lots.length > 0) && <Button size="sm" variant="ghost" block onClick={() => setLotting(true)}>They go together: make a lot</Button>}
                 </>
               )}

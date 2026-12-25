@@ -88,4 +88,6 @@ export const ringHold = (userId: number, holdId: number, had = false) => ring(us
 export const ringLost = (userId: number, holdId: number, show: number, booth: string) => ring(userId, holdKey(holdId), "said", holdId, { hint: JSON.stringify({ show, ...SAID.gone(booth), u: "/reservations" }) });
 /** A card is kept for them, so the doors of the last day matter. */
 export const ringClosing = (userId: number, showId: number) => ring(userId, `close:${showId}`, "close", showId);
+/** The same doors, and a card of theirs is in somebody else's case (./lent.ts). */
+export const ringCollect = (userId: number, showId: number) => ring(userId, `collect:${showId}`, "close", showId, { hint: "lent" });
 export const hushHold = (userId: number, holdId: number) => hush(userId, holdKey(holdId));

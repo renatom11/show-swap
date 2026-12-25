@@ -11,6 +11,7 @@ import { getCase, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { cardsShownTo, openTable } from "./handshake-shown";
 import { HANDED, handedOverIds } from "./handed";
+import { lentNow } from "./lent-settle";
 import { settleLoops } from "./loop-settle";
 import { assertLoose, lotReason, lotTags } from "./lot-guard";
 import { getOrCreateThread } from "./messages";
@@ -178,6 +179,8 @@ export function unavailableCollectionCards(
       )
       .all(exceptLoopId, ...ids) as { id: number; open: number }[];
     for (const r of looped) out.set(r.id, r.open ? "is promised in a three-way trade" : "has already been traded");
+    // However many there are of it: which one is out is known to the two people only.
+    for (const id of lentNow(ids).keys()) out.set(id, "is in somebody else’s case right now");
     for (const id of handedOverIds(ids)) out.set(id, "has already been handed over");
   }
   return out;
@@ -185,6 +188,8 @@ export function unavailableCollectionCards(
 
 /** What the vendor is told instead of the real reason: the attendee's other deals are not their business. */
 const NOT_AVAILABLE = "is no longer available";
+/** A card shown for a collector (./lent.ts): the vendor cannot promise it by themselves. */
+const NOT_THEIRS = "is shown for a collector, so it is not part of a trade here. Ask about it in a message";
 
 /** Why each row can no longer change hands, in words for this viewer: [row id -> reason]. */
 function goneReasons(trade: TradeRow, rows: readonly CardRow[], viewerId: number): Map<number, string> {
@@ -425,6 +430,7 @@ function caseOptions(vendorId: number, showId: number, viewer: TradeSide, attend
     .map((e) => {
       const forOther = e.status === "reserved" && getMyOpenReservation(attendeeId, e.show_card_id)?.status !== "confirmed";
       const unavailable = isGone(e.status) ? `has been ${e.status}`
+        : e.lent ? NOT_THEIRS
         : lots.has(e.show_card_id) ? lotReason(lots.get(e.show_card_id)!)
         : forOther && viewer === "vendor" ? "is held for someone else"
         : null;
@@ -617,6 +623,7 @@ function checkCards(
   const vendor = ids.vendor.map((id) => {
     const e = getCaseEntry(id);
     if (!e || e.vendor_id !== t.vendor_id || e.show_id !== t.show_id) throw new ValidationError("One of those cards is not in this vendor’s case");
+    if (e.lent) throw new ValidationError(`${e.name} ${NOT_THEIRS}`);
     if (isGone(e.status)) throw new ValidationError(`${e.name} has been ${e.status}`);
     assertLoose([id], iAmVendor);
     if (iAmVendor) {

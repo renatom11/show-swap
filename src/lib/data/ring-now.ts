@@ -107,7 +107,7 @@ function message(r: RingRow): Had {
   return { ref: String(m.id), show, words: { ...SAID.message(m.card !== null), u: `/inbox/${r.about}` } };
 }
 
-/** The doors close for good and a card is still kept for them. Only the last day: a hold lasts as long as the show. */
+/** The doors close for good and a card is still kept for them, or a card of theirs is still in somebody else's case. Only the last day: a hold lasts as long as the show. */
 function closing(r: RingRow, now: number): Had {
   const show = getShow(r.about);
   if (!show || r.ref) return null;
@@ -117,6 +117,10 @@ function closing(r: RingRow, now: number): Had {
   const until = instantOf(show, show.ends_on, last.closes);
   if (now > until - CLOSING_LAST * MIN) return null;
   if (now < until - CLOSING_MIN * MIN) return { later: until - CLOSING_MIN * MIN };
+  if (r.hint === "lent") {
+    const out = all<{ booth: string }>("SELECT COALESCE(sv.booth, l.booth) AS booth FROM lent_cards l LEFT JOIN show_cards sc ON sc.id = l.show_card_id LEFT JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE l.owner_id = ? AND l.show_id = ? AND l.state = 'in' AND l.owner_at = ''", r.user_id, show.id);
+    return out.length ? { ref: show.ends_on, show, until, words: { ...SAID.collect(shortTime(last.closes), out[0].booth, out.length), u: `/shows/${show.slug}/lent` } } : null;
+  }
   const held = all<{ booth: string }>(
     "SELECT sv.booth FROM reservations r CROSS JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = ? AND r.status = 'confirmed' AND sv.show_id = ?", r.user_id, show.id);
   return held.length ? { ref: show.ends_on, show, until, words: { ...SAID.closing(shortTime(last.closes), held[0].booth, held.length), u: "/reservations" } } : null;
