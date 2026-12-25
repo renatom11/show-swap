@@ -15,6 +15,8 @@ export interface BoxState {
   offline: boolean; busy: boolean;
   /** Why nothing is taken at the moment: signed out, or the case was taken down. The lines stay. */
   trouble: string;
+  /** The line that was taken out last, once the server knows: the card, which stays in My cards. */
+  out?: { key: string; card: number };
 }
 export interface Known { lines: readonly QuickLine[]; shown: number; looked: number; room: number }
 const EMPTY: BoxState = { lines: [], shown: 0, looked: 0, room: Infinity, offline: false, busy: false, trouble: "" };
@@ -88,7 +90,14 @@ export class Box {
   };
   change = (key: string, patch: Partial<QuickLine> & Pick<KeptLine, "who" | "kinds">): void => {
     this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...(patch.text !== undefined && { who: undefined, kinds: undefined, kind: undefined }), ...patch, error: undefined } : l)) });
-    this.soon(isBought({ key }) ? BOUGHT_MS : SETTLE_MS);
+    // Somebody may be on their way for it.
+    this.soon(isBought({ key }) || patch.gone ? BOUGHT_MS : SETTLE_MS);
+  };
+  /** "Put it back": the line that was taken out, as it was. */
+  back = (line: KeptLine): void => {
+    const now = { ...line, gone: undefined, back: true, error: undefined };
+    this.set({ lines: this.state.lines.some((l) => l.key === line.key) ? this.state.lines.map((l) => (l.key === line.key ? now : l)) : [...this.state.lines, now] });
+    this.soon(BOUGHT_MS);
   };
   private now = () => { this.wait = FIRST_WAIT; void this.send(); };
   private leaving = () => { if (document.visibilityState === "hidden") void this.send(); };
@@ -105,22 +114,24 @@ export class Box {
     try {
       const res = await fetch(`/my-shows/${this.slug}/quick/cards`, {
         method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true,
-        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, sent, grader, grade, condition, cert, gone, of, behind, kind }) => ({ key, text, ...(textOf(sent) === text && { same: true }), grader, grade, condition, cert, gone, of, behind, ...(kind !== kindOf(sent) && { kind }) })) }),
+        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, sent, grader, grade, condition, cert, gone, back, of, behind, kind }) => back && isSent({ key, text, sent, grader, grade, condition, cert, kind }) ? { key, text: "", back } : ({ key, text, back, ...(textOf(sent) === text && { same: true }), grader, grade, condition, cert, gone, of, behind, ...(kind !== kindOf(sent) && { kind }) })) }),
       });
       const ours = await ourAnswer<typeof told>(res, "lines");
       if (ours) { status = res.status; told = ours; }
     } catch {}
     if (status === 200 && told.lines) {
-      const was = new Map(waiting.map((l) => [l.key, sign(l)])), results = told.lines;
+      const was = new Map(waiting.map((l) => [l.key, sign(l)])), results = told.lines, went = waiting.findLast((l) => l.gone && results[l.key]?.card);
       this.wait = FIRST_WAIT;
       this.set({
-        busy: false, offline: false, trouble: "", shown: told.shown ?? 0, looked: told.looked ?? 0, room: told.room ?? Infinity,
+        busy: false, offline: false, trouble: "", shown: told.shown ?? 0, looked: told.looked ?? 0, room: told.room ?? Infinity, ...(went && { out: { key: went.key, card: results[went.key].card! } }),
         lines: this.state.lines.flatMap((l) => {
           const sent = was.get(l.key), r = results[l.key];
           if (sent === undefined || !r) return [l];
           // It cannot be taken out: it stands there again, with the reason.
           if (l.gone && r.error) return [{ ...l, gone: undefined, sent: sign({ ...l, gone: undefined }), error: r.error }];
           if (l.gone && sent === sign(l)) return [];
+          // Back in the case: from here on a line like any other.
+          if (l.back && sent === sign(l)) { const { back: _, ...line } = l; void _; return [{ ...line, sent: sign(line), error: r.error, out: r.out, ...(r.read && { read: r.read }) }]; }
           const { who, kinds, ...line } = l, now = who?.length === 0 ? who : sent === sign(l) ? r.who : undefined, kind = kinds?.length === 0 ? kinds : sent === sign(l) ? r.kinds ?? (textOf(l.sent) === l.text && !l.kind ? kinds : undefined) : undefined;
           return [{ ...line, ...(r.read && textOf(sent) === l.text && { read: r.read }), sent, error: sent === sign(l) ? r.error : undefined, out: sent === sign(l) ? r.out : undefined, ...(now && { who: now }), ...(kind && { kinds: kind }) }];
         }),
@@ -146,5 +157,5 @@ export function useQuickBox(who: number, slug: string, known?: Known) {
   if (known) box?.meet(known);
   // What the server draws: the same as the phone will, but for lines that never arrived.
   const served = useMemo((): BoxState => (known ? { ...EMPTY, shown: known.shown, looked: known.looked, room: known.room, lines: known.lines.map((l) => ({ ...l, sent: sign(l) })) } : EMPTY), [known]);
-  return { state: useSyncExternalStore(box?.subscribe ?? none, box?.get ?? (() => EMPTY), () => served), add: box?.add, buy: box?.buy, change: box?.change };
+  return { state: useSyncExternalStore(box?.subscribe ?? none, box?.get ?? (() => EMPTY), () => served), add: box?.add, buy: box?.buy, change: box?.change, back: box?.back };
 }

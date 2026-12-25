@@ -49,7 +49,7 @@ function cardOf(line: string): { row: string[]; priced: boolean } | null {
   if (n < 1 || !/\p{L}/u.test(s)) return null;
   const { cert } = /\b(psa|bgs|cgc|sgc)\b/i.test(s) ? certInNote(s) : { cert: "" };
   if (cert) s = tidy(s.replace(new RegExp(`(?:\\b(?:cert\\w*|serial|slab)\\b)?[\\s:#.]*${cert}`, "i"), " "));
-  let set = "", number = "", condition = "", variant = "", grader = "", grade = "", flaw = "";
+  let set = "", number = "", condition = "", variant = "", grader = "", grade = "", flaw = "", sport = "";
   const said = parseYear(s);
   const cells = s.split(/\s*[,;|\t]\s*/).filter(Boolean);
   if (cells.length > 1 && !/^\d{4}\b/.test(cells[0])) {
@@ -60,12 +60,13 @@ function cardOf(line: string): { row: string[]; priced: boolean } | null {
       else if (g.grader && g.grade && c.length < 30) ({ grader, grade } = g);
       else if (!condition && conditionCode(c)) condition = parseCondition(conditionCode(c));
       else if (/^(19|20)\d\d$/.test(c)) continue; // the year, which is known
+      else if (/^(?:baseball|basketball|football|hockey|soccer)$/i.test(c)) sport = c[0].toUpperCase() + c.slice(1).toLowerCase();
       else if (set || FINISH.test(c)) variant = `${variant} ${/^(rc|rookie)$/i.test(c) ? "Rookie" : c}`.trim();
       else set = c;
     }
   } else s = cells.join(" ");
   // From here on it is the line that somebody types on the quick table, and read the same.
-  const read = readWhole(s, 300);
+  const read = readWhole(s, 300, sport);
   if (n === 1) [n, s] = [read.copies ?? 1, read.name]; // "mew 5x lp"
   else s = read.name;
   if (read.grade && !grade && !condition) { ({ grader, grade } = read); flaw = read.flaw?.slice(0, 2) ?? ""; }

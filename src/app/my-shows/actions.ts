@@ -311,7 +311,8 @@ export async function removeFromCaseAction(showCardIds: number[]): Promise<Actio
   if (!user) return SIGNED_OUT;
   let n: number;
   try {
-    n = removeManyFromCase(user.id, toIds(showCardIds ?? []));
+    const ids = toIds(showCardIds ?? []);
+    n = removeManyFromCase(user.id, ids, ids.length > 1);
   } catch (e) {
     return failure(e);
   }

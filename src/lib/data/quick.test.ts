@@ -4,9 +4,11 @@ import { getDb } from "@/lib/db";
 import type { ShowInput } from "./shows";
 import type { Show, User } from "@/lib/types";
 import {
-  BoothTakenError, addCardsToCase, assertBoothFree, boothHolder, createCard, createShow, createWant, deleteCard, getCard, getRegistration, getShow, getVendor, hallOf, knockKinds, leaveShow, listMyCards, listNotifications, buyingRead, addToSell, myBuying, openQuickTable, quickView, sellPlan, updateCard,
+  BoothTakenError, addCardsToCase, assertBoothFree, boothHolder, createCard, createShow, createWant, deleteCard, getCard, getCase, getRegistration, moveToTable, setLocation, getShow, getVendor, hallOf, knockKinds, leaveShow, listMyCards, listNotifications, buyingRead, addToSell, myBuying, openQuickTable, quickView, sellPlan, updateCard,
   recordAsk, recordTableAsk, registerForShow, removeFromCase, requestReservation, saveQuick, saveQuickBuying, saveShowMap, searchShow, setPartial, setStatus, updateShow, wishedHere,
 } from "./index";
+import { surnameOnly } from "./ask-shows";
+import { sameCards } from "./import-same";
 import { freshDb, makeNewcomer, makeUser } from "./testkit";
 import { showToday } from "@/lib/format";
 import { importCsv } from "@/lib/importers";
@@ -135,11 +137,51 @@ describe("ten cards", () => {
     save(line("1", "lugia neo genesis", { condition: "LP" }));
     expect(getCard(id)).toMatchObject({ condition: "LP", grade: "", grader: "" });
     save(line("1", "", { gone: true })); save(line("1", "", { gone: true }));
-    expect(listMyCards(me.id)).toEqual([]);
+    // What was typed is theirs, whatever becomes of it at this show.
+    expect(listMyCards(me.id).map((c) => c.id)).toEqual([id]);
+    expect(mine()).toEqual([]);
     // An older request that comes last brings nothing back.
     expect(save(line("1", "lugia neo genesis")).shown).toBe(0);
     // Taken out before it was ever sent.
     expect(save(line("9", "x", { gone: true })).lines).toEqual({ "line-9": {} });
+  });
+  it("go out of this case and no other, and come back as they were", () => {
+    const next = make({ name: "Great Lakes" }), here = getRegistration(me.id, show.id)!, there = openQuickTable(me.id, next.id, "A1, A2"), at = (sv: number) => getCase(sv).map((c) => [c.name, c.location, c.at_table]);
+    saveQuick(me.id, next.id, [line("1", "1980 topps rickey henderson #482 psa 8"), line("2", "george brett")]);
+    const [rickey] = listMyCards(me.id).filter((c) => /Rickey/.test(c.name));
+    addCardsToCase(me.id, show.id, [rickey.id]);
+    updateCard(me.id, rickey.id, { notes: "small nick", variant: "Rookie" });
+    const entry = () => getCase(there.id).find((c) => c.id === rickey.id);
+    setLocation(me.id, entry()!.show_card_id, "behind_case"); moveToTable(me.id, [entry()!.show_card_id], "A2");
+    const as = getCard(rickey.id);
+    const out = saveQuick(me.id, next.id, [line("1", "", { gone: true })]);
+    expect(out.lines["line-1"]).toEqual({ card: rickey.id });
+    expect([at(there.id).length, at(here.id), listMyCards(me.id).length]).toEqual([1, [["Rickey Henderson", "on_floor", ""]], 2]);
+    expect(quickView(me.id, next, there).lines.map((l) => l.key)).toEqual(["line-2"]);
+    // The answer got lost, and it is said twice.
+    for (let i = 0; i < 2; i++) expect(saveQuick(me.id, next.id, [line("1", "", { back: true })]).lines["line-1"].error).toBeUndefined();
+    expect(entry()).toMatchObject({ location: "behind_case", at_table: "A2" });
+    expect(getCard(rickey.id)).toEqual(as);
+    expect(quickView(me.id, next, there).lines.map((l) => l.key)).toEqual(["line-1", "line-2"]);
+    // Later, from "Add cards", it is the same card, and its line here is back as well.
+    saveQuick(me.id, next.id, [line("1", "", { gone: true })]);
+    addCardsToCase(me.id, next.id, [rickey.id]);
+    expect(quickView(me.id, next, there).lines.map((l) => l.key)).toEqual(["line-1", "line-2"]);
+    // Deleted in My cards in between: nothing to put back, and that is said.
+    saveQuick(me.id, next.id, [line("1", "", { gone: true })]); deleteCard(me.id, rickey.id);
+    expect(saveQuick(me.id, next.id, [line("1", "", { back: true })]).lines["line-1"]).toEqual({ error: expect.stringMatching(/not in My cards/), out: true });
+  });
+  it("are put back also when they never got here, and a slab that is typed again is one card and one line", () => {
+    save(line("1", "lugia", { gone: true }));
+    expect(save(line("1", "lugia", { back: true })).shown).toBe(1);
+    save(line("2", "mew psa 9", { cert: "12345678" })); save(line("2", "", { gone: true }));
+    expect(save(line("3", "mew psa 9", { cert: "12345678" })).shown).toBe(2);
+    expect(listMyCards(me.id)).toHaveLength(2);
+    expect(quickView(me.id, show, getRegistration(me.id, show.id)!).lines.map((l) => l.key)).toEqual(["line-1", "line-3"]);
+  });
+  it("a purchase that is undone is in none of their cases: they did not buy it", () => {
+    save({ key: "b-line1", text: "lugia" }); save({ key: "b-line1", text: "lugia", gone: true });
+    expect(listMyCards(me.id)).toEqual([]);
   });
   it("do not come back when they were taken out of the case or of My cards elsewhere", () => {
     save(line("1", "lugia"), line("2", "mew"));
@@ -285,6 +327,18 @@ describe("one reading of a typed line", () => {
     expect(who).not.toContain("Jordan Checklist");
     expect(card.name).toBe("Jordan");
     for (const text of ["1972 topps zzyzx", "1986 fleer michael jordan", "pikachu", "iono"]) expect(typed(text).who, text).toBeUndefined();
+  });
+  it("a sport in the line is the kind of card, and the whole name leads to it, with the shape it is in", () => {
+    openQuickTable(me.id, show.id, "A1");
+    const { lines } = save(line("1", "1970 Topps Bradshaw football raw good"));
+    expect(lines["line-1"].kinds).toBeUndefined();
+    expect(listMyCards(me.id)[0]).toMatchObject({ name: "Bradshaw", category: "Football", set_name: "Topps", year: 1970, condition: "GD" });
+    expect(surnameOnly(show.id, "terry bradshaw", [])).toMatchObject({ surname: "bradshaw", cards: [{ name: "Bradshaw", condition: "GD" }] });
+    expect(searchShow(show.id, { q: "bradshaw football" })).toHaveLength(1);
+    // The same list again, typed when the sport was still in the name, is no second card.
+    updateCard(me.id, listMyCards(me.id)[0].id, { name: "Bradshaw football", card_number: "" });
+    const { cards } = importCsv(plainList("1970 Topps Bradshaw football raw good", true)!.text, "generic");
+    expect(sameCards(me.id, "generic", new Map(), cards).keys.size).toBe(1);
   });
   it("a series that is no sport and no game says so by itself", () => {
     for (const text of ["1962 mars attacks 36", "Wacky Packages 1973 Crust toothpaste", "garbage pail kids adam bomb 8a", "gpk nasty nick", "1977 topps star wars luke skywalker"]) {

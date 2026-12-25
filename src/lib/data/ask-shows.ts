@@ -1,10 +1,11 @@
 // What a search means at one show, and at all of them (src/lib/search/ask.ts reads the words, both times the same way). A search that finds a
 // card costs what it did before: everything else here is asked of the lists that are kept of the cases, and only when it found nothing.
+import { getDb } from "@/lib/db";
 import { normalizeText } from "@/lib/db/text";
 import type { Clock } from "@/lib/format";
 import { boxWords, searchFor, understand, type Asking, type Understood } from "@/lib/search/ask";
 import { readPlace, type Place, type PlaceVendor } from "@/lib/search/place";
-import { isOnly, surnameIn, type SurnameCard } from "@/lib/search/surname";
+import { MOST_ONLY, isOnly, surnameIn, type SurnameCard } from "@/lib/search/surname";
 import type { Show } from "@/lib/types";
 import { countShowSearch, getCaseEntries, listShowCategories, listedFor, searchEachShow, type GlobalCaseEntry } from "./case";
 import { boxesFor, digBoxesAt } from "./dig";
@@ -32,8 +33,10 @@ export function surnameOnly(showId: number, q: string, found: readonly { name: s
   if (!said) return null;
   const cards = listedFor(showId, { q: said.rest, absent }).filter((l) => isThere(l) && isOnly(l, said.surname));
   if (!cards.length) return null;
+  // Those that are drawn: what shape a raw card is in is not kept with the cases.
+  const shape = new Map((getDb().prepare("SELECT c.id AS id, c.condition AS condition FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value").all(JSON.stringify(cards.filter((l) => !l.grader).slice(0, MOST_ONLY).map((l) => l.card_id))) as { id: number; condition: string }[]).map((c) => [c.id, c.condition]));
   const by = new Map(openCases(showId).map((c) => [c.id, c]));
-  return { surname: said.surname, cards: cards.map((l) => ({ ...l, show_card_id: l.id, vendor_name: by.get(l.show_vendor_id)?.name ?? "", booth: by.get(l.show_vendor_id)?.booth ?? "" })) };
+  return { surname: said.surname, cards: cards.map((l) => ({ ...l, condition: shape.get(l.card_id) ?? "", show_card_id: l.id, vendor_name: by.get(l.show_vendor_id)?.name ?? "", booth: by.get(l.show_vendor_id)?.booth ?? "" })) };
 }
 
 /** "Bree" finds Breece Hall, and Bree Pulls has a table: the names that begin with these very words. */

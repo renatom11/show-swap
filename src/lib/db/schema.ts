@@ -218,7 +218,7 @@ CREATE TABLE IF NOT EXISTS read_again (
 -- Cards a vendor took out of a case: when each had been put in, so that one that is put back is not new (src/lib/fresh/rule.ts). One row per case.
 CREATE TABLE IF NOT EXISTS case_out (
   show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
-  cards          TEXT NOT NULL DEFAULT '[]'    -- JSON: [cards.id, show_cards.added_at][]
+  cards          TEXT NOT NULL DEFAULT '[]'    -- JSON: [cards.id, show_cards.added_at, location, at_table][], the last two only when there is something to say
 );
 
 -- Cards typed for this show and saved, but not put in the case yet, until the vendor says so or that they stay out (src/lib/data/waiting.ts).

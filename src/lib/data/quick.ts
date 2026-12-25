@@ -19,6 +19,7 @@ import { getUser } from "./accounts";
 import { parseAsk } from "./ask-text";
 import { guessOf, lookedForToday } from "./asks";
 import { addCardsToCase, removeManyFromCase, setLocation } from "./case";
+import { whereWas } from "./case-out";
 import { myBuying, saveBuying } from "./buying";
 import { createCard, deleteCard, updateCard, type CardInput } from "./cards";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -106,8 +107,10 @@ export interface QuickLine {
   grader?: string; grade?: string; condition?: string;
   /** From a scan. */
   cert?: string;
-  /** Taken out again. */
+  /** Taken out of this case. The card stays in My cards, and in every other case. */
   gone?: boolean;
+  /** "Put it back": where it was and as it was. Without `text` there is nothing new to read. */
+  back?: boolean;
   /** Bought (isBought): the listing that says which card it is (./offered), so that set, number and printing need no typing. */
   of?: number;
   /** The words are the ones the server has taken already, so the card they became stays as it is, whatever anybody has made of it since. */
@@ -122,7 +125,7 @@ export interface QuickLine {
 export interface LineRead { name: string; about: string }
 export interface QuickResult {
   /** By key. `error`: this line cannot be a card as it is, and why. Everything else has arrived. */
-  lines: Record<string, { error?: string; /** With an error: there is no card for this line. Without it the card is there as it was. */ out?: true; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead; /** Nothing says what kind of card it is: what it can be, the best guess first. */ kinds?: string[] }>;
+  lines: Record<string, { error?: string; /** With an error: there is no card for this line. Without it the card is there as it was. */ out?: true; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead; /** Nothing says what kind of card it is: what it can be, the best guess first. */ kinds?: string[]; /** Taken out: the card, which is in My cards still. */ card?: number }>;
   /** Cards of the case that can be seen. */
   shown: number;
   /** How many of the cards from here MIN_ASKERS people or more looked for at this show today. 0 also for fewer people. */
@@ -145,7 +148,7 @@ function cleanLines(v: unknown): QuickLine[] {
     const l = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, key = flat(l.key, 40);
     // A plain object keeps them.
     if (!/^[a-z0-9-]{4,40}$/.test(key)) continue;
-    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, same: l.same === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }), ...(CHOICES.has(flat(l.kind, 20)) && { kind: flat(l.kind, 20) }) });
+    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, back: l.back === true, same: l.same === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }), ...(CHOICES.has(flat(l.kind, 20)) && { kind: flat(l.kind, 20) }) });
   }
   return [...out.values()];
 }
@@ -158,9 +161,9 @@ const GAMES_FROM = 1993;
 /** What My cards calls it, "" when nothing says. `line`: with the maker and the set still in the name. `kinds`: what to ask, when that is only a guess. */
 function categoryOf(showId: number, text: string, line: CardLine): { category: string; kinds: string[] } {
   if (isNonSport(text)) return { category: "Non-sport", kinds: [] };
-  const old = MAKERS.test(text) || (readWhole(text).year ?? GAMES_FROM) < GAMES_FROM, said = saidOf(line);
+  const whole = readWhole(text), old = MAKERS.test(text) || (whole.year ?? GAMES_FROM) < GAMES_FROM, said = whole.sport ?? saidOf(line);
   if (said) return { category: said, kinds: [] };
-  const ask = parseAsk(line.name), name = parseAsk(readWhole(text).name);
+  const ask = parseAsk(line.name), name = parseAsk(whole.name);
   if (!ask) return { category: "", kinds: [] };
   if (!old && speciesIn(line.name)) return { category: "Pokemon", kinds: [] };
   // The name by itself first: "1980 Topps Rickey Henderson" is on no card word for word, and Rickey Henderson is on many.
@@ -202,7 +205,7 @@ function readQuickLine(showId: number, l: QuickLine, had?: Card): { fields: Fiel
   } };
 }
 
-/** Key -> cards.id. 0: taken out again. Below 0: a card that was in My cards before, so taking it out here leaves it there. */
+/** Key -> cards.id, also when it was taken out of the case: put back, it is the same line again. 0: there is no card. Below 0: one that was in My cards before, so its line here never changes it. */
 interface Kept { [key: string]: number }
 /** How many cards were bought at this show. */
 const boughtOf = (kept: Kept) => Object.entries(kept).filter(([key, id]) => id && isBought({ key })).length;
@@ -241,17 +244,27 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
       try {
         const known = kept[l.key], card = known ? (own.get(Math.abs(known), userId) as Card | undefined) : undefined;
         // Taken out here or in My cards: a phone that says so late, or still has the line, does not bring it back.
-        if (known === 0 || (known && !card)) { kept[l.key] = 0; out.lines[l.key] = {}; continue; }
+        if ((known === 0 && !(l.back && l.text)) || (known && !card)) { kept[l.key] = 0; if (l.back && !l.gone) throw new ValidationError("It is not in My cards any more."); out.lines[l.key] = {}; continue; }
         if (l.gone) {
           if (card) {
             const entry = db.prepare("SELECT id, status FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(reg.id, card.id) as { id: number; status: string } | undefined;
             if (entry && entry.status !== "available") throw new ValidationError("Somebody has a hold on it, or it is sold. Change it in My case.");
-            if (known > 0) deleteCard(userId, card.id);
+            // "Undo" of something bought: they did not buy it after all, so it is in none of their cases. What was typed is theirs, whatever becomes of it at this show.
+            if (sort === "bought" && known > 0) deleteCard(userId, card.id);
             else if (entry) removeManyFromCase(userId, [entry.id]);
             if (sort === "bought" || entry) made[sort]--;
           }
-          kept[l.key] = 0;
+          if (!card || sort === "bought") kept[l.key] = 0;
+          else { out.lines[l.key] = { card: card.id }; continue; }
         } else {
+          if (card && l.back) {
+            if (!db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(reg.id, card.id)) {
+              const { location, table } = whereWas(reg.id, card.id);
+              if (!addCardsToCase(userId, showId, [card.id], location, false, table).added) throw new ValidationError("It was sold or lent somewhere else. Look at it in My cards.");
+              made[sort]++;
+            }
+            if (!l.text) { out.lines[l.key] = { read: readOf(card) }; continue; }
+          }
           const { fields: f, kinds } = readQuickLine(show.id, l, card);
           if (card && known < 0) { out.lines[l.key] = { read: readOf(card) }; continue; }
           if (card) {
@@ -270,7 +283,10 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
               // Sold, and bought back: a card of its own, because the old one is part of the sale.
               if (isHandedOver(had.id) || db.prepare(`SELECT 1 FROM cards c WHERE c.id = ? AND ${MARKED_GONE("c")}`).get(had.id)) had = undefined;
             }
-            if (had && Object.values(kept).some((id) => Math.abs(id) === had.id)) throw new ValidationError("This slab is on your list already.");
+            const [was, as] = (had && Object.entries(kept).find(([, id]) => Math.abs(id) === had.id)) || [];
+            if (was && as && listedIn(reg.id, userId).some((c) => c.card_id === had!.id)) throw new ValidationError("This slab is on your list already.");
+            // Taken out, and typed again: one line for one card.
+            if (was) kept[was] = 0;
             const id = had?.id ?? createCard(userId, f).id;
             if (sort === "bought") bought[l.behind ? "behind_case" : "on_floor"].push(id); else fresh.push(id);
             kept[l.key] = had ? -id : id;

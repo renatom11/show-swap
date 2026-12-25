@@ -18,10 +18,15 @@ export function splitSet(name: string, pokemon: boolean): Pick<CardLine, "name" 
   return { name, set_name: "" };
 }
 
+const isPokemon = (name: string) => Boolean(thingOfLine("", name).kinds[0]?.startsWith("pokemon"));
+const GAMES = /^(?:pok[eé]mon|magic|yu-?gi-?oh)/i;
 /** `category`: what the show knows about the card, for a caller that can ask. Without it, what the words themselves say: "", "Pokemon" or "Non-sport". */
 export function readWhole(text: string, max?: number, category = ""): TypedCard & { category: string } {
-  const card = readCard(text, max), other = !category && isNonSport(text), rest = !other && !card.set_name && (!category || category === "Pokemon") ? set151(card.name, card.card_number) : null;
+  let card = readCard(text, max, Boolean(category) && GAMES.test(category));
+  // "Pikachu soccer" is a Pikachu.
+  if (card.sport && !category && !card.set_name && isPokemon(card.name)) card = readCard(text, max, true);
+  const other = !category && isNonSport(text), rest = !other && !card.set_name && (!category || category === "Pokemon") ? set151(card.name, card.card_number) : null;
   if (rest) return { ...card, name: rest, set_name: "151", category: "Pokemon" };
-  const pokemon = category ? category === "Pokemon" : !other && !card.set_name && Boolean(thingOfLine("", card.name).kinds[0]?.startsWith("pokemon"));
-  return { ...card, ...(card.set_name ? {} : splitSet(card.name, pokemon)), category: category || (other ? "Non-sport" : pokemon ? "Pokemon" : "") };
+  const pokemon = category ? category === "Pokemon" : !other && !card.sport && !card.set_name && isPokemon(card.name);
+  return { ...card, ...(card.set_name ? {} : splitSet(card.name, pokemon)), category: category || (other ? "Non-sport" : pokemon ? "Pokemon" : card.sport ?? "") };
 }

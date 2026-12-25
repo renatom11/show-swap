@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardWords } from "@/lib/sell/typed";
 import { conditionCode, isWorn, sameCondition } from "@/lib/shape";
+import { plainList } from "@/lib/importers/plain-list";
 import { readWhole } from "./card";
 import { conditionsFor, lineHasPrice, readCard, readLine, withName } from "./line";
 import { cardsShown, hallLine, isFull, isShopName, lookedForLine, notHereLine, tablesLine } from "./hall";
@@ -152,6 +153,34 @@ describe("lines that dealers typed at the table", () => {
     expect(card("MC Hammer psa 9")).toBe("MC Hammer|PSA 9");
     expect(card("mega charizard x")).toBe("Mega Charizard X");
     expect(card("Bryce Young PSA authentic auto")).toBe("Bryce Young PSA authentic auto");
+  });
+});
+
+describe("a sport in the line", () => {
+  const card = (text: string) => { const { name, category, set_name } = readWhole(text); return [name, category, set_name].join("|"); };
+  it.each([
+    ["1970 Topps Bradshaw football raw good", "Bradshaw|Football|Topps"],
+    ["football 1970 topps bradshaw", "Bradshaw|Football|Topps"],
+    ["1970 topps football bradshaw #120", "Bradshaw|Football|Topps"],
+    ["terry bradshaw football card", "Terry Bradshaw|Football|"],
+    ["1980 topps magic johnson basketball psa 6", "Magic Johnson|Basketball|Topps"],
+    ["2020 prizm soccer messi", "Messi|Soccer|Prizm"],
+    ["bradshaw, football, 1970 topps", "Bradshaw|Football|Topps"],
+  ])("%s: is the category", (text, want) => expect(card(text)).toBe(want));
+  it.each([
+    ["1975 Topps Hockey Hall of Fame Bobby Orr", "Hockey Hall of Fame Bobby Orr||Topps"],
+    ["1972 Topps Football Champions", "Football Champions||Topps"],
+    ["1991 Upper Deck Baseball Heroes Nolan Ryan", "Baseball Heroes Nolan Ryan||Upper Deck"],
+    ["Mr. Hockey Gordie Howe", "Mr. Hockey Gordie Howe||"],
+    ["Dave's Football Cards", "Dave's Football Cards||"],
+    ["Baseball Card Shop", "Baseball Card Shop||"],
+    ["Tom Brady signed football", "Tom Brady signed football||"],
+    ["1986 fleer basketball", "Fleer Basketball||"],
+    ["football", "Football||"],
+    ["pikachu soccer", "Pikachu Soccer||"],
+  ])("%s: is part of the name", (text, want) => expect(card(text)).toBe(want));
+  it("is one in a pasted list too, also between commas", () => {
+    expect(plainList("1970 topps bradshaw football gd\nOrr, hockey, #4", true)!.text.split("\n").slice(1)).toEqual(["Bradshaw,Football,Topps,,1970,,GD,,,1", "Orr,Hockey,,4,,,,,,1"]);
   });
 });
 
