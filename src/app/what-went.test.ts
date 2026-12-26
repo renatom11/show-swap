@@ -15,8 +15,7 @@ import MyTablePage from "@/app/my-shows/page";
 import WhatWentPage from "@/app/my-shows/what-went/page";
 import { GET as FILE } from "@/app/my-shows/what-went.csv/route";
 import {
-  addCardsToCase, cardsCsv, countHere, createCard, createShow, deleteShow, getCase, getRegistration, leaveShow, listMyCards, makeLot, markGone, putBack, registerForShow, removeFromCase, sellMine, setStatus, unsell, wentAtTwo, wentByMonth, wentCount,
-} from "@/lib/data";
+  addCardsToCase, cardsCsv, countHere, createCard, createShow, deleteShow, getCase, getRegistration, leaveShow, listMyCards, makeLot, markGone, putBack, registerForShow, removeFromCase, sellMine, setStatus, unsell, wentAtTwo, wentByMonth, wentCount, saying } from "@/lib/data";
 import { freshDb, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
@@ -155,7 +154,7 @@ describe("what went, all shows", () => {
   });
   it("keeps a sale whose show was left or deleted, and says of “Sold or gone” no more than that", async () => {
     const own = createShow(hector.id, { name: "Own", starts_on: "2027-01-09", timezone: "UTC" });
-    registerForShow(hector.id, own.id, "A1"); addCardsToCase(hector.id, own.id, [ids.Onix]);
+    registerForShow(hector.id, own.id, "A1"); saying({ do: "later" }, () => addCardsToCase(hector.id, own.id, [ids.Onix]));
     setStatus(hector.id, entry("Onix", own), "sold");
     setStatus(hector.id, entry("Lugia"), "sold");
     leaveShow(hector.id, motor.id); leaveShow(hector.id, lakes.id); deleteShow(hector.id, own.id);

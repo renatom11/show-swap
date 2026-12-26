@@ -11,7 +11,7 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 import { POST as preview } from "@/app/cards/import/preview/route";
 import { POST as save } from "@/app/cards/import/save/route";
 import { NO_FIXES, type ImportPreview, type ImportSaved } from "@/app/cards/import/types";
-import { addCardsToCase, addToWalk, answerReadAgain, createShow, getCard, getRegistration, keepOne, leaveTwice, requestReservation, setStatus, twiceFor, twoAgain, updateCard, listMyCards, myDigBoxes, readAgainFor, registerForShow, saveImport, saySports, searchShow, surnameOnly, todayIso, withoutSport } from "@/lib/data";
+import { addCardsToCase, addToWalk, getCase, answerReadAgain, createShow, getCard, getRegistration, keepOne, leaveTwice, requestReservation, setStatus, twiceFor, twoAgain, updateCard, listMyCards, myDigBoxes, readAgainFor, registerForShow, saveImport, saySports, searchShow, surnameOnly, todayIso, withoutSport } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import { readAgain } from "@/lib/db/read-again";
@@ -205,8 +205,13 @@ describe("the same list a week later, and the sport of the cards", () => {
     expect(await send<ImportSaved>(save, body)).toMatchObject({ created: 3, updated: 0, put: { added: 3, alreadyInCase: 44 } });
     expect(mine().filter((c) => !before.includes(c)).sort()).toEqual(["1954|Ted Williams|||1", "1976|Fisk|Topps||1", "|Willie Mays|||1"].sort());
     // Nothing new at all, for the next show.
-    const next = createShow(makeUser("Org2").id, { name: "Next", starts_on: todayIso(), timezone: "UTC" });
+    const next = createShow(makeUser("Org2").id, { name: "Next", starts_on: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), timezone: "UTC" });
     registerForShow(dot.id, next.id, "B2");
+    // On the same day as the first one it is asked before they go in, with what the form below needs to go on.
+    const same = createShow(makeUser("Org3").id, { name: "Same day", starts_on: todayIso(), timezone: "UTC" });
+    registerForShow(dot.id, same.id, "C3");
+    const asked = await send<ImportSaved>(save, { ...page(DOT), show: same.id });
+    expect([asked.put, asked.same?.n, asked.ids?.length, getCase(getRegistration(dot.id, same.id)!.id)]).toEqual([undefined, 44, 44, []]);
     expect(await send<ImportSaved>(save, { ...page(DOT), show: next.id })).toMatchObject({ created: 0, put: { added: 44 } });
     expect(mine()).toHaveLength(47);
   });
