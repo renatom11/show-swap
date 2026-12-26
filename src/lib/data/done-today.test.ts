@@ -135,11 +135,12 @@ describe("with people in the line", () => {
     callNumber(vault.id, show.id, { n: 1, tap: "c", ageMs: 0 });
     expect(lineAt(dana.id, show, reg()).last).toBe("");
     numberCame(vault.id, show.id, 1);
-    // The last one was served: from here on it is like "No numbers today".
-    const after = lineAt(dana.id, show, reg());
-    expect([after.ended, after.last]).toEqual([true, undefined]);
+    // The last one was served: they still take nobody new, and are asked once whether that was the day.
+    expect(lineAt(dana.id, show, reg())).toMatchObject({ ended: true, last: "", served: true });
+    expect(tableLine(table, show)).toMatchObject({ off: "last", asks: true });
     done();
     expect(about()).toBe("Gone home");
+    expect(tableLine(table, show)!.asks).toBeUndefined();
   });
   it("can send them away, and says why", () => {
     done("off");

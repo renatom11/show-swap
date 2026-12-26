@@ -15,7 +15,7 @@ import { DONE, backAtTable, endRow, tellWaiting, type BreakRow } from "./away-en
 import { holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { doorsNow, opensOn } from "./hours";
-import { setNumbers, waitsAt } from "./line";
+import { lastAnswered, setNumbers, waitsAt } from "./line";
 import { notify } from "./notifications";
 import { getShow } from "./shows";
 import { assertActive } from "./standing";
@@ -274,6 +274,10 @@ export function tapAway(userId: number, showId: number, tap: AwayTap, at: Clock 
     if (row?.by_organizer === DONE && running(row, now) && tap.op !== "read" && tap.op !== "back") {
       return tap.op === "done" ? { ok: true } : { ok: true, note: "You are done for today. Tap “I’m back” first." };
     }
+    if (tap.op === "stay") {
+      lastAnswered(d.reg.id);
+      return { ok: true };
+    }
     if (tap.op === "done") return goHome(d, tap, at, name);
     if (row?.by_organizer && running(row, now) && tap.op !== "read" && tap.op !== "back") {
       // Whoever steps away from the table is at the table.
@@ -364,7 +368,7 @@ function goHome(d: Day, tap: Extract<AwayTap, { op: "done" }>, at: Clock, name: 
     }
     if (tap.line !== "off") throw new ValidationError(waiting + called === 1 ? "Somebody has a number at your table. Say first what happens with it" : `${waiting + called} people have a number at your table. Say first what happens with them`);
     setNumbers(reg.user_id, show.id, false, at, age, "home");
-  }
+  } else lastAnswered(reg.id);
   for (const r of db.prepare("SELECT * FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND demo = 0").all(reg.id) as BreakRow[]) endRow(r, "time", r.back_at < when ? r.back_at : when, true);
   db.prepare("UPDATE booth_breaks SET ended_at = ?, ended_by = 'time', day = ? WHERE show_vendor_id = ? AND ended_at IS NULL").run(when, day, reg.id);
   const next = nextDay(show, day), back = iso(now + (24 * 60 - d.minute + (next?.minutes ?? 0)) * MIN - (now % MIN));

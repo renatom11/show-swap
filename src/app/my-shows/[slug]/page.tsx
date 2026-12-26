@@ -43,6 +43,7 @@ import { NO_HOLDS } from "../_lib/holdWords";
 import { holdsFor } from "../_lib/holds";
 import { leaveShowAction, updateBoothAction } from "../actions";
 import { AwayControl } from "./away/AwayControl";
+import { LastOne } from "./away/LastOne";
 import { packRows } from "@/lib/rows";
 import { CaseManager, type CaseItem } from "./CaseManager";
 import { JustTaken } from "./JustTaken";
@@ -174,8 +175,6 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   /** Something can be bought into this case now. */
   const open = offersOpen(show, readAt) && !reg.removed_at, skip = open || phase === "live" ? blockedHere(user.id, show.id) : [];
   /** Somebody waits for an answer: now a phone that rings is worth something. */
-  // A table without cards has its numbers to look after, and nothing that comes before them.
-  const numbersFirst = none && line !== null && !line.first?.waiting;
   const rings = open && (top.now.some((n) => n.key === "holds") || (line?.first?.waiting ?? 0) > 0);
   return (
     <div className="page">
@@ -201,9 +200,9 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {noticed.map((n) => <MissingNote key={n.id} notice={n} named forCase={show.slug} className="mb-4" />)}
 
       {top.tables !== null && <TableWatch href={`/shows/${show.slug}/live?of=table`} version={top.tables} everyMs={help?.helpers.length ? 5_000 : 15_000} />}
-      {/* Somebody is standing there with a question: that comes first. An empty table only says so above it while it is empty. */}
-      {line && <TableLine {...line} />}
-      {numbersFirst && <div className="mb-4 rounded-xl border border-line bg-surface p-3"><TableLine {...line!} only="switch" /></div>}
+      {/* A table without cards has its numbers to look after, and nothing that comes before them. Somebody is standing there with a question: that comes first. An empty table only says so above it while it is empty. */}
+      {line && <TableLine {...line} always={none} />}
+      {line && away && <LastOne showVendorId={reg.id} slug={show.slug} first={line.first} />}
       {said && <FromOrganizer id={reg.id} said={said} />}
       {asked && <NewName ask={asked} name={user.name} />}
       {oldLine && <OldLine why={oldLine} />}
@@ -280,7 +279,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             {phase !== "past" && <KidsField said={reg.kids ?? ""} hunts={kidsHuntsPast(user.id, reg.id)} />}
             <SubmitButton variant="secondary" pendingLabel="Saving…">Save booth details</SubmitButton>
           </ActionForm>
-          {line && !numbersFirst && <div className="mt-4 border-t border-line pt-4"><TableLine {...line} only="switch" /></div>}
+          {line && !none && <TableLine {...line} only="switch" />}
           {said && <OrganizerNotes id={reg.id} said={said} />}
         </Panel>
         <Panel title="Messages">

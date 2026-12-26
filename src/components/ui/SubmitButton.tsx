@@ -13,6 +13,8 @@ export interface SubmitButtonProps {
   size?: ButtonSize;
   block?: boolean;
   className?: string;
+  /** For the focus after an action (components/aloud). */
+  id?: string;
   /** Sent with the form, for forms with more than one submit button. */
   name?: string;
   value?: string;

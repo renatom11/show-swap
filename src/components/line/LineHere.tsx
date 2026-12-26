@@ -43,7 +43,7 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
   if (mine?.state === "called") return <p id="number" className="mb-4 flex flex-wrap items-center gap-x-4 text-lg"><span className="wrap-anywhere"><b>{numberSays(mine).how}.</b> {numberSays(mine).now}</span> <button type="button" className={PLAIN} onClick={() => show(mine.id)}>Show it</button></p>;
   const gave = s.gave && s.gave.slug === slug && s.gave.table === table && !s.gave.strip ? s.gave : null;
   const undo = gave && <p id="number-given" className={cx("flex flex-wrap items-center gap-x-4", walk && "mt-2")} data-line-given><span>You gave number {gave.number} up.</span><button type="button" disabled={busy} onClick={() => send(gave.id, "back")} className={PLAIN}>Undo</button></p>;
-  if (!here.can) return undo || here.ended ? <>{undo}{here.ended && <p className={walk ? "mt-2 leading-snug" : "flex min-h-11 items-center leading-snug"} data-no-numbers>{here.last === undefined ? "No numbers here now. Walk up and ask." : lastWords(here.last)}</p>}</> : null;
+  if (!here.can) return undo || here.ended ? <>{undo}{here.ended && <p className={walk ? "mt-2 leading-snug" : "flex min-h-11 items-center leading-snug"} data-no-numbers>{here.last === undefined ? "No numbers here now. Walk up and ask." : lastWords(here.last, here.served)}</p>}</> : null;
   const take = who ? <Button variant="secondary" disabled={busy} onClick={() => send(table, "take")}>{busy ? "One moment…" : "Take a number"}</Button> : <Button variant="secondary" href={signIn}>Sign in to take a number</Button>;
   // How many wait is said to everybody. The button is in sight only where the table itself calls numbers.
   if (!here.used) {
