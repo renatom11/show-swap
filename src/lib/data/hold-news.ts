@@ -62,6 +62,18 @@ function words(r: Row, how: HoldNews): { text: string; href: string } {
   }
 }
 
+const awayKey = (entry: number, person: number) => `not-coming:${entry}:${person}`;
+/** For the vendor: whoever a card was kept for is not coming for it. One line for a card and a person, the newest. Never why, and never what they bought instead. */
+export function tellNotComing(reservationId: number): void {
+  const [r] = rowsOf("r.id", [reservationId]);
+  if (!r || showPhase(r) === "past" || closedTo(r.vendor_id).has(r.person)) return;
+  const e = getCaseEntry(r.entry), who = (getDb().prepare("SELECT name FROM users WHERE id = ?").get(r.person) as { name: string }).name, them = r.copies > 1;
+  forgetKey(r.vendor_id, awayKey(r.entry, r.person));
+  notify(r.vendor_id, { kind: "not-coming", text: `${who} is not coming for ${them ? `${r.copies} ` : ""}${titled(r)}.${e?.status === "available" ? ` ${them ? "They are" : "It is"} free again.` : ""}`, href: "/reservations?tab=requests", dedupeKey: awayKey(r.entry, r.person) });
+}
+/** They want it again after all. */
+export const comingAgain = (vendorId: number, entry: number, person: number): void => forgetKey(vendorId, awayKey(entry, person));
+
 /** What an alert said is no longer so. */
 export function forgetKey(person: number, key: string): void {
   getDb().prepare("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?").run(person, key);

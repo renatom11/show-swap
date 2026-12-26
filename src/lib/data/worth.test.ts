@@ -5,7 +5,7 @@ import { sightingText } from "@/lib/worth/words";
 import {
   addCardsToCase, addMissingList, askFromSighting, backIntoCase, removeFromCase, removeManyFromCase, setStatus, blockPerson, chooseShow, createCard, createShow, createWant, deleteAccount, leaveShow, listNotifications, packList, peopleLooking,
   planShow, registerForShow, requestReservation, confirmReservation, setWantPaused, showPlans, sightingsOf, startSet, sweepWorth, correctMyWorth, lookAtShows, withdrawSightingAsks, worthOf,
-  updateWant, deleteWant, type CardInput, MAX_SIGHTING_ASKS,
+  updateWant, deleteWant, type CardInput, MAX_SIGHTING_ASKS, noteWorth, completeReservation,
 } from "./index";
 import { comingTo } from "./set-room";
 import { freshDb, makeUser } from "./testkit";
@@ -324,34 +324,34 @@ describe("cards for somebody that go again", () => {
     it("says once how many are left, and no alert says anything that is not so", () => {
       gone(0, 1, 2);
       expect(sweepWorth(s.id, at(1))).toBe(1);
-      expect(texts().sort()).toEqual([expect.stringMatching(/^Grand Rapids had enough .*no longer so\.$/), "Grand Rapids: now 1 card for you there, it was 4. Jan 16, 2027, Grand Rapids. See what changed."]);
+      expect(texts().sort()).toEqual(["3 cards you want are gone from Grand Rapids, 1 is left. See what changed.", expect.stringMatching(/^Grand Rapids had enough .*no longer so\.$/)]);
       expect(alerts(fan, "worth").find((n) => /See what/.test(n.text))!.href).toBe("/wants?at=grand-rapids#gone");
       expect(sweepWorth(s.id, at(1, 1))).toBe(0);
-      // Within the week the same alert is put right.
+      // The last one goes too: the same one line, New again.
       gone(3);
-      expect(sweepWorth(s.id, at(2))).toBe(0);
-      expect(said()).toEqual([expect.stringContaining("all 4 cards for you are gone")]);
+      expect(sweepWorth(s.id, at(2))).toBe(1);
+      expect(said()).toEqual(["All 4 cards you want are gone from Grand Rapids. See what changed."]);
       expect(texts()).toHaveLength(2);
     });
     it("says so on the day before if there is less than they were told, once, and never on the day itself", () => {
       gone(0, 1); sweepWorth(s.id, at(1));
-      expect(said()).toEqual([expect.stringContaining("now 2 cards for you there, it was 4")]);
+      expect(said()).toEqual(["2 cards you want are gone from Grand Rapids, 2 are left. See what changed."]);
       // Told, and nothing has changed since.
       expect(sweepWorth(s.id, at(EVE))).toBe(0);
       gone(2);
       expect(sweepWorth(s.id, at(EVE, 1))).toBe(1);
-      expect(said()).toContain("Grand Rapids is tomorrow. Now 1 card for you there, it was 4. See what changed.");
+      expect(said()).toEqual(["Grand Rapids is tomorrow. 3 cards you want are gone, 1 is left. See what changed."]);
       expect(sweepWorth(s.id, at(EVE, 2))).toBe(0);
       gone(3);
       expect(sweepWorth(s.id, at(EVE + 1))).toBe(0);
-      expect(said()).toHaveLength(2);
+      expect(said()).toHaveLength(1);
     });
-    it("waits for the morning at the show", () => {
+    it("says so in the evening and at night too: it stands under the bell and rings no phone", () => {
       gone(0, 1, 2);
       // One in the morning there.
-      expect(sweepWorth(s.id, at(1, 13))).toBe(0);
-      expect(texts()).toHaveLength(1);
-      expect(sweepWorth(s.id, at(2))).toBe(1);
+      expect(sweepWorth(s.id, at(1, 13))).toBe(1);
+      expect(said()).toHaveLength(1);
+      expect(sweepWorth(s.id, at(2))).toBe(0);
     });
     it("keeps quiet when they stopped looking themselves, or said too far", () => {
       for (const w of getDb().prepare("SELECT id FROM wants WHERE user_id = ? ORDER BY id LIMIT 3").all(fan.id) as { id: number }[]) deleteWant(fan.id, w.id);
@@ -369,7 +369,7 @@ describe("cards for somebody that go again", () => {
       expect(texts()).toEqual([expect.stringContaining("no longer so")]);
       gone(3);
       correctMyWorth(fan.id, at(1));
-      expect(said()).toEqual([expect.stringContaining("the card for you is gone")]);
+      expect(said()).toEqual(["The card you want is gone from Grand Rapids. See what changed."]);
     });
   });
   it("tells whoever had only a little there as well, and whoever is going", () => {
@@ -377,10 +377,37 @@ describe("cards for somebody that go again", () => {
     planShow(fan.id, s.id, "going", NOW);
     expect(sweepWorth(s.id, NOW)).toBe(0);
     gone(0);
-    // Half is not more than half.
+    // Half is not more than half, but no Gengar is left there.
+    expect(sweepWorth(s.id, at(1))).toBe(1);
+    expect(sweepWorth(s.id, at(EVE))).toBe(0);
+    expect(texts()).toEqual(["1 card you want is gone from Grand Rapids, 1 is left. See what changed."]);
+  });
+  it("waits for the day before when others for the same want are left, and the page of the alerts says so", () => {
+    fill("Gengar", "Gengar ex", "Dark Gengar", "Gengar Prime"); sweepWorth(s.id, NOW);
+    expect(correctMyWorth(fan.id, at(1))).toEqual([]);
+    gone(0);
     expect(sweepWorth(s.id, at(1))).toBe(0);
+    for (const h of [1, 2]) expect(correctMyWorth(fan.id, at(1, h))).toEqual(["At Grand Rapids 1 card for you went, and 3 are left. A small change like this is an alert on the day before the show."]);
+    expect(texts()).toEqual([]);
     expect(sweepWorth(s.id, at(EVE))).toBe(1);
-    expect(texts()).toEqual(["Grand Rapids is tomorrow. Now 1 card for you there, it was 2. See what changed."]);
+    expect(texts()).toEqual(["Grand Rapids is tomorrow. 1 card you want is gone, 3 are left. See what changed."]);
+    expect(correctMyWorth(fan.id, at(EVE, 1))).toEqual([]);
+  });
+  it("hears of it who wrote their list after the cards were there, and saw them on the page of the shows", () => {
+    fill("Gengar", "Lugia"); sweepWorth(s.id, NOW);
+    const walt = makeUser("Walt K"); createWant(walt.id, { query: "lugia" });
+    noteWorth(walt.id, worthOf(walt.id, NOW));
+    const rows = () => getDb().prepare("SELECT * FROM show_looks WHERE user_id = ?").all(walt.id), was = rows();
+    noteWorth(walt.id, worthOf(walt.id, NOW));
+    expect([was.length, rows()]).toEqual([1, was]);
+    gone(1); sweepWorth(s.id, at(1));
+    expect(alerts(walt, "worth").map((n) => n.text)).toEqual(["The card you want is gone from Grand Rapids. See what changed."]);
+  });
+  it("is quiet about what they bought themselves", () => {
+    fill("Gengar", "Lugia"); sweepWorth(s.id, NOW);
+    const r = requestReservation(fan.id, entries[0]); confirmReservation(vault.id, r.id); completeReservation(vault.id, r.id, "sold");
+    expect([sweepWorth(s.id, at(1)), correctMyWorth(fan.id, at(1)), sweepWorth(s.id, at(EVE))]).toEqual([0, [], 0]);
+    expect(texts()).toEqual([]);
   });
   it("says nothing on the day before when nothing changed, or when the same card lies in another case there", () => {
     fill("Gengar", "Lugia");
@@ -402,7 +429,7 @@ describe("cards for somebody that go again", () => {
     entries = put(vault, s, ...[1, 2, 3, 4].map((n) => card(vault, `Lugia ${n}`, { card_number: String(n) })));
     sweepWorth(s.id, NOW); gone(0, 1, 2);
     sweepWorth(s.id, at(1));
-    expect(said()).toEqual([expect.stringContaining("now 1 card for you there, it was 4")]);
+    expect(said()).toEqual(["3 cards you want are gone from Grand Rapids, 1 is left. See what changed."]);
   });
   it("stands on their want list until they look on another day", () => {
     fill("Gengar", "Lugia", "Mewtwo");
@@ -428,7 +455,7 @@ describe("cards for somebody that go again", () => {
       expect(names(0, 1)).toEqual([]);
       gone(0, 1, 2, 3);
       expect(sweepWorth(s.id, at(0, 2))).toBe(1);
-      expect(said()).toEqual([expect.stringContaining("now 2 cards for you there, it was 6")]);
+      expect(said()).toEqual(["4 cards you want are gone from Grand Rapids, 2 are left. See what changed."]);
       expect(names(0, 3).sort()).toEqual(Six.slice(0, 4).sort());
     });
     it("and nothing else: one that came last and that they never heard of is in neither", () => {
@@ -437,7 +464,7 @@ describe("cards for somebody that go again", () => {
       entries.push(...put(vault, s, card(vault, "Entei"))); sweepWorth(s.id, at(0, 1));
       gone(1, 2, 3, 4, 5);
       sweepWorth(s.id, at(0, 2));
-      expect(said()).toEqual([expect.stringContaining("now 1 card for you there, it was 5")]);
+      expect(said()).toEqual(["4 cards you want are gone from Grand Rapids, 1 is left. See what changed."]);
       expect(names(0, 3).sort()).toEqual(Six.slice(1, 5).sort());
     });
     it("on any later day, by its link, and its numbers go on from the same list", () => {
@@ -448,7 +475,7 @@ describe("cards for somebody that go again", () => {
       expect(names(5, 1, s.slug).sort()).toEqual(Six.slice(0, 4).sort());
       gone(4);
       correctMyWorth(fan.id, at(6));
-      expect(said()).toEqual([expect.stringContaining("now 1 card for you there, it was 6")]);
+      expect(said()).toEqual(["5 cards you want are gone from Grand Rapids, 1 is left. See what changed."]);
       expect(names(6, 1, s.slug).sort()).toEqual(Six.slice(0, 5).sort());
     });
   });

@@ -19,6 +19,7 @@ import { Paste } from "@/components/wants/Paste";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { withWord } from "@/components/word/with-word";
+import { noteWorthLater } from "../_lib/worth";
 import { one } from "../_lib/form";
 import { tasteFor } from "../_lib/taste";
 import { ActionForm } from "../cards/_components/ActionForm";
@@ -49,6 +50,7 @@ async function WantsPage({ searchParams }: RouteProps) {
   const wants = listWants(user.id, now, long ? all.filter((w) => w.id === open) : all);
   const shows = listShowsOnly({ upcoming: true, today: now });
   const since = editing || savedId ? [] : lookAtShows(user.id, now, one(sp.at));
+  if (editing || savedId) noteWorthLater(user.id);
   // A want waits for exactly what it says. One with a slip would wait for ever, and one for another grade may be passed by.
   const answers = wantAnswers(wants.filter((w) => !w.match_count && !(w.show && showPhase(w.show, now) === "past")), now);
   const values = marketValues([...wants.flatMap((w) => w.matches), ...[...answers.values()].flatMap((a) => a.cards)].map((m) => m.id));

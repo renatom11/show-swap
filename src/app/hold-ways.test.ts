@@ -85,6 +85,30 @@ describe("how long it is kept", () => {
     expect(D.getCaseEntry(card)!.status).toBe("available");
     expect(words(await holds(hal, "requests"))).toContain("Walt is not coming for it any more.");
   });
+  it("tells the vendor in one line of their alerts, not on a request nobody answered, and not after “I bought it”", async () => {
+    const lines = () => D.listNotifications(hal.id).filter((n) => n.kind === "not-coming").map((n) => [n.text, n.href, n.read_at]);
+    await tap(walt, D.requestReservation(walt.id, card).id, "cancel");
+    expect(lines()).toEqual([]);
+    const hold = () => { const r = D.requestReservation(walt.id, card); D.confirmReservation(hal.id, r.id); return r.id; };
+    await tap(walt, hold(), "cancel");
+    expect(lines()).toEqual([["Walt is not coming for Umbreon ex. It is free again.", "/reservations?tab=requests", null]]);
+    // They want it after all: then it is not so any more.
+    const again = hold();
+    expect(lines()).toEqual([]);
+    D.cancelThese(walt.id, [again]);
+    expect(lines()).toHaveLength(1);
+    const lugia = inCase("Lugia"), kept = D.requestReservation(walt.id, lugia);
+    D.confirmReservation(hal.id, kept.id);
+    D.buyIt(walt.id, lugia, { tap: "tap000000001walt" });
+    expect([D.getReservation(kept.id)!.status, lines().length]).toEqual(["cancelled", 1]);
+  });
+  it("does not call it free when it is kept for somebody else too", async () => {
+    const two = inCase("Pikachu", "", 2), [a, b] = [walt, drew].map((u) => { const r = D.requestReservation(u.id, two); D.confirmReservation(hal.id, r.id); return r; });
+    D.setStatus(hal.id, card, "available");
+    await tap(walt, a.id, "cancel");
+    expect(D.listNotifications(hal.id).find((n) => n.kind === "not-coming")!.text).toMatch(/^Walt is not coming for Pikachu\./);
+    expect(D.getReservation(b.id)!.status).toBe("confirmed");
+  });
   it("asks the vendor for nothing more, and tells them that they decide", async () => {
     const r = D.requestReservation(walt.id, card), before = await holds(hal, "requests");
     expect(buttons(before)).toEqual(expect.arrayContaining(["Hold it for them", "Decline"]));

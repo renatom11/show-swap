@@ -1007,7 +1007,7 @@ export function cancelTrade(userId: number, tradeId: number): TradeView {
     for (const r of cardRows(t)) {
       if (!r.made_hold || r.reservation_id === null || r.hold_status !== "confirmed") continue;
       if (userId === t.vendor_id) declineReservation(userId, r.reservation_id, true);
-      else cancelReservation(userId, r.reservation_id);
+      else cancelReservation(userId, r.reservation_id, true);
     }
     setTradeStatus(t.id, "cancelled");
     getDb().prepare("UPDATE trades SET says = '' WHERE id = ?").run(t.id);

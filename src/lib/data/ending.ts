@@ -98,7 +98,7 @@ export function endOpen(userId: number, { withId, agreed }: EndOptions): void {
     { other },
   );
   each(holds, (r) => {
-    if (r.requester_id === userId) { if (agreed || r.status === "pending") cancelReservation(userId, r.id); }
+    if (r.requester_id === userId) { if (agreed || r.status === "pending") cancelReservation(userId, r.id, true); }
     else if (agreed) declineReservation(userId, r.id, true);
   });
 

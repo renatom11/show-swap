@@ -83,14 +83,14 @@ describe("the alerts of whoever wants the cards", () => {
 
   it("are news again when the cards go a second time, after a few hours", () => {
     leave();
-    expect(less().map((n) => n.text)).toEqual([expect.stringContaining("all 5 cards for you are gone")]);
+    expect(less().map((n) => n.text)).toEqual(["All 5 cards you want are gone from Great Lakes. See what changed."]);
     expect(texts("want")).toEqual(NAMES.map(() => expect.stringMatching(/^\w+.* is no longer listed for Great Lakes\. You want “\w+”\.$/)));
     later(1); join();
     // One alert for all of them.
     expect(texts("want").filter((t) => t.startsWith("Back again: "))).toEqual([expect.stringMatching(/^Back again: 5 cards you want will be at Great Lakes with Gridiron, booth B6: .*Namath/)]);
     expect(less().map((n) => n.text)).toEqual([expect.stringContaining("5 cards for you there now, no fewer than before")]);
     read(); later(4); leave();
-    expect(less()).toEqual([expect.objectContaining({ read_at: null, created_at: new Date().toISOString(), text: expect.stringContaining("all 5 cards for you are gone") })]);
+    expect(less()).toEqual([expect.objectContaining({ read_at: null, created_at: new Date().toISOString(), text: "All 5 cards you want are gone from Great Lakes. See what changed." })]);
     expect(unreadNotificationCount(walt.id)).toBe(1);
     expect(texts("want").filter((t) => /will be at|Back again/.test(t))).toEqual([]);
     expect(texts("want")).toContain("5 cards you want were back at Great Lakes. They are not there any more.");
@@ -101,21 +101,37 @@ describe("the alerts of whoever wants the cards", () => {
   it("are one of each kind while the vendor goes in and out, and true all the time", () => {
     leave(); join(); read();
     for (let i = 0; i < 4; i++) {
-      later(0.1); leave();
-      expect(less().map((n) => n.text)).toEqual([expect.stringContaining("all 5 cards for you are gone")]);
+      later(0.05); leave();
+      expect(less().map((n) => n.text)).toEqual(["All 5 cards you want are gone from Great Lakes. See what changed."]);
       expect(texts("want").some((t) => /will be at/.test(t))).toBe(false);
-      later(0.1); join();
+      later(0.05); join();
       expect(less().map((n) => n.text)).toEqual([expect.stringContaining("5 cards for you there now")]);
       expect(texts("want").some((t) => /no longer|not there/.test(t))).toBe(false);
       expect(unreadNotificationCount(walt.id)).toBe(0);
     }
-    // Gone for good, too soon after the last alert: that is told when the few hours are over.
-    later(0.1); leave();
+    // Gone for good, too soon after the last alert: that is told when the half hour is over.
+    later(0.05); leave();
     expect(unreadNotificationCount(walt.id)).toBe(0);
-    later(3); sweepWorth(show.id);
+    later(0.5); sweepWorth(show.id);
     expect(unreadNotificationCount(walt.id)).toBe(1);
     later(1); sweepWorth(show.id);
     expect(unreadNotificationCount(walt.id)).toBe(1);
+  });
+  it("ring down again when the vendor is back before anybody has read that they left", () => {
+    markNotificationsRead(walt.id);
+    leave();
+    expect(unreadNotificationCount(walt.id)).toBe(1);
+    later(0.05); join();
+    expect(less().map((n) => [n.text, n.read_at !== null])).toEqual([[expect.stringContaining("5 cards for you there now"), true]]);
+  });
+  it("are one line for the show, New and with the time of the last change, while more and more goes", () => {
+    markNotificationsRead(walt.id);
+    for (const i of [0, 1, 2]) { later(0.05); removeFromCase(vault.id, entry(i)); sweepWorth(show.id); }
+    expect(less()).toEqual([expect.objectContaining({ read_at: null, created_at: new Date().toISOString(), text: "3 cards you want are gone from Great Lakes, 2 are left. See what changed." })]);
+    expect(listNotifications(walt.id)[0].text).toMatch(/^3 cards/);
+    expect(unreadNotificationCount(walt.id)).toBe(1);
+    markNotificationsRead(walt.id); later(1); sweepWorth(show.id);
+    expect(unreadNotificationCount(walt.id)).toBe(0);
   });
   it("say how many of those that were back have gone again, and nothing extra while nothing changes", () => {
     const before = texts("want");
