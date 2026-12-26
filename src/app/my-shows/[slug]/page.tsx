@@ -19,7 +19,7 @@ import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
-import { myDigBoxes, asidesIn, backTimes, cameFor, tradedFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
+import { myDigBoxes, asidesIn, backTimes, cameFor, tradedFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept, withoutSport } from "@/lib/data";
 import { NoNumber } from "../_components/NoNumber";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
@@ -156,6 +156,7 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
   // What was sold stays listed, also for a vendor who left and is back. The case is as good as empty then.
   const there = entries.filter((e) => e.status === "available" || e.status === "reserved").length;
   const owned = entries.length ? 0 : countMyCards(user.id), lastOne = !there && (entries.length || owned) && phase !== "past" && !none ? lastCase(user.id, show.id) : null;
+  const noSport = phase === "past" ? 0 : withoutSport(reg.id, user.id).length;
   const demand = caseDemand(user.id, show.id);
   // To put something new on this page, add a line to ./caseTop.ts.
   const help = phase === "live" && !reg.removed_at ? myHelp(user.id, show.id, readAt) : null;
@@ -202,6 +203,7 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
 
       {toId(first(sp.moved)) && <Notice tone="success" className="mb-4">{plural(toId(first(sp.moved))!, "card")} at the right table now.</Notice>}
       <ReadBetter found={readAgainFor(user.id)} />
+      {noSport > 0 && <p className="mb-4 rounded-xl border border-line-strong bg-surface px-3 py-2 md:px-4"><b>{plural(noSport, "card")} {noSport === 1 ? "has" : "have"} no sport.</b> People who look at Baseball, for example, do not find {noSport === 1 ? "it" : "them"}. <Link href={`/my-shows/${show.slug}/sport`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Say what {noSport === 1 ? "it is" : "they are"}</Link></p>}
       <SendKept who={user.id} slug={show.slug} />
       {noticed.map((n) => <MissingNote key={n.id} notice={n} named forCase={show.slug} className="mb-4" />)}
 

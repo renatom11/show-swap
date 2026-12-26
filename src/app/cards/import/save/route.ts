@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SALES_SAID, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteSeen, noticesForCards, myDigBoxes, sameCards, saveDigBox, saveImport, sawMissing, settled } from "@/lib/data";
+import { INTENTS, SALES_SAID, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteLines, noteSeen, rowsByKey, updateCard, noticesForCards, myDigBoxes, sameCards, saveDigBox, saveImport, sawMissing, settled } from "@/lib/data";
 import { addUnlessMissing } from "@/app/_lib/missing";
 import { saysPrice, withoutPrice } from "@/lib/dig/boxes";
 import { refreshPricesLater } from "@/app/_lib/prices";
@@ -7,7 +7,7 @@ import { showPhase } from "@/lib/format";
 import { namesPrice } from "@/lib/sell/kinds";
 import { oneOf, toId } from "../../_lib/options";
 import { failure } from "../../_lib/server";
-import { importerLabel, json, parse, readCards, readImportRequest } from "../importing";
+import { importerLabel, json, lineOf, parse, readCards, readImportRequest, readSheet } from "../importing";
 import type { ImportSaved } from "../types";
 
 /** More than anybody types. */
@@ -24,7 +24,8 @@ export async function POST(request: Request): Promise<Response> {
 
   const result = parse(req.csv, source, req.answers);
   if (result instanceof Response) return result;
-  if (result.cards.length === 0) return json({ error: "There are no cards in that file to save." }, 400);
+  const sheet = readSheet(req, result, false), known = sheet ? [...sheet.known] : [], stays = known.filter(([, k]) => !k.gone);
+  if (result.cards.length === 0 && !stays.length) return json({ error: "There are no cards in that file to save." }, 400);
 
   // The show they come from, when they have a table there: the same tap puts the cards in its case.
   const show = getShow(toId(req.body.show) ?? 0), reg = show && getRegistration(req.user.id, show.id), typed = req.body.typed === true;
@@ -39,11 +40,16 @@ export async function POST(request: Request): Promise<Response> {
     if (waits) return json({ error: "Some of these may be cards that you have here already. Go back, read it again, and say whether they are." }, 409);
     // What an earlier file knew says nothing about this one.
     if (sales === undefined && !req.typed && [...countsIn(req.user.id, result.source, owned, keyed).values()].some((c) => c.asks)) return json({ error: "Copies were sold at your table. Go back, read the file again, and say whether they are already taken off in it." }, 409);
-    here.push(...twins.values());
+    here.push(...twins.values(), ...stays.map(([, k]) => k.id));
+    for (const [at, k] of stays) if (sheet!.sheet.counts.has(at) && k.says !== k.have) updateCard(req.user.id, k.id, { quantity: k.says });
     filled = fillSame(req.user.id, keyed, twins);
     cards = cards.filter((_, i) => !twins.has(keyed[i].dedupe_key));
     noteSeen(req.user.id);
     saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom, req.typed, sales ?? "");
+    if (sheet) {
+      const rows = rowsByKey(req.user.id, result.source);
+      noteLines(req.user.id, whole.flatMap((c, i) => { const id = twins.get(c.dedupe_key) ?? rows.get(c.dedupe_key)?.id, words = sheet.sheet.words.get(lineOf(result.cards[i])); return id && words ? [[words, id] as const] : []; }));
+    }
     if (sales !== undefined && !req.typed) noteSalesSaid(req.user.id, sales);
     if (req.body.zero === true) noneLeft(req.user.id, zeros.map((z) => ({ id: z.id, left: z.promised })), true);
     // Only noted down for whoever asks for it: nothing is marked, deleted or taken off a show here.

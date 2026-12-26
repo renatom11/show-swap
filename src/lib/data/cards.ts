@@ -6,6 +6,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
 import { sportIn } from "@/lib/tables/line";
 import { asPrinted } from "@/lib/search/match";
+import { isSport } from "@/lib/boxes/sets";
 import { isOnly, surnameIn } from "@/lib/search/surname";
 import { matchImport, rowsByKey } from "./import-match";
 import { fileListsOf, type FileList } from "./file-lists";
@@ -87,7 +88,7 @@ type Named = Pick<Card, "id" | "name" | "category" | "set_name">;
 /** Cards that say "Clemente" and no more, for "roberto clemente" (src/lib/search/surname.ts). `read`: the caller's cards with these words. */
 export function onlyCalled<T extends Named>(name: NonNullable<ReturnType<typeof surnameIn>>, read: (sql: string, params: string[]) => T[]): T[] {
   const t = tokenClauses(name.rest, "c");
-  return t.params.length ? read(`${t.sql.join(" AND ")} AND LENGTH(c.name) < ${name.surname.length + 6}`, t.params).filter((c) => isOnly(c, name.surname)) : [];
+  return t.params.length ? read(`${t.sql.join(" AND ")} AND (LENGTH(c.name) < ${name.surname.length + 6} OR c.name LIKE '%(%' OR c.name LIKE '%[%' OR c.name LIKE '% - %')`, t.params).filter((c) => isOnly(c, name.surname)) : [];
 }
 export function cardsBySurname(userId: number, q: string | null | undefined): number[] {
   const name = surnameIn(q ?? "", [], true);
@@ -423,7 +424,8 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       // "lot" says nothing about how many, and nor does an old file about a line that went as a whole.
       const stays = left && (c.unsure && left.quantity || (left.gone && left.gone_qty)), count = existing && counts.get(row.dedupe_key), sold = existing && !stays && copies.get(existing.id);
       if (stays) row.quantity = left.quantity!;
-      row.category ||= existing?.category || categoryOf(row);
+      // A sport they said themselves is not another one because a file says so.
+      row.category = (left?.category && isSport(left.category) && left.category) || row.category || existing?.category || categoryOf(row);
       if (sold) {
         const inFile = row.quantity;
         row.quantity = count ? count.now[said] : countedOut(existing.handed ? 1 : existing.quantity!, sold, inFile);

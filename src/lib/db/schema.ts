@@ -229,6 +229,16 @@ CREATE TABLE IF NOT EXISTS read_again (
   cards   TEXT NOT NULL                       -- JSON: cards.id[], the name could be read better
 );
 
+-- Which card came of which line of a pasted list, by its words without how many and without a price: the same list again adds nothing twice
+-- (src/lib/data/list-lines.ts). For the owner alone.
+CREATE TABLE IF NOT EXISTS list_lines (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  words   TEXT NOT NULL,
+  card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, words)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS list_lines_card ON list_lines(card_id);
+
 -- Cards a vendor took out of a case: when each had been put in, so that one that is put back is not new (src/lib/fresh/rule.ts). One row per case.
 CREATE TABLE IF NOT EXISTS case_out (
   show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,

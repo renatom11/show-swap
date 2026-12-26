@@ -1,4 +1,5 @@
 // A vendor's own sheet, typed as people write cards: the year alone, in front or behind (DOT-1, DOT-2, DOT-5).
+import { isOnly } from "@/lib/search/surname";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const asks = vi.hoisted(() => ({ who: null as unknown }));
@@ -10,7 +11,7 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 import { POST as preview } from "@/app/cards/import/preview/route";
 import { POST as save } from "@/app/cards/import/save/route";
 import { NO_FIXES, type ImportPreview, type ImportSaved } from "@/app/cards/import/types";
-import { answerReadAgain, createShow, listMyCards, myDigBoxes, readAgainFor, registerForShow, saveImport, searchShow, todayIso } from "@/lib/data";
+import { addCardsToCase, answerReadAgain, createShow, getRegistration, listMyCards, myDigBoxes, readAgainFor, registerForShow, saveImport, saySports, searchShow, surnameOnly, todayIso, withoutSport } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import { readAgain } from "@/lib/db/read-again";
@@ -172,4 +173,97 @@ describe("saved, and found", () => {
     readAgain(getDb() as Parameters<typeof readAgain>[0]);
     expect(readAgainFor(dot.id)).toBeNull();
   });
+});
+
+describe("the same list a week later, and the sport of the cards", () => {
+  let dot: User, show: Show;
+  const send = async <T,>(route: typeof save, body: unknown) => (await route(new Request("http://x/", { method: "POST", body: JSON.stringify(body) }))).json() as Promise<T>;
+  /** As the page sends it. */
+  const page = (text: string, fixes: Partial<Fixes> = {}, sheet: object = {}) => {
+    const { own, fixed } = read(text, fixes);
+    return { csv: fixed.text, source: "generic", answers: {}, lines: true, typed: true, show: show.id, put: true, all: true, sheet: { words: own.lines.filter((l) => l.kind !== "box").map((l) => [l.at, l.words]), sports: [], again: [], counts: [], ...sheet } };
+  };
+  const mine = () => listMyCards(dot.id, {}).map((c) => [c.year ?? "", c.name, c.set_name, c.category, c.quantity].join("|")).sort();
+  const twice = async (text: string, fixes: Partial<Fixes> = {}) => { const body = page(text, fixes), p = await send<ImportPreview>(preview, body); return send<ImportSaved>(save, { ...body, sheet: { ...body.sheet, sports: p.sports ?? [] } }); };
+  beforeEach(() => {
+    freshDb();
+    asks.who = dot = makeUser("Dot");
+    show = createShow(makeUser("Org").id, { name: "Hall", starts_on: todayIso(), timezone: "UTC" });
+    registerForShow(dot.id, show.id, "F17");
+    const pat = makeUser("Pat"), card = (name: string, category: string) => imported({ name, category, set_name: "Topps", dedupe_key: `${name} ${category}` });
+    registerForShow(pat.id, show.id, "A1");
+    const ids = saveImport(pat.id, "generic", [card("Roberto Clemente", "Baseball"), card("Al Kaline", "Baseball"), card("Wayne Gretzky", "Hockey"), card("Hank Aaron", "Baseball"), card("Aaron Rodgers", "Football"), card("Lou Gehrig", "Baseball"), card("Gehrig", "Pokemon")]).cardIds;
+    addCardsToCase(pat.id, show.id, ids);
+  });
+  it("adds only what is new, whatever was answered or put right the first time", async () => {
+    const all = read(DOT).fixed.bare.map((l) => l.said);
+    await twice(DOT, { brand: { name: "Topps", lines: all }, edits: { "3x Yaz 67": { name: "Carl Yastrzemski", year: "1967", set: "Topps", condition: "" } } });
+    const before = mine(), body = page(`Ted Williams 54\n${DOT}\n76 Topps Fisk\nWillie Mays`), p = await send<ImportPreview>(preview, body);
+    expect(before).toHaveLength(44);
+    expect([p.newCount, p.known!.length, p.known!.filter((k) => k.gone)]).toEqual([3, 44, []]);
+    expect(p.known!.find((k) => k.at === 3)).toMatchObject({ name: "Carl Yastrzemski", have: 3, says: 3 });
+    expect(await send<ImportSaved>(save, body)).toMatchObject({ created: 3, updated: 0, put: { added: 3, alreadyInCase: 44 } });
+    expect(mine().filter((c) => !before.includes(c)).sort()).toEqual(["1954|Ted Williams|||1", "1976|Fisk|Topps||1", "|Willie Mays|||1"].sort());
+    // Nothing new at all, for the next show.
+    const next = createShow(makeUser("Org2").id, { name: "Next", starts_on: todayIso(), timezone: "UTC" });
+    registerForShow(dot.id, next.id, "B2");
+    expect(await send<ImportSaved>(save, { ...page(DOT), show: next.id })).toMatchObject({ created: 0, put: { added: 44 } });
+    expect(mine()).toHaveLength(47);
+  });
+  it("another number of copies is asked about and changes with a yes, and what was sold comes back only when they say so", async () => {
+    await twice("3x Yaz 67\n83 Boggs\n71 Topps Clemente");
+    const id = listMyCards(dot.id, { q: "boggs" })[0].id;
+    getDb().prepare("UPDATE show_cards SET status = 'sold' WHERE card_id = ?").run(id);
+    const text = "2x Yaz 67\n83 Boggs\n71 Topps Clemente", p = await send<ImportPreview>(preview, page(text));
+    expect(p.known!.map((k) => [k.name, k.have, k.says, k.gone])).toEqual([["Yaz", 3, 2, false], ["Boggs", 1, 1, true], ["Clemente", 1, 1, false]]);
+    await send(save, page(text));
+    expect(listMyCards(dot.id, { q: "yaz" })[0].quantity).toBe(3);
+    await send(save, page(text, {}, { counts: [0] }));
+    expect(listMyCards(dot.id, { q: "yaz" })[0].quantity).toBe(2);
+    expect((await send<ImportPreview>(preview, page(text, {}, { again: [1] }))).known).toHaveLength(2);
+  });
+  it("cards from before lines were noted down are not doubled either", async () => {
+    await twice("Yaz 67\nTed Williams\n71 Topps Clemente");
+    getDb().exec("DELETE FROM list_lines");
+    expect(await twice("Yaz 67\nTed Williams\n71 Topps Clemente")).toMatchObject({ created: 0 });
+    getDb().exec("DELETE FROM list_lines");
+    expect((await send<ImportPreview>(preview, page("71 Topps Clemente\nYaz 67", { brand: { name: "Topps", lines: ["Yaz 67"] } }))).question).toMatchObject({ id: "same", must: true });
+    expect(await twice("71 Topps Clemente\nYaz 68")).toMatchObject({ created: 1 });
+  });
+  it("takes the sport from names that agree, leaves the others open, and saves only what was shown", async () => {
+    const text = "71 Topps Clemente VG\nAl Kaline 1965 Topps\nGretzky 80-81 OPC (creased)\n72 Topps Aaron\nBobby Orr 71-72 OPC\n70 Topps Gehrig", p = await send<ImportPreview>(preview, page(text));
+    expect(p.sports).toEqual([[0, "Baseball"], [1, "Baseball"], [2, "Hockey"], [3, ""], [4, ""], [5, ""]]);
+    expect(p.rows.map((r) => r.category)).toEqual(["Baseball", "Baseball", "Hockey", "", "", ""]);
+    await send(save, page(text, {}, { sports: [[0, "Baseball"], [2, "Hockey"], [4, "Hockey"]] }));
+    expect(mine()).toEqual(["1965|Al Kaline|Topps||1", "1970|Gehrig|Topps||1", "1971|Bobby Orr|OPC|Hockey|1", "1971|Clemente|Topps|Baseball|1", "1972|Aaron|Topps||1", "1980|Gretzky (creased)|OPC|Hockey|1"]);
+    const at = (category: string) => searchShow(show.id, { category }).filter((c) => c.owner_id === dot.id).map((c) => c.name).sort();
+    expect([at("Baseball"), at("Hockey")]).toEqual([["Clemente"], ["Bobby Orr", "Gretzky (creased)"]]);
+    // What one vendor says of a whole list is no proof for the next one.
+    const ed = makeUser("Ed");
+    asks.who = ed;
+    registerForShow(ed.id, show.id, "C3");
+    expect((await send<ImportPreview>(preview, page("Bobby Orr 71-72 OPC"))).sports).toEqual([[0, ""]]);
+    // A remark in brackets hides nobody from the full name.
+    expect(surnameOnly(show.id, "wayne gretzky", searchShow(show.id, { q: "wayne gretzky" }))!.cards.map((c) => c.name)).toEqual(["Gretzky (creased)"]);
+    // Cards from before: only what has none, and never over another.
+    const reg = getRegistration(dot.id, show.id)!, none = withoutSport(reg.id, dot.id), orr = listMyCards(dot.id, { q: "orr" })[0].id;
+    expect(none.map((c) => c.name)).toEqual(["Aaron", "Al Kaline", "Gehrig"]);
+    expect(saySports(dot.id, new Map([...none.map((c) => [c.id, "Baseball"] as const), [orr, "Football"]]))).toBe(3);
+    expect([withoutSport(reg.id, dot.id), listMyCards(dot.id, { q: "orr" })[0].category]).toEqual([[], "Hockey"]);
+  });
+  it("a card game is asked nothing, and a sport stays when a file says another", async () => {
+    for (const text of ["umbreon vmax alt evolving skies\nmew vmax alt\niono sir", "4 Lightning Bolt\nThoughtseize\nSol Ring"]) expect((await send<ImportPreview>(preview, page(text))).sports, text).toBeUndefined();
+    const csv = (category: string) => ({ csv: `Name,Year,Set,Card Number,Category\nHowe,1968,Topps,29,${category}\n`, source: "generic", answers: {} });
+    await send(save, csv("Hockey"));
+    await send(save, csv("Baseball"));
+    expect(mine()).toEqual(["1968|Howe|Topps|Hockey|1"]);
+    expect((await send<ImportPreview>(preview, csv(""))).sports).toBeUndefined();
+  });
+});
+
+it("a remark beside a surname is no part of the name, and another name is", () => {
+  const only = (name: string, set_name = "") => isOnly({ name, category: set_name ? "" : "Basketball", set_name }, "bird");
+  expect(["Bird", "Bird (creased)", "Bird [pinhole]", "Bird - corner wear"].map((n) => only(n))).toEqual([true, true, true, true]);
+  expect(["Sue Bird", "Bird Man", "Larry Bird (creased)", "Mark Fidrych (The Bird)", "Magic - Bird"].map((n) => only(n))).toEqual([false, false, false, false, false]);
+  expect([only("Bird (creased)", "OPC"), only("Bird (creased)", "Jungle")]).toEqual([true, false]);
 });

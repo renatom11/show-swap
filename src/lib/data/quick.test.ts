@@ -412,6 +412,22 @@ describe("what a sentence about buying turns down", () => {
   });
 });
 
+describe("a year with nobody named who made the card", () => {
+  beforeEach(() => { registerForShow(me.id, show.id, "A1"); });
+  const read = () => listMyCards(me.id, {}).map((c) => [c.year ?? "", c.name, c.set_name, c.condition].join("|")).sort();
+  it("is read as a pasted list reads it, and a number that can be something else stays in the name", () => {
+    save(line("a", "75 Yount RC"), line("b", "71 Topps Clemente VG"), line("c", "83 Boggs"), line("d", "99 Wayne Gretzky"));
+    expect(read()).toEqual(["1971|Clemente|Topps|VG", "1975|Yount||", "1983|Boggs||", "|99 Wayne Gretzky||"].sort());
+    // Sent twice, and with its shape.
+    save(line("c", "83 Boggs", { condition: "EX" }));
+    expect(read()).toContain("1983|Boggs||EX");
+  });
+  it("is left alone where games are sold", () => {
+    save(line("a", "Lillie 66", { kind: "Pokemon" }), line("b", "Umbreon 95", { kind: "Pokemon" }), line("c", "83 Boggs"));
+    expect(listMyCards(me.id, {}).map((c) => c.year)).toEqual([null, null, null]);
+  });
+});
+
 describe("a card typed earlier", () => {
   beforeEach(() => { openQuickTable(me.id, show.id, "A1"); });
   const text = "1952 Bowman Mickey Mantle", view = () => quickView(me.id, show, getRegistration(me.id, show.id)!).lines[0];

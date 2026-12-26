@@ -12,6 +12,7 @@ import { kindsIn, limitsOf, nameIn, type Limits, type Not } from "@/lib/sell/lim
 import { KINDS, MAX_LINE, MAX_NAME, MAX_NAMES, buyingWords, cleanBuying, isBuying, thingOfLine, type Buying } from "@/lib/sell/kinds";
 import { speciesIn } from "@/lib/kids/species";
 import { printOnly } from "@/lib/tables/better";
+import { isGame, readSaid } from "@/lib/tables/year";
 import { readWhole } from "@/lib/tables/card";
 import { isNonSport } from "@/lib/tables/nonsport";
 import { NO_CARDS } from "@/lib/tables/none";
@@ -196,18 +197,25 @@ function printOf(of: number, text: string): Pick<Fields, "name" | "category" | "
 }
 type Fields = Required<Pick<CardInput, "name" | "category" | "set_name" | "card_number" | "variant" | "condition" | "grader" | "grade" | "cert_number" | "quantity" | "notes">> & { year: number | null };
 /** `had`: the card this line made. A line that still says what is on it changes nothing but its shape, whatever was filled in by hand since. */
-export function cardOf(showId: number, l: QuickLine, had?: Card): Fields { return readQuickLine(showId, l, had).fields; }
-function readQuickLine(showId: number, l: QuickLine, had?: Card): { fields: Fields; kinds: string[] } {
+export function cardOf(showId: number, l: QuickLine, had?: Card, userId = had?.owner_id ?? 0): Fields { return readQuickLine(showId, l, had, userId).fields; }
+/** Somebody with more old cards than cards of games: a number in front of a name is a year there. */
+const oldTable = (userId: number) => {
+  const cards = getDb().prepare("SELECT category, year FROM cards WHERE owner_id = ? AND (year < 1996 OR category <> '')").all(userId) as { category: string; year: number | null }[];
+  return cards.filter((c) => c.year !== null && c.year < 1996 && !isGame(c.category)).length > cards.filter((c) => isGame(c.category)).length;
+};
+function readQuickLine(showId: number, l: QuickLine, had: Card | undefined, userId: number): { fields: Fields; kinds: string[] } {
   // A phone sends what was tapped, but anybody can send anything.
   if ([l.text, l.grader, l.grade, l.condition, l.cert].some((x) => x && lineHasPrice(x))) throw new ValidationError("Leave out the price. You agree on it at the table.");
   const r = readLine(l.text), print = isBought(l) ? printOf(l.of ?? 0, l.text) : null;
   if (!r.name) throw new ValidationError("Say which card it is, for example: Charizard Base PSA 6");
   const asIs = had && (l.same || lineOf(had) === l.text) && !(l.kind && l.kind !== had.category) ? had : undefined, kind = asIs ? null : l.kind ? { category: l.kind, kinds: [] } : categoryOf(showId, l.text, r);
-  const { name, category, set_name, card_number, year, variant } = asIs ?? readWhole(l.text, undefined, kind!.category);
+  const whole = asIs ?? readWhole(l.text, undefined, kind!.category), { category, set_name, card_number, variant } = whole;
+  // "83 Boggs", as a pasted list reads it. A number that can be something else stays where it is: nobody is asked here.
+  const said = asIs ? null : readSaid({ ...whole, condition: r.condition, grade: r.grade }, isSport(category) || Boolean(variant) || oldTable(userId)), name = said?.name ?? whole.name, year = said ? said.year : whole.year;
   const tapped = Boolean(l.grade || l.condition);
   return { kinds: print ? [] : kind?.kinds ?? [], fields: {
     name, category, set_name, card_number, year, variant, quantity: asIs?.quantity ?? r.copies ?? had?.quantity ?? 1, notes: had?.notes ?? r.flaw ?? "", ...print, cert_number: l.cert ?? "",
-    grader: tapped ? (l.grade ? l.grader ?? "" : "") : r.grader || (l.cert ? l.grader ?? "" : ""), grade: tapped ? l.grade ?? "" : r.grade, condition: tapped ? (l.grade ? "" : l.condition ?? "") : r.condition,
+    grader: tapped ? (l.grade ? l.grader ?? "" : "") : r.grader || (l.cert ? l.grader ?? "" : ""), grade: tapped ? l.grade ?? "" : r.grade, condition: tapped ? (l.grade ? "" : l.condition ?? "") : said?.condition ?? r.condition,
   } };
 }
 
@@ -271,7 +279,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
             }
             if (!l.text) { out.lines[l.key] = { read: readOf(card) }; continue; }
           }
-          const { fields: f, kinds } = readQuickLine(show.id, l, card);
+          const { fields: f, kinds } = readQuickLine(show.id, l, card, userId);
           if (card && known < 0) { out.lines[l.key] = { read: readOf(card) }; continue; }
           if (card) {
             const next = Object.entries(sort === "bought" ? { condition: f.condition, grader: f.grader, grade: f.grade } : f).filter(([k, v]) => String(card[k as keyof Card] ?? "") !== String(v ?? ""));
