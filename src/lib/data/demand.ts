@@ -82,7 +82,7 @@ export function unmetDemand<C extends DemandCard>(vendorId: number, showId: numb
     if (found.length && !answered(w).length) add({ way: "want", users: [w.user_id], askers: NOBODY }, found);
   }
   for (const q of askersAt(showId)) {
-    const ask = { user_id: 0, query: q.key, form: "any", min_grade: null } as const;
+    const ask = { user_id: 0, query: q.key, form: "any", min_grade: null, asked: true } as const;
     const found = find(ask);
     if (found.length && !answered(ask).length) add({ way: "ask", users: [], askers: q.askers }, found);
   }

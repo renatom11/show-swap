@@ -75,7 +75,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     setWhy({ saved: state.saved, on, had, own: complete.current, left: [...left, ...skipped.map((raw) => ({ raw, why: "We could not read a card in this line." }))] });
     setText([...left.map((l) => l.raw), ...skipped].join("\n"));
     setRows(null); setSkipped([]);
-    aloud(`${plural(state.saved, "want")} saved.${on.length ? ` ${on.length} on your list already.` : ""}${had.length ? ` ${had.length} already bought.` : ""}${left.length ? ` ${left.length} not.` : ""}`);
+    aloud(`${plural(state.saved, "want")} saved.${on.some((o) => o.now) ? ` ${on.filter((o) => o.now).length} on your list already.` : ""}${on.some((o) => !o.now) ? ` ${on.filter((o) => !o.now).length} off your list.` : ""}${had.length ? ` ${had.length} already bought.` : ""}${left.length ? ` ${left.length} not.` : ""}`);
   }, [state, skipped]);
 
   const names = useMemo(() => {
@@ -87,7 +87,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
   const anySale = [...all].some(([id, n]) => n > (free.get(id) ?? 0)), mine = withSale ? all : free;
   const missing = all.size > 0 && lookFor === "missing";
   /** The lines as they are looked for. */
-  const wanted = useMemo(() => (rows ?? []).map((r) => (missing && mine.has(r.id) ? { ...r, copies: r.copies - mine.get(r.id)! } : r)), [rows, mine, missing]), toSave = wanted.filter((r) => r.copies > 0);
+  const wanted = useMemo(() => (rows ?? []).map((r) => (missing && mine.has(r.id) ? { ...r, copies: r.copies - mine.get(r.id)! } : r)), [rows, mine, missing]);
   /** What each line has to do with the list, and with the lines before it here. */
   const beside = useMemo(() => {
     const out = new Map<number, { on: OnList; same: boolean; other?: true } | { row: Row }>(), before: (Row & { note: string; form: string })[] = [];
@@ -101,7 +101,10 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     }
     return out;
   }, [wanted, have, slabs]);
-  const twice = toSave.filter((r) => { const b = beside.get(r.id); return b && "on" in b && b.same; }).length, fresh = toSave.length - twice;
+  /** The want that a line is. */
+  const isOn = (r: Row): OnList | null => { const b = beside.get(r.id); return b && "on" in b && b.same ? b.on : null; }, needs = (r: Row, on: OnList) => copiesAfter(again, on.copies, r.copies, missing && !r.whom ? on.out : on.got);
+  // With the new number a line they have complete is sent too: its want goes off the list.
+  const toSave = wanted.filter((r) => r.copies > 0 || (again === "new" && isOn(r))), twice = wanted.filter(isOn).length, fresh = toSave.filter((r) => !isOn(r)).length, off = again === "new" ? toSave.filter((r) => { const on = isOn(r); return on && needs(r, on) === 0; }).length : 0;
   /** Two lines of this list are one card after all: its copies are added up. */
   const join = (id: number, to: number) => setRows((l) => l && l.flatMap((r) => {
     const other = l.find((x) => x.id === (r.id === to ? id : to))!;
@@ -125,8 +128,8 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     const done = why && !why.left.length;
     return (
       <div data-paste-list-open>
-        <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{why ? [`${plural(why.saved, "want")} saved`, why.on.length > 0 && `${why.on.length} on your list already`, why.had.length > 0 && `${why.had.length} already bought`, !done && `${why.left.length} not`].filter(Boolean).join(", ") : "Paste your list"}</h3>
-        {why && why.on.length > 0 && <ul className="mt-2 space-y-1" data-on-list>{why.on.map(({ row, now }) => <li key={row.id} className="wrap-anywhere"><b>{row.query}</b>{row.whom && ` for ${row.whom}`}: you need {now} now.</li>)}</ul>}
+        <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{why ? [`${plural(why.saved, "want")} saved`, why.on.some((o) => o.now) && `${why.on.filter((o) => o.now).length} on your list already`, why.on.some((o) => !o.now) && `${why.on.filter((o) => !o.now).length} off it`, why.had.length > 0 && `${why.had.length} already bought`, !done && `${why.left.length} not`].filter(Boolean).join(", ") : "Paste your list"}</h3>
+        {why && why.on.length > 0 && <ul className="mt-2 space-y-1" data-on-list>{why.on.map(({ row, now }) => <li key={row.id} className="wrap-anywhere"><b>{row.query}</b>{row.whom && ` for ${row.whom}`}: {now ? `you need ${now} now` : "off your list, you have enough"}.</li>)}</ul>}
         {why && why.had.length > 0 && <Had list={why.had} />}
         {why && why.own.length > 0 && <div className="mt-2" data-own-left><p>You have {why.own.length === 1 ? "this one" : "these"}, so not looked for:</p><ul className="list-disc space-y-1 pl-5">{why.own.map((r) => <li key={r.id} className="wrap-anywhere">{r.query}</li>)}</ul></div>}
         {done ? <div className="mt-3 flex flex-wrap gap-3"><Button onClick={onClose}>Done</Button><Button variant="secondary" onClick={() => setWhy(null)}>Paste more</Button></div> : (
@@ -196,6 +199,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
         <fieldset className="mt-3" data-again>
           <legend className="font-bold">{twice === 1 ? "One card is" : `${twice} cards are`} on your list already</legend>
           <Radio name="again-shown" label="Keep the higher number" checked={again === "higher"} onChange={() => setAgain("higher")} />
+          <Radio name="again-shown" label="Use the new number" checked={again === "new"} onChange={() => setAgain("new")} />
           <Radio name="again-shown" label="Add them" checked={again === "add"} onChange={() => setAgain("add")} />
         </fieldset>
       )}
@@ -244,11 +248,11 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
             <button type="button" className={LINK} onClick={() => setPicked(new Set())}>Untick them</button>
           </div>
         ) : (
-          <form action={save} onSubmit={() => { sent.current = toSave; complete.current = wanted.filter((r) => !r.copies); }} className="flex flex-wrap items-center gap-3">
+          <form action={save} onSubmit={() => { sent.current = toSave; complete.current = wanted.filter((r) => !r.copies && !toSave.includes(r)); }} className="flex flex-wrap items-center gap-3">
             {state.error && <Notice tone="error" className="w-full">{state.error}</Notice>}
             <input type="hidden" name="wants" value={JSON.stringify(toSave.map((r) => ({ q: r.query, whom: r.whom, n: r.copies, form: r.form ?? slabs, is: r.is, game: r.game, ...(missing && !r.whom.trim() && { missing }) })))} />
             <input type="hidden" name="again" value={again} />
-            {toSave.length > 0 ? <SubmitButton pendingLabel="Saving…">Save {plural(toSave.length, "want")}</SubmitButton> : <p className="w-full font-bold">You have them all. Nothing to look for.</p>}
+            {toSave.length > 0 ? <SubmitButton pendingLabel="Saving…">{off === toSave.length ? `Take ${off} off your list` : `Save ${plural(toSave.length - off, "want")}${off ? `, take ${off} off` : ""}`}</SubmitButton> : <p className="w-full font-bold">You have them all. Nothing to look for.</p>}
             <button type="button" className={LINK} onClick={() => setRows(null)}>Back to the text</button>
           </form>
         )}
@@ -273,9 +277,9 @@ function Beside({ line, to, again, elsewhere, onSame }: { line: Row; elsewhere: 
   if ("row" in to) return line.copies > 0 && <p className="pl-9 text-sm leading-snug wrap-anywhere" data-near>“{to.row.query}” is in this list too. One of them may mean a certain printing, so both stay. {same}</p>;
   const { on } = to;
   // Complete with what they have: nothing is saved for this line, and what is on the list stays.
-  if (!line.copies) return <p className="pl-9 text-sm leading-snug wrap-anywhere" data-near>“{on.query}” stays on your list: you need {on.copies}.</p>;
+  if (!line.copies && !(to.same && again === "new")) return <p className="pl-9 text-sm leading-snug wrap-anywhere" data-near>“{on.query}” stays on your list: you need {on.copies}.</p>;
   const name = on.query === line.query ? "Already on your list" : `Already on your list as “${on.query}”`, now = copiesAfter(again, on.copies, line.copies, elsewhere ? on.out : on.got);
-  if (to.same) return <p className="pl-9 text-sm leading-snug wrap-anywhere" data-same>{name}: you need {on.copies}{on.got > 0 && `, and have bought ${on.got}`}. {now === on.copies ? "It stays like that." : `Then you need ${now}.`}</p>;
+  if (to.same) return <p className="pl-9 text-sm leading-snug wrap-anywhere" data-same>{name}: you need {on.copies}{on.got > 0 && `, and have bought ${on.got}`}. {!now ? "You have enough: it goes off your list." : now === on.copies ? "It stays like that." : `Then you need ${now}.`}</p>;
   return <p className="pl-9 text-sm leading-snug wrap-anywhere" data-near>“{on.query}” is on your list too: you need {on.copies}. {to.other ? "That one is for other slabs, a grade or one show only, so both stay." : <>One of them may mean a certain printing, so both stay. {same}</>}</p>;
 }
 

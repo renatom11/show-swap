@@ -215,7 +215,7 @@ export type ListedInput = WantInput & { with?: number; missing?: boolean };
  * A whole list at once ("Have a list? Paste it"). Every line stands for itself: one that cannot be saved comes back with the reason and stops
  * no other. The same card for two customers is one line each. What is on show is read once for all of them. What was bought for that person stays
  * bought when its line comes again, however the want was narrowed since: only a line that asks for more than they bought is looked for again, for the rest.
- * `again`: what a line does that is on the list already, also written another way (src/lib/wants/same.ts): its number is added, or the higher one stays.
+ * `again`: what a line does that is on the list already, also written another way (src/lib/wants/same.ts): its number is added, the higher one stays, or the new one counts: with 0 it goes off the list.
  * Left out, such a line is refused.
  */
 export function createWants(userId: number, inputs: readonly ListedInput[], again?: Again): WantSaved[] {
@@ -237,18 +237,27 @@ export function createWants(userId: number, inputs: readonly ListedInput[], agai
     const all = inputs.slice(0, MAX_WANTS * 2);
     if (again) all.forEach((input, at) => {
       let line: Line;
-      try { line = { ...lineOf(input), copies: Number(input.copies) || 1, with: input.with }; } catch { return; }
+      try { line = { ...lineOf(input), copies: Number(input.copies ?? 1), with: input.with }; } catch { return; }
       const to = input.with ? undefined : besideOf(line, heads.filter((h) => !h.line.with).map((h) => ({ ...h.line, h })));
       if (to?.is === "same") { to.want.h.copies = Math.min(MAX_COPIES, to.want.h.copies + line.copies); headOf[at] = to.want.h.at; } else heads.push({ at, line, copies: line.copies });
     });
-    const sums = new Map(heads.map((h) => [h.at, h.copies])), done: WantSaved[] = [];
+    const sums = new Map(heads.map((h) => [h.at, h.copies])), done: WantSaved[] = [], fresh = new Map<number, number>();
     all.forEach((one, at) => done.push(headOf[at] !== undefined ? done[headOf[at]] : save(sums.has(at) ? { ...one, copies: sums.get(at) } : one)));
     return done;
     function save(input: ListedInput): WantSaved {
       try {
         const note = cleanNote(input.note ?? ""), on = listed(input);
         if (on) {
-          const now = copiesAfter(again!, on.copies, input.copies ?? 1, gotFor(userId, on.id, input.missing));
+          // Two lines that they said are this one card: the second adds to the first, also where the new number counts.
+          const said = (fresh.get(on.id) ?? 0) + (input.copies ?? 1);
+          if (again === "new") fresh.set(on.id, said);
+          const now = copiesAfter(again!, on.copies, again === "new" ? said : input.copies ?? 1, gotFor(userId, on.id, input.missing));
+          if (!now) {
+            // What was bought for it stays under "Bought".
+            if (gotFor(userId, on.id)) { withdrawSightingAsks(userId, { wantId: on.id }); getDb().prepare("UPDATE wants SET paused = 2, updated_at = ? WHERE id = ?").run(nowIso(), on.id); on.paused = 2; }
+            else { deleteWant(userId, on.id); own.splice(own.indexOf(on), 1); }
+            return { id: on.id, now };
+          }
           if (now !== on.copies) getDb().prepare("UPDATE wants SET copies = ?, updated_at = ? WHERE id = ?").run(now, nowIso(), on.id);
           on.copies = now;
           // The same words again, and now it is known of which game.
@@ -257,6 +266,8 @@ export function createWants(userId: number, inputs: readonly ListedInput[], agai
           if (!input.with && saysSport(query) && !saysSport(on.query) && query.length <= MAX_WANT_LENGTH) sayMore(userId, on, { query, copies: now });
           return { id: on.id, now };
         }
+        // They have them all, and it went off the list in the meantime.
+        if (input.copies === 0) return { why: "It is not on your list any more" };
         // For somebody else it is another want.
         const theirs = own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), query = oneLine(input.query), same = theirs.filter((x) => line(x.query) === line(query)), had = same.find((x) => x.paused === 2);
         if (had) {

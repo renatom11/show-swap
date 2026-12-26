@@ -61,7 +61,7 @@ export function besideOf<W extends Wanted>(line: Omit<Wanted, "copies">, list: r
 }
 /** The words that say more: "(MMQ) 69" of "(MMQ)" and "(MMQ) 69". */
 export const fuller = (a: string, b: string): string => { const [x, y] = [read(a), read(b)]; return Number(y.code !== "") + Number(y.number !== "") + Number(y.name !== "") > Number(x.code !== "") + Number(x.number !== "") + Number(x.name !== "") ? b : a; };
-/** How many are needed once a line is on the list again. `got`: bought already, so the same list pasted a second time does not ask for those anew. */
-export type Again = "add" | "higher";
+/** How many are needed once a line is on the list again. `got`: bought already, so the same list pasted a second time does not ask for those anew. "new": what this list says is right, and with 0 the want goes off the list. */
+export type Again = "add" | "higher" | "new";
 export const MOST_COPIES = 99;
-export const copiesAfter = (again: Again, has: number, line: number, got = 0): number => Math.min(MOST_COPIES, again === "add" ? has + line : Math.max(has, line - got));
+export const copiesAfter = (again: Again, has: number, line: number, got = 0): number => Math.min(MOST_COPIES, again === "new" ? Math.max(0, line - got) : again === "add" ? has + line : Math.max(has, line - got));

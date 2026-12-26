@@ -387,6 +387,13 @@ describe("what only a person writes (GRACE-14)", () => {
       ["Walter Payton", 1976, "", "", "", 1, "Graded 7, no company said"], ["Walter Payton", 1977, "", "", "PSA 7", 1, ""], ["Walter Payton", 1978, "Topps", "", "", 1, "Graded 7, no company said"],
     ]);
   });
+  it("a year with a question mark is that year, and says that nobody is sure, until somebody is", () => {
+    expect(short("Johnny Bench 1973?\nJohnny Bench 1974 (?)\nMickey Mantle?\nPikachu PSA 10?").map((c) => [c[0], c[1], c[6]])).toEqual([["Johnny Bench", 1973, "not sure of the year"], ["Johnny Bench", 1974, "not sure of the year"], ["Mickey Mantle?", null, ""], ["Pikachu ?", null, ""]]);
+    expect(short("Johnny Bench 1973?", { edits: { "Johnny Bench 1973?": { name: "Johnny Bench", year: "1974", set: "", condition: "" } } })[0]).toEqual(["Johnny Bench", 1974, "", "", "", 1, ""]);
+  });
+  it("Leaf behind a year is who made it, and nothing else that begins like that", () => {
+    expect(short("Frank Thomas 1990 leaf\nToronto Maple Leafs 1967\nLeafeon 2009\nCharizard 2004 leaf green\nVenusaur 2004 leaf").map((c) => [c[0], c[2]])).toEqual([["Frank Thomas", "Leaf"], ["Toronto Maple Leafs", ""], ["Leafeon", ""], ["Charizard leaf green", ""], ["Venusaur leaf", ""]]);
+  });
   it("takes about 20 cards as a lot", () => {
     const own = ownList(plainList("about 20 Topps 1988, players I don't know\naround the horn 1988 Topps", true)!);
     expect(own.lines.map((l) => l.kind)).toEqual(["pack", "card"]);

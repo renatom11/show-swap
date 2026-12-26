@@ -139,8 +139,8 @@ export type AwayStep =
 export interface Away { card: CaseEntry; text: string; gone: boolean; step: AwayStep }
 
 /** What to put on a want list for this card: the narrowest words that find it. */
-function wordsFor(card: Pick<Card, "name" | "set_name" | "card_number" | "grader" | "grade">, text: string): string {
-  const find = wantMatcher([{ owner_id: 0, text, grader: card.grader, grade: card.grade }]);
+function wordsFor(card: Pick<Card, "name" | "category" | "year" | "set_name" | "card_number" | "grader" | "grade">, text: string): string {
+  const find = wantMatcher([{ ...card, owner_id: 0, text }]);
   const tries = [[card.name, card.set_name, card.card_number], [card.name, card.card_number], [card.name, card.set_name], [card.name]].map((w) => w.filter(Boolean).join(" ").replace(/\s+/g, " ").trim());
   return tries.find((query) => query.length <= MAX_WANT_LENGTH && !isVagueWant(query) && find({ user_id: -1, query, form: "any", min_grade: null }).length) ?? "";
 }

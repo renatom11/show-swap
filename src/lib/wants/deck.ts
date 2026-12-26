@@ -22,6 +22,11 @@ export function basicOf(line: string): Basic | null {
   for (const [re, is] of [[LAND, "land"], [ENERGY, "energy"], [DON, "don"]] as const) { const m = re.exec(line); if (m) return PRINTING.test(line.slice(m[0].length)) ? is : null; }
   return null;
 }
+/** "6 Forest", "Forests (ANA) 3", "Basic Island x4": a want that is nothing but a basic land, as it is looked for, without how many. Null: it is a want like others. */
+export function landOf(query: string): string | null {
+  const line = (counted(query) ?? query).replace(/[\s,]+[x×]\s?\d{1,2}$|\s\(\d{1,2}\)$/i, "").trim();
+  return basicOf(line) === "land" ? line.replace(/^basic /i, "").replace(/^((?:snow[- ]covered )?(?:island|swamp|mountain|forest))s(?!\p{L})/iu, "$1") : null;
+}
 export const BASICS: Record<Basic, string> = { land: "Basic lands", energy: "Basic energies", don: "DON!! cards" };
 
 /** "Orcish Bowmasters (LTR) 103" and "Iono PAL 185": a line as a game writes it, where every word of the name is written out. */

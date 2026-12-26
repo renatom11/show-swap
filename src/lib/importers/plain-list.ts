@@ -6,7 +6,7 @@ import { ALIASES, exactHeadings, isCostHeader, isPriceHeader, normalizeHeader } 
 import { isTitle } from "./index";
 import { conditionCode } from "@/lib/shape";
 import { readWhole } from "@/lib/tables/card";
-import { howMany, tidy } from "@/lib/tables/line";
+import { codeNumber, howMany, tidy } from "@/lib/tables/line";
 import { certInNote, parseCondition, parseGrade, parseYear } from "./normalize";
 
 export interface PlainList {
@@ -59,7 +59,8 @@ export function cardOf(line: string): { row: string[]; priced: boolean } | null 
     s = cells[0];
     for (const c of cells.slice(1)) {
       const g = parseGrade(c);
-      if (!number && NUMBER.test(c)) number = c.replace(/^#\s?/, "");
+      if (!number && codeNumber(c)?.rest === "") number = codeNumber(c)!.number;
+      else if (!number && NUMBER.test(c)) number = c.replace(/^#\s?/, "");
       else if (g.grader && g.grade && c.length < 30) ({ grader, grade } = g);
       else if (!condition && conditionCode(c)) condition = parseCondition(conditionCode(c));
       else if (/^(19|20)\d\d$/.test(c)) continue; // the year, which is known

@@ -25,7 +25,7 @@ function wantInput(form: FormData): WantInput {
 }
 
 /** What became of a pasted list: how many are on the list now, which they have bought already (by want, with a line of it in what was sent), and why each of the others is not, by its place there. */
-export interface ListState { error?: string; saved?: number; /** Lines that were on the list already, by their place in what was sent, and how many are needed now. */ on?: [at: number, now: number][]; bought?: [want: number, at: number][]; left?: [at: number, why: string][] }
+export interface ListState { error?: string; saved?: number; /** Lines that were on the list already, by their place in what was sent, and how many are needed now. 0: it went off the list. */ on?: [at: number, now: number][]; bought?: [want: number, at: number][]; left?: [at: number, why: string][] }
 /** A list that somebody pasted and looked through ("Have a list? Paste it"). */
 export async function saveListAction(_prev: ListState, form: FormData): Promise<ListState> {
   const user = await getCurrentUser();
@@ -34,8 +34,8 @@ export async function saveListAction(_prev: ListState, form: FormData): Promise<
     const sent: unknown = JSON.parse(str(form.get("wants"), 200_000) || "[]");
     if (!Array.isArray(sent) || !sent.length) throw new ValidationError("There is nothing to save yet");
     const text = (v: unknown) => str(typeof v === "string" ? v : null, 500);
-    const wants = sent.map((w: { q?: unknown; whom?: unknown; n?: unknown; form?: unknown; is?: unknown; missing?: unknown; game?: unknown }) => ({ query: text(w?.q), note: text(w?.whom), copies: Number(w?.n) || 1, ...(isDeckGame(w?.game) && { game: w.game }), form: oneOf(typeof w?.form === "string" ? w.form : null, WANT_FORMS), ...(Number.isSafeInteger(w?.is) && { with: Number(w.is) }), ...(w?.missing === true && { missing: true }) }));
-    const again = form.get("again") === "add" ? "add" : "higher";
+    const wants = sent.map((w: { q?: unknown; whom?: unknown; n?: unknown; form?: unknown; is?: unknown; missing?: unknown; game?: unknown }) => ({ query: text(w?.q), note: text(w?.whom), copies: w?.n === 0 && form.get("again") === "new" ? 0 : Number(w?.n) || 1, ...(isDeckGame(w?.game) && { game: w.game }), form: oneOf(typeof w?.form === "string" ? w.form : null, WANT_FORMS), ...(Number.isSafeInteger(w?.is) && { with: Number(w.is) }), ...(w?.missing === true && { missing: true }) }));
+    const how = form.get("again"), again = how === "add" || how === "new" ? how : "higher";
     const state = once(user.id, await tapId(), (): ListState => {
       const done = createWants(user.id, wants, again);
       return { saved: done.filter((d) => "id" in d && d.now === undefined).length, on: done.flatMap((d, i): [number, number][] => ("id" in d && d.now !== undefined ? [[i, d.now]] : [])), bought: [...new Map(done.flatMap((d, i): [number, number][] => ("bought" in d ? [[d.bought, i]] : [])))], left: done.flatMap((d, i): [number, string][] => ("why" in d ? [[i, d.why]] : [])) };

@@ -40,6 +40,7 @@ export const MAKERS = new RegExp(`(?:^|\\s)(?:${MAKER})(?=\\s|$)`, "i"), SET = `
 const ANYWHERE = new RegExp(`(?:^|\\s)${SET.replace("|%", "")}`, "i"), FIRST = new RegExp(`^${SET.replace("%", NEXT)}`, "i"), LASTLY = new RegExp(`\\s(${LAST})$`, "i"), ONLY_SET = new RegExp(`^(?:(?:${MAKER}|${NEXT}|${MORE})(?:\\s+|$))+$`, "i");
 /** Pokemon cards called "ex" began in 2003, and nobody makes them but one company. */
 const isOld = (t: string, year: number | null) => (year !== null && year < 2003) || (MAKERS.test(t) && !/\b(pok[e\u00e9]mon|pkmn)\b/i.test(t));
+const LEAF = new RegExp(`(?:^|\\s)(leaf(?:\\s+(?:${MORE}))*)(?=\\s|$)`, "i");
 const COMPANY = "(psa|bgs|beckett|bvg|cgc|sgc|tag|csg)";
 const GRADE = new RegExp(`\\b${COMPANY}\\s*(?:${LABEL}\\+?\\s*)?(10|[1-9](?:\\.5)?)(?!\\d|[./]\\d)`, "i");
 /** Somebody means a slab, and has not said its number. "PSA ready" is raw. */
@@ -53,6 +54,23 @@ const FLAW = /^[\s,(]*([OM]C|MK|PD|[om]c|mk|pd|ST|OF)\)?(?=[\s,]|$)(?!\s+hammer\
 const SHORT_YEAR = new RegExp(`(?:^|\\s)(?<!\\b(?:no\\.?|number)\\s)(?:['’]?(\\d\\d)(?:-\\d\\d)?)(?=\\s+(?:${MAKER})(?:\\s|$))`, "i");
 const YEAR = /(?:^|\s)((?:19[0-9]|20[0-4])\d)(?:-\d\d)?(?=\s|$)/;
 const flat = (s: string) => s.replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * A number with the code of its set in front, as games print it: "OP05-119", "ST01-001", "P-001" (One Piece, Digimon), "BT5-086", "EX1-001", "GD01-004", "FB01-139", and
+ * "LOB-EN001" or "RA01-EN012" (Yu-Gi-Oh, by its language). "LOB-001" only in capitals and with a zero in front, or beside "Yugioh": the same letters begin names.
+ */
+const CODED = [/(?:^|\s)((?:op|st|eb|prb|bt|ex|fb|gd)\d{1,2}-\d{2,3})(?=[\s,)]|$)/i, /(?:^|\s)(p-\d{3})(?=[\s,)]|$)/i, /(?:^|\s)([a-z][a-z\d]{1,3}-(?:en|de|fr|it|es|sp|pt|jp|kr|ae)\d{3})(?=[\s,)]|$)/i, /(?:^|\s)((?!PSA|BGS|BVG|CGC|SGC|CSG|TAG)[A-Z]{3,4}-0\d\d)(?=[\s,)]|$)/];
+const YUGIOH_CODE = /(?:^|\s)([a-z]{3,4}-\d{3})(?=[\s,)]|$)/i;
+/** The same without its dash, where nothing else is written like that. */
+const GLUED = /(?:^|\s)(op|eb|prb) ?(\d\d) ?(\d{3})(?=[\s,)]|$)/i;
+/** The words beside it that name no card. */
+const NO_NAME = /\b(?:foil|holo|alt(?:ernate)?|art|parallel|manga|leader|promo|sr|sec|sp|japanese|jp|english|one piece|yu-?gi-?oh|digimon|dragon ball|gundam|cards?)\b/gi;
+export function codeNumber(t: string): { number: string; rest: string } | null {
+  const m = CODED.map((re) => re.exec(t)).find(Boolean) ?? (/\byu-?gi-?oh\b/i.test(t) ? YUGIOH_CODE.exec(t) : null), g = m ? null : GLUED.exec(t), at = m ?? g;
+  if (!at) return null;
+  const rest = cut(t, at).replace(/\(\s*\)/g, " ").replace(/\s+/g, " ").trim();
+  return { number: (g ? `${g[1]}${g[2]}-${g[3]}` : m![1]).toUpperCase(), rest };
+}
 
 /** ShowSwap carries no prices. Narrower than for a sentence: "Topps 100" is a card, and so is "2K Sports". */
 export const lineHasPrice = (text: string) => /[$€£¥]|\b\d+\s*(?:dollars?|bucks|usd|obo)\b|\busd\s*\d|@\s*\d|\b(?:paid|asking|sold|bought)\s+(?:for\s+|at\s+)?\d|\bfor\s+\d+(?:[.,]\d+)?\s*$|\b\d+[.,]\d+k\b/i.test(text);
@@ -119,7 +137,9 @@ export function readLine(text: string, max = LINE_MAX): CardLine {
     // "Raw" by itself says that it is in no slab, and is not part of a name. On a wrestling card it is.
     else if (/^raw\s+\S|\S\s+raw$/i.test(t) && !/\b(wwe|wwf|wrestling|monday)\b/i.test(t)) t = t.replace(/^raw\s+|\s+raw$/i, "");
   }
-  const no = /(?:^|\s)#\s?(?=\S*[\d-]|[a-z]{1,4}(?:\s|$))([a-z\d][a-z\d/-]{0,14})(?=[\s,]|$)/i.exec(t) ?? /(?:^|\s)(?:(?:number|no\.?)\s+)([a-z]{0,4}-?\d{1,4}[a-z]?(?:\/[a-z]{0,3}\d{1,4})?)(?=\s|$)/i.exec(t) ?? /(?:^|\s)([a-z]{0,3}\d{1,3}\/[a-z]{0,3}\d{2,3})(?=\s|$)/i.exec(t);
+  const code = codeNumber(t), named = code && /\p{L}{2}/u.test(code.rest.replace(NO_NAME, " "));
+  if (named) { out.card_number = code.number; t = code.rest; }
+  const no = named ? null : /(?:^|\s)#\s?(?=\S*[\d-]|[a-z]{1,4}(?:\s|$))([a-z\d][a-z\d/-]{0,14})(?=[\s,]|$)/i.exec(t) ?? /(?:^|\s)(?:(?:number|no\.?)\s+)([a-z]{0,4}-?\d{1,4}[a-z]?(?:\/[a-z]{0,3}\d{1,4})?)(?=\s|$)/i.exec(t) ?? /(?:^|\s)([a-z]{0,3}\d{1,3}\/[a-z]{0,3}\d{2,3})(?=\s|$)/i.exec(t);
   if (no) { out.card_number = no[1].toUpperCase(); t = cut(t, no); }
   const year = YEAR.exec(t), short = year ? null : SHORT_YEAR.exec(t);
   if (short && (short.index === 0 || short[1] !== "10")) {
@@ -155,8 +175,9 @@ export function readCard(text: string, max = LINE_MAX, game = false): TypedCard 
   // "Luka Doncic Silver Prizm" is the silver one out of Prizm.
   const silver = /(?:^|\s)((?:silver|gold|red|blue|green|purple|orange|black) prizm)(?=\s|$)/i.exec(out.name);
   if (silver && keep(cut(out.name, silver))) { out.variant = [silver[1], out.variant].filter(Boolean).join(" "); out.set_name = "Prizm"; }
-  // The year stood right before the name, or the line begins with it.
-  const m = (out.year ? FIRST.exec(out.name) : null) ?? ANYWHERE.exec(out.name) ?? (out.name.split(" ").length > 2 ? LASTLY.exec(out.name) : null);
+  // The year stood right before the name, or the line begins with it. "Frank Thomas 1990 leaf": behind a year Leaf made it. Pokemon LeafGreen is no Leaf.
+  const leaf = !game && /(?:^|\s)(?:19|20)\d\d\s+leaf(?!\s+green\b)(?=[\s,]|$)/i.test(text) ? LEAF.exec(out.name) : null;
+  const m = leaf ?? (out.year ? FIRST.exec(out.name) : null) ?? ANYWHERE.exec(out.name) ?? (out.name.split(" ").length > 2 ? LASTLY.exec(out.name) : null);
   if (m && keep(cut(out.name, m))) out.set_name = m[1] === m[1].toLowerCase() ? properLabel(m[1]) : m[1];
   return out;
 }
