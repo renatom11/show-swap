@@ -53,6 +53,8 @@ const nextConfig: NextConfig = {
       "@/components/offered/Offer": { browser: "./src/components/offered/Offer.tsx", default: "./src/components/offered/none.ts" },
       "@/components/line/LineBar": { browser: "./src/components/line/LineBar.tsx", default: "./src/components/line/none.ts" },
       ...Object.fromEntries(["Ring", "RingSwitch"].map((file) => [`@/components/ring/${file}`, { browser: `./src/components/ring/${file}.tsx`, default: "./src/components/ring/none.ts" }])),
+      // The saved copy of a show: the server draws one line of it, and the phone the rest.
+      "@/app/pocket/PocketApp": { browser: "./src/app/pocket/PocketApp.tsx", default: "./src/app/pocket/none.tsx" },
       // Read on the phone, after a tap or a paste.
       "@/lib/tables/whole": { browser: "./src/lib/tables/whole.ts", default: "./src/lib/tables/none.ts" },
       "@/lib/wants/paste": { browser: "./src/lib/wants/paste.ts", default: "./src/lib/wants/none.ts" },

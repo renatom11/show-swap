@@ -8,6 +8,7 @@ Archivo is (c) The Archivo Project Authors, SIL Open Font License 1.1. The files
 """
 import json
 import sys
+import unicodedata
 from fontTools.pens.basePen import BasePen
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
@@ -66,6 +67,11 @@ def kerning(font, names):
     return pairs
 
 
+def beside(glyph):
+    """A letter stands next to the ones made from it ("e", "é", "ē"): gzip then keeps the outline once, which is 10 KB less in the Worker."""
+    return unicodedata.normalize("NFD", glyph[0])[0], glyph[0]
+
+
 cuts = {}
 for name, axes in CUTS.items():
     glyphs, kern = {}, {}
@@ -84,12 +90,20 @@ for name, axes in CUTS.items():
                 if abs(v) >= 10:
                     kern.setdefault(names[a], {}).setdefault(round(v), []).append(names[b])
     kern = {a: [[v, "".join(sorted(bs))] for v, bs in sorted(g.items())] for a, g in sorted(kern.items())}
-    cuts[name] = {"glyphs": dict(sorted(glyphs.items())), "kern": kern}
+    cuts[name] = {"glyphs": dict(sorted(glyphs.items(), key=beside)), "kern": kern}
+
+# The body cut is the poster's too: only the letters that one has not are written out here.
+day = open("src/lib/day-art/type.ts", encoding="utf8").read()
+day = json.loads(json.loads(day[day.index("JSON.parse(") + 11:day.rindex(") as Record")].strip().rstrip(",")))
+cuts["body"]["glyphs"] = {c: g for c, g in cuts["body"]["glyphs"].items() if c not in day["body"]["glyphs"]}
 
 print("// Made by scripts/post-type.py. Do not edit. Outlines of Archivo, (c) The Archivo Project Authors, SIL Open Font License 1.1.")
+print('import { TYPE as DAY } from "@/lib/day-art/type";')
 print('import type { Cut } from "./pen";')
 print("/** 1000 units to the letter's height. glyphs: how far to move on, and the outline from the baseline. kern: left letter -> [units, right letters]. */")
 print("export interface CutData { glyphs: Record<string, [advance: number, outline: string]>; kern: Record<string, [units: number, rights: string][]> }")
-print("export const TYPE = JSON.parse(")
+print("const OWN = JSON.parse(")
 print("  " + json.dumps(json.dumps(cuts, ensure_ascii=False, separators=(",", ":")), ensure_ascii=False) + ",")
 print(") as Record<Cut, CutData>;")
+print("/** The body cut's letters are the day poster's, once for both. */")
+print("export const TYPE: Record<Cut, CutData> = { ...OWN, body: { ...OWN.body, glyphs: { ...DAY.body.glyphs, ...OWN.body.glyphs } } };")

@@ -19,10 +19,12 @@ function glyph(cut: Cut, c: string): Shape {
   const had = outlines.get(key);
   if (had) return had;
   const out: Shape = [];
-  let at: Outline = [], x = 0, y = 0;
-  for (const [, letter, rest] of TYPE[cut].glyphs[c][1].matchAll(/([mlq])([^mlq]*)/g)) {
-    const n = rest.trim().split(" ").map(Number);
-    if (letter === "m") { at = []; out.push(at); x += n[0]; y += n[1]; at.push(x, y); } else if (letter === "l") { x += n[0]; y += n[1]; at.push(x, y); } else {
+  let at: Outline = [], x = 0, y = 0, from = [0, 0];
+  for (const [, letter, rest] of TYPE[cut].glyphs[c][1].matchAll(/([mlqz])([^mlqz]*)/g)) {
+    // The day poster's letters close with "z", and the next step counts from where that contour began.
+    if (letter === "z") { [x, y] = from; continue; }
+    const n = (rest.match(/-?\d+/g) ?? []).map(Number);
+    if (letter === "m") { at = []; out.push(at); x += n[0]; y += n[1]; at.push(x, y); from = [x, y]; } else if (letter === "l") { x += n[0]; y += n[1]; at.push(x, y); } else {
       const [cx, cy, ex, ey] = [x + n[0], y + n[1], x + n[2], y + n[3]];
       for (let i = 1; i <= 5; i++) { const t = i / 5, u = 1 - t; at.push(u * u * x + 2 * u * t * cx + t * t * ex, u * u * y + 2 * u * t * cy + t * t * ey); }
       x = ex; y = ey;
@@ -58,7 +60,7 @@ export class Raster implements Pen {
     this.work = new Float32Array((width + 2) * height + 2);
   }
 
-  writes(c: string): boolean { return known("body", c); }
+  writes(c: string): boolean { return known("display", c); }
 
   measure(text: string, cut: Cut, size: number, tracking = 0): number {
     let w = 0, before = "";

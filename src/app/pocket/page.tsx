@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { SHELL_HEADER } from "@/lib/pocket/names";
-import { PocketApp } from "./PocketApp";
+import { PocketApp } from "./Pocket";
 import { SavedShows } from "./SavedShows";
 
 export const metadata: Metadata = { title: "Saved on this phone", robots: { index: false } };

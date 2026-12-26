@@ -294,17 +294,27 @@ export function names(code) {
   return { code: out, names: Object.fromEntries([...short].map(([long, s]) => [s, long])) };
 }
 
+/**
+ * wrangler.jsonc has `"keep_names": false`, which gives classes short names. OpenNext knows this one error by its class's name, and answers "not
+ * found" to it instead of "something went wrong", so it gets its name written into it. Not about size: without this the build stops.
+ */
+export function named(code) {
+  const start = "NoFallbackError=class extends Error{";
+  need(count(code, start) === 1, 'the class NoFallbackError is written differently (or set "keep_names" to true in wrangler.jsonc: 90 KB)');
+  return code.replace(start, `${start}static name="NoFallbackError";`);
+}
+
 const STEPS = [unused, runtime, twice, manifests];
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bundle = open(readFileSync(HANDLER, "utf8"));
   const leftOut = (what, error) => console.warn(`WARNING: "${what}" is left out, so the Worker is bigger than it could be. It works all the same. ${error.message}`);
   for (const step of STEPS) { const error = bundle.attempt(step); if (error) leftOut(step.name, error); }
-  let code = bundle.done();
+  let code = named(bundle.done());
   try {
-    const named = names(code);
-    writeFileSync(NAMES, JSON.stringify(named.names, null, 1));
-    code = named.code;
+    const short = names(code);
+    writeFileSync(NAMES, JSON.stringify(short.names, null, 1));
+    code = short.code;
   } catch (error) { leftOut("names", error); }
   writeFileSync(HANDLER, code);
   console.log(`Slimmer Worker: ${Math.round((bundle.code.length - code.length) / 1024).toLocaleString("en")} KB of code taken out.`);
