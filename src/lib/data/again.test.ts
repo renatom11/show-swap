@@ -61,7 +61,7 @@ describe("same show, next date", () => {
     noteToVendors(organizer.id, january.id, "Hello");
     const before = [vault, slabs].map((u) => listNotifications(u.id).length), feb = repeatShow(organizer.id, january.id, "2031-02-16");
     expect(listVendors(feb.id)).toEqual([]);
-    expect(organizerDesk(organizer.id, feb.id)).toEqual({ tables: [], reports: [], notes: [], left: 2, left_all: 4, no_word: "You can write to everybody on the days of your show" });
+    expect(organizerDesk(organizer.id, feb.id)).toEqual({ tables: [], reports: [], notes: [], left: 2, left_all: 4, left_fixes: 3, no_word: "You can write to everybody on the days of your show" });
     expect([vault, slabs].map((u) => listNotifications(u.id).length)).toEqual(before);
     expect(lastVendors(organizer.id, feb)!.vendors.map((v) => [v.name, v.booth])).toEqual([["Slabs", "3"], ["Vault", "17"]]);
     // Whoever has joined, blocked them, or wants no invitations is not in it.

@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import Link from "@/components/Link";
+import { withWordAlong } from "@/components/word/with-word";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getRegistration, getShowBySlug, sportGuesser, withoutSport } from "@/lib/data";
@@ -9,7 +10,7 @@ import { SayAll } from "./SayAll";
 
 export const metadata: Metadata = { title: "What are these cards?" };
 
-export default async function SportPage({ params }: { params: Promise<{ slug: string }> }) {
+async function SportPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params, base = `/my-shows/${slug}`, user = await requireUser(`${base}/sport`), show = getShowBySlug(slug);
   if (!show) notFound();
   const reg = getRegistration(user.id, show.id);
@@ -23,3 +24,5 @@ export default async function SportPage({ params }: { params: Promise<{ slug: st
     </div>
   );
 }
+
+export default withWordAlong(SportPage);

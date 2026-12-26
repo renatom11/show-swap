@@ -236,7 +236,7 @@ CREATE TABLE IF NOT EXISTS list_lines (
   words   TEXT NOT NULL,
   card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   PRIMARY KEY (user_id, words)
-) WITHOUT ROWID;
+);
 CREATE INDEX IF NOT EXISTS list_lines_card ON list_lines(card_id);
 
 -- Cards a vendor took out of a case: when each had been put in, so that one that is put back is not new (src/lib/fresh/rule.ts). One row per case.
