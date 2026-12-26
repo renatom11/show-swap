@@ -20,8 +20,10 @@ interface Press { el: HTMLElement; up: { el: Element; near: Element | null }[]; 
 let press: Press | null = null;
 let words: ReturnType<typeof setTimeout> | undefined;
 /** When something was last said, and what waits for its turn: a message that comes together with "You are next" is heard as well. */
-let told = 0, takes = 0, waiting: string[] = [], turn: ReturnType<typeof setTimeout> | undefined;
+let told = 0, takes = 0, waiting: { text: string; said?: () => void }[] = [], turn: ReturnType<typeof setTimeout> | undefined;
 const LET_SPEAK_MS = 4000, A_SIGN_MS = 75;
+/** A page that has just been loaded: a screen reader says its name first, and would talk over what comes at once. */
+const OPENS_MS = 2000, opened = Date.now();
 let watch: { of: Press | null; id?: string; end: () => void } | null = null;
 
 function heard(e: MouseEvent): void {
@@ -112,19 +114,20 @@ export function aloud(text: string, at?: string): void {
   place(at);
 }
 
-/** `first`: before the other news of the same moment. */
-export function aloudNews(text: string, first?: boolean): void {
+/** `first`: before the other news of the same moment. `said`: called once it is being said, which never happens when somebody goes to another page before. */
+export function aloudNews(text: string, first?: boolean, said?: () => void): void {
   if (!text) return;
-  waiting = first ? [text, ...waiting] : [...waiting, text];
+  waiting = first ? [{ text, said }, ...waiting] : [...waiting, { text, said }];
   const say = () => {
     clearTimeout(turn);
-    const left = told + takes - Date.now();
+    const left = Math.max(told + takes, opened + OPENS_MS) - Date.now();
     turn = setTimeout(() => {
       // Somebody pressed something in the meantime: its answer comes first.
       if (Date.now() < told + takes) return say();
-      const all = waiting.join(" ");
+      const all = waiting;
       waiting = [];
-      aloud(all);
+      aloud(all.map((w) => w.text).join(" "));
+      for (const w of all) w.said?.();
     }, Math.max(left, 50));
   };
   say();

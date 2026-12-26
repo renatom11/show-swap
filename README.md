@@ -635,6 +635,7 @@ At a table that is three deep a visitor taps "Take a number" (the vendor's case,
 - **It ends by itself** when it is read (`settle`). Nothing runs in the background, except that the server looks at the right time while somebody waits whose phone rings. Doors closing, a new day, a case taken down, leaving the show, a block, a pause and a deleted account end it. `sweepLines` deletes everything two days after the show.
 - **What it costs:** a phone with a number asks every 45 seconds, every 20 once it is next, and not at all in a pocket (`LineBar.tsx`). A locked phone rings only for whoever said yes to that: see "Ring my phone". Asking costs about 9 rows. A phone without a number asks nothing, and a table without a line costs a page nothing: which tables have one is kept in memory (`withLine`).
 - An open page says "you are next", "your turn" and that the numbers have ended by itself, a screen reader too: nobody has to load it again.
+- What arrives while somebody goes from one page to the next is said on the next one. Each tab keeps what it has said (`src/components/line/said.ts`, in sessionStorage), so nothing is said twice; after ten minutes without an answer from the server it is one sentence about everything.
 - **By ear, behind the table** (`src/lib/line/hears.ts`): after "I'm free" the page says whom to call out and how, once the server has answered (or after three seconds without an answer), and the focus is on "Number 2 is here".
 
 ## Ring my phone

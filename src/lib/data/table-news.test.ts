@@ -52,3 +52,8 @@ it("only the first number of a line is news, and only as long as it waits", () =
   vi.setSystemTime(Date.now() + 60_000); callNumber(vault.id, show.id, { n: 2, tap: "y", ageMs: 0 });
   expect(newsOf(vault.id).number).toBeUndefined();
 });
+it("says how many wait at their own table, to them alone, and nothing while nobody does", () => {
+  expect(newsOf(vault.id).line).toBeUndefined();
+  takeNumber(nina.id, table); takeNumber(dana.id, table);
+  expect([vault, eli, nina].map((u) => newsOf(u.id).line)).toEqual([{ waiting: 2, next: 1, last: 2, href: `/my-shows/${show.slug}#line` }, undefined, undefined]);
+});

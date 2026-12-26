@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { showPhase, showToday } from "@/lib/format";
+import { myLineNow } from "./line";
 import { helpersAt, tablesHelped } from "./helping";
 import { lotTags } from "./lot-guard";
 import { unreadCount } from "./messages";
@@ -22,6 +23,8 @@ export interface HoldLine { id: number; key: string; text: string; href: string;
 export interface HoldAsk { id: number; who: string; card: string; help?: string }
 /** The first number at a table where nobody waited. `whose`: of the vendor they help, or "" at their own. */
 export interface FirstNumber { id: number; n: number; whose: string; href: string }
+/** `last`: the newest number of the day. */
+export interface WaitsHere { waiting: number; next: number; last: number; href: string }
 export interface News {
   v: string;
   alerts: number;
@@ -36,6 +39,8 @@ export interface News {
   /** Behind a table: the newest requests that wait for their answer. */
   asks?: HoldAsk[];
   number?: FirstNumber;
+  /** Their own table, while somebody waits there. Not news by itself: for the one sentence after a pause (components/line/news.ts). */
+  line?: WaitsHere;
   /** The organizer's word to everybody, of a show they are at (./word). */
   word?: Word | null;
 }
@@ -150,10 +155,12 @@ function own(userId: number, s: Seen, alerts: number, now: number): NonNullable<
 }
 
 export function newsOf(userId: number, now: number = Date.now()): News {
+  // First, because looking at a line can move it on.
+  const line = myLineNow(userId, new Date(now));
   const s = seen(userId), alerts = unreadNotificationCount(userId), unread = unreadCount(userId), { holds, waits, done, asks } = own(userId, s, alerts, now);
   const by = unread && s.wrote && !closedTo(userId).has(s.wrote.by) ? (getDb().prepare("SELECT name, EXISTS (SELECT 1 FROM trade_messages WHERE message_id = ?) AS step FROM users WHERE id = ?").get(s.wrote.id, s.wrote.by) as { name: string; step: number } | undefined) : undefined;
   const number = firstOf(userId, s);
-  return { v: `${boot()}.${s.n}`, ...(asks.length && { asks }), ...(number && { number }), alerts, unread, holds, waits, wrote: by ? { id: s.wrote!.id, who: by.name, thread: s.wrote!.thread, ...(by.step && { step: true }) } : null, ...(done && { done }), word: wordFor(userId, new Date(now)) };
+  return { v: `${boot()}.${s.n}`, ...(asks.length && { asks }), ...(number && { number }), ...(line && { line }), alerts, unread, holds, waits, wrote: by ? { id: s.wrote!.id, who: by.name, thread: s.wrote!.thread, ...(by.step && { step: true }) } : null, ...(done && { done }), word: wordFor(userId, new Date(now)) };
 }
 /** For a phone that says what it knows. Null: that is still so, and nothing was read. */
 export const newsSince = (userId: number, known: string, now?: number): News | null => (known === `${boot()}.${seen(userId).n}` ? null : newsOf(userId, now));

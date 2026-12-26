@@ -130,6 +130,8 @@ export function numberSays(n: MyNumber): { how: string; now: string; more: strin
 }
 /** Gone by, or ended with the line: under the header until it is put away, and said once when it comes. The first part is bold. */
 export const endedSays = (n: MyNumber): [string, string] => (n.state === "over" ? [n.why, ""] : [`It was number ${n.number}’s turn`, ` at ${atBooth(n)}. Been there? Then all is well.${n.back ? " Missed it? Your place is not lost." : ""}`]);
+/** The table had ended the numbers and took that back. */
+export const againSays = (n: MyNumber) => `${n.vendor}${n.booth && ` (booth ${n.booth})`} gives numbers again. You still have number ${n.number}.`;
 const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 /** To say out loud. */
 export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;
@@ -138,6 +140,10 @@ export const callSays = (n: number, { unheard, foot }: { unheard?: boolean; foot
 /** Taken since the last look, up to `last`. `whose`: at the table of a vendor they help. */
 export const waitsNow = (last: number, n = 1, whose = "") => `${n > 1 ? `Numbers ${last - n + 1} ${n > 2 ? "to" : "and"} ${last} are` : `Number ${last} is`} waiting at ${whose ? `${whose}’s` : "your"} table.`;
 export const peopleWait = (n: number, next: number) => (n === 1 ? `Number ${next} is waiting` : `${n} people are waiting. Next: number ${next}`);
+/** Everybody who waits, in one sentence. */
+export const allWait = (n: number, next: number) => (n === 1 ? waitsNow(next) : `${n} people are waiting at your table.`);
+/** "Give numbers again" soon after everybody was sent away: whoever has a number still has it. */
+export const stillWait = (n: number, next: number) => (n === 1 ? `Number ${next} is still waiting.` : `${n} people are still waiting. Next: number ${next}.`);
 /** To whoever comes after "No new numbers, I still call these 2". `back`: LineHere.last. `served`: LineHere.served. */
 /** For a vendor who is back at the table while it still takes no numbers. */
 export const stillShut = (off: string) => (off === "last" ? "Visitors still read that you take nobody new today." : "Visitors still can’t take a number.");
