@@ -26,8 +26,9 @@ import {
 } from "@/lib/data";
 import { NoNew, RestToday } from "@/components/FirstFrom";
 import { whichOfMine } from "@/lib/booths";
+import { cardGradeLine, cardSetLine } from "@/components/format";
 import { showPhase } from "@/lib/format";
-import { conditionAsk, lateAsk } from "@/lib/condition-ask";
+import { lateAsk } from "@/lib/condition-ask";
 import { noCards } from "@/lib/tables/none";
 import type { Message } from "@/lib/types";
 import { TradeCard } from "@/app/trades/_components/TradeCard";
@@ -80,7 +81,7 @@ async function ThreadPage({ params, searchParams }: PageProps<"/inbox/[threadId]
   const left = isGoneAccount(otherId);
   const closed = left ? "This account was deleted" : pauseOf(user.id) ? "Your account is paused, so you can’t write messages. Your account page says what still works" : whyApart(user.id, otherId);
   // Somebody new, and the other one takes no messages from new people: at most our own question about a raw card.
-  const shut = closed ? null : whyNoWords(user.id, otherId, { showId: thread.show_id, showCardId: thread.show_card_id }), fixed = shut ? fixedAsk(user.id, thread) : null;
+  const shut = closed ? null : whyNoWords(user.id, otherId, { showId: thread.show_id, showCardId: thread.show_card_id }), fixed = closed || showOver(thread.show_id) ? null : fixedAsk(user.id, thread);
   const reported = more ? myOpenReports(user.id, "message") : undefined, hall = more && thread.show_id !== null ? hallHelp(getShow(thread.show_id)) : null;
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
@@ -88,8 +89,8 @@ async function ThreadPage({ params, searchParams }: PageProps<"/inbox/[threadId]
   const disputed = Object.values(steps).find((s) => s.trade.split || s.trade.out.standing || s.trade.wrong.standing)?.trade;
   const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
   const kept = query.ask === "late" && entry && !thread.i_am_vendor ? getMyOpenReservation(user.id, entry.show_card_id) : null;
-  // "Ask about corners…" on a raw card, or "I’ll be late": the question is in the field every time, also in a conversation that has messages.
-  const start = query.ask === "condition" && entry && !entry.grader && !thread.i_am_vendor ? conditionAsk(entry.name) : query.ask === "late" && entry && kept?.status === "confirmed" ? lateAsk(entry.name, kept.copies) : undefined;
+  // "I’ll be late": it is in the field every time, also in a conversation that has messages.
+  const start = query.ask === "late" && entry && kept?.status === "confirmed" ? lateAsk(entry.name, kept.copies) : undefined;
   const notes = thread.i_am_vendor ? answersForNote(user.id, entry, messages.filter((m) => !steps[m.id])) : undefined;
   const at = thread.i_am_vendor && thread.show_id !== null && !closed && (!entry || entry.status === "available" || entry.status === "reserved") ? getShow(thread.show_id) : null;
   const waits = at !== null && showPhase(at) !== "past" && thread.asks !== 0 && messages.findLast((m) => !steps[m.id])?.sender_id === otherId;
@@ -161,13 +162,14 @@ async function ThreadPage({ params, searchParams }: PageProps<"/inbox/[threadId]
       </div>
 
       <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0 @max-[17rem]:static @max-[17rem]:px-3">
-        {closed ? <p className="py-2 text-muted">{closed}.</p> : shut ? <div className="space-y-3"><NoNew why={shut} />{fixed && <AskShape threadId={thread.id} text={fixed} />}</div> : <Composer key={thread.id} me={user.id} threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} start={start} earlier={earlierAnswers(user.id, thread)} box={query.ask === "box" && !thread.i_am_vendor ? thread.vendor_id : undefined} />}
+        {closed ? <p className="py-2 text-muted">{closed}.</p> : shut ? <div className="space-y-3"><NoNew why={shut} />{fixed && <AskShape threadId={thread.id} text={fixed} />}</div> : <Composer key={thread.id} me={user.id} threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} start={start} ready={fixed} earlier={earlierAnswers(user.id, thread)} box={query.ask === "box" && !thread.i_am_vendor ? thread.vendor_id : undefined} />}
       </div>
       <AutoRefresh everyMs={4000} now={justRead} />
     </div>
   );
 }
 
+const showOver = (id: number | null) => { const show = id === null ? null : getShow(id); return !show || showPhase(show) === "past"; };
 const momentAgo = (at: string) => Date.now() - Date.parse(at) < 60_000;
 /** The line at this show and "About you", as they stand on the table's page. */
 const ownLines = ({ blurb, bio }: { blurb: string; bio: string }) => [blurb, bio === blurb ? "" : bio].map((s) => s.trim()).filter(Boolean).map((s, i, all) => (i < all.length - 1 && /[\p{L}\p{N})]$/u.test(s) ? `${s}.` : s)).join(" ");
@@ -228,7 +230,8 @@ function Context({ thread, me, trade }: { thread: ThreadSummary; me: number; tra
         <Link href={`/shows/${thread.show_slug}/cards/${entry.show_card_id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-sunken @max-[17rem]:flex-wrap">
           <span className="w-10 shrink-0"><CardFace card={entry} compact /></span>
           <span className="min-w-0 flex-1 @max-[17rem]:order-last @max-[17rem]:basis-full">
-            <span className="line-clamp-2 leading-snug font-bold @max-[17rem]:line-clamp-none @max-[17rem]:wrap-anywhere">{thread.card_title}</span>
+            <span className="line-clamp-2 leading-snug font-bold @max-[17rem]:line-clamp-none @max-[17rem]:wrap-anywhere">{entry.name}</span>
+            <span className="line-clamp-2 text-sm @max-[17rem]:line-clamp-none @max-[17rem]:wrap-anywhere">{[cardSetLine(entry), cardGradeLine({ ...entry, condition: "" })].filter(Boolean).join(" · ")}</span>
             {which && <span className="block text-sm font-semibold wrap-anywhere">{which}</span>}
             <span className="block truncate text-sm text-muted @max-[17rem]:whitespace-normal">{thread.show_name}</span>
             <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">

@@ -41,6 +41,8 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   gift?: boolean;
   /** Boxes to dig through. "Dollar box" is a price, and ShowSwap has none. */
   boxes?: boolean;
+  /** Friends who came together: the page to split the hall and to say where to meet. */
+  meet?: boolean;
   /** When the doors open and close. */
   hours?: boolean;
   /** Who is at that booth, or whose name it is. */
@@ -68,6 +70,8 @@ export const LEAVE = {
   ],
   last: "ShowSwap does not warn you. It does not know of an alarm.",
 } as const;
+/** Friends at one show: the line in the list of a show and the answer to "meet". */
+export const TOGETHER = "Here together? Split the hall, and agree where to meet";
 /** Above every way to the entrance that somebody gets who asked for the way out. */
 export const NOT_THIS_WAY = "Hall being emptied? Not this way: follow the nearest EXIT sign.";
 /** Where the help page says it: /shows/…/help#bothered. */
@@ -87,6 +91,8 @@ const HELP = /^(?:stolen|stole|theft|robbed|fakes?|counterfeits?|damaged(?: card
 const REGRET = /\b(?:bad|unfair|terrible|awful|stupid|horrible|lousy) trade\b|\btrade (?:was|is|wasnt|isnt|was not|is not) (?:(?:so|very|not) )*(?:bad|unfair|fair|terrible)\b|\b(?:undo|reverse|regrets?|regretting|sorry (?:about|for)|take back|cancel)\b(?: \S+){0,3} trad(?:e|es|ed|ing)\b|\btraded\b.*\b(?:back|regrets?|sorry|crying|unhappy|mistake)\b|\b(?:took|got) (?:my|our|his|her) (?:\S+ )?(?:\S+ )?cards? (?:in|by|with) (?:a |the )?trade\b/;
 /** The words of the menu, and what somebody says who has a box and no idea. */
 const SELL = /^(?:(?:my |a |our )?(?:grand(?:father|mother|pa|ma|dad|parents)|granddad|gran)s?(?: (?:old )?(?:box|boxes|cards?|collection|binder)(?: of (?:old )?cards)?)?|(?:i )?(?:(?:want|would like) to )?sell(?:ing)?(?: (?:my|our|some|a|old|all))* (?:cards?|collection|box|boxes|binder)|(?:i |we )?(?:found|inherited|got|have) (?:a|an|my|this|some)?(?: old)? ?(?:box|boxes|collection)(?: (?:of|with|full of) (?:old )?cards)?|box(?:es)?(?: of (?:old )?cards)?|inherited(?: (?:cards|collection))?)$/;
+/** "Family" stays a word for cards. */
+const MEET = /^(?:(?:where )?(?:(?:to|do we|can we|shall we|should we) )?meet(?: ?up)?(?: (?:here|(?:with )?my (?:friends?|group)))?|meet(?:ing|up) (?:points?|places?|spots?)|find (?:my|our) (?:group|friends)|(?:here|hunt) together|split the hall)$/;
 const HOURS = /^(?:(?:opening|closing|door|show) (?:hours|times?)|hours|closing)$/;
 const GIFT = /^(?:an? )?(?:(?:birthday|christmas) )?(?:gift|present|cadeau)s?(?: ideas?)?$/;
 const BOXES = /^(?:(?:dollar|buck|quarter|dime|nickel|penny|cheap|bargain|discount|value|bulk|1|50 ?cents?|50c|99 ?cents?|99c) )?(?:box|boxes|bins?|boxs)$/;
@@ -122,7 +128,7 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
   const desk = DESK.test(said), at = markOf(said), grades = at === "grading" ? vendors.filter((v) => aboutGrading(serves(v))).slice(0, MAX_SERVING) : [];
   // The hall's own corner beside the tables that grade. One that is on no map has nothing to add to them.
   const mark = (desk || grades.length) && !map?.landmarks.some((m) => m.kind === at) ? null : at;
-  const kids = KIDS.test(said), sorry = REGRET.test(said), help = sorry || leave || HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), sum = SUM.test(said) || (WORTH.test(said) && OFFER.test(said)), worth = sum || WORTH.test(said) || ITS_WORTH.test(said);
+  const kids = KIDS.test(said), sorry = REGRET.test(said), help = sorry || leave || HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), meet = MEET.test(said), sum = SUM.test(said) || (WORTH.test(said) && OFFER.test(said)), worth = sum || WORTH.test(said) || ITS_WORTH.test(said);
   let booth = "", found: V[] = [];
   const key = /^[\p{L}\p{N}\s#.-]+$/u.test(q) && !isNoBooth(q) ? boothKey(q) : "";
   if (key) {
@@ -131,13 +137,13 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
     if (label || /\d/.test(key)) found = vendors.filter((v) => matchBooths(v.booth, own).length > 0);
     if (label || found.length) booth = label ?? key;
   }
-  let whole = Boolean(booth || mark || grades.length || kids || help || sell || gift || boxes || hours || worth);
+  let whole = Boolean(booth || mark || grades.length || kids || help || sell || gift || boxes || hours || meet || worth);
   if (!booth) {
     const fit = vendors.map((v) => ({ v, r: rank(typed, v.name) })).filter((x) => x.r < 3).sort((a, b) => a.r - b.r || Number(isNoBooth(a.v.booth)) - Number(isNoBooth(b.v.booth)) || a.v.booth.localeCompare(b.v.booth, "en", { numeric: true }));
     whole ||= fit[0]?.r === 0;
     found = [...grades, ...fit.slice(0, MAX_VENDORS).map((x) => x.v).filter((v) => !grades.includes(v))];
   }
-  return whole || found.length ? { booth, mark, exit: EXIT.test(said), kids, help, ...(leave && { leave }), ...(sorry && { sorry }), ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(worth && { worth }), ...(sum && { sum }), vendors: found, whole } : null;
+  return whole || found.length ? { booth, mark, exit: EXIT.test(said), kids, help, ...(leave && { leave }), ...(sorry && { sorry }), ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(meet && { meet }), ...(worth && { worth }), ...(sum && { sum }), vendors: found, whole } : null;
 }
 
 /** Said between a table's name and a card: "what does Vintage Vault have by way of Gengar", "Gengar at Vintage Vault". */
@@ -178,6 +184,7 @@ export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | nu
   if (p.help) return "Lost something, or a problem? Here is what to do";
   if (p.sell) return "Found a box of cards, or selling yours? See who to show them to";
   if (p.boxes) return "Boxes to dig through: search for them";
+  if (p.meet) return TOGETHER;
   if (p.hours) return "The door times: search for them";
   if (p.worth) return "What is a card worth? Search for it to see how to find out";
   if (p.gift) return "A present? Add a name, or what you want to spend";

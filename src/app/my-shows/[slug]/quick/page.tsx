@@ -12,7 +12,6 @@ import { boothIn } from "@/lib/paper-list";
 import { plainText } from "@/lib/plain-text";
 import { one } from "../../../_lib/form";
 import type { RouteProps } from "../../../cards/_lib/options";
-import { SpareLine } from "../../../_home/SpareLine";
 import { QuickTable } from "./QuickTable";
 import { StartForm } from "./StartForm";
 import { TickNote } from "../../_components/TickNote";
@@ -88,7 +87,7 @@ async function QuickPage({ params, searchParams }: RouteProps<"slug">) {
     <>
     {noCards(reg) && <div className="page-narrow pb-0!"><TickNote reg={reg} /></div>}
     <QuickTable
-      who={user.id} showId={show.id} slug={show.slug} booth={reg.booth} invited={invited} offMap={offMap} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked, room: view.room }} buying={view.buying} spare={<SpareLine userId={user.id} email={user.email} boxed />} boxes={myDigBoxes(user.id).length > 0}
+      who={user.id} showId={show.id} slug={show.slug} booth={reg.booth} invited={invited} offMap={offMap} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked, room: view.room }} buying={view.buying} boxes={myDigBoxes(user.id).length > 0}
       wishes={wishedHere(user.id, show).slice(0, WISHES).map((w) => ({ label: w.label, people: w.people }))}
     />
     </>

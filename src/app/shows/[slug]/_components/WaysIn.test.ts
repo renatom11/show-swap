@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GROUP_TITLE, sorted, type WayGroup } from "@/components/WayList";
 import type { Floor } from "@/lib/tables/needs";
+import { TOGETHER } from "@/lib/search/place";
 import { organizerWays, waysIn, type WaysInput } from "./WaysIn";
 
 const has: WaysInput["has"] = { booths: 4, stops: [1], loops: 0, holes: 3, called: 0, canWarmUp: true, map: true, fresh: { today: 12, since: 0, tables: 0, at: "", mine: 0 }, day: "?day=all" };
@@ -8,10 +9,10 @@ const all = (o: Partial<WaysInput> = {}) => waysIn({ base: "/shows/x", slug: "x"
 const titles = (o?: Partial<WaysInput>) => all(o).map((w) => w.title);
 
 describe("everything at a show", () => {
-  // The ways to help and to the organizer come on top of the six: they are there for everybody, always.
+  // The way to help comes on top of the six: it is there for everybody, always.
   it("has no group longer than a phone's screen, and no page twice", () => {
-    const ways = all({ organizer: 7 });
-    for (const g of new Set(ways.map((w) => w.group))) expect(ways.filter((w) => w.group === g && !["/shows/x/help", "/inbox/new?organizer=7"].includes(w.href)).length, g).toBeLessThanOrEqual(6);
+    const ways = all();
+    for (const g of new Set(ways.map((w) => w.group))) expect(ways.filter((w) => w.group === g && w.href !== "/shows/x/help").length, g).toBeLessThanOrEqual(6);
     expect(new Set(ways.map((w) => w.href)).size).toBe(ways.length);
   });
   it("leads to help in every phase, also with nothing on the tables, and in sight", () => {
@@ -22,9 +23,10 @@ describe("everything at a show", () => {
       expect(help[0].note).toBe("phase" in o && o.phase === "past" ? "Where to go, and whom to ask first" : "Leaving the hall, help without hearing or voice");
     }
   });
-  it("leads to the organizer by itself and in sight, in every phase, and not whoever that is", () => {
-    for (const o of [{}, { closed: "over" as const }, { phase: "upcoming" as const }, { phase: "past" as const }, { off: true }]) expect(all({ ...o, organizer: 7 }).filter((w) => w.title === "Write to the organizer").map((w) => [w.href, Boolean(w.rest)])).toEqual([["/inbox/new?organizer=7", false]]);
-    expect(titles()).not.toContain("Write to the organizer");
+  it("has the friends who came together in sight, while a table can be walked to, and not whom the help page leads to", () => {
+    for (const o of [{}, { hunt: null }, { closed: "today" as const }, { phase: "upcoming" as const }]) expect(all(o).filter((w) => w.href === "/shows/x/together").map((w) => [w.title, w.group, Boolean(w.rest)])).toEqual([["Here together? Split the hall, and agree where to meet", "hall", false]]);
+    expect(all({ closed: "over" }).map((w) => w.href)).not.toContain("/shows/x/together");
+    for (const phase of ["upcoming", "live", "past"] as const) expect(titles({ phase })).not.toContain("Write to the organizer");
   });
   it("has the tables page in the organizer's part before, during and after the show", () => {
     for (const p of ["upcoming", "live", "past"] as const) expect(organizerWays("/shows/x", p).filter((w) => w.href === "/shows/x/edit/tables" && !w.rest).map((w) => w.title), p).toEqual(["Your tables"]);
@@ -38,7 +40,7 @@ describe("everything at a show", () => {
   });
   it("sends nobody to the tables on the evening of the last day", () => {
     const evening = titles({ closed: "over", called: 0, left: 0 });
-    for (const t of ["My walk", "Hunt together", "For a child", "Sell or trade my cards", "Three-way trades", "Set up my case"]) {
+    for (const t of ["My walk", TOGETHER, "For a child", "Sell or trade my cards", "Three-way trades", "Set up my case"]) {
       expect(titles()).toContain(t);
       expect(evening).not.toContain(t);
     }
@@ -112,7 +114,7 @@ describe("everything at a show", () => {
   });
   it("still plans for tomorrow when another day is to come", () => {
     const evening = titles({ closed: "today", called: 0, left: 0 });
-    expect(evening).toEqual(expect.arrayContaining(["My walk", "Hunt together", "Sell or trade my cards"]));
+    expect(evening).toEqual(expect.arrayContaining(["My walk", TOGETHER, "Sell or trade my cards"]));
     expect(all({ closed: "today" }).map((w) => w.href)).not.toContain("/shows/x/kids");
   });
   it("keeps the way to my own case until the show is in the past", () => {
@@ -124,11 +126,11 @@ describe("everything at a show", () => {
     const inSight = (ways: ReturnType<typeof waysIn>) => see(ways).flatMap((g) => g.main.map((w) => w.title));
     const nobody = { ...has, booths: 0, holes: 0, day: "" as WaysInput["has"]["day"] };
     const first = all({ has: nobody, hasTaste: false, asked: true, copies: null, selling: null, swaps: false, hunt: null, guest: true });
-    expect(inSight(first)).toEqual(["My walk", "My money and prices", "Last call", "What do I say?", "Sell or trade my cards", "Across the table", "Trade night", "New on the tables", "Floor map", "Hunt together", "For a child", "Lost something, or a problem?", "Set up my case"]);
+    expect(inSight(first)).toEqual(["My walk", "My money and prices", "Last call", "What do I say?", "Sell or trade my cards", "Across the table", "Trade night", "New on the tables", "Floor map", TOGETHER, "For a child", "Lost something, or a problem?", "Set up my case"]);
     // Folded, not gone. One line alone is not folded.
     expect(see(first).flatMap((g) => g.rest.map((w) => w.title))).toEqual([]);
-    const busy = all({ organizer: 7, has: { ...has, loops: 1 }, night: { note: "", mine: true } });
-    expect(inSight(busy)).toEqual(expect.arrayContaining(["Three-way trades", "Trade night", "Hunt together"]));
+    const busy = all({ has: { ...has, loops: 1 }, night: { note: "", mine: true } });
+    expect(inSight(busy)).toEqual(expect.arrayContaining(["Three-way trades", "Trade night", TOGETHER]));
     // Somebody who has something in all of them has one line more.
     // Vendors to invite are promised only where there are some: on the page itself.
     for (const p of ["upcoming", "live", "past"] as const) expect(JSON.stringify(organizerWays("/shows/x", p).map((w) => w.note))).not.toMatch(/vendors? to invite/i);

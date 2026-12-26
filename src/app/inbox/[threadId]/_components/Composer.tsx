@@ -32,12 +32,14 @@ export interface ComposerProps {
   maxLength: number;
   /** What they came here to ask, ready to send. */
   start?: string;
+  /** A sentence to put in with one tap, while the field is empty: our question about a raw card. */
+  ready?: string | null;
   /** From "Found a box of cards?": the vendor whose message is written on this phone (@/lib/found/note). */
   box?: number;
   /** For the vendor: what they answered others at this show, the last one first. */
   earlier?: readonly string[];
 }
-export function Composer({ me, threadId, otherName, maxLength, start, box, earlier = [] }: ComposerProps) {
+export function Composer({ me, threadId, otherName, maxLength, start, ready, box, earlier = [] }: ComposerProps) {
   const [state, action, pending] = useActionState<SendState, FormData>(sendReply, {});
   const [ahead] = useState(box), key = `${me}:${threadId}`, field = useRef<HTMLTextAreaElement>(null), asks = Boolean(start);
   const [first] = useState(() => withQuestion(drafts.get(key) ?? "", start));
@@ -49,6 +51,7 @@ export function Composer({ me, threadId, otherName, maxLength, start, box, earli
   // It only fills the box: what goes out is still read and sent by hand.
   const use = (text: string) => {
     field.current!.value = text;
+    field.current!.rows = 3;
     drafts.set(key, text);
     setPicks(false);
     setTyped(true);
@@ -62,7 +65,7 @@ export function Composer({ me, threadId, otherName, maxLength, start, box, earli
     el.value = withQuestion(el.value, note);
     drafts.set(key, el.value);
   }, [ahead, key]);
-  // They pressed "Ask about…": on from there with Enter or a tap on Send.
+  // They pressed "I’ll be late": on from there with Enter or a tap on Send.
   useEffect(() => {
     const el = field.current;
     if (!asks || !el) return;
@@ -93,6 +96,7 @@ export function Composer({ me, threadId, otherName, maxLength, start, box, earli
       <input type="hidden" name="threadId" value={threadId} />
       {state.error && <Notice tone="error" className="mb-3">{state.error}</Notice>}
       <p aria-hidden="true" className="mb-1 hidden font-bold wrap-anywhere @max-[17rem]:block">To {otherName}</p>
+      {ready && !typed && !pending && <button type="button" onClick={() => use(ready)} className="mb-2 min-h-11 w-full rounded-lg border-2 border-line-strong bg-surface px-3 py-2 text-left leading-snug wrap-anywhere hover:border-ink" data-ready>{ready}</button>}
       <div className="flex items-end gap-2 @max-[17rem]:flex-col @max-[17rem]:items-stretch">
         <Textarea
           ref={field}

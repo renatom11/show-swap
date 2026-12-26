@@ -5,7 +5,7 @@
 import { betterOf, betterOwn, isMisfiled, shapeOf } from "@/lib/tables/better";
 import { MAKERS, sportIn } from "@/lib/tables/line";
 import { isGame } from "@/lib/tables/year";
-import { fits, look } from "@/lib/data/same-card";
+import { fits, look } from "@/lib/same-card";
 import type { Card } from "@/lib/types";
 import { slotWriter, type Db } from "./setup";
 import { cardSearchText } from "./text";

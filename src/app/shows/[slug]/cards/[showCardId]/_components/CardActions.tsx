@@ -67,7 +67,7 @@ export function CardActions({ entry, show, user, ended = null, enough = "", aske
   // Asked only where the last word was theirs.
   const noNote = user && !over && threads?.some((t) => t.other_id === entry.vendor_id && t.last_sender_id === user.id) && noNoteTo(user.id, entry.vendor_id) ? entry.vendor_name : undefined;
 
-  const about = !entry.grader && !gone && !over ? (thread ? `/inbox/${thread.id}?ask=condition` : user ? `${write}&ask=condition` : join(`${write}&ask=condition`)) : "";
+  const raw = !entry.grader && !gone && !over;
   // Never a button that leads nowhere: what is said in its place names the other way to go.
   const shut = quiet && (!user || isNewTo(user.id, entry.vendor_id)) ? noNewWords(entry.booth, otherWay(show, { ...entry, asked: Boolean(mine) }), showPhase(show) === "upcoming") : null;
   const caseLink = <Link href={`/shows/${show.slug}/vendors/${entry.show_vendor_id}`} className="flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">See what else they have</Link>;
@@ -90,9 +90,9 @@ export function CardActions({ entry, show, user, ended = null, enough = "", aske
         : thread?.last_at ? `Open your conversation${thread.unread ? ` (${thread.unread} new)` : ""}`
         : "Message vendor about this card"}
     </Button>}
-    {/* A graded card's label has said it. */}
-    {about && <Link href={about} prefetch={false} className="mt-1 flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4" data-ask-condition>Ask about corners, creases, centering and back</Link>}
-    {about && look && <Link href={look} prefetch={false} className="flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Ask for a second pair of eyes</Link>}
+    {/* They take no messages from new people, but this one question. A graded card's label has said it. */}
+    {shut && !thread?.last_at && raw && <Link href={thread ? `/inbox/${thread.id}` : user ? `${write}&ask=condition` : join(`${write}&ask=condition`)} prefetch={false} className="mt-1 flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4" data-ask-condition>Ask about corners, creases, centering and back</Link>}
+    {raw && look && <Link href={look} prefetch={false} className="flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Ask for a second pair of eyes</Link>}
     </>
   );
 

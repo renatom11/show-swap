@@ -86,7 +86,7 @@ describe("a site with nothing on it", () => {
     expect(mine).toContain("About 30 tables · none on ShowSwap yet");
     expect(mine).toContain(`List ten cards in three minutes, and people find your booth: https://cards.example/my-shows/${show.slug}/quick`);
     expect(mine).toMatch(/The message to your vendors is written/);
-    for (const t of ["My walk", "Hunt together", "Trade up", "Three-way trades"]) expect(mine).not.toContain(t);
+    for (const t of ["My walk", "Here together?", "Trade up", "Three-way trades"]) expect(mine).not.toContain(t);
     // Before the first vendor there is a text with all that is known, and it says what is not.
     const post = await read(`/shows/${show.slug}/post`, dana);
     honest(post);
@@ -112,7 +112,7 @@ describe("a site with nothing on it", () => {
     expect(await read(`/shows/${show.slug}`, dana)).not.toMatch(/Jordan|[Tt]wo people/);
     asked(3);
     const mine = await read(`/shows/${show.slug}`, dana), theirs = await read(`/shows/${show.slug}`);
-    for (const p of [mine, theirs]) { honest(p); expect(p).toContain("About 30 tables · 3 on ShowSwap so far · 6 cards"); expect(p).not.toMatch(/Hunt together|Cards you may like|Trade up/); expect(p).toContain("My walk"); }
+    for (const p of [mine, theirs]) { honest(p); expect(p).toContain("About 30 tables · 3 on ShowSwap so far · 6 cards"); expect(p).not.toMatch(/Here together|Cards you may like|Trade up/); expect(p).toContain("My walk"); }
     expect(mine).toContain("Bring the next vendor");
     expect(mine).toMatch(/Three people looked for .+ at this show already, and no table on ShowSwap has listed what they want\./);
     // What people look for is not told to visitors.
