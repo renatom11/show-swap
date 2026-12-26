@@ -40,6 +40,10 @@ export const PHRASES = {
   thanks: say("Thank you very much!", "¡Muchas gracias!", "ありがとうございました！", "非常感谢！", "非常感謝！", "정말 감사합니다!", "Merci beaucoup !"),
   // ---- What either of them may have to say first ----
   deaf: say("I do not hear well. Could you answer on this phone, please?", "No oigo bien. ¿Puede responder en este teléfono, por favor?", "耳が聞こえにくいです。この画面で答えていただけますか？", "我听力不好，可以在这个手机上回答吗？", "我聽力不好，可以在這支手機上回答嗎？", "제가 귀가 잘 안 들려요. 이 휴대폰으로 답해 주시겠어요?", "J’entends mal. Pouvez-vous répondre sur ce téléphone, s’il vous plaît ?"),
+  // The same one in the list of whoever asks. Once tapped it is on for the day.
+  deafMine: say("I do not hear well", "No oigo bien", "耳が聞こえにくいです", "我听力不好", "我聽力不好", "귀가 잘 안 들려요", "J’entends mal"),
+  deafOn: say("“I do not hear well” is on for today, only on this phone.", "«No oigo bien» está activado por hoy, solo en este teléfono.", "「耳が聞こえにくいです」は今日だけ、この端末だけでオンです。", "“我听力不好”今天有效，仅限这个手机。", "「我聽力不好」今天有效，僅限這支手機。", "‘귀가 잘 안 들려요’가 오늘 하루 이 휴대폰에서만 켜져 있어요.", "« J’entends mal » est activé pour aujourd’hui, sur ce téléphone seulement."),
+  deafOff: say("Switch it off", "Desactivar", "オフにする", "关掉", "關掉", "끄기", "Désactiver"),
   // Read by somebody who reads this very language, so it names it.
   speak: say("I do not speak English. Could you answer on this phone, please?", "No hablo español. ¿Puede responder en este teléfono, por favor?", "日本語が話せません。この画面で答えていただけますか？", "我不会说中文，可以在这个手机上回答吗？", "我不會說中文，可以在這支手機上回答嗎？", "제가 한국어를 못해요. 이 휴대폰으로 답해 주시겠어요?", "Je ne parle pas français. Pouvez-vous répondre sur ce téléphone, s’il vous plaît ?"),
   // The same one in the list of whoever asks.
@@ -147,6 +151,7 @@ export const PHRASES = {
   yourWords: say("Your words", "Sus palabras", "見せたい文", "想说的话", "想說的話", "하고 싶은 말", "Votre texte"),
   asIs: say("Shown large, just as you type it. It is not translated.", "Se muestra en grande, tal como lo escribe. No se traduce.", "入力したまま大きく表示します。翻訳はされません。", "按您输入的内容放大显示，不会翻译。", "按您輸入的內容放大顯示，不會翻譯。", "입력한 그대로 크게 보여 줍니다. 번역되지 않아요.", "Affiché en grand, tel que vous l’écrivez. Ce n’est pas traduit."),
   showWords: say("Show it", "Mostrar", "見せる", "显示", "顯示", "보여 주기", "Montrer"),
+  full: say("There is no more room. Please check the end.", "No queda más espacio. Revise el final, por favor.", "これ以上は入力できません。最後の部分をご確認ください。", "写满了，请检查结尾。", "寫滿了，請檢查結尾。", "더 이상 쓸 수 없어요. 끝부분을 확인해 주세요.", "Il n’y a plus de place. Vérifiez la fin, s’il vous plaît."),
   whatTime: say("Come back at what time?", "¿A qué hora?", "何時がいいですか？", "几点再来？", "幾點再來？", "몇 시가 좋을까요?", "À quelle heure ?"),
   youAsk: say("You ask", "Usted pregunta", "あなたの質問", "您问", "您問", "내 질문", "Vous demandez"),
   waiting: say("They tap their answer on their side.", "La otra persona toca su respuesta en su lado.", "相手が向こう側で答えをタップします。", "请等对方点选回答。", "請等對方點選回答。", "상대방이 답을 누를 거예요.", "L’autre personne touche sa réponse de son côté."),

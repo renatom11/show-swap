@@ -70,6 +70,12 @@ describe("the section on the help page", () => {
     saveShowMap(organizer.id, show.id, { cols: 12, rows: 8, booths: [{ label: "47", x: 2, y: 2 }], landmarks: [{ kind: "help", x: 1, y: 4, w: 4, h: 1 }] });
     expect(text(await html(HelpPage, null))).toMatch(/Go to the help desk , near booth 47 ?\. Or to the nearest staff/);
   });
+  it("has a way without a voice beside each “say” and “call”, no surer than its source", async () => {
+    const page = await html(HelpPage, null), said = text(page);
+    expect(page.match(/href="#no-voice"/g)).toHaveLength(2);
+    expect(page).toContain('id="no-voice"');
+    for (const t of ["Or show them this sentence.", "Show this page at the entrance , to the nearest staff or at any table.", "you can text 911 in some places, but not everywhere.", "“Please call 911 for me. I cannot call.”"]) expect(said).toContain(t);
+  });
   it("tells nobody that it was opened", async () => {
     const all = () => (getDb().prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(({ name }) => [name, (getDb().prepare(`SELECT COUNT(*) AS n FROM "${name}"`).get() as { n: number }).n]), before = all();
     await html(HelpPage, zoe);

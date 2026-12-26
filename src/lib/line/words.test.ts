@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SAID } from "@/lib/ring/words";
-import { inLine, lastWords, numberSays, type MyNumber, type TableLine } from "./words";
+import { inLine, lastWords, numberSays, turnSays, type MyNumber, type TableLine } from "./words";
 
 const mine = (over: Partial<MyNumber>): MyNumber => ({
   id: 1, table: 1, number: 7, state: "waiting", before: 0, vendor: "Vault", booth: "C12", href: "/", until: "2:15", until_ms: 0, coming: false, back: false, about: 0, quiet: 0, untried: false, away: "", card: 0,
@@ -12,6 +12,9 @@ describe("what a number says", () => {
     expect(now({ before: 2 })).toMatch(/^Wait, /);
     expect(now({ away: "2:30" })).toMatch(/^Wait: nobody is at the table/);
     expect(now({})).toMatch(/^Go to the table and wait there/);
+    // Not everybody hears a number that is called.
+    expect(now({})).toContain("this phone shows it");
+    for (const there of [true, false]) expect(turnSays(mine({}), there).text).toContain("this phone shows it");
     // Nobody was called there yet: one thing to do, and no second one next to it.
     expect(numberSays(mine({ untried: true }))).toEqual({ how: "You are next", now: "Go to the table and show them your number.", more: "" });
     expect(numberSays(mine({ untried: true, before: 2 })).more).toBe("");

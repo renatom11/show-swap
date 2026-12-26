@@ -9,9 +9,12 @@ import type { ReactNode } from "react";
 import type { Show, User } from "@/lib/types";
 import { LOST } from "./words";
 
+/** Below, for whoever does not hear or speak. */
+const NO_VOICE = "no-voice";
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
 export function Problem({ show, user }: { show: Show; user: User | null }) {
+  const cannotCall = <a href={`#${NO_VOICE}`} className={LINK}>Cannot call? What to do without a voice</a>;
   const base = `/shows/${show.slug}`, runs = user?.id === show.organizer_id, past = showPhase(show) === "past";
   const desk = deskOnMap(show.id), where: ReactNode = show.help_desk ? <>the help desk: <b>{show.help_desk}</b></> : desk.drawn ? <>the <b>help desk</b>{desk.booth && <>, near booth <b>{desk.booth}</b></>}</> : <>the <b>entrance</b></>, helping = user && helpingAt(user.id, show.id);
   return (
@@ -37,9 +40,10 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
               <h2 className="type-title text-xl">{URGENT.bothered.title}</h2>
               <div className="mt-2 space-y-2 wrap-anywhere">
                 <p>{show.help_desk || desk.drawn ? <><b>Go to</b> {where}. Or to the nearest staff, or the table next to you.</> : <><b>Go to the nearest staff, or the entrance.</b> Or to the table next to you.</>}</p>
-                <p>Say: <b>“This person is bothering me. Please stay with me.”</b></p>
+                <p>Say: <b>“This person is bothering me. Please stay with me.”</b> Or show them this sentence.</p>
                 <p>{URGENT.bothered.more}</p>
                 <p>Under 18? Tell an adult you trust, too. In danger, call the emergency number.</p>
+                <p>{cannotCall}</p>
                 <p>Blocking stops messages. It does not stop somebody in the hall.</p>
                 <p className="text-base text-muted">Nothing is sent to anybody when you open this page.</p>
               </div>
@@ -50,7 +54,21 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
           <Panel as="section">
             <h2 className="type-title text-xl">{URGENT.hurt.title}</h2>
             <p className="mt-2 wrap-anywhere"><b>{URGENT.hurt.first},</b> or to {where}. {URGENT.hurt.then}</p>
+            <p>{cannotCall}</p>
           </Panel>
+        )}
+        {!past && (
+          <div id={NO_VOICE} className="scroll-mt-20">
+            <Panel as="section">
+              <h2 className="type-title text-xl">You do not hear or speak?</h2>
+              <div className="mt-2 space-y-2 wrap-anywhere">
+                <p><b>Show this page</b> at {where}, to the nearest staff or at any table. Point to the part that fits, and write the rest on your phone.</p>
+                {/* As the FCC says it: "only currently available in certain locations", and a "bounce-back" message where it is not. */}
+                <p><b>Emergency in the United States:</b> you can text 911 in some places, but not everywhere. Write where you are and what has happened.</p>
+                <p>Where it does not work, a message should come back that says so. Do not wait for it: show somebody near you this sentence: <b>“Please call 911 for me. I cannot call.”</b></p>
+              </div>
+            </Panel>
+          </div>
         )}
         <Panel as="section">
           <h2 className="type-title text-xl">Lost or found something</h2>

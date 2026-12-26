@@ -114,7 +114,7 @@ the last one: one tap saves them here, "No thanks" is kept, and nothing is saved
 How large the hall is comes from the organizer (`shows.table_count`), else from the floor map (`hallOf`). While fewer than nine in ten tables have listed a card, every page
 says "12 of about 200 tables" and "Not listed so far", never "Not here" (`isPartial` in `src/lib/tables/hall.ts`). `shows.parking` is one optional line.
 
-"Lost something, or a problem?" (`/shows/<slug>/help`) says where to go: the organizer's own line ("Where is your help desk?", `shows.help_desk`), else the "Help desk" on the floor map, else the entrance.
+"Lost something, or a problem?" (`/shows/<slug>/help`) says where to go: the organizer's own line ("Where is your help desk?", `shows.help_desk`), else the "Help desk" on the floor map, else the entrance. It also has the way without a voice: show the page, or text 911, which the FCC says works only "in certain locations".
 Unhappy with a purchase: first the vendor, then the show's staff. It keeps no list of lost things. With `?table=1`, `?mine=1`, `?code=` or `?give=` the same address is "Two behind the table".
 
 Whoever reports a table can choose to tell its organizer too, and reads first what the organizer will see: never who wrote it.
@@ -445,10 +445,11 @@ holds the phone. A visitor opens it from a card's page or from "Everything at th
 for this show" on My case, or from a card of their own. In the demo: any card of Tokyo Drawer, booth B14, which sells Japanese cards only.
 
 - **Languages.** "I read" stands beside "They read" on a phone that is not in English; on one that is, it is under "More questions".
-- **The conversation** is a fixed tree in `src/lib/across/talk.ts`: each question has two to four answers, and each answer the questions that follow from it. What the listing says already is not asked. `across.test.ts` walks the paths: nothing is asked twice, and a goodbye can be reached from everywhere.
+- **The conversation** is a fixed tree in `src/lib/across/talk.ts`: each question has two to four answers, and each answer the questions that follow from it. What the listing says already is not asked. `across.test.ts` walks the paths: nothing that was asked is suggested again, though the list still has it, and a goodbye can be reached from everywhere.
+- **"I do not hear well"** is among the first four. Once tapped it is on for the rest of the day, on this phone, for every card and table, until "Switch it off": it is the first thing the person opposite reads, no answer means "I will tell you" (`answersTo`), and writing comes first.
 - **The phrases** are in `src/lib/across/phrases.ts`, in English, Spanish, Japanese, simplified and traditional Chinese, Korean and French. **Nobody whose first language it is has checked them.** To have that done, `npx tsx scripts/phrases.ts ja` prints one language beside the English, in the order of the conversation. Words somebody types are shown as they are and not translated.
-- **No price of ours.** The answers to "How much is it?" are "Let me tell you", "Write it down", "Make me an offer" and "Not for sale". "Write it down" opens a field on their side, the right way round for the phone in their hand: what they write stands large on the other side until the next question, and is not sent or kept. The market value is not on this screen.
-- **Nothing is sent or stored** but the two languages, on the phone. While it is open the page behind it asks the server nothing (`isQuiet` in `src/lib/poll.ts`).
+- **No price of ours.** The answers to "How much is it?" are "Let me tell you", "Write it down", "Make me an offer" and "Not for sale". "Write it down" opens a field on their side, the right way round for the phone in their hand, with room for 200 characters, and it says when that is full: what they write stands large on the other side until the next question, and is not sent or kept. The market value is not on this screen.
+- **Nothing is sent, and nothing stored** but the two languages and, for the day, "I do not hear well", on the phone. While it is open the page behind it asks the server nothing (`isQuiet` in `src/lib/poll.ts`).
 - **What it weighs.** A page carries only `Across.tsx`; the screen comes in at the tap, and the names of Pokemon (the tables that search has) with a Pokemon card. The Worker has a stub in their place (`next.config.ts`, `none.ts`). The page that opens without signal brings all of it along, so when the tap finds no signal the saved copy opens instead. Before the first visit with signal there is nothing on the phone, and it says so.
 - It opens with a link to `#across` or `#ask-a-customer`, so the phone's back button closes it.
 

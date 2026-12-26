@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { allNames } from "@/components/across/names";
 import { facts, knownOf, nameIn, printed, type AcrossCard } from "./card";
 import { LANGS, LANG_NAME, PHRASES, type Lang, type Phrase } from "./phrases";
-import { ENDS, TALK, TO_WORDS, WRITES, follow, questions, times, type Ask, type Known, type Moment } from "./talk";
+import { ENDS, START, TALK, TO_WORDS, WRITES, answersTo, follow, fresh, questions, starts, times, type Ask, type Known, type Moment } from "./talk";
 
 const keys = Object.keys(PHRASES) as Phrase[], asks = Object.keys(TALK) as Ask[];
 
@@ -109,6 +109,27 @@ describe("the conversation", () => {
     // Every question can be found.
     expect(asks.filter((a) => !vendor.has(a) && !visitor.has(a))).toEqual([]);
   });
+  it("offers somebody who does not hear no answer by voice, and writing first", () => {
+    for (const a of asks) {
+      const all = TALK[a].answers.map(([k]) => k), got = answersTo(a, true);
+      expect(answersTo(a, false)).toEqual(all);
+      expect(got.length, a).toBeGreaterThan(0);
+      expect(got, a).not.toContain("tellYou");
+      if (all.includes(WRITES)) expect(got[0], a).toBe(WRITES);
+      expect([...got].sort()).toEqual(all.filter((k) => k !== "tellYou").sort());
+    }
+  });
+  it.each(sides)("has “I do not hear well” among the first four until it is on: %s", (_, start) => {
+    const now = starts({ ...start, asked: [] });
+    expect([now.length, now.includes("deaf")]).toEqual([START, true]);
+    expect(starts({ ...start, asked: [], deaf: true })).not.toContain("deaf");
+    expect(starts({ ...start, asked: [], deaf: true })).toHaveLength(START);
+  });
+  it.each(sides)("lets every question be asked again from the list, and suggests none twice: %s", (_, start) => {
+    const all = questions({ ...start, asked: [] }), at = { ...start, asked: all };
+    expect(questions(at)).toEqual(all);
+    expect(fresh(at).filter((a) => !TALK[a].again)).toEqual([]);
+  });
   it("follows an answer as people do", () => {
     const at = (asked: Ask[], card: Known = {}): Moment => ({ side: "visitor", card, same: false, asked });
     expect(follow("sale", "notSale", at(["sale"])).slice(0, 2)).toEqual(["trade", "binder"]);
@@ -155,15 +176,20 @@ describe("the card between them", () => {
 
 describe("what it must never do", () => {
   const source = ["components/across/Screen.tsx", "components/across/Across.tsx", "components/across/names.ts", "lib/across/talk.ts", "lib/across/card.ts"].map((f) => readFileSync(`src/${f}`, "utf8")).join("\n");
-  it("sends and stores nothing but the two languages", () => {
+  it("sends nothing, and stores only the two languages and the day somebody said that they do not hear", () => {
     expect(source).not.toMatch(/\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|EventSource|use server|indexedDB|sessionStorage|document\.cookie/);
     expect(source.match(/localStorage\.setItem\([^;]*/g)).toEqual(["localStorage.setItem(KEPT, JSON.stringify(now))"]);
+    expect(source).toContain("const now = { me, them, deaf: since, ...next };");
   });
   it("has one field, for words, and brings no market value", () => {
     expect(source.match(/<(input|textarea)\b/g)).toEqual(["<textarea"]);
     expect(source).not.toMatch(/type="number"|MarketValue|market_cents|formatPrice/);
-    // The number keys come up for one answer, to "How much is it?", and what is written is in the memory of the open page alone.
-    expect(source.match(/inputMode=\{[^}]*\}/g)).toEqual(['inputMode={keys ? "decimal" : undefined}']);
+    // With the number keys alone nobody can write "small crease on the back". What is written is in the memory of the open page alone.
+    expect(source).not.toMatch(/inputMode/);
+    // Room for two sentences on either side, and a word when it is full.
+    expect(source.match(/maxLength=\{[^}]*\}/g)).toEqual(["maxLength={ROOM}"]);
+    expect(Number(/const ROOM = (\d+)/.exec(source)![1])).toBeGreaterThanOrEqual(160);
+    expect(source).toContain('{value.length >= ROOM ? full : ""}');
     expect(asks.filter((a) => TALK[a].answers.some(([k]) => k === WRITES))).toEqual(["price", "write"]);
   });
 });

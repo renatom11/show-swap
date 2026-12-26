@@ -9,7 +9,7 @@ export interface Question {
   answers: readonly (readonly [answer: Phrase, next: readonly Ask[]])[];
   /** What it says in the list of whoever asks, when that is not the question itself. */
   listed?: Phrase;
-  /** It may be asked again in the same conversation. */
+  /** It may follow an answer again. In the list every question can be asked again. */
   again?: true;
 }
 export type Ask =
@@ -44,7 +44,7 @@ export const TALK: Record<Ask, Question> = {
   think: { answers: [["thankYou", ANY]] },
   thanks: { answers: [["thankYou", ANY]] },
   // ---- Either of them ----
-  deaf: { answers: [["ofCourse", ANY], ["moment", ANY]] },
+  deaf: { listed: "deafMine", answers: [["ofCourse", ANY], ["moment", ANY]] },
   speak: { listed: "speakMine", answers: [["ofCourse", ANY], ["moment", ANY]] },
   // ---- A vendor, to a customer ----
   looking: { answers: [["certain", ["which", "whichSet", "wait"]], ["aSet", ["whichSet", "which", "wait"]], ["sellTrade", ["leaf", "back", "wait"]], ["justLooking", ["bye", "bring", "touch"]]] },
@@ -63,6 +63,13 @@ export const TALK: Record<Ask, Question> = {
 };
 /** The answer that is written, with the number keys: it stands large on the side of whoever asked, and is gone with the next question. */
 export const WRITES: Phrase = "writeHere";
+/** Said with the voice: no answer to somebody who does not hear. */
+const VOICE: readonly Phrase[] = ["tellYou"];
+/** What the person opposite can tap. `deaf`: whoever asks said today that they do not hear well. Then writing comes first. */
+export function answersTo(ask: Ask, deaf: boolean): Phrase[] {
+  const all = TALK[ask].answers.map(([a]) => a);
+  return deaf ? all.filter((a) => !VOICE.includes(a)).sort((x, y) => Number(y === WRITES) - Number(x === WRITES)) : all;
+}
 /** The ones that say goodbye. */
 export const ENDS: readonly Ask[] = ["think", "thanks", "bye"];
 /** Under words somebody typed, whatever they are. */
@@ -74,11 +81,10 @@ const WITH_CARD: readonly Ask[] = ["sale", "see", "price", "trade", "damage", "f
 
 /** What this app knows about the card that is open. */
 export interface Known { intent?: "for_sale" | "for_trade" | "sale_or_trade" | "pc"; /** Its language is written on the listing. */ tongue?: boolean; first?: boolean; /** A sports card: neither has a meaning. */ sports?: boolean }
-export interface Moment { side: Side; card: Known | null; /** Both read the same language. */ same: boolean; asked: readonly Ask[] }
+export interface Moment { side: Side; card: Known | null; /** Both read the same language. */ same: boolean; asked: readonly Ask[]; /** "I do not hear well" is on: it is on their side already. */ deaf?: boolean }
 
 /** A question whose answer is on the screen already is not worth a stranger's time. */
-function pointless(ask: Ask, { card, same, asked }: Moment): boolean {
-  if (asked.includes(ask) && !TALK[ask].again) return true;
+function pointless(ask: Ask, { card, same }: Moment): boolean {
   if (ask === "speak") return same;
   // There is a card to point at on the screen, or there is not.
   if (ask === "have") return !card;
@@ -97,12 +103,20 @@ export function questions(at: Moment): Ask[] {
   const order = trades && at.side === "visitor" ? ["see", "binder", ...all.filter((a) => a !== "see" && a !== "binder")] as Ask[] : all;
   return order.filter((a) => !pointless(a, at));
 }
+/** The ones to begin or go on with: not what was asked already. */
+export const fresh = (at: Moment): Ask[] => questions(at).filter((a) => !at.asked.includes(a) || TALK[a].again);
+/** Before anything is asked: four, and one of them for whoever does not hear, so that nobody has to look for it. */
+export const START = 4;
+export function starts(at: Moment): Ask[] {
+  const all = fresh(at).filter((a) => a !== "deaf");
+  return at.deaf || at.asked.includes("deaf") ? all.slice(0, START) : [...all.slice(0, START - 1), "deaf"];
+}
 /** What to ask after an answer: at most three. */
 export function follow(ask: Ask, answer: Phrase, at: Moment): Ask[] {
   const next = TALK[ask].answers.find(([a]) => a === answer)?.[1] ?? ANY;
-  const left = next.filter((a) => !pointless(a, at));
+  const left = next.filter((a) => !pointless(a, at) && (!at.asked.includes(a) || TALK[a].again));
   if (left.length || ENDS.includes(ask)) return left.slice(0, 3);
-  return questions(at).filter((a) => !ENDS.includes(a)).slice(0, 3);
+  return fresh(at).filter((a) => !ENDS.includes(a) && !(at.deaf && a === "deaf")).slice(0, 3);
 }
 
 /** The next eight half hours, for "come back at". */
