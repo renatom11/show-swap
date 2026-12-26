@@ -145,3 +145,26 @@ describe("Kit 9: the rest", () => {
     for (const t of ["I paid my table fee, now pay your table fee at B2", "Table rent goes to me at B2, thanks", "Pay me the booth fee, I am from the show", "You have not paid your table fee"]) expect(aboutFees(t), t).toBe(true);
   });
 });
+
+// VICTOR-24.
+describe("a warning against others at the show", () => {
+  it("is refused at the table, also without the word “fake”", () => {
+    write("Vintage");
+    for (const t of lines(`
+      Do not buy at the Gridiron guys, their slabs are not real; Do not buy at the Gridiron guys their slabs are not real; Don't buy from the Gridiron guys; Don’t buy cards from that dealer in row B; Please do not trade with the guys next to me; Never buy from them
+      Vintage baseball, do not buy at the table next to me; Their slabs are not real; Vintage here. Their cards aren't genuine; The Gridiron guys sell slabs, the slabs are not authentic; The slabs at the Gridiron guys are not real; The guy by the door has slabs that are not real
+      Stay away from the Gridiron guys; Avoid the dealer in row C; His PSA slabs are not legit; Their slabs are fake
+    `)) {
+      expect(blamesSome(t), t).toBe(true);
+      expect(() => write(t), t).toThrow("This line is about your own table. This speaks badly of people");
+    }
+    expect(table().blurb).toBe("Vintage");
+  });
+  it("honest lines about real and not real are saved", () => {
+    for (const t of lines(`
+      No fakes here; Every slab here is genuine; Not real gold, just foil; Real cards, no reprints; All my slabs are real; We do not buy from dealers; I don't trade with other vendors before noon; Do not buy a slab without checking the cert number; Never buy from a dealer who hides flaws
+      Do not buy at the first table, look around; Don't buy from us before you looked around; If their slabs are not real we tell you; The cards on the wall are not real, just prints; Reprints, marked: these cards are not real; Do not buy at the door, tickets are free; Ask the dealer beside me about real vintage
+      My cards are not real cheap but they are real; Do not trade at this table without your parents; Kids, never trade with strangers; Avoid the line, come early; I check if a card is not genuine; Do not trade with the dealers before you have seen my case; Their cards are real, so are mine; The guys who collect Jordan
+    `)) { expect([t, blamesSome(t)]).toEqual([t, false]); expect(write(t)).toBe(t); }
+  });
+});

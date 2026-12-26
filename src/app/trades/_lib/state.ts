@@ -7,6 +7,8 @@ export interface TradeState { tone: BadgeTone; label: string; detail: string; /*
 export const YES_SWAPPED = "Yes, we swapped", NOT_SWAPPED = "No, we did not swap";
 export const askThem = (...who: string[]): string => `Now ask ${who.join(" and ")} to tap “${YES_SWAPPED}” on their own ${who.length > 1 ? "phones" : "phone"}, while you stand together.`;
 
+/** After an agreed trade was stopped by somebody else. */
+export const THEY_HAVE = { ask: "Do they have your card already?", askMany: "Do they have your cards already?", one: "They have my card", many: "They have my cards" };
 export const NOT_COUNTED = "ShowSwap counts no trade as long as you do not agree.";
 
 /** They have said it, and the other one has not. */
@@ -36,6 +38,7 @@ export function tradeState(t: TradeView): TradeState {
     case "cancelled":
       if (t.back) return { tone: "neutral", label: "Not swapped", detail: `${t.i_am_vendor ? "You have" : `${t.vendor_name} has`} taken back the answer that you swapped the cards. You both say now that you did not.` };
       if (t.says === "no") return { tone: "neutral", label: "Not counted", detail: `${t.i_am_vendor ? `You said you swapped the cards. ${t.other_name} says you did not.` : `${t.vendor_name} says you swapped the cards. You said you did not.`}${t.stands ? ` ${t.i_am_vendor ? "You answered" : `${t.vendor_name} answered`}: you did swap.` : ""} ${NOT_COUNTED}` };
+      if (t.out.standing) return { tone: "neutral", label: "Stopped", detail: `${t.out.mine ? `You say that ${t.other_name} has your ${t.give.length > 1 ? "cards" : "card"}.` : `${t.other_name} says that you have their ${t.get.length > 1 ? "cards" : "card"}.`} The trade does not count.` };
       return { tone: "neutral", label: "Stopped", detail: "The cards are no longer held for this trade." };
     case "completed":
       if (t.says === "yes" || t.added) return { tone: "trade", label: "Traded", detail: "You both say you swapped the cards." };
@@ -58,6 +61,10 @@ const EVENT_TEXT: Record<string, string> = {
   not_yet: "said that you did not swap",
   unsay: "took back that you swapped",
   back: "took back that you swapped",
+  has: "said that the other one has their card",
+  has_it: "said that they have it",
+  has_not: "said that they do not have it",
+  got_back: "said that they have their card back",
 };
 export function tradeEventText(event: string, who: string): string {
   return `${who} ${EVENT_TEXT[event] ?? "changed the trade"}.`;

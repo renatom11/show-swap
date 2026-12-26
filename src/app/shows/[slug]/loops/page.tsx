@@ -55,12 +55,14 @@ export default async function LoopsPage({ params, searchParams }: Props) {
   const part = <Part board={board} show={show} />;
   const over = board.ended.length > 0 && <Ended loops={board.ended} show={show} me={user.id} deals={deals} />;
   const disagree = <Group title="You do not agree" loops={board.disagree} show={show} me={user.id} deals={deals} />;
+  const outs = <Group title="A card is not back yet" loops={board.out} show={show} me={user.id} deals={deals} />;
   if (board.phase === "past") {
     return (
       <div className="page max-w-3xl!">
         {top}
         <Notice className="mt-5">This show is over.</Notice>
         {disagree}
+        {outs}
         <Group title="Agreed" loops={board.agreed} show={show} me={user.id} deals={deals} />
         {over}
       </div>
@@ -72,6 +74,7 @@ export default async function LoopsPage({ params, searchParams }: Props) {
       {(await searchParams).gone && <Notice className="mt-5">That trade fell through just before your yes: a card in it went, or somebody changed their mind. Nothing is held.</Notice>}
       <Group title="Needs your answer" loops={board.asked} show={show} me={user.id} />
       {disagree}
+      {outs}
       <Group title="Agreed" loops={board.agreed} show={show} me={user.id} deals={deals} />
       <Group title="Waiting for the others" loops={board.waiting} show={show} me={user.id} />
       {board.found.length > 0 ? (
@@ -158,9 +161,11 @@ function Part({ board, show }: { board: LoopBoard; show: Show }) {
   );
 }
 
+/** It was agreed once: the cards and the cert numbers stay. */
+const stopped = (l: LoopView) => l.status === "off" && l.certs.length > 0;
 function Ended({ loops, show, me, deals }: { loops: LoopView[]; show: Show; me: number; deals: DealCard[] }) {
   // One that somebody took an answer back in stays readable as a whole.
-  const full = loops.filter((l) => l.record), short = loops.filter((l) => !l.record);
+  const full = loops.filter((l) => l.record || stopped(l)), short = loops.filter((l) => !l.record && !stopped(l));
   return (
     <section className="mt-8">
       <h2 className="type-title mb-2 text-xl">Earlier</h2>

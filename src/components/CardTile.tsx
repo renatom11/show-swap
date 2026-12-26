@@ -126,7 +126,7 @@ export function CardRow({ card, value, location, status = "available", vendor_na
           {gone && <StatusBadge status={status} mine={mine} />}
           {!closed && mine === "asked" && <span className="text-sm font-bold">{ASKED}</span>}
           {!closed && promised && <Badge tone="reserved">{promised}</Badge>}
-          {!closed && promised !== "Promised" && <IntentBadge intent={card.intent} />}
+          {!closed && promised !== "Promised" && promised !== "Not with you" && <IntentBadge intent={card.intent} />}
           {!closed && location && <LocationBadge location={location} />}
           {!closed && copies && <span className="text-sm" data-several>{copies}</span>}
           {booth !== undefined && <BoothTag card booth={booth} />}

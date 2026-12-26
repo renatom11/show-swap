@@ -11,7 +11,7 @@ import { Disagree } from "@/components/Disagree";
 import { MissingNote } from "@/components/missing/MissingNote";
 import { getShow, handedOverIds, noticesForCards, saidEnough, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
 import { timeAgo } from "@/app/inbox/_lib/time";
-import { NOT_SWAPPED, YES_SWAPPED, askThem, tradeState, waitsForYes } from "../_lib/state";
+import { NOT_SWAPPED, THEY_HAVE, YES_SWAPPED, askThem, tradeState, waitsForYes } from "../_lib/state";
 import { TradeActions, type TradeOp } from "./TradeActions";
 import { GivesMore, ReferenceNote, SideTotal, TradeCardRow } from "./TradeSide";
 
@@ -49,6 +49,13 @@ function opsFor(t: TradeView): TradeOp[] {
     ];
   }
   // The vendor alone said that it is done. The words are those of a hold ("That wasn’t me").
+  const mine = t.give.length > 1, { out } = t;
+  if (out.mine) return [{ op: "got_back", label: mine ? "I have them back" : "I have it back" }];
+  if (out.asked !== null) {
+    const it = t.get.length > 1 ? "them" : "it", yes: TradeOp = { op: "have_it", label: `Yes, I have ${it}` }, no: TradeOp = { op: "have_not", label: `No, I do not have ${it}`, variant: "ghost" };
+    return out.asked === "yes" ? [no] : out.asked === "no" ? [yes] : [yes, no];
+  }
+  if (out.ask) return [{ op: "they_have", label: mine ? THEY_HAVE.many : THEY_HAVE.one }];
   if (t.i_am_vendor) return t.split ? [{ op: "back", label: t.still ? stillHave(t.still) : "We did not swap" }, ...(t.stands ? [] : [{ op: "stands", label: "We did swap", variant: "ghost" } as const])] : [];
   if (t.added) return [];
   if (t.status === "completed") return [...(t.unsaid ? [{ op: "did", label: YES_SWAPPED, variant: "primary" } as const] : []), { op: "did_not", label: NOT_SWAPPED, variant: "ghost" }];
@@ -82,6 +89,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   sawMissing(me, notices.map((n) => n.id));
   const valueOf = (c: TradeCardData) => (c.card_id === null ? null : values[c.card_id]);
   const kind = t.version > 1 ? "Counter-offer" : "Trade proposal";
+  const panel = t.split || t.out.standing;
   const graded = [...t.give, ...t.get].some((c) => c.cert !== null);
   const buttons = (ops.length > 0 || canCounter || threadLink) && (
     <TradeActions
@@ -95,8 +103,8 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   );
   const body = (
     <div className="@container space-y-4 p-4">
-      {(t.split || t.back) && (
-        <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={t.split} graded={graded} level={level} still={t.still > 0 && { label: stillHave(t.still), does: `your ${t.still === 1 ? "card is" : "cards are"} on sale again in your case.` }}>{t.split && buttons}</Disagree>
+      {(panel || t.back) && (
+        <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={panel} out={t.out.standing ? t.out : undefined} graded={graded} level={level} still={t.still > 0 && { label: stillHave(t.still), does: `your ${t.still === 1 ? "card is" : "cards are"} on sale again in your case.` }}>{panel && buttons}</Disagree>
       )}
       <div className="grid gap-5 @xl:grid-cols-2 @xl:gap-6">
         <Side level={level} mine title="You give" cards={t.give} trade={t} values={values} />
@@ -154,7 +162,10 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       {waitsForYes(t) && !t.show_over && <p className="font-bold wrap-anywhere" data-ask-them>{askThem(t.other_name)}</p>}
       {t.i_am_vendor && t.status === "completed" && !t.says && !t.added && t.get.length > 0 && <p className="text-sm wrap-anywhere">You can add {t.get.length === 1 ? t.get[0].name : "what you got"} to My cards once {t.other_name} has said so too.</p>}
       {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
-      {!t.split && buttons}
+      {/* A stop before anybody met stays what it was: a few small lines, and one question. */}
+      {t.status === "cancelled" && !panel && !t.back && <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={false} graded={graded} />}
+      {t.out.ask && <p className="-mb-2 text-sm" data-they-have>{t.give.length > 1 ? THEY_HAVE.askMany : THEY_HAVE.ask}</p>}
+      {!panel && buttons}
     </div>
   );
   const frame = "min-w-0 scroll-mt-56 overflow-hidden rounded-xl border border-line bg-surface";

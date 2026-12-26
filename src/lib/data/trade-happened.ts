@@ -22,6 +22,8 @@ import { forgetKey } from "./hold-news";
 import { notSold } from "./kept-sales";
 import { notify, rowKey } from "./notifications";
 import { assertActive } from "./standing";
+import { settleLoops } from "./loop-settle";
+import { offSale, onSaleAgain } from "./still-out";
 import { answersOf, cardRows, completeTrade, getTrade, loadTrade, sayTrade, setTradeStatus, stillTraded, toView, tookIt, type TradeRow, type TradeView } from "./trades";
 import { nowIso, tx } from "./util";
 
@@ -37,6 +39,10 @@ export function saySwapped(userId: number, tradeId: number, yes: boolean): Trade
     if (yes && t.status === "completed") return tradeHappened(userId, tradeId, true);
     // The vendor has said no to it, and they take it back.
     if (!yes && !t.says && answersOf(t).split) {
+      if (t.has_by === userId) {
+        getDb().prepare("UPDATE trades SET has_by = 0 WHERE id = ?").run(t.id);
+        onSaleAgain(userId, ownCards(t, userId));
+      }
       sayTrade(userId, t, "unsay", "Took back that we swapped the cards.");
       return toView(loadTrade(userId, tradeId), userId);
     }
@@ -145,6 +151,47 @@ export function stillMine(userId: number, tradeId: number): TradeView {
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
+
+/** After the other side stopped an agreed trade: "They have my card" (./still-out.ts). Once per trade. */
+export function theyHave(userId: number, tradeId: number): TradeView {
+  assertActive(userId);
+  return tx(() => {
+    const t = loadTrade(userId, tradeId), { out } = answersOf(t, userId);
+    if (out.mine) return toView(t, userId);
+    if (!out.ask) throw new ValidationError("You can say that once, after the other side has stopped an agreed trade, until two days after the show");
+    const cards = ownCards(t, userId), other = t.attendee_id + t.vendor_id - userId;
+    getDb().prepare("UPDATE trades SET has_by = ?, has_at = ? WHERE id = ?").run(userId, nowIso(), t.id);
+    offSale(userId, cards);
+    settleLoops(cards);
+    sayTrade(userId, t, "has", "You have my card.");
+    notify(other, { kind: "trade", dedupeKey: `trade:${rowKey(t)}:has`, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that you have their ${cards.length > 1 ? "cards" : "card"} from the trade that was stopped. Is that right? You can answer on the trade’s page. It says what to do now.` });
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+/** The other one's answer to that. It can be changed as long as the question stands. */
+export function answerHave(userId: number, tradeId: number, yes: boolean): TradeView {
+  assertActive(userId);
+  return tx(() => {
+    const t = loadTrade(userId, tradeId), { out } = answersOf(t, userId);
+    if (out.asked === null) throw new ValidationError("Nobody says that you have their card. Look at the trade again");
+    if (out.asked === (yes ? "yes" : "no")) return toView(t, userId);
+    sayTrade(userId, t, yes ? "has_it" : "has_not", yes ? "I have your card." : "I do not have your card.");
+    notify(t.has_by, { kind: "trade", dedupeKey: `trade:${rowKey(t)}:has:${yes}`, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that they ${yes ? "have" : "do not have"} your card from the trade that was stopped. The trade’s page says what to do now.` });
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+/** Whoever said it has the card again: it is for sale as before. Also for a paused person, because it only ends something. */
+export function gotBack(userId: number, tradeId: number): TradeView {
+  return tx(() => {
+    const t = loadTrade(userId, tradeId);
+    if (!answersOf(t, userId).out.mine) throw new ValidationError("There is nothing to take back here. Look at the trade again");
+    getDb().prepare("UPDATE trades SET has_by = 0 WHERE id = ?").run(t.id);
+    onSaleAgain(userId, ownCards(t, userId));
+    sayTrade(userId, t, "got_back", "I have my card back.");
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+const ownCards = (t: TradeRow, userId: number) => cardRows(t).flatMap((r) => ((r.side === "vendor") === (userId === t.vendor_id) && r.card_id !== null ? [r.card_id] : []));
 
 /** Taking the card is no answer that nobody gave: whoever adds one from a trade that only the vendor called done says first whether it took place. */
 export function assertSaid(userId: number, deal: string): void {

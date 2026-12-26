@@ -2,14 +2,16 @@
 // addressed as the guilty one, the site decides nothing, marks nobody and writes to nobody.
 import type { ReactNode } from "react";
 import Link from "@/components/Link";
-import { minuteAt, type Said } from "@/lib/data";
+import { minuteAt, type Out, type Said } from "@/lib/data";
 import { DEFAULT_TIMEZONE, dayText, showPhase, showToday } from "@/lib/format";
 import { clockText } from "@/lib/route";
 import type { Show } from "@/lib/types";
 import { deskOnMap } from "./desk";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
-const SAYS: Record<Said["said"], string> = { yes: "says you swapped the cards", no: "says you did not swap", back: "took back that you swapped", "": "has not answered" };
+const SAYS: Record<Said["said"], string> = { yes: "says you swapped the cards", no: "says you did not swap", back: "took back that you swapped", "": "has not answered",
+  agreed: "agreed to the trade", stopped: "stopped the trade", has: "says that", has_it: "says yes, they have", has_not: "says no, they do not have", got_back: "has" };
+const END: Partial<Record<Said["said"], string>> = { got_back: " back" };
 
 export interface DisagreeProps {
   people: number;
@@ -23,17 +25,19 @@ export interface DisagreeProps {
   graded: boolean;
   /** What "I still have it" does, for whoever has that button. */
   still?: { label: string; does: string } | false;
+  /** It was stopped, and somebody says that somebody else has their card. */
+  out?: Pick<Out, "mine" | "asked" | "denied">;
   /** Whoever is looking has not said anything yet. */
   asked?: boolean;
   level?: "h2" | "h3" | "h4";
   /** The buttons that change the answer of whoever is looking. */
   children?: ReactNode;
 }
-export function Disagree({ people, show, me, answers, split, graded, still, asked, level: Heading = "h4", children }: DisagreeProps) {
+export function Disagree({ people, show, me, answers, split, graded, still, asked, out, level: Heading = "h4", children }: DisagreeProps) {
   const said = (
     <ul className="space-y-1" aria-label="Who said what">
       {answers.map((a, i) => (
-        <li key={i} className="wrap-anywhere"><b>{a.name}</b> {SAYS[a.said]}{a.at && <span className="text-muted">, <time dateTime={a.at}>{when(show, a.at)}</time></span>}</li>
+        <li key={i} className="wrap-anywhere"><b>{a.name}</b> {SAYS[a.said]}{a.what && ` ${a.what}`}{END[a.said]}{a.at && <span className="text-muted">, <time dateTime={a.at}>{when(show, a.at)}</time></span>}</li>
       ))}
     </ul>
   );
@@ -41,10 +45,10 @@ export function Disagree({ people, show, me, answers, split, graded, still, aske
   return (
     <section className="space-y-3 rounded-lg border-2 border-line-strong p-3" data-disagree>
       {said}
-      <Heading className="type-title text-lg">{people === 2 ? "You two" : "You three"} do not agree. What now?</Heading>
-      <p>ShowSwap does not know what happened and does not decide who is right.</p>
+      <Heading className="type-title text-lg">{out && !out.denied ? "A card is not back yet. What now?" : `${people === 2 ? "You two" : "You three"} do not agree. What now?`}</Heading>
+      <p>ShowSwap does not know {out ? "where the card is" : "what happened"} and does not decide who is right.</p>
       <div>
-        {asked ? <p><b>Did you swap?</b> You have not answered yet.</p> : <p><b>Pressed the wrong answer?</b> {children ? "Change it here." : "Tell the other one in the conversation."}</p>}
+        {out ? (out.mine || out.asked !== null) && <p><b>{out.mine ? "Do you have it again?" : out.asked ? "Pressed the wrong answer?" : "Is that right?"}</b> {out.mine ? "Then say so here." : out.asked ? "Change it here." : "Answer here."}</p> : asked ? <p><b>Did you swap?</b> You have not answered yet.</p> : <p><b>Pressed the wrong answer?</b> {children ? "Change it here." : "Tell the other one in the conversation."}</p>}
         {children && <div className="mt-2">{children}</div>}
         {still && <p className="mt-1 text-sm text-muted">“{still.label}” takes your own answer back, and {still.does}</p>}
       </div>

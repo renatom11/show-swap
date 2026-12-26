@@ -99,7 +99,8 @@ describe("between two", () => {
     D.tradeHappened(casey.id, t, true); none();
     const u = D.proposeTrade(casey.id, { attendeeCards: [slab(casey, "Eevee", "1")], vendorCards: [(() => { const c = slab(vault, "Mew", "2"); D.addCardsToCase(vault.id, show, [c]); return entry(c); })()], note: "" }).id;
     D.acceptTrade(vault.id, u); D.cancelTrade(casey.id, u);
-    expect([D.getTrade(casey.id, u).split, D.getTrade(casey.id, u).answers, D.getTrade(casey.id, u).get[0].cert]).toEqual([false, [], null]);
+    // Stopped by whoever reads it: who agreed and who stopped it, and the numbers. Nothing is asked.
+    expect([D.getTrade(casey.id, u).split, D.getTrade(casey.id, u).answers.map((a) => a.said), D.getTrade(casey.id, u).get[0].cert, D.getTrade(casey.id, u).out.ask]).toEqual([false, ["agreed", "stopped"], "2", false]);
   });
   it("is there too after the vendor's no to “We swapped the cards”, also when the vendor then stops the trade, until one of them puts it right", async () => {
     D.saySwapped(casey.id, t, true); D.answerSwapped(vault.id, t, false);
@@ -160,10 +161,10 @@ describe("between three", () => {
     D.updateCard(casey.id, mine, { cert_number: "11111111" });
     for (const u of everybody()) { const p = await page(u); for (const c of CERTS) expect(p).toContain(`https://www.psacard.com/cert/${c}`); }
     expect(words(await page(vault))).toContain("Casey gives it to you Cert number 48123456");
-    // One that is only stopped shows none any more.
+    // One that was stopped keeps them, also for whoever stopped it.
     D.leaveLoop(vault.id, id);
-    expect(D.getLoop(casey.id, id)).toMatchObject({ certs: [], record: null });
-    for (const u of everybody()) for (const c of CERTS) expect(await page(u)).not.toContain(c);
+    expect(D.getLoop(casey.id, id)).toMatchObject({ record: null, out: { ask: true, standing: false } });
+    for (const u of everybody()) { const p = await page(u); expect(p).not.toContain("data-disagree"); for (const c of CERTS) expect(p).toContain(c); }
   });
   it("after a no keeps the whole trade readable for the three, with the same steps, and for nobody else", async () => {
     agree(); D.finishLoop(vault.id, id);

@@ -248,7 +248,7 @@ describe("a trade that waits for their word", () => {
 
 describe("cert numbers in a trade", () => {
   const certs = (u: User, t: number) => { const v = D.getTrade(u.id, t); return [...v.give, ...v.get].map((c) => c.cert); };
-  it("are there for both once it is agreed, not before, and not after it is called off", () => {
+  it("are there for both once it is agreed, not before, and stay when it is stopped", () => {
     const slab = card(fan, "Typhlosion", { grader: "PSA", grade: "10", cert_number: "48123456" }), none = card(fan, "Eevee", { grader: "CGC", grade: "9" }), raw = card(fan, "Vaporeon");
     const t = propose(slab, none, raw);
     expect([...certs(fan, t), ...certs(vault, t)].every((c) => c === null)).toBe(true);
@@ -257,7 +257,7 @@ describe("cert numbers in a trade", () => {
     expect(certs(fan, t)).toEqual(["48123456", "", null, "49430966"]);
     expect(certs(vault, t)).toEqual(["49430966", "48123456", "", null]);
     D.cancelTrade(fan.id, t);
-    expect(certs(vault, t).every((c) => c === null)).toBe(true);
+    expect([certs(fan, t), certs(vault, t)]).toEqual([["48123456", "", null, "49430966"], ["49430966", "48123456", "", null]]);
   });
   it("stay those that were agreed on, also in the record", () => {
     const slab = card(fan, "Typhlosion", { grader: "PSA", grade: "10", cert_number: "48123456" }), t = agree(slab);

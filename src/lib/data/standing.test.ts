@@ -109,6 +109,10 @@ may("called by other functions of the data layer after their own check: one of s
 may("called by a finished trade after its own check: what somebody gave is marked traded, or is theirs again", "gave-away:gaveAway", "gave-away:saidYes", "gave-away:tookFromTrade", "handover:copyDenied", "handover:copyStands", "passport:disputeMove", "trade-happened:notTraded");
 may("only takes away a word that nobody but the table read: called by ./aside and ./helping after their own check, or when the doors have closed", "aside:endWord", "aside:sweepAside");
 
+may("called by a finished check in ./trades, ./trade-happened and ./loops: a card that is with somebody else is not for sale, or is again", "still-out:offSale", "still-out:onSaleAgain");
+may("it only ends something: they have their own card back, and it is for sale as before", "trade-happened:gotBack");
+may("asks assertActive() for everything but that", "loops:cardOut");
+
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);
 
