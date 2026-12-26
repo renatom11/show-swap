@@ -140,7 +140,7 @@ denied("what any visitor does for themselves", {
   "app/shows/[slug]/trade-night/actions.ts": "joinAction changeAction friendAction seatAction emptyAction blockMateAction goneAction foundAction binderAction runAction removeAction setUpAction cancelAction",
   "app/shows/[slug]/trade-up/actions.ts": "startAction tradedAction refusedAction keepAction stopAction",
   "app/shows/[slug]/trail/actions.ts": "typeCodeAction keepStampsAction walkTrailAction",
-  "app/shows/[slug]/walk/actions.ts": "walkStopAction walkHereAction restartWalkAction dismissGoneAction rememberWalkAction saveToWalkAction",
+  "app/shows/[slug]/walk/actions.ts": "walkStopAction walkOrderAction walkHereAction restartWalkAction dismissGoneAction rememberWalkAction saveToWalkAction",
   "app/shows/[slug]/warm-up/actions.ts": "finishWarmUpAction acceptWantAction walkTheseAction forgetTasteAction",
   "app/shows/plan.ts": "planShowAction",
   "app/stamp/[showCardId]/[code]/route.ts": "GET",

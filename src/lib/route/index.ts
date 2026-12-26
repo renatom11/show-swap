@@ -26,8 +26,8 @@ export interface RouteInput {
   here?: string | null;
   /** Minutes after midnight at the start. Null: times are not looked at. */
   now?: number | null;
-  /** This stop comes first whatever it costs: the person is on their way there. */
-  first?: number | null;
+  /** This stop comes first whatever it costs: the person is on their way there. Several: in this order. */
+  first?: number | readonly number[] | null;
   /** These come last, in this order. */
   last?: readonly number[];
   /** Full aisles (src/lib/crowd). Only ever changes the order when that costs little extra walking. */
@@ -187,9 +187,9 @@ export function planRoute(input: RouteInput): RoutePlan {
 
   const index = new Map(stops.map((s, i) => [s.id, i]));
   const tail = [...new Set(input.last ?? [])].flatMap((id) => index.get(id) ?? []);
-  const head = [input.first ?? null].flatMap((id) => (id === null ? [] : index.get(id) ?? [])).filter((i) => !tail.includes(i));
+  const head = [...new Set([input.first ?? []].flat())].flatMap((id) => index.get(id) ?? []).filter((i) => !tail.includes(i)), since = head.at(-1) ?? n;
   const free = stops.map((_, i) => i).filter((i) => !tail.includes(i) && !head.includes(i));
-  const near = [...free].sort((a, b) => dist[(head[0] ?? n) * n + a] - dist[(head[0] ?? n) * n + b] || a - b);
+  const near = [...free].sort((a, b) => dist[since * n + a] - dist[since * n + b] || a - b);
   let order = [...head, ...tail];
   let best = Infinity;
   // A few different first steps, because one greedy start can lead the whole route the wrong way round.

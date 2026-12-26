@@ -444,6 +444,7 @@ function Later({ stops, more, base }: { stops: WalkStop[]; more: number; base: s
   const rest = stops.length > AHEAD + 1 ? stops.slice(AHEAD) : [], list = "divide-y divide-line rounded-xl border border-line bg-surface";
   return (
     <section aria-labelledby="later-title">
+      <p><Link href={`${base}/walk/order`} prefetch={false} className={cx("inline-flex min-h-11 items-center", link)}>Change the order</Link></p>
       <h2 id="later-title" className="type-title mb-2 text-xl">After that</h2>
       <ol className={list}>{stops.slice(0, stops.length - rest.length).map((s) => <LaterStop key={s.id} stop={s} base={base} />)}</ol>
       {rest.length > 0 && <div className="mt-2"><More label={`${rest.length} more stops`}><ol start={AHEAD + 1} className={list}>{rest.map((s) => <LaterStop key={s.id} stop={s} base={base} />)}</ol></More></div>}

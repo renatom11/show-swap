@@ -537,6 +537,7 @@ CREATE TABLE IF NOT EXISTS walks (
   day         TEXT NOT NULL DEFAULT '',      -- YYYY-MM-DD where the show is
   updated_at  TEXT NOT NULL,
   dug         TEXT NOT NULL DEFAULT '',      -- show_vendors.id of the tables whose boxes they have been through: "12,40"
+  chosen      TEXT NOT NULL DEFAULT '',      -- "Go here first": the stops they put before the shortest way, in that order. Also before the show, and whatever the day
   PRIMARY KEY (user_id, show_id)
 );
 -- Cards somebody added to their walk by hand (saved_at) and cards they have been to see (done_at).
