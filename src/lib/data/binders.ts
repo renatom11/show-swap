@@ -25,6 +25,7 @@ import { suggestSwap } from "@/lib/binders/suggest";
 import { talkAmong, type BroughtCard, type Gets, type Guest, type NightWant } from "@/lib/trade-night/reasons";
 import type { Card } from "@/lib/types";
 import { bulkSetIntent } from "./cards";
+import { cameFrom } from "./came-from";
 import { NotFoundError, ValidationError } from "./errors";
 import { MARKED_GONE } from "./handed";
 import { giveBack, handAcross } from "./handover";
@@ -249,7 +250,8 @@ function shown(gets: Gets<Brought> | undefined, free: (ids: readonly number[]) =
 type Found = Omit<Kept, "value" | "in">;
 /** What each has that the other looks for: `marked` says which of their cards are looked at. */
 function findCards(showId: number, a: number, b: number): (marked: (intent: Card["intent"]) => boolean) => Found[] {
-  const [ofA, ofB] = [ownedBy(a), ownedBy(b)], guests = [guestOf(a, ofA, ofB, showId), guestOf(b, ofB, ofA, showId)];
+  const [ofA, ofB] = [ownedBy(a), ownedBy(b)], came = cameFrom([a, b], showId), gave = (user: number) => new Set([...came].flatMap(([id, c]) => (c.users.has(user) ? [id] : [])));
+  const guests = [{ ...guestOf(a, ofA, ofB, showId), gave: gave(a) }, { ...guestOf(b, ofB, ofA, showId), gave: gave(b) }];
   return (marked) => {
     const talk = talkAmong(guests.map((g) => ({ ...g, cards: (g.cards as readonly Owned[]).filter((c) => marked(c.intent)) })));
     const side = (owner: number, looker: number) => shown(talk.gets(looker, owner), (ids) => {

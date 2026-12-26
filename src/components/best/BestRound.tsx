@@ -6,9 +6,10 @@ import { ActionForm } from "@/app/cards/_components/ActionForm";
 import type { FormState } from "@/app/cards/_lib/options";
 import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
 import { AwayTag } from "@/components/away/AwayTag";
+import { MarketValue } from "@/components/MarketValue";
 import { Badge, Button, Notice, SubmitButton } from "@/components/ui";
 import { blank, isLooked, type Look, type Looks } from "@/lib/best/look";
-import { copiesFor, countLine, isGone, isHere, names, planStops, standing, wayBack, type BestCopy, type BestRound as Round, type Stop } from "@/lib/best/round";
+import { FOR_WORDS, copiesFor, countLine, isGone, isHere, names, planStops, standing, wayBack, type BestCopy, type BestRound as Round, type Stop } from "@/lib/best/round";
 import { RULE, lookWords, rawVerdict, slabVerdict, type Verdict } from "@/lib/best/words";
 import { CheckSheet } from "./CheckSheet";
 import { useLooks } from "./useLooks";
@@ -53,6 +54,10 @@ function StatusNow({ c }: { c: BestCopy }) {
     </>
   );
 }
+
+/** What it is there for. Whoever comes with cash passes by the ones that are for trade only. */
+const For = ({ c }: { c: BestCopy }) => <Badge tone={TONE[c.intent]} className="whitespace-normal!">{FOR_WORDS[c.intent]}</Badge>;
+const TONE = { for_sale: "sale", for_trade: "trade", sale_or_trade: "both", pc: "pc" } as const;
 
 const opened = "best:hash";
 function onHash(f: () => void) {
@@ -145,8 +150,14 @@ export function BestRound({ round, who, saved, stamp, acts, signIn, when }: Best
                 <li key={s.vendorId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3" data-then={s.vendorId}>
                   <span className="type-number w-5 text-muted">{i + 2}</span>
                   <Tag>{s.booth || "TBA"}</Tag>
-                  <span className="min-w-0 flex-1 basis-32 leading-tight wrap-anywhere"><b>{s.copies[0].vendor}</b><span className="block text-sm text-muted">{s.copies.map(labelOf).filter(Boolean).join(", ")}</span></span>
-                  <span className="flex flex-wrap gap-1.5 empty:hidden">{s.copies.map((c) => <StatusNow key={c.id} c={c} />)}</span>
+                  <span className="min-w-0 flex-1 basis-32 leading-tight wrap-anywhere"><b>{s.copies[0].vendor}</b></span>
+                  <ul className="w-full space-y-1">
+                    {s.copies.map((c) => (
+                      <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-copy={c.id}>
+                        <b>{labelOf(c)}</b><span className="flex flex-1 flex-wrap gap-1.5">{!isGone(c) && <For c={c} />}<StatusNow c={c} /></span><MarketValue value={c.value} layout="stack" className="shrink-0" />
+                      </li>
+                    ))}
+                  </ul>
                   {s.copies.map((c) => <Button key={c.id} variant="secondary" size="sm" className="min-h-11!" onClick={() => open(c.id)}>{s.copies.length > 1 ? `Check ${at(c)}` : "I am here"}</Button>)}
                 </li>
               ))}
@@ -216,15 +227,17 @@ function NextStop({ stop, at, open, missed, onLater, known, slab }: { stop: Stop
       <ul className="mt-3 space-y-4">
         {stop.copies.map((c) => (
           <li key={c.id} className="space-y-2">
-            {(stop.copies.length > 1 || labelOf(c) || spoken(c) || c.hold || c.lot || (c.quantity ?? 1) > 1 || c.location === "behind_case") && (
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-snug">
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1" data-copy={c.id}>
+              <p className="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-x-2 gap-y-1 leading-snug">
                 <b>{[stop.copies.length > 1 && at(c), labelOf(c)].filter(Boolean).join(": ")}</b>
+                <For c={c} />
                 <StatusNow c={{ ...c, away: null }} />
                 {c.location === "behind_case" && <span>Behind the case: ask to see it.</span>}
                 {(c.quantity ?? 1) > 1 && <span>They have {c.more ? "more than one" : c.quantity}: ask to go through them and check the best one.</span>}
                 {c.lot && <span>Goes with {c.lot.size - 1} other {c.lot.size === 2 ? "card" : "cards"}.</span>}
               </p>
-            )}
+              <MarketValue value={c.value} layout="stack" className="shrink-0" />
+            </div>
             <div className="flex flex-wrap gap-2">
               <Button size="lg" className="flex-1 basis-48" onClick={() => open(c.id)}>{known[c.id]?.off ? "Check it again" : slab ? "Look at this slab" : "I have it in my hand"}</Button>
               <Button variant="secondary" size="lg" className="flex-1 basis-32 px-3! text-base!" onClick={() => missed(c)}>It isn’t there</Button>

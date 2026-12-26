@@ -3,6 +3,7 @@
 import type { CrowdLevel } from "@/lib/crowd";
 import { boothIndex, isNoBooth, matchBooths, type FloorMap } from "@/lib/floormap";
 import type { PocketCard, PocketMine, PocketShow } from "@/lib/pocket/format";
+import type { PriceSource } from "@/lib/pricing/types";
 import { planRoute, type Cell } from "@/lib/route";
 import { stepsFrom } from "@/lib/route/steps";
 import { waysFrom, type Way } from "@/lib/route/say";
@@ -25,6 +26,8 @@ export interface BestCopy extends CopyFace {
   more?: true;
   /** It goes together with others: it cannot be had alone. */
   lot: { size: number; href: string } | null;
+  /** The market reference, or the number in the vendor's own file. Null: neither. */
+  value?: { cents: number; source: PriceSource; not_for?: string; from?: string } | null;
   /** This person's own hold on it. */
   hold: "" | "asked" | "held";
   away: { about: string; until: number; minute: number } | null;
@@ -62,12 +65,18 @@ export const isGone = (c: Pick<BestCopy, "status">) => c.status === "sold" || c.
 /** Still to be had, at a table in this hall. */
 export const isHere = (c: Pick<BestCopy, "status" | "location" | "left">) => !c.left && !isGone(c) && c.location !== "off_site";
 
+/** Whether this person can have it for money today: not one that is for trade only, or that is held for somebody else. */
+export const canBuy = (c: Pick<BestCopy, "status" | "intent" | "hold">) => (c.intent === "for_sale" || c.intent === "sale_or_trade") && (c.status !== "reserved" || c.hold === "held");
+export const FOR_WORDS: Record<Intent, string> = { for_sale: "For sale", for_trade: "For trade only", sale_or_trade: "For sale or trade", pc: "Not for sale" };
+/** 0: to be bought, and in a slab of the company they came for. 1: of another one. 2: cannot be bought. */
+const rankOf = (c: BestCopy, grader: string) => (!canBuy(c) ? 2 : c.grader.trim().toLowerCase() === grader ? 0 : 1);
+
 /** The copies that matter to this person: the ones here, and the ones they have held, whatever became of those. */
 export function copiesFor(round: BestRound, looks: Looks): BestCopy[] {
   const known = new Set(round.copies.map((c) => c.id));
   const left = Object.entries(looks).flatMap(([id, l]): BestCopy[] => {
     if (known.has(Number(id)) || l.key !== round.key || !isLooked(l) || !round.copies.length) return [];
-    return [{ ...round.copies[0], image_url: "", condition: "", id: Number(id), vendorId: -Number(id), vendor: l.vendor, booth: l.booth, status: "available", location: "off_site", quantity: null, more: undefined, lot: null, hold: "", away: null, left: true }];
+    return [{ ...round.copies[0], image_url: "", condition: "", value: null, id: Number(id), vendorId: -Number(id), vendor: l.vendor, booth: l.booth, status: "available", location: "off_site", quantity: null, more: undefined, lot: null, hold: "", away: null, left: true }];
   });
   return [...round.copies.filter((c) => isHere(c) || isLooked(looks[c.id])), ...left];
 }
@@ -100,13 +109,26 @@ export function labels(map: FloorMap, booth: string): string[] {
 
 export interface Stop { vendorId: number; copies: BestCopy[]; booth: string; path: Cell[]; steps: string[]; onMap: boolean }
 export interface Plan { stops: Stop[]; start: ReturnType<typeof planRoute>["start"]; /** Another order than the shortest, because of a full aisle. */ round: boolean }
-/** The tables still to go to, in walking order. `later`: put off, in that order. `first`: they are on their way there. */
+/** The tables still to go to: those with a copy like the one they came from first, then those with another that can be bought, then the others; each in walking order. `later`: put off, in that order. `first`: they are on their way there. */
 export function planStops(round: BestRound, looks: Looks, from: string | null, later: readonly number[], first: number | null): Plan {
   const by = new Map<number, BestCopy[]>();
   for (const c of round.copies) if (isHere(c) && !isDone(looks[c.id])) by.set(c.vendorId, [...(by.get(c.vendorId) ?? []), c]);
-  const tables = [...by].map(([vendorId, copies]) => ({ vendorId, copies, booths: round.map ? labels(round.map, copies[0].booth) : [] }));
+  const grader = round.copies.find((c) => c.id === round.id)?.grader.trim().toLowerCase() ?? "";
+  for (const l of by.values()) l.sort((a, b) => rankOf(a, grader) - rankOf(b, grader) || a.id - b.id);
+  const rank = (vendorId: number) => rankOf(by.get(vendorId)![0], grader);
+  const tables = [...by].sort((a, b) => rank(a[0]) - rank(b[0])).map(([vendorId, copies]) => ({ vendorId, copies, booths: round.map ? labels(round.map, copies[0].booth) : [] }));
+  // Every group on its own, from where the one before it ends: the planner keeps what comes last in the order that it is given.
+  const groups = [0, 1, 2].map((r) => tables.filter((t) => rank(t.vendorId) === r && !later.includes(t.vendorId))).filter((g) => g.length), after: number[] = [];
+  if (round.map && groups.length > 1) {
+    let at = from;
+    for (const [n, g] of groups.entries()) {
+      const { legs, unreachable } = planRoute({ map: round.map, here: at, stops: g.map((t) => ({ id: t.vendorId, booths: t.booths })) });
+      if (n) after.push(...legs.map((l) => l.id), ...unreachable);
+      at = legs.at(-1)?.booth ?? at;
+    }
+  }
   const plan = round.map && tables.length > 0 ? planRoute({
-    map: round.map, here: from, now: round.now, last: later, first: first !== null && !later.includes(first) ? first : null,
+    map: round.map, here: from, now: round.now, last: [...after, ...later], first: first !== null && !later.includes(first) ? first : null,
     stops: tables.map((t) => ({ id: t.vendorId, booths: t.booths, back: t.copies[0].away?.minute ?? null })),
     crowd: round.crowd && { slot: round.crowd.slot, costs: new Map(Object.entries(round.crowd.costs).map(([id, c]) => [Number(id), c])) },
   }) : null;
@@ -164,7 +186,7 @@ export function pocketRound(show: PocketShow, mine: PocketMine | null, id: numbe
   const holds = new Map(mine?.holds.map((h) => [h.show_card_id, h.confirmed ? "held" as const : "asked" as const]));
   const copies = same.filter((x) => kindOf(x.c) === kind).map(({ c }): BestCopy => ({
     ...face(c), id: c.show_card_id, vendorId: c.show_vendor_id, vendor: c.vendor_name, booth: c.booth, location: c.location, status: c.status, intent: c.intent,
-    quantity: null, lot: c.lot ? { size: c.lot, href: `/shows/${show.show.slug}/cards/${c.show_card_id}` } : null, hold: holds.get(c.show_card_id) ?? "", away: null,
+    quantity: null, value: c.value, lot: c.lot ? { size: c.lot, href: `/shows/${show.show.slug}/cards/${c.show_card_id}` } : null, hold: holds.get(c.show_card_id) ?? "", away: null,
   }));
   const otherKind = same.filter((x) => kindOf(x.c) !== kind && isHere(x.c));
   return {

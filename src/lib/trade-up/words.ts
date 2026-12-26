@@ -18,7 +18,7 @@ export function gapWords(give: number, get: number, unknown: readonly string[] =
 }
 
 /** Which of the numbers nobody but the owner of the card gave. */
-export const ownWords = (names: readonly string[]): string => (!names.length ? "" : names.length > 1 ? `The numbers for ${and(names)} are only from their owners’ own files. Nobody has checked them` : `The number for ${names[0]} is only from the owner’s own file. Nobody has checked it`);
+export const ownWords = (names: readonly string[], kept = false): string => (!names.length ? "" : names.length > 1 ? `The numbers for ${and(names)} are only from ${kept ? "vendors’ or owners’" : "their owners’"} own files. Nobody has checked them` : `The number for ${names[0]} is only from ${kept ? "a vendor’s" : "the owner’s"} own file. Nobody has checked it`);
 
 /** "Three trades: from an Umbreon V to a Charizard." No values, no names of tables. */
 export function ladderLine(from: readonly string[], to: string, trades: number): string {

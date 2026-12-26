@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
 import { NOT_CHECKED, PRICE_SOURCE_LABEL, fileApp, fileFigure, otherSays, type Apart, type PriceSource } from "@/lib/pricing/types";
@@ -9,6 +10,7 @@ export interface MarketValueData {
   /** "HP": the source has one figure for every condition, and this card is played. */
   not_for?: string;
   from?: string;
+  kept?: true;
   apart?: Apart;
 }
 
@@ -21,7 +23,7 @@ export interface MarketValueProps {
    */
   layout?: "strip" | "stack" | "block" | "chip";
   /** Only the block: stands directly under the number, "Not the price. Ask at booth B18." */
-  note?: string;
+  note?: ReactNode;
   /** Only the block: what the number is for (figureIsFor in @/lib/search/worth). */
   scope?: string;
   className?: string;
@@ -47,7 +49,7 @@ export function MarketValue({ value, layout = "strip", note, scope, className, w
         {value ? (
           <>
             <span className="type-number text-lg leading-6">{formatPrice(value.cents)}</span>
-            <span className="text-[0.6875rem] leading-4 text-muted">{file ? <><b className="font-bold">{file.app}</b>, from {whose} file</> : <>{own ? "From" : "Market ·"} <b className="font-bold">{own && whose === "your" ? "your own file" : source}</b></>}</span>
+            <span className="text-[0.6875rem] leading-4 text-muted">{file ? <><b className="font-bold">{file.app}</b>, from {value.kept ? "the vendor’s" : whose} file{value.kept && ", unchecked"}</> : <>{own ? "From" : "Market ·"} <b className="font-bold">{value.kept ? "the vendor’s own file" : own && whose === "your" ? "your own file" : source}</b>{value.kept && ", unchecked"}</>}</span>
             {unfit && <span className="text-[0.6875rem] leading-4 font-bold">{unfit}</span>}
           </>
         ) : (

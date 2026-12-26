@@ -128,6 +128,18 @@ describe("the round", () => {
     expect(order(three, {}, "A1", [2])).toEqual(["A6", "A9", "A3"]);
     expect(order(three, {}, "A1", [], 1)[0]).toBe("A9");
   });
+  it("goes to slabs of the company they came from first, then to others for sale, and last to what they cannot buy", () => {
+    const slab = (id: number, booth: string, grader: string, over: Partial<BestCopy> = {}) => copy(id, booth, { grader, grade: "10", ...over });
+    const r = round([slab(1, "A9", "PSA"), slab(2, "A2", "PSA", { intent: "for_trade" }), slab(3, "A3", "CGC"), slab(4, "A5", "PSA", { status: "reserved" }), slab(5, "A7", "psa", { intent: "sale_or_trade" }), slab(6, "A8", "BGS")]);
+    // The others in the order that the way back from the last one gives.
+    expect(order(r)).toEqual(["A7", "A9", "A8", "A3", "A2", "A5"]);
+    expect(order({ ...r, id: 3 })[0]).toBe("A3");
+    expect(order(r, {}, "A1", [5]).at(-1)).toBe("A7");
+    expect(order({ ...r, map: null })).toEqual(["A9", "A7", "A3", "A8", "A2", "A5"]);
+    // At one table too; one that is held for them can be had.
+    const [stop] = planStops(round([slab(1, "A9", "PSA", { vendorId: 1, intent: "for_trade" }), slab(2, "A9", "CGC", { vendorId: 1 }), slab(3, "A9", "PSA", { vendorId: 1, status: "reserved", hold: "held" })]), {}, null, [], null).stops;
+    expect(stop.copies.map((c) => c.id)).toEqual([3, 2, 1]);
+  });
   it("keeps a table that is not on the map, at the end", () => {
     expect(order(round([copy(1, "TBA"), copy(2, "A3")]))).toEqual(["A3", "TBA"]);
     expect(order({ ...three, map: null })).toHaveLength(3);

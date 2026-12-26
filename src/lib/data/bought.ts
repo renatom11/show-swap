@@ -10,12 +10,14 @@ import { getDb, keptHere } from "@/lib/db";
 import { cleanCopies } from "@/lib/several";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { showPhase, type Clock } from "@/lib/format";
+import { getQuotes } from "@/lib/pricing";
 import { stopAt } from "@/lib/booths";
 import { slotLabel } from "@/lib/sets/checklist";
 import type { LeftAt, LeftIs } from "@/lib/told/told";
 import type { CaseEntry, Want } from "@/lib/types";
 import { deleteCard } from "./cards";
 import { getCaseEntry } from "./case";
+import { sameAnswers } from "./copies";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { claimDeal, copyFor, isAsAdded, soldTo, type OnTheCard } from "./handover";
 import { countedBySale } from "./hold-want";
@@ -78,6 +80,8 @@ export function wantsMet(userId: number, entry: Pick<CaseEntry, "id" | "owner_id
 }
 /** The cards here that they have by now, so that one is not written down twice. */
 export const boughtCards = (userId: number, showId: number): number[] => keptHere<{ id: number }>("SELECT DISTINCT show_card_id AS id FROM bought WHERE user_id = ? AND show_id = ?", userId, showId).map((r) => r.id);
+/** The taps under which they have this very card, the last first. */
+export const boughtTaps = (userId: number, showId: number, showCardId: number): string[] => keptHere<{ tap: string }>("SELECT tap FROM bought WHERE user_id = ? AND show_id = ? AND show_card_id = ? ORDER BY id DESC", userId, showId, showCardId).map((r) => r.tap);
 const ticksOf = (ticked: string) => ticked.split(",").filter(Boolean).map((t): [number, string] => [Number(t.slice(0, t.indexOf(" "))), t.slice(t.indexOf(" ") + 1)]);
 /** What a purchase took off their missing lists, by its tap: "#9 is off your missing list for 151". */
 export function tickedBy(userId: number, showId: number): Record<string, string> {
@@ -88,6 +92,14 @@ export function tickedBy(userId: number, showId: number): Record<string, string>
     if (names.length) out[r.tap] = `#${slotLabel(all[0][1])} is off your missing list for ${names.join(" and ")}`;
   }
   return out;
+}
+export interface BoughtWhere { /** Under which the phone has what they paid. */ tap: string; slug: string; show: string; /** "booth D21", or the vendor. */ at: string; n: number }
+/** Of their own cards: where they bought each. For its owner's pages alone. */
+export function gotAt(userId: number, cardIds: readonly number[]): Map<number, BoughtWhere> {
+  if (!cardIds.length) return new Map();
+  const rows = getDb().prepare("SELECT b.card_id AS card, b.tap, b.booth, b.vendor, b.copies AS n, s.slug, s.name AS show FROM bought b JOIN shows s ON s.id = b.show_id WHERE b.user_id = ? AND b.card_id IN (SELECT value FROM json_each(?))")
+    .all(userId, JSON.stringify(cardIds)) as { card: number; tap: string; booth: string; vendor: string; n: number; slug: string; show: string }[];
+  return new Map(rows.map(({ card, booth, vendor, ...r }) => [card, { ...r, at: booth ? `booth ${booth}` : vendor }]));
 }
 /** By the tap of each: where it is in My cards, or null. */
 export const addedBy = (userId: number, showId: number): Record<string, number | null> =>
@@ -114,6 +126,9 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
   const n = e.cert_number ? 1 : cleanCopies(o.n ?? 1), sale = want && !o.another ? Math.min(n, countedBySale(userId, want.id, showCardId)) : 0, off = n - sale;
   const took: Took = !want || o.another || !off ? "" : want.copies > off ? "copy" : want.paused ? "paused" : "want";
   const facts: Facts = { name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number, year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, ...(off !== 1 && took && { off }), ...(sale && { sale }) };
+  // The number out of the vendor's file goes along as it stood (keptFigures in ./own-values.ts). What a price site says is asked anew, see addBought.
+  const file = getQuotes([e.id])[e.id].find((q) => q.source === "import");
+  if (file) facts.figure = { cents: file.cents, basis: file.basis, at: file.fetched_at, ...(file.from && { from: file.from }) };
   const when = new Date(at).toISOString();
   const walk = boughtOnWalk(userId, e, () => tx(() => {
     const others = want && !o.another ? alsoWanted(userId, want, showCardId).map((w) => { const sold = Math.min(n, countedBySale(userId, w.id, showCardId)); return lessOf(w, n - sold, sold); }).filter((x) => x !== null) : [];
@@ -133,7 +148,8 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
 }
 
 /** What is printed on it, and what it took off the want: `off` when that is not one, `sale` what the vendor's "Sold" had counted already. */
-type Facts = Omit<OnTheCard, "cert_number" | "image_url"> & { off?: number; sale?: number; /** What it took off the other wants it answers (./want-also.ts). */ also?: string };
+type Facts = Omit<OnTheCard, "cert_number" | "image_url"> & { off?: number; sale?: number; /** What it took off the other wants it answers (./want-also.ts). */ also?: string; /** What the vendor's own file said it is worth. Never what was paid. */ figure?: KeptFigure };
+export interface KeptFigure { cents: number; basis: string; from?: string; /** When the vendor's card was last written. */ at: string }
 const factsOf = (row: Pick<BoughtRow, "facts">): Partial<Facts> => { try { return JSON.parse(row.facts || "{}") as Partial<Facts>; } catch { return {}; } };
 
 /** "Add Lightning Bolt to my cards": the card in My cards that it is now. A second tap, here or under Holds, gives the same one. */
@@ -149,6 +165,9 @@ export function addBought(userId: number, tap: string, at: Clock = new Date()): 
       const f = factsOf(row), e = f.name ? null : getCaseEntry(row.show_card_id), c = f.name ? (f as Facts) : e;
       if (!c) throw new NotFoundError(`${row.name} is not listed any more, so its details are gone. Add it by hand under My cards`);
       id = copyFor(userId, { ...c, cert_number: "", image_url: "" }, undefined, row.copies);
+      // The same card in the same condition: what the price sites said of the one in the case holds for it, for as long as they said it.
+      const from = (db.prepare("SELECT sc.card_id AS id FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND c.name = ?").get(row.show_card_id, row.name) as { id: number } | undefined)?.id;
+      if (from !== undefined) sameAnswers(from, id);
     }
     // Bought twice: the card is this purchase's, and the other one can be added too.
     db.prepare("UPDATE bought SET card_id = NULL WHERE user_id = ? AND card_id = ?").run(userId, id);

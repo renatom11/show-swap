@@ -16,6 +16,7 @@ import { clockText } from "@/lib/route";
 import type { Card, Show, Want } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { setStatus } from "./case";
+import { cameFrom } from "./came-from";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { EVEN_SHARE, findLoops, parseLoopKey, passKey, scoreLoop, share, type FoundLoop, type LoopCard } from "./loop-find";
 import {
@@ -112,7 +113,7 @@ function whenText(day: string, minute: number, today: string): string {
 
 // ---- The people and cards at a show ----
 
-interface Pool { cards: LoopCard[]; wants: Want[]; vendors: Set<number>; passes: Set<string>; hidden: Set<string>; /** What the viewer is missing from their sets: how many numbers, and the cards here that fill one. */ missing: number; holes: LoopCard[] }
+interface Pool { cards: LoopCard[]; wants: Want[]; vendors: Set<number>; passes: Set<string>; hidden: Set<string>; /** What the viewer is missing from their sets: how many numbers, and the cards here that fill one. */ missing: number; holes: LoopCard[]; /** Whether this card came from that person at this show. */ back: (cardId: number, person: number) => boolean }
 
 const CARD_COLUMNS = "c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text";
 
@@ -171,12 +172,14 @@ function loadPool(show: Show, viewer: number, at?: Clock): Pool {
       .all(show.id, viewer, show.id, show.id) as Want[]
   ).filter((w) => people.has(w.user_id));
   const passes = db.prepare("SELECT user_id, give_card_id, get_card_id FROM loop_passes WHERE show_id = ?").all(show.id) as { user_id: number; give_card_id: number; get_card_id: number }[];
+  const came = cameFrom([...people], show.id);
   // Asked once is enough, unless it was only a card that went away and came back.
   const hidden = db.prepare("SELECT key FROM loops WHERE show_id = ? AND (status IN ('open','agreed','done') OR ended IN ('declined','expired','cancelled'))").all(show.id) as { key: string }[];
   return {
     cards, wants, vendors, ...holesIn(cards, show.id, viewer),
     passes: new Set(passes.map((p) => passKey(p.user_id, p.give_card_id, p.get_card_id))),
     hidden: new Set(hidden.map((h) => h.key)),
+    back: (card, person) => came.get(card)?.users.has(person) === true,
   };
 }
 
@@ -199,7 +202,7 @@ function holesIn(cards: readonly LoopCard[], showId: number, viewer: number): Pi
 
 function search(pool: Pool, viewer: number, gives: readonly LoopCard[], limit?: number): FoundLoop[] {
   const apart = apartCheck();
-  return findLoops({ viewer, gives, pool: pool.cards, wants: pool.wants, vendors: pool.vendors, passes: pool.passes, hidden: pool.hidden, holes: pool.holes, values: marketValues, limit })
+  return findLoops({ viewer, gives, pool: pool.cards, wants: pool.wants, vendors: pool.vendors, passes: pool.passes, hidden: pool.hidden, holes: pool.holes, back: pool.back, values: marketValues, limit })
     .filter((l) => !apart(l.cards.map((c) => c.owner_id)));
 }
 
@@ -541,8 +544,8 @@ export function loopOptions(userId: number, showId: number, at?: Clock): LoopOpt
   const gets = new Map(search(pool, userId, own, 20).map(hintOf).map((h) => [h.give, h.get ?? ""]));
   const people = new Map<number, Set<number>>();
   const find = wantMatcher(own);
-  for (const w of pool.wants) for (const c of find(w)) people.set(c.card_id, (people.get(c.card_id) ?? new Set()).add(w.user_id));
-  const values = ownValues(cards.map((c) => c.id));
+  for (const w of pool.wants) for (const c of find(w)) if (!pool.back(c.card_id, w.user_id)) people.set(c.card_id, (people.get(c.card_id) ?? new Set()).add(w.user_id));
+  const values = ownValues(cards.map((c) => c.id), userId);
   const options = cards.map((c): LoopOption & { rank: number } => {
     const wanted = people.get(c.id)?.size ?? 0;
     const get = gets.get(c.id) ?? null;
@@ -660,7 +663,7 @@ function checkKey(show: Show, userId: number, key: string, at?: Clock): LoopCard
     const next = cards[(i + 1) % cards.length];
     const wanted = wantMatcher([c]);
     if (!pool.wants.some((w) => w.user_id === next.owner_id && wanted(w).length) && !(next.owner_id === userId && pool.holes.includes(c))) throw gone;
-    if (pool.passes.has(passKey(next.owner_id, next.card_id, c.card_id))) throw gone;
+    if (pool.back(c.card_id, next.owner_id) || pool.passes.has(passKey(next.owner_id, next.card_id, c.card_id))) throw gone;
   });
   return cards;
 }

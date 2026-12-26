@@ -13,6 +13,8 @@ export interface MarketValue {
   not_for?: string;
   /** Out of the file of an app that is known: whose, and from which day (fileApp in src/lib/pricing/types.ts). */
   from?: string;
+  /** A number out of the file of the vendor they bought it from (keptFigures in ./own-values.ts): not their own file, and only they see it. */
+  kept?: true;
   /** Another source says more than double, or less than half. */
   apart?: Apart;
 }

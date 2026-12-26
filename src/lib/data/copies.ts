@@ -55,6 +55,13 @@ export function putOneAside(entryId: number, card: { id: number; quantity: numbe
   if (aside + asked < card.quantity) putAside(entryId, card, aside + 1);
 }
 
+/** What the price sites said of one card, for another row that is the same card in the same condition. */
+export function sameAnswers(from: number, to: number): void {
+  const db = getDb();
+  db.prepare("INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at, shown_from, was) SELECT ?, source, cents, basis, url, fetched_at, shown_from, was FROM card_prices WHERE card_id = ?").run(to, from);
+  db.prepare("INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) SELECT ?, source, outcome, lookup_key, checked_at FROM card_price_checks WHERE card_id = ?").run(to, from);
+}
+
 /** A row of its own for the copy that goes, and its line counts one fewer. Run it inside a transaction. */
 export function takeCopy(cardId: number): number {
   const db = getDb();
@@ -64,8 +71,7 @@ export function takeCopy(cardId: number): number {
      SELECT owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, market_from, image_url, notes, intent, id, market_from, created_at, ? FROM cards WHERE id = ?`).run(nowIso(), cardId).lastInsertRowid);
   indexCard(copy);
   // The day's recap says what it was worth.
-  db.prepare("INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at, shown_from, was) SELECT ?, source, cents, basis, url, fetched_at, shown_from, was FROM card_prices WHERE card_id = ?").run(copy, cardId);
-  db.prepare("INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) SELECT ?, source, outcome, lookup_key, checked_at FROM card_price_checks WHERE card_id = ?").run(copy, cardId);
+  sameAnswers(cardId, copy);
   db.prepare("UPDATE cards SET quantity = quantity - 1 WHERE id = ?").run(cardId);
   return copy;
 }

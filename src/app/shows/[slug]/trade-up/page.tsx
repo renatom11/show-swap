@@ -103,7 +103,7 @@ function Tick({ show, userId, card, view, here, q, have }: { show: Show; userId:
   const mine = total ? listMyCards(userId, { limit: 2000, q }).filter((c) => c.quantity > 0 && !ticked.has(c.id)).sort((a, b) => rank(a) - rank(b)) : [];
   const first = ticked.size ? view?.have.map((h) => h.card).filter((c) => ticked.has(c.id)) ?? [] : [], rest = [...ticked].filter((id) => !first.some((c) => c.id === id));
   const others = rest.map((id) => getCard(id)).filter((c) => c !== null && c.owner_id === userId) as Card[];
-  const listed = mine.slice(0, LISTED), busy = unavailableCollectionCards(listed.map((c) => c.id)), shown = [...first, ...others, ...listed.filter((c) => !busy.has(c.id))], values = ownValues(shown.map((c) => c.id));
+  const listed = mine.slice(0, LISTED), busy = unavailableCollectionCards(listed.map((c) => c.id)), shown = [...first, ...others, ...listed.filter((c) => !busy.has(c.id))], values = ownValues(shown.map((c) => c.id), userId);
   refreshPricesLater([dream.entry.id, ...shown.map((c) => c.id)]);
   return (
     <>

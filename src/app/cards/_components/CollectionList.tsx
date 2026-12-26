@@ -6,8 +6,9 @@ import { CardRow } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
+import { PaidHere } from "@/components/told/PaidHere";
 import { Button, Input, Notice, Panel, Select } from "@/components/ui";
-import type { NoValue, Promised, Went } from "@/lib/data";
+import type { BoughtWhere, NoValue, Promised, Went } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, goneAction, lookAgainAction, looksRightAction, oneFewerAction, putBackAction, quickEditCard } from "../actions";
 import { sellPickedAction } from "@/app/shows/[slug]/sell/actions";
@@ -21,9 +22,11 @@ export type CollectionCard = Pick<
   Card,
   | "id" | "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade"
   | "cert_number" | "quantity" | "image_url" | "notes" | "intent"
-> & { sourceLabel: string; /** Why buyers do not read the note as it is. */ noteOff?: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Looked at after an import: the show whose case it lies in, and what the file said that nobody could read. */ at?: string; unread?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** In an agreed trade. */ promised?: Promised; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
+> & { /** Where they bought it at a show. */ bought?: BoughtWhere; sourceLabel: string; /** Why buyers do not read the note as it is. */ noteOff?: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Looked at after an import: the show whose case it lies in, and what the file said that nobody could read. */ at?: string; unread?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** In an agreed trade. */ promised?: Promised; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
 
 export interface CollectionListProps {
+  /** Whose cards. */
+  who: number;
   cards: CollectionCard[];
   /** Every card of this view, for "Select all" past the page. `more`: there are more than can be picked at once. */
   all?: number[]; more?: boolean;
@@ -40,7 +43,7 @@ export interface CollectionListProps {
 
 type Mode = "intent" | "list" | "show" | "delete" | null;
 
-export function CollectionList({ cards, all, more, look, values, lists, shows, sellAt }: CollectionListProps) {
+export function CollectionList({ who, cards, all, more, look, values, lists, shows, sellAt }: CollectionListProps) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>(null);
@@ -127,6 +130,7 @@ export function CollectionList({ cards, all, more, look, values, lists, shows, s
                 <div className="-mt-3 flex flex-wrap items-center gap-x-4 pr-3 pb-1 pl-3 text-sm text-muted md:-mt-2 md:pr-4 md:pl-[7.25rem]">
                   <button type="button" className="flex min-h-11 items-center font-bold text-ink underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink" aria-label={`Change ${card.name}`} onClick={() => setEditing(card.id)}>Change</button>
                   <span className="min-w-0 wrap-anywhere">{[wentWords(card.went, card.quantity) || (card.quantity !== 1 && `Qty ${card.quantity}`), card.place, card.cert_number && `cert ${card.cert_number}`, card.sourceLabel].filter(Boolean).join(" · ")}</span>
+                  {card.bought && !card.went?.as && <PaidHere who={who} where={card.bought} line />}
                   {card.promised && !card.went?.as && <Link href={card.promised.href} className="flex min-h-11 items-center font-bold text-ink underline decoration-2 underline-offset-4 wrap-anywhere">{promisedWords(card.promised)}</Link>}
                   {card.gap !== undefined && <MissingForValue id={card.id} name={card.name} gap={card.gap} looked={card.looked} />}
                   {card.at && <b className="min-w-0 basis-full pb-1 text-ink wrap-anywhere">In your case at {card.at}</b>}
