@@ -131,7 +131,7 @@ export default function Kitchen() {
               now={NOW.toISOString()}
               quotes={[
                 { card_id: 1, source: "tcgplayer", cents: 64000, basis: "Market price", url: "https://www.tcgplayer.com/", fetched_at: hoursAgo(2) },
-                { card_id: 1, source: "ebay", cents: 61250, basis: "Median of 14 listings", url: "https://www.ebay.com/", fetched_at: hoursAgo(26) },
+                { card_id: 1, source: "ebay", cents: 61250, basis: "14 for sale now, the middle one asks this", url: "https://www.ebay.com/", fetched_at: hoursAgo(26) },
                 { card_id: 1, source: "import", cents: 60000, basis: "Value in the vendor’s Collectr export", url: "", fetched_at: hoursAgo(9 * 24) },
               ]}
               links={[

@@ -3,7 +3,7 @@ import { CardFace, type CardFaceData } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import { cx } from "@/components/cx";
-import { PRICE_SOURCE_LABEL, addUp, isOwn } from "@/lib/pricing/types";
+import { ASKED_NOT_SOLD, addUp, fromWhere, isAsked, isOwn } from "@/lib/pricing/types";
 
 export type TradeRowCard = CardFaceData & { condition: string };
 
@@ -37,21 +37,26 @@ export function TradeCardRow({ card, value, children, action, faded, mine }: Tra
   );
 }
 
-/** Under a sum: "$88 from TCGplayer, $230 from the owner’s own file". Nothing when all of it is from outside. */
-export const sumSays = (sum: ReturnType<typeof addUp>, mine = false): string => (sum.own === "all" ? `This number is from ${mine ? "your" : "the owner’s"} own file. Nobody has checked it.` : sum.own ? `${sum.parts.map(([cents, from]) => `${formatPrice(cents)} from ${mine && from === PRICE_SOURCE_LABEL.import ? "your own file" : from}`).join(", ")}. Nobody has checked the number from the file.` : "");
+/** Under a sum: "$88 from TCGplayer, $92 asked on eBay, $230 from the owner’s own file". Nothing when all of it is a market price. */
+export const sumSays = (sum: ReturnType<typeof addUp>, mine = false): string => {
+  if (sum.own === "all") return `This number is from ${mine ? "your" : "the owner’s"} own file. Nobody has checked it.`;
+  const asked = sum.parts.some(([, from]) => from === fromWhere("ebay"));
+  if (sum.parts.length < 2) return asked ? "Asked on eBay, not sold." : "";
+  return `${sum.parts.map(([cents, from]) => `${formatPrice(cents)} ${mine && from === fromWhere("import") ? "from your own file" : from}`).join(", ")}.${asked ? " Asked is not sold." : ""}${sum.own ? " Nobody has checked the number from the file." : ""}`;
+};
 /** The values of one side added up. Says how many cards are missing from the sum, and how much of it only the owner's own file says. */
 export function SideTotal({ values, mine }: { values: (MarketValueData | null | undefined)[]; mine?: boolean }) {
   const known = values.filter((v) => !!v);
   const missing = values.length - known.length;
   if (values.length === 0) return null;
-  const sum = addUp(known);
+  const sum = addUp(known), says = sumSays(sum, mine);
   return (
     <p className="mt-3 border-t border-line pt-2">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="text-sm font-bold">{sum.own ? "Value" : "Market value"}{values.length > 1 && " together"}</span>
+        <span className="text-sm font-bold">{says ? "Value" : "Market value"}{values.length > 1 && " together"}</span>
         <span className="type-number text-xl leading-7">{known.length ? formatPrice(sum.cents) : "None yet"}</span>
       </span>
-      {sum.own && <span className="block text-sm font-semibold" data-own>{sumSays(sum, mine)}</span>}
+      {says && <span className="block text-sm font-semibold" data-own>{says}</span>}
       {known.length === 0 && <span className="block text-sm text-muted">No price source has a figure for {missing === 1 ? "this card" : "these cards"} yet. Look {missing === 1 ? "it" : "them"} up together at the table.</span>}
       {missing > 0 && known.length > 0 && (
         <span className="block text-sm font-semibold">
@@ -71,7 +76,7 @@ export function givesMore(give: Values, get: Values): string {
   if (none + unfit) return `${!unfit ? `${plural(none, "card")} ${none === 1 ? "has" : "have"} no value` : !none ? `The value of ${plural(unfit, "card")} is for another condition` : `${none + unfit} cards have no value, or one for another condition`}, so this cannot say who gives more.`;
   const mine = addUp(give).cents, theirs = addUp(get).cents, more = Math.abs(mine - theirs);
   const says = more <= Math.max(mine, theirs) * EVEN ? "Both sides are about equal." : `By these values you ${mine > theirs ? "give" : "get"} ${formatPrice(more)} more.`;
-  return all.some(isOwn) ? `${says} Part of this is from an owner’s own file. Nobody has checked it.` : says;
+  return [says, all.some(isAsked) && "Part of this is what sellers ask on eBay, not what somebody paid.", all.some(isOwn) && "Part of this is from an owner’s own file. Nobody has checked it."].filter(Boolean).join(" ");
 }
 /** The figures decide nothing, and no sum is written anywhere. */
 export const EVEN_OUT = "One side may pay some money to make it even. You agree on that at the table.";
@@ -92,7 +97,7 @@ export function ReferenceNote({ values, className }: { values: readonly (MarketV
     <p className={cx("text-sm text-muted", className)}>
       {!own ? "Market values come from outside sources and are only a reference."
         : outside ? "Some numbers are from the owner’s own file. Nobody has checked them. The others come from outside sources and are only a reference."
-        : "These numbers are from the owner’s own file. Nobody has checked them."} {EVEN_OUT}
+        : "These numbers are from the owner’s own file. Nobody has checked them."}{values.some(isAsked) && ` ${ASKED_NOT_SOLD}`} {EVEN_OUT}
     </p>
   );
 }

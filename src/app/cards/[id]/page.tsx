@@ -50,7 +50,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
   if (notice) sawMissing(user.id, [notice.id]);
   const mine = myMissing(user.id, card.id);
   const lent = whereLent(user.id, card.id);
-  const market = cardMarket(card);
+  const market = cardMarket(card), sold = market.links.find((l) => l.source === "ebay")?.url;
   const passport = getPassport(card.id);
   // Whoever holds a raw card may be about to pay for a grade.
   const eye = card.grader ? "" : rawCardWords(await myGuesses(user));
@@ -78,6 +78,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
           {/* Whoever misses it does not look for that under a long form. */}
           {card.grader && card.cert_number && !mine && <Link href={`/cards/${card.id}/missing`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">I can’t find this slab</Link>}
           {travelled && <a href={`#passport-${card.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{travelled}</a>}
+          {sold && <a href={sold} target="_blank" rel="noopener noreferrer" data-sold className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">What it sold for<span className="sr-only"> on eBay (opens in a new tab)</span></a>}
           <PhotoLink url={card.image_url} />
         </div>
       </div>

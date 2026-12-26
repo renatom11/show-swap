@@ -71,8 +71,8 @@ it("two numbers more than double apart both stand at the top of the card's page,
 it("next to what they were told: who gives the number, and where the last sales are when only their own file does", async () => {
   expect(await line({ cents: 9_000, source: "import" }, "https://www.ebay.com/x")).toBe("Only the vendor’s own file gives a number for the PSA 10 on this page: $90. Nobody has checked it. Look up recent sales on eBay (opens in a new tab)");
   expect(await line({ cents: 9_000, source: "import", from: "collectr 2026-06-01" })).toBe("Only the vendor’s own file gives a number for the PSA 10 on this page: $90 (Collectr, Jun 1, 2026). Nobody has checked it.");
-  expect(await line({ cents: 9_200, source: "ebay", apart: { cents: 32_000, source: "import" } }, "https://www.ebay.com/x")).toMatch(/^Market value for the PSA 10 on this page: \$92 from eBay\. The vendor’s own file, which nobody has checked, says \$320\. Look up recent sales/);
-  expect(await line({ cents: 9_200, source: "ebay" }, "https://www.ebay.com/x")).toBe("Market value for the PSA 10 on this page: $92 from eBay.");
+  expect(await line({ cents: 9_200, source: "ebay", apart: { cents: 32_000, source: "import" } }, "https://www.ebay.com/x")).toMatch(/^Sellers on eBay ask \$92 for the PSA 10 on this page\. That is asking, not sold\. The vendor’s own file, which nobody has checked, says \$320\. Look up recent sales/);
+  expect(await line({ cents: 9_200, source: "ebay" }, "https://www.ebay.com/x")).toBe("Sellers on eBay ask $92 for the PSA 10 on this page. That is asking, not sold.");
 });
 
 it("the copy of the show on a phone has both numbers too, and puts the independent one first", () => {

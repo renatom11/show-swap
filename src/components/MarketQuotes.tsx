@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { FairNumber } from "@/components/FairNumber";
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
-import { PRICE_SOURCE_LABEL, fileApp, fileFigure, type MarketLink, type PriceQuote, type PriceSource } from "@/lib/pricing/types";
+import { PRICE_SOURCE_LABEL, fromWhere, fileApp, fileFigure, isAsked, type MarketLink, type PriceQuote, type PriceSource } from "@/lib/pricing/types";
 
 export interface MarketQuotesProps {
   /** Every stored quote for the card, best first (getQuotes). */
@@ -103,7 +103,7 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 leading-snug [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <h2 id={headingId} className="font-bold">{title}</h2>
-            <span className="block text-sm text-muted">{!cents.length ? silent.length ? "No answer from the price sites yet. Try again" : "No figure yet, and where to look it up" : cents.length === 1 ? `${low} ${quotes[0].source === "import" ? fileApp(quotes[0].from) ? "from Collectr, in the vendor’s file" : "in the vendor’s own file" : `on ${PRICE_SOURCE_LABEL[quotes[0].source]}`}, and where to check it` : `${low === high ? low : `${low} to ${high}`} in ${cents.length} places, and where to check it`}</span>
+            <span className="block text-sm text-muted">{!cents.length ? silent.length ? "No answer from the price sites yet. Try again" : "No figure yet, and where to look it up" : cents.length === 1 ? `${low} ${quotes[0].source === "import" ? fileApp(quotes[0].from) ? "from Collectr, in the vendor’s file" : "in the vendor’s own file" : quotes[0].source === "tcgplayer" ? "on TCGplayer" : fromWhere(quotes[0].source)}, and where to check it` : `${low === high ? low : `${low} to ${high}`} in ${cents.length} places${quotes.some(isAsked) ? ", eBay’s is asking, not sold" : ""}. Where to check it`}</span>
           </span>
           <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>
         </summary>

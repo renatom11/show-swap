@@ -176,7 +176,7 @@ describe("ebay", () => {
   it("asks for the card, its grade and the US site, and reuses its token", async () => {
     const net = fakeNetwork({ listings: CADE_MATCHES });
     expect(await ebay.quote(cade)).toEqual({
-      cents: 34000, basis: "Median of 5 current listings", url: "https://www.ebay.com/sch/i.html?_nkw=2021+Prizm+Cade+Cunningham+282+silver+PSA+10",
+      cents: 34000, basis: "5 for sale now, the middle one asks this", url: "https://www.ebay.com/sch/i.html?_nkw=2021+Prizm+Cade+Cunningham+282+silver+PSA+10",
     });
     await ebay.quote(cade);
     expect(net.calls.map((c) => c.url.pathname)).toEqual(["/identity/v1/oauth2/token", ...Array(2).fill("/buy/browse/v1/item_summary/search")]);
@@ -214,6 +214,21 @@ describe("links", () => {
     expect(Object.fromEntries(sold.searchParams)).toEqual({ _nkw: "2021 Prizm Cade Cunningham 282 silver PSA 10", LH_Sold: "1", LH_Complete: "1" });
     expect(marketLinks(cade)[1].url).toBe("https://alt.xyz/browse?query=2021+Prizm+Cade+Cunningham+282+PSA+10");
     expect(marketLinks(snorlax)[0].url).toBe("https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q=Snorlax+Jungle&view=grid");
+  });
+  it("asks eBay for what this very card sold for: number, company and grade of a slab, and no condition of a raw one", () => {
+    const words = (c: Partial<PriceableCard> & { name: string }) => new URL(marketLinks(priceable({ category: "Pokemon", variant: "", condition: "", grader: "", grade: "", card_number: "", year: null, ...c })).find((l) => l.source === "ebay")!.url).searchParams.get("_nkw");
+    const sport = (c: Partial<PriceableCard> & { name: string }) => words({ category: "Baseball", ...c });
+    expect(words({ name: "Charizard", set_name: "Base Set", card_number: "4/102", variant: "Holo Unlimited", grader: "PSA", grade: "9" })).toBe("Base Set Charizard 4 PSA 9");
+    expect(words({ name: "Accelgor", set_name: "White Flare", card_number: "094/086", variant: "Illustration Rare", condition: "NM" })).toBe("White Flare Accelgor 094");
+    expect(words({ name: "Blanche", set_name: "Pokemon GO", card_number: "090/071", variant: "Japanese Hyper Rare", condition: "NM" })).toBe("Pokemon GO Blanche 090 japanese");
+    expect(sport({ name: "Bob Gibson", set_name: "Topps", year: 1959, card_number: "514", grader: "PSA", grade: "5" })).toBe("1959 Topps Bob Gibson 514 PSA 5");
+    expect(sport({ name: "Al Kaline", set_name: "1959 Topps", year: 1959, card_number: "360", condition: "VG" })).toBe("1959 Topps Al Kaline 360");
+    expect(sport({ category: "Basketball", name: "Anthony Edwards", set_name: "Prizm", year: 2020, card_number: "258", variant: "Silver", grader: "CGC", grade: "10" })).toBe("2020 Prizm Anthony Edwards 258 silver CGC 10");
+    expect(sport({ category: "Basketball", name: "Cade Cunningham", set_name: "National Treasures", year: 2021, card_number: "101", variant: "Rookie Patch Auto /99", grader: "BGS", grade: "9" })).toBe("2021 National Treasures Cade Cunningham 101 auto patch BGS 9");
+    expect(words({ category: "One Piece", name: "Boa Hancock", set_name: "Romance Dawn", card_number: "OP01-078", variant: "Parallel", grader: "PSA", grade: "10" })).toBe("Romance Dawn Boa Hancock OP01-078 PSA 10 (alt,alternate,parallel)");
+    // "-The" would leave out every title with that word.
+    expect(words({ category: "One Piece", name: "Arlong", set_name: "Premium Booster -The Best-", card_number: "OP06-023", variant: "Full Art", condition: "NM" })).toBe("Premium Booster The Best Arlong OP06-023");
+    expect(words({ category: "Magic", name: "Alexi's Cloak", set_name: "Prophecy", card_number: "29", variant: "Foil", condition: "MP" })).toBe("Prophecy Alexi's Cloak 29");
   });
   it("encodes whatever the vendor typed", () => {
     const odd = priceable({ name: `Mr. & "Ms." <b>é&x=1#?`, set_name: "Scarlet & Violet", card_number: "1/2" });

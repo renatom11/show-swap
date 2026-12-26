@@ -18,7 +18,7 @@ import { Button, EmptyState, Input, Notice, Panel, SubmitButton } from "@/compon
 import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { balanceWords } from "@/lib/binders/suggest";
-import { isOwn } from "@/lib/pricing/types";
+import { isAsked, isOwn } from "@/lib/pricing/types";
 import { CODE_MINUTES, MAX_SHOWN, binderNews, getBinders, getShowBySlug, noticesForCards, putOutPlaces, sawMissing, type BinderCard, type BinderView } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
@@ -161,7 +161,7 @@ function Asked({ view, showId }: { view: Extract<BinderView, { state: "asked" }>
   );
 }
 
-const weigh = (cards: readonly BinderCard[]) => cards.map((c) => ({ id: c.card.id, cents: c.value?.cents ?? null, own: isOwn(c.value) }));
+const weigh = (cards: readonly BinderCard[]) => cards.map((c) => ({ id: c.card.id, cents: c.value?.cents ?? null, own: isOwn(c.value), asked: isAsked(c.value) }));
 
 function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "open" }>; showId: number; userId: number }) {
   const { mine, theirs, other } = view;

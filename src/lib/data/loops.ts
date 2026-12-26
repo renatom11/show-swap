@@ -23,7 +23,7 @@ import {
   type LegRow, type LoopRow, type LoopStatus,
 } from "./loop-settle";
 import { marketValues, type MarketValue } from "./market";
-import { isOwn } from "@/lib/pricing/types";
+import { isAsked, isOwn } from "@/lib/pricing/types";
 import { ownWords } from "@/lib/trade-up/words";
 import { gaveAway } from "./gave-away";
 import { ownValues } from "./own-values";
@@ -212,7 +212,7 @@ function balanceOf(people: LoopView["people"]): LoopView["balance"] {
   const values = people.map((p) => p.gives.value?.cents ?? null);
   const lines: string[] = [];
   let even = true;
-  const none = people.filter((p) => !p.gives.value), own = people.filter((p) => isOwn(p.gives.value)), market = own.length ? "by the numbers here" : "on the market";
+  const none = people.filter((p) => !p.gives.value), own = people.filter((p) => isOwn(p.gives.value)), mixed = own.length > 0 || people.some((p) => isAsked(p.gives.value)), market = mixed ? "by the numbers here" : "on the market";
   people.forEach((p, i) => {
     const give = values[i];
     const get = values[(i + people.length - 1) % people.length];
@@ -228,7 +228,7 @@ function balanceOf(people: LoopView["people"]): LoopView["balance"] {
     even = false;
     lines.push(`${list(none.map((p) => p.gives.name))} ${hasHave(none.map((p) => p.gives.name))} no market value yet, so check ${none.length > 1 ? "those" : "that one"} yourself.`);
   }
-  if (even) lines.push(`About even ${own.length ? "by the numbers here" : "on market value"}, all the way round.`);
+  if (even) lines.push(`About even ${mixed ? "by the numbers here" : "on market value"}, all the way round.`);
   if (own.length && !none.length) lines.push(`${ownWords(own.map((p) => p.gives.name))}.`);
   return { even, lines };
 }

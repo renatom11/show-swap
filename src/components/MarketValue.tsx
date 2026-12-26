@@ -1,6 +1,6 @@
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
-import { NOT_CHECKED, PRICE_SOURCE_LABEL, fileApp, fileFigure, otherSays, type Apart, type PriceSource } from "@/lib/pricing/types";
+import { NOT_CHECKED, PRICE_SOURCE_LABEL, fileApp, fileFigure, isAsked, kindOn, otherSays, type Apart, type PriceSource } from "@/lib/pricing/types";
 import type { Intent } from "@/lib/types";
 
 /** What a card is going for and who says so. Structurally the same as MarketValue in @/lib/data. */
@@ -24,6 +24,8 @@ export interface MarketValueProps {
   note?: string;
   /** Only the block: what the number is for (figureIsFor in @/lib/search/worth). */
   scope?: string;
+  /** Only the block: eBay's page of what this very card sold for. A link and no figure. */
+  sales?: string;
   className?: string;
   /** Whose file it is out of, only for strip and stack. "your" next to a card of whoever reads this. */
   whose?: "your" | "the vendor’s" | "the owner’s";
@@ -35,7 +37,7 @@ const NONE = "No market value yet";
  * A market reference, never a price tag: ShowSwap has no asking prices, the vendor names one at the booth.
  * So it is drawn as a quoted figure with its source (flat, neutral, always labelled "market") and not as a sticker.
  */
-export function MarketValue({ value, layout = "strip", note, scope, className, whose = "the vendor’s" }: MarketValueProps) {
+export function MarketValue({ value, layout = "strip", note, scope, sales, className, whose = "the vendor’s" }: MarketValueProps) {
   const source = value ? PRICE_SOURCE_LABEL[value.source] : "";
   // What the seller's app said is not what the market says, and a figure for good copies says nothing about a played one: both stand there.
   // An app that is known by its file is named, never as if it were asked just now.
@@ -47,7 +49,7 @@ export function MarketValue({ value, layout = "strip", note, scope, className, w
         {value ? (
           <>
             <span className="type-number text-lg leading-6">{formatPrice(value.cents)}</span>
-            <span className="text-[0.6875rem] leading-4 text-muted">{file ? <><b className="font-bold">{file.app}</b>, from {whose} file</> : <>{own ? "From" : "Market ·"} <b className="font-bold">{own && whose === "your" ? "your own file" : source}</b></>}</span>
+            <span className="text-[0.6875rem] leading-4 text-muted">{file ? <><b className="font-bold">{file.app}</b>, from {whose} file</> : <>{own ? "From" : kindOn(value.source, "Market ·")} <b className="font-bold">{own && whose === "your" ? "your own file" : source}</b></>}</span>
             {unfit && <span className="text-[0.6875rem] leading-4 font-bold">{unfit}</span>}
           </>
         ) : (
@@ -62,7 +64,7 @@ export function MarketValue({ value, layout = "strip", note, scope, className, w
         {value ? (
           <>
             <span className="type-number text-base leading-6">{formatPrice(value.cents)}</span>
-            <span className="text-[0.6875rem] leading-4 text-muted">{file ? `${file.app}, from the vendor’s file` : source}{value.not_for && `, not for ${value.not_for}`}</span>
+            <span className="text-[0.6875rem] leading-4 text-muted">{file ? `${file.app}, from the vendor’s file` : `${kindOn(value.source, "")} ${source}`.trim()}{value.not_for && `, not for ${value.not_for}`}</span>
           </>
         ) : (
           <span className="text-[0.6875rem] leading-6 text-muted">{NONE}</span>
@@ -71,20 +73,22 @@ export function MarketValue({ value, layout = "strip", note, scope, className, w
     );
   }
   if (layout === "block") {
+    // Taller to the finger than to the eye: the first screen has no room for one more line.
+    const sold = sales && <a href={sales} target="_blank" rel="noopener noreferrer" data-sold className="relative font-bold whitespace-nowrap text-ink underline decoration-2 underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3">What it sold for<span className="sr-only"> on eBay (opens in a new tab)</span></a>;
     return (
       <p className={cx("inline-flex max-w-full flex-col rounded-lg border border-line bg-sunken px-[min(1rem,3vw)] py-3", className)}>
-        <span className="text-sm font-bold text-muted">{file ? fileFigure(file) : own ? "Value in the vendor’s own file" : "Market value"}</span>
+        <span className="text-sm font-bold text-muted">{file ? fileFigure(file) : own ? "Value in the vendor’s own file" : value && kindOn(value.source, "") ? `${kindOn(value.source, "")} ${source}` : "Market value"}</span>
         {value ? (
           <>
             <span className="type-number text-[min(2.25rem,11vw)] leading-[1.22]">{formatPrice(value.cents)} <span className="font-sans text-sm font-bold tracking-normal">US dollars</span></span>
             {note && <b className="leading-snug wrap-anywhere" data-not-the-price>{note}</b>}
-            <span className="text-sm text-muted">{file ? NOT_CHECKED : own ? "Nobody has checked it, age unknown" : <>from <b className="font-bold text-ink">{source}</b></>}</span>
+            <span className="text-sm text-muted">{file ? sold ? "From the vendor’s file, not checked" : NOT_CHECKED : own ? "Nobody has checked it, age unknown" : isAsked(value) ? !sold && "Asking, not sold" : value.source === "alt" ? "Last sale" : <>{!sold && "from "}<b className="font-bold text-ink">{source}</b></>}{sold && <>{!isAsked(value) && ". "}{sold}</>}</span>
             {unfit && <span className="text-sm font-bold">{unfit}</span>}
             {scope && !unfit && <span className="max-w-prose text-sm leading-snug" data-scope>{scope}</span>}
             {value.apart && <span className="text-sm" data-apart>{otherSays(value.apart)} <b>{formatPrice(value.apart.cents)}</b></span>}
           </>
         ) : (
-          <span className="mt-0.5 font-bold">None yet</span>
+          <span className="mt-0.5"><b>None yet</b>{sold && <>. {sold}</>}</span>
         )}
       </p>
     );
@@ -95,7 +99,7 @@ export function MarketValue({ value, layout = "strip", note, scope, className, w
         <>
           <span className="type-number text-xl leading-7">{formatPrice(value.cents)}</span>
           <span className="flex flex-col text-[0.6875rem] leading-[0.875rem] text-muted">
-            <span>{file ? <><b className="font-bold text-ink">{file.app}</b>, from</> : own ? "Value in the" : "Market value"}</span>
+            <span>{file ? <><b className="font-bold text-ink">{file.app}</b>, from</> : own ? "Value in the" : kindOn(value.source, "Market value")}</span>
             {file ? <span>the vendor’s file</span> : <b className="font-bold text-ink">{own ? "vendor’s own file" : source}</b>}
           </span>
           {unfit && <b className="basis-full text-[0.6875rem] leading-[0.875rem]">{unfit}</b>}

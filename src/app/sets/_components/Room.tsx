@@ -48,7 +48,7 @@ export function RoomSummary({ room, show, missing, onWalk, className }: RoomSumm
   const live = showPhase(show) === "live", hall = hallOf(show), part = isPartial(hall);
   const left = room.picks.filter((p) => !onWalk.has(p.entry.show_card_id));
   const known = room.picks.flatMap((p) => p.value ?? []);
-  const none = room.picks.length - known.length, sum = addUp(known);
+  const none = room.picks.length - known.length, sum = addUp(known), says = sumSays(sum);
   return (
     <section className={cx("felt rounded-xl p-5 md:p-6", className)}>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -63,7 +63,7 @@ export function RoomSummary({ room, show, missing, onWalk, className }: RoomSumm
           <p className="mt-2 text-lg">
             {room.enough === 1 ? `One booth has ${room.holes === 1 ? "it" : "all of them"}.` : `${room.enough} booths have all of them between them.`}
             {part && room.holes < missing && <> {hallLine(hall, live ? "live" : "upcoming")}</>}
-            {known.length > 0 && <span className="text-on-felt-muted"> {sum.own ? "Value" : "Market value"} for one of each: {formatPrice(sum.cents)}{none > 0 && `, and ${none} without a value yet`}.{sum.own && ` ${sumSays(sum)}`}</span>}
+            {known.length > 0 && <span className="text-on-felt-muted"> {says ? "Value" : "Market value"} for one of each: {formatPrice(sum.cents)}{none > 0 && `, and ${none} without a value yet`}.{says && ` ${says}`}</span>}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
             {left.length > 0 && (
