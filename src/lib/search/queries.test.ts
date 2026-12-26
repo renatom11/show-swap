@@ -36,7 +36,7 @@ describe("what people type at a card show", () => {
   it("is understood on queries the rules were not made for", () => {
     const missed = wrong(HELD_OUT, ask);
     expect(missed).toEqual([
-      "pikachoo", "snorlacks", "steven curry", "caitlyn clark", "joe burrough", "jordan luv", "micky mantle", "conor mcdavid", "erling haland", "romance dwan zoro", "mewtwo dri", "luke doncic", "ronald",
+      "pikachoo", "snorlacks", "steven curry", "joe burrough", "jordan luv", "erling haland", "romance dwan zoro", "mewtwo dri", "luke doncic", "ronald",
     ]);
     // Missing is the honest way to be wrong.
     for (const q of missed.filter((x) => x !== "ronald")) expect([q, ask(q)]).toEqual([q, []]);

@@ -8,6 +8,8 @@
 import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { boothsWith, inTurn, lineOf, type HomeCard, type RoomAnswer, type RoomCard, type RoomFacts } from "@/lib/not-me";
+import { EITHER } from "@/lib/search/match";
+import { askedOf, bothOf, isTwo } from "@/lib/search/either";
 import { askedFor, kindAsked } from "@/lib/search/spoken";
 import { isOnly, surnameIn } from "@/lib/search/surname";
 import type { Card, Show, ShowVendor } from "@/lib/types";
@@ -21,7 +23,7 @@ import { HANDED, MARKED_GONE } from "./handed";
 import { tableVersion, type TableView } from "./handshake";
 import { lotTags } from "./lot-guard";
 import { getShowMap } from "./maps";
-import { meantAmongMine, meantAtShow } from "./meant";
+import { meantAmongMine, meantAtShow, nearAmongMine, nearAtShow } from "./meant";
 import { notify } from "./notifications";
 import { getShow } from "./shows";
 import { cardsByNote } from "./file-notes";
@@ -109,15 +111,29 @@ function turns(reg: ShowVendor, show: Show, day: string): Pick<RoomFacts, "mine"
  * without a word. What is in the vendor's own case is on their screen already.
  */
 export function whoHasIt(userId: number, showId: number, text: string, at: Clock = new Date()): RoomAnswer {
-  const typed = askedFor(text);
-  const answer = answerFor(userId, showId, typed, at);
-  if (!typed || answer.own || answer.home?.length || answer.booths.length || answer.apart.length || answer.gone || ownInCase(userId, showId, typed)) return answer;
-  // Nothing at all: a slip of the thumb, perhaps. Whoever is asked is told what was looked up instead.
-  const meant = meantAtShow(showId, typed) ?? meantAmongMine(userId, typed);
-  if (!meant?.found) return answer;
+  const said = askedOf(text), typed = askedFor(said);
+  const answer = answerFor(userId, showId, typed, at), inCase = Boolean(typed) && ownInCase(userId, showId, typed);
+  if (!typed) return answer;
+  if (answer.own || answer.home?.length || answer.booths.length || answer.apart.length || answer.gone || inCase) {
+    // It is here as it was said. Beside it a name that is spelled a little differently: "Isiah Thomas".
+    const yours = answer.own ? "" : nearAmongMine(userId, typed), near = answer.own ? "" : yours || nearAtShow(showId, typed);
+    // What lies at home under that name is theirs to sell all the same.
+    const home = yours && !answer.home?.length ? { ...atHome(userId, here(userId, showId).reg.id, yours, []), homeOf: yours } : {};
+    return { ...answer, ...home, q: said, ...(near && { near }) };
+  }
+  // Nothing at all: two things in one, or a slip of the thumb, perhaps. Whoever is asked is told what was looked up instead.
+  const scopes = [(q: string) => meantAtShow(showId, q), (q: string) => meantAmongMine(userId, q)], meantHere = (q: string) => scopes[0](q) ?? scopes[1](q);
+  const any = bothOf(said, { finds: (q) => shownHere(showId, q) || countOwn(userId, q) > 0, meant: meantHere });
+  const meant = any ? { q: any, found: true } : meantHere(typed);
+  if (!meant?.found) return { ...answer, q: said };
   const other = answerFor(userId, showId, meant.q, at);
-  return other.home?.length || other.booths.length || other.apart.length || other.gone ? { ...other, q: typed, meant: meant.q } : answer;
+  return other.home?.length || other.booths.length || other.apart.length || other.gone ? { ...other, q: said, meant: meant.q } : { ...answer, q: said };
 }
+const countOwn = (userId: number, q: string): number => {
+  const t = tokenClauses(q, "c");
+  return t.params.length ? (getDb().prepare(`SELECT COUNT(*) AS n FROM cards c WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} AND NOT ${HANDED("c")}`).get(userId, ...t.params) as { n: number }).n : 0;
+};
+const shownHere = (showId: number, q: string): boolean => { const ids = new Set(shownWith([q])); return ids.size > 0 && listedAt(showId).some((l) => ids.has(l.card_id)); };
 function ownInCase(userId: number, showId: number, q: string): boolean {
   const reg = getRegistration(userId, showId), ids = new Set([...shownWith([q]), ...cardsByNote(userId, q)]);
   if (!reg) return false;
@@ -151,7 +167,7 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
   // "pikachu bin 12" with no Pikachu in that bin: nobody else is asked for one.
   if (!cards.length && asksPlace(userId, q)) return { ...none, ...home, own: true };
   const want = { user_id: userId, query: q, form: "any" as const, min_grade: null };
-  const seen = booths.length ? undefined : sightingsOf(userId, [want], at).get(want);
+  const seen = booths.length || q.includes(EITHER) ? undefined : sightingsOf(userId, [want], at).get(want);
   return { q, ...home, booths, apart, gone: cards.length > open.length, sighting: seen ? sightingText(seen, at) : "" };
 }
 
@@ -159,6 +175,8 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
 export function askedAtTable(userId: number, showId: number, text: string, at: Clock = new Date()): boolean {
   assertActive(userId);
   open(userId, showId);
+  // Two names at once are no one thing that is missing.
+  if (isTwo(askedOf(text))) return false;
   const q = askedFor(text);
   const own = (words: string) => {
     const t = tokenClauses(words, "c");

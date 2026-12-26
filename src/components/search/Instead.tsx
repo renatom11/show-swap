@@ -1,6 +1,6 @@
 import Link from "@/components/Link";
 import { cx } from "@/components/cx";
-import { leftOut } from "@/lib/search/correct";
+import { allOf, leftOut } from "@/lib/search/correct";
 import { kindAsked } from "@/lib/search/spoken";
 import { properLabel } from "@/lib/search/label";
 
@@ -24,11 +24,23 @@ export const ONLY_NAMED = " The other words were not used.";
 export function Instead({ q, meant, back, named, grades, where = "here", className }: InsteadProps) {
   const link = "inline-flex min-h-11 items-center font-bold underline underline-offset-4";
   const label = <>Only “{q}”</>;
+  // "Kobe or LeBron", "soccer cards": all of it is understood.
+  if (!named && !grades && allOf(q, meant)) return <p className={cx("leading-snug wrap-anywhere", className)} data-instead>Showing <b>{properLabel(meant)}</b>.</p>;
   const out = named ? "" : leftOut(q, meant);
   return (
     <p className={cx("flex flex-wrap items-center gap-x-3 leading-snug", className)} data-instead>
-      {grades ? <b className="min-w-0 wrap-anywhere">{grades}</b> : <span className="min-w-0 wrap-anywhere">{out ? `No card ${where} with ${out}` : `Nothing for “${q}”`}. Showing <b>{properLabel(meant)}</b>.{named && ONLY_NAMED}</span>}
+      {grades ? <b className="min-w-0 wrap-anywhere">{grades}</b> : <span className="min-w-0 wrap-anywhere">{out ? `No card ${where} with ${out}` : `Nothing for “${q}”${where === "here" ? "" : ` ${where}`}`}. Showing <b>{properLabel(meant)}</b>.{named && ONLY_NAMED}</span>}
       {typeof back === "string" ? <Link href={back} className={link}>{label}</Link> : <button type="button" onClick={back} className={link}>{label}</button>}
+    </p>
+  );
+}
+
+/** The name as typed is here, and this one too: "Isiah Thomas" beside "Isaiah Thomas". */
+export function AlsoNamed({ near, to, saved, className }: { near: string; to: string | (() => void); /** A page of the copy on this phone: a plain link, which works without signal. */ saved?: boolean; className?: string }) {
+  const link = "inline-flex min-h-11 items-center font-bold underline underline-offset-4";
+  return (
+    <p className={cx("flex flex-wrap items-center gap-x-2 leading-snug", className)} data-near>
+      Also here: {typeof to === "string" && saved ? <a href={to} className={link}>{properLabel(near)}</a> : typeof to === "string" ? <Link href={to} className={link}>{properLabel(near)}</Link> : <button type="button" onClick={to} className={link}>{properLabel(near)}</button>}
     </p>
   );
 }

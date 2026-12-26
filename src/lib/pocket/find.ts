@@ -4,7 +4,7 @@ import { boothIndex, isNoBooth, matchBooths, type FloorMap } from "@/lib/floorma
 import { forTrade, type KindTable } from "@/lib/kids/types";
 import { planRoute } from "@/lib/route";
 import { searchFor, understand, type Asking, type Understood } from "@/lib/search/ask";
-import { meantAmong, scopeAmong, type Meant } from "@/lib/search/correct";
+import { meantAmong, nameNear, scopeAmong, scopeWith, type Meant } from "@/lib/search/correct";
 import { inTurn, matchesNeedles, firstOf, searchNeedles, sortLikeCase } from "@/lib/search/match";
 import { isOfType } from "@/lib/search/names";
 import { readPlace } from "@/lib/search/place";
@@ -46,6 +46,7 @@ export const isAbsent = (c: Pick<PocketCard, "absent">) => c.absent !== undefine
 export function meantInPocket(show: PocketShow, q: string): Meant | null {
   return meantAmong(q, show.cards, searchable(show).map((x) => x.text));
 }
+export const nearInPocket = (show: PocketShow, q: string): string => nameNear(q, scopeWith(show.cards, searchable(show).map((x) => x.text)));
 const isPokemon = (c: PocketCard) => /^pok[eé]mon/i.test(c.category);
 /** The cards that fit these wishes, as narrowSearch in src/lib/data/narrow.ts picks them: what is held comes last for whoever wants to buy. */
 export function narrowPocket(cards: readonly PocketCard[], w: Wishes): { cards: PocketCard[]; noValue: number; noYear: number } {
@@ -76,6 +77,7 @@ const askingPocket = (show: PocketShow): Asking<PocketVendor> => ({
   place: (q) => readPlace(q, show.map, show.vendors),
   finds: (q) => { const n = searchNeedles(q); return Boolean(n?.length) && searchable(show).some((x) => matchesNeedles(x.text, n)); },
   meant: (q) => meantInPocket(show, q),
+  near: (q) => nearInPocket(show, q),
   has: (type) => show.cards.some((c) => isPokemon(c) && isOfType(c.name, letterOf(type))),
   get kinds() { return [...new Set(show.cards.map((c) => c.category).filter(Boolean))]; },
   vendors: show.vendors,

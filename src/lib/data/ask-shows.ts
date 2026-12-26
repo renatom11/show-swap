@@ -10,7 +10,7 @@ import type { Show } from "@/lib/types";
 import { countShowSearch, getCaseEntries, listShowCategories, listedFor, searchEachShow, type GlobalCaseEntry } from "./case";
 import { boxesFor, digBoxesAt } from "./dig";
 import { getShowMap } from "./maps";
-import { listedSomewhere, meantAnywhere, meantAtShow, namesAnywhere, namesAtShow } from "./meant";
+import { listedSomewhere, meantAnywhere, meantAtShow, nearAnywhere, nearAtShow, namesAnywhere, namesAtShow } from "./meant";
 import { narrowSearch, typeAtShow } from "./narrow";
 import { isThere, listedCases, openCases } from "./sheets";
 import { listShowsOnly } from "./shows";
@@ -21,6 +21,7 @@ export const askingAt = (showId: number): Asking => ({
   place: (q) => readPlace(q, getShowMap(showId), listedCases(showId)),
   finds: (q) => countShowSearch(showId, { q }) > 0,
   meant: (q) => meantAtShow(showId, q),
+  near: (q) => nearAtShow(showId, q),
   has: (type) => typeAtShow(showId, type),
   get kinds() { return listShowCategories(showId).map((c) => c.category); },
   get vendors() { return listedCases(showId); },
@@ -63,7 +64,7 @@ export function askEveryShow(q: string, each: number, today?: Clock, literal = f
   const shows = listShowsOnly({ upcoming: true, today }), ids = shows.map((s) => s.id);
   const plain: EveryShow["asked"] = { spot: null, wishes: null, words: q, meant: null, lost: false };
   const vendorsAt = (show: Show) => listedCases(show.id).map((c): AskedVendor => ({ id: c.id, name: c.name, booth: c.booth, blurb: c.blurb, partial: c.partial, show }));
-  const asked = literal || (found.length && !q.includes("$")) ? { ...plain, spot: literal || !q ? null : tablesCalled(shows.flatMap(vendorsAt), q) } : understand<AskedVendor>(q, found.length > 0, {
+  const asked = literal || (found.length && !q.includes("$")) ? { ...plain, spot: literal || !q ? null : tablesCalled(shows.flatMap(vendorsAt), q), near: literal ? undefined : nearAnywhere(q, today) || undefined } : understand<AskedVendor>(q, found.length > 0, {
     // The soonest show first, and a whole name before the beginning of one.
     place: (text) => {
       const at = shows.flatMap((show) => readPlace(text, null, vendorsAt(show)) ?? []), whole = at.some((p) => p.whole);
@@ -71,6 +72,7 @@ export function askEveryShow(q: string, each: number, today?: Clock, literal = f
     },
     finds: (text) => listedSomewhere(ids, text),
     meant: (text) => meantAnywhere(text, today),
+    near: (text) => nearAnywhere(text, today),
     has: (type) => ids.some((id) => typeAtShow(id, type)),
     get vendors() { return shows.flatMap(vendorsAt); },
     get names() { return namesAnywhere(today); },

@@ -3,7 +3,8 @@
 // there, and nobody learns from a correction what somebody has at home.
 import { getDb } from "@/lib/db";
 import type { Clock } from "@/lib/format";
-import { meantBy, scopeOf, type Meant, type Scope } from "@/lib/search/correct";
+import { hasName, meantBy, nameNear, scopeOf, type Meant, type Scope } from "@/lib/search/correct";
+import { askedOf, bothOf } from "@/lib/search/either";
 import { HANDED } from "./handed";
 import { isThere, openCases, type Listed } from "./sheets";
 import { shownWith } from "./shown";
@@ -56,12 +57,22 @@ function listsAnywhere(today?: Clock): Lists {
 /** The same for the search across every show that has not ended. */
 export const meantAnywhere = (q: string, today?: Clock): Meant | null => meantInCases(q, "shows", listsAnywhere(today), isThere);
 export const namesAnywhere = (today?: Clock): readonly string[] => wordsOf("shows", listsAnywhere(today)).names;
+/** Somebody on a card there with a name like that, for beside what was found: "Isiah Thomas" for "Isaiah Thomas". "" when there is nobody. */
+export const nearAtShow = (showId: number, q: string): string => { const lists = openCases(showId).map((c) => c.cards); return nameNear(q, { ...wordsOf(`show ${showId}`, lists), finds: (text) => findsIn(lists, text, () => true) }); };
+export const nearAnywhere = (q: string, today?: Clock): string => { const lists = listsAnywhere(today); return nameNear(q, { ...wordsOf("shows", lists), finds: (text) => findsIn(lists, text, isThere) }); };
+
 /** And for a person's own collection. */
-export function meantAmongMine(userId: number, q: string): Meant | null {
+function mine(userId: number): Scope {
   const db = getDb(), from = `FROM cards c WHERE c.owner_id = ? AND NOT ${HANDED("c")}`;
   const cards = db.prepare(`SELECT DISTINCT c.name, c.set_name, c.variant, c.category ${from}`).all(userId) as Printed[];
-  return meantBy(q, { ...wordsOn([cards]), finds: (text) => {
+  return { ...wordsOn([cards]), finds: (text) => {
     const t = tokenClauses(text, "c");
     return t.params.length > 0 && Boolean(db.prepare(`SELECT 1 ${from} AND ${t.sql.join(" AND ")} LIMIT 1`).get(userId, ...t.params));
-  } });
+  } };
 }
+/** `q` as somebody said it, also "Kobe or LeBron": then the search is both (EITHER). */
+export function meantAmongMine(userId: number, q: string): Meant | null {
+  const scope = mine(userId), any = bothOf(askedOf(q), { finds: scope.finds, meant: (p) => meantBy(p, scope) });
+  return any ? { q: any, found: true } : meantBy(q, scope);
+}
+export const nearAmongMine = (userId: number, q: string): string => (hasName(q) ? nameNear(q, mine(userId)) : "");

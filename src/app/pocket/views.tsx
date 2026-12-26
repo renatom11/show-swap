@@ -28,7 +28,7 @@ import { ShowScan, slabsOf } from "@/components/scan/ShowScan";
 import { SearchIcon } from "@/components/icons";
 import { useLook } from "@/components/search/useLook";
 import { cardSearchText } from "@/lib/db/text";
-import { Instead, ONLY_NAMED } from "@/components/search/Instead";
+import { AlsoNamed, Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { LotTagLine } from "@/components/lots/LotTagLine";
 import { MarketValue, NotThePrice, notThePrice } from "@/components/MarketValue";
 import { Button, EmptyState, Input, Panel } from "@/components/ui";
@@ -221,6 +221,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             {named && <PlaceAnswer place={named} map={map} slug={show.slug} away={(v) => awayInPocket(copy, v.id)} kids={() => kindInPocket(copy)} boxes={() => copy.vendors.filter((v) => v.boxes?.length)} saved className="mb-4" />}
             <h2 id="found" className="type-title text-xl md:text-2xl" role="status">{named?.help && !found.length ? "Looking for a card instead?" : named && !found.length ? (asked.words ? <>No card for “{asked.words}”</> : <>That is what this show has for “{q}”</>) : !found.length && beside?.boxes.length ? "No card, but a box to dig through" : !found.length && (lost || language || wish) ? "No card for that" : !found.length && beside?.only ? `${plural(beside.only.cards.length, "card")} listed only as “${properLabel(beside.only.surname)}”` : quickAnswer(found, phase === "live").text}</h2>
             {wish ? <p className="mt-1 leading-snug" data-wish>Showing <b>{wished}</b>.{wish.type && " By the types in the games. A card can show another one."}{noValue > 0 && ` ${plural(noValue, "more card")} ${noValue === 1 ? "has" : "have"} no market value yet.`}{noYear > 0 && ` ${plural(noYear, "more card")} ${noYear === 1 ? "has" : "have"} no year on the list.`}{asked.named && ONLY_NAMED} {q && <button type="button" onClick={() => setLiteral(q)} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</button>}</p> : null}
+            {asked.near && found.length > 0 && <AlsoNamed near={asked.near} to={`${base}?q=${encodeURIComponent(properLabel(asked.near))}`} saved />}
             {asked.any && found.length > 0 && <EachAlone parts={asked.any} href={(one) => `${base}?q=${encodeURIComponent(one)}`} />}
             {asked.tables && found.length > 0 && <AtTable vendor={asked.tables[0].name} what={asked.words && properLabel(meant || asked.words)} elsewhere={elsewhere} href={`${base}?q=${encodeURIComponent(meant || asked.words || q)}`} />}
             {beside?.type && beside.typeCount > 0 && <TypeFirst type={beside.type} count={beside.typeCount} href={`${base}?type=${beside.type}`} />}

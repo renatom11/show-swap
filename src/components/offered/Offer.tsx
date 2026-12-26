@@ -22,12 +22,13 @@ import { FEWEST } from "@/lib/offered/few";
 import { NONE, isSaid, offerKey, readOffer, shapeWord, type OfferAnswer, type Shape } from "@/lib/offered/match";
 import { FEW_EARLY, FEW_NOTE, likeWords, nextWords, ownWords, sumUp } from "@/lib/offered/words";
 import { agoText } from "@/lib/pocket/find";
+import { isEnough } from "@/lib/search/meaning";
 import { properLabel } from "@/lib/search/label";
 import type { MissingNotice } from "@/lib/scan/missing";
 import { askedFor } from "@/lib/search/spoken";
 import { conditionsFor, LINE_GRADERS, LINE_GRADES, LINE_MAX, isBought, lineHasPrice } from "@/lib/tables/line";
 
-const DEBOUNCE_MS = 200, PATIENCE_MS = 1200, MIN_LENGTH = 3;
+const DEBOUNCE_MS = 200, PATIENCE_MS = 1200;
 /** Opened again after this long, the stack is another person's. */
 const STACK_MS = 30 * 60_000;
 const LINK = "inline-flex min-h-11 items-center text-left font-bold underline decoration-2 underline-offset-4";
@@ -74,7 +75,7 @@ export function Offer({ slug, who, table, skip, query, setQuery, field, onBought
   // The next card starts afresh, also when somebody only empties the field.
   if (!query.trim() && (tapped || picked)) { setTapped(null); setPicked(null); }
   const read = slab && !said.grade ? { grader: slab.grader, grade: short?.[2] ?? "", condition: slab.grader ? "" : said.condition } : said, shape = tapped ?? read;
-  const of = picked && picked.words === words ? picked.of : 0, asking = words.length >= MIN_LENGTH && !priced;
+  const of = picked && picked.words === words ? picked.of : 0, asking = isEnough(words) && !priced;
   const key = offerKey(words, of, shape), known = isSaid(shape);
   const { grader, grade, condition } = shape;
 
@@ -158,7 +159,7 @@ export function Offer({ slug, who, table, skip, query, setQuery, field, onBought
         {asking && !a && (lost === key
           ? <p className="mt-3">{helperOf ? "This needs signal. Try again in a moment." : "No signal, and this show is not saved on this phone. You can still buy it: it goes into your case later."}</p>
           : <p className="mt-3 min-h-11 text-muted">Looking through the cases…</p>)}
-        {asking && !a && lost === key && !helperOf && !notices.length && <Button className="mt-3" onClick={() => { const l: Payload = { text, ...((known || slab) && shape), ...(slab && { cert: slab.cert }) }; setSeen((all) => [...all, { id: `${Date.now()}`, name: properLabel(words), what: shapeWord(shape), line: l, key: buy(l) }]); next(); }}>I bought it</Button>}
+        {asking && !a && lost === key && !helperOf && !notices.length && <Button className="mt-3" onClick={() => { const l: Payload = { text, ...((known || slab) && shape), ...(slab && { cert: slab.cert }) }, one: Seen = { id: `${Date.now()}`, name: properLabel(words), what: shapeWord(shape), line: l, key: buy(l) }; setSeen((all) => [...all, one]); next(); }}>I bought it</Button>}
         {a && a.meant !== "" && <p className="mt-3 leading-snug">Nobody has “{words}”. This is for <b>{properLabel(a.meant)}</b>.</p>}
         {a && a.picks.length > 0 && (
           <section aria-label="Which one is it?" className="mt-3">

@@ -6,7 +6,8 @@
 //   - Numbers, grades and cert numbers are never touched, nor any word with a digit in it.
 //   - First names, players, Pokemon and names on cards (standing "known") stay as they are: Jordon is not Jordan, Beth is not Seth.
 //   - Anybody's surname or an English word (standing "other") is only read as a player's next to another part of that player's name:
-//     "tom bradey" is Tom Brady, and "bradey" may be Bradey.
+//     "tom bradey" is Tom Brady. Alone only when it sounds the same: "bradey" and "griffy" are, "jovic" is not Jokic.
+//   - A first name that sounds the same, next to the whole surname, is the one who is here: "Isaiah Thomas" where only Isiah is.
 import { normalizeText } from "@/lib/db/text";
 import { edits } from "./edits";
 import { matchesNeedles, searchNeedles, tokenize } from "./match";
@@ -81,10 +82,10 @@ function without(q: string, scope: Scope): Meant | null {
   const tokens = tokenize(askedFor(q));
   if (tokens.length < 2 || standing("a") === "unsure") return null;
   const all = [...scope.words], here = (t: string) => all.some((w) => w.startsWith(t));
-  const people = scope.names.map((n) => { const w = n.split(" "); while (w.length > 1 && /^(?:jr|sr|junior|senior|ii|iii|iv|v|ex|gx|vmax|vstar|rc|rookie|\d+)$/.test(w.at(-1)!)) w.pop(); return w; });
-  const last = new Set(people.map((w) => w.at(-1)!));
+  const who = people(scope.names);
+  const last = new Set(who.map((w) => w.at(-1)!));
   // "Jordan Luv" is somebody else than Michael Jordan.
-  const begins = new Set(people.flatMap((w) => (w.length > 1 ? [w[0]] : []))), other = tokens.some((t, i) => i > 0 && !soft(t) && !here(t) && !speciesNames().includes(tokens[i - 1]) && begins.has(tokens[i - 1]));
+  const begins = new Set(who.flatMap((w) => (w.length > 1 ? [w[0]] : []))), other = tokens.some((t, i) => i > 0 && !soft(t) && !here(t) && !speciesNames().includes(tokens[i - 1]) && begins.has(tokens[i - 1]));
   const names = (rest: string[]) => rest.some((t) => t.length > 2 && !makers.has(t) && !soft(t) && (last.has(t) || speciesNames().includes(t)));
   const can = tokens.filter((t) => soft(t) || (/^[a-z]{3,}$/.test(t) && !here(t) && standing(t) !== "known" && !TITLES.has(t) && !makers.has(t) && !LABEL.has(t) && !isSetCode(t)));
   const strange = can.filter((t) => !soft(t) && !here(t));
@@ -96,10 +97,41 @@ function without(q: string, scope: Scope): Meant | null {
   }
   return null;
 }
+/** Only the consonants, each once: "isaiah" and "isiah", "griffy" and "griffey". */
+const sound = (w: string) => w[0] + w.slice(1).replace(/[aeiouy]/g, "").replace(/(.)\1+/g, "$1");
+const alike = (a: string, b: string) => a !== b && a.length >= 5 && b.length >= 5 && a[0] === b[0] && sound(a) === sound(b) && edits(a, b, 1) === 1;
+/** Whether there can be a name in it that nameNear looks at: before a whole collection is read. */
+export const hasName = (q: string): boolean => tokenize(askedFor(q)).some((t) => t.length >= 5 && LETTERS.test(t) && !soft(t) && !LABEL.has(t) && !makers.has(t));
+/** The same search with a name on a card here that is spelled a little differently, or "". Also asked when the name as typed is here: then it stands beside it. */
+export function nameNear(q: string, scope: Scope): string {
+  const tokens = tokenize(askedFor(q)), at = tokens.map((t, i) => (i > 0 && t.length > 2 && LETTERS.test(t) && LETTERS.test(tokens[i - 1]) && tokens[i - 1].length >= 5 ? i : -1)).filter((i) => i > 0);
+  const lone = tokens.filter((t) => LETTERS.test(t) && t.length > 2 && !soft(t) && !LABEL.has(t) && !makers.has(t)), word = lone.length === 1 && lone[0].length >= 6 && !speciesNames().includes(lone[0]) ? lone[0] : "";
+  if (!at.length && !word) return "";
+  const out = new Set<string>();
+  for (const w of people(scope.names)) {
+    if (w.length < 2) continue;
+    const last = w[w.length - 1];
+    for (const i of at) if (tokens[i] === last && alike(tokens[i - 1], w[0])) out.add(tokens.map((t, j) => (j === i - 1 ? w[0] : t)).join(" "));
+    // "Binder" is not Bender: a letter more or less, and no other one.
+    if (word && last.length !== word.length && alike(word, last) && /^(?:other|none)$/.test(standing(word))) out.add(tokens.map((t) => (t === word ? last : t)).join(" "));
+  }
+  const good = [...out].flatMap((s) => (scope.finds(s) ? [s] : [s.split(" ").filter((t) => !KIND.has(t)).join(" ")].filter((r) => r !== s && scope.finds(r))));
+  return good.length === 1 ? good[0] : "";
+}
+const JUNIOR = /^(?:jr|sr|junior|senior|ii|iii|iv|v|ex|gx|vmax|vstar|rc|rookie|\d+)$/;
+const named = new WeakMap<readonly string[], string[][]>();
+/** The words of each name, without what comes after the surname. */
+function people(names: readonly string[]): string[][] {
+  let have = named.get(names);
+  if (!have) named.set(names, (have = names.map((n) => { const w = n.split(" "); while (w.length > 1 && JUNIOR.test(w.at(-1)!)) w.pop(); return w; })));
+  return have;
+}
 /** What was probably meant by a search that found nothing, or null when there is nothing safe to say. */
 export function meantBy(q: string, scope: Scope): Meant | null {
   const slip = slipOf(q, scope);
-  return slip?.found || !scope.words.size || scope.finds(q) ? slip : without(q, scope) ?? slip;
+  if (slip?.found || !scope.words.size || scope.finds(q)) return slip;
+  const near = nameNear(q, scope);
+  return near ? { q: near, found: true } : without(q, scope) ?? slip;
 }
 /** The words of a search that are not in what is shown for it, “shiny” and “off center”, or "" when it was only spelled another way. */
 export function leftOut(q: string, meant: string): string {
@@ -108,6 +140,8 @@ export function leftOut(q: string, meant: string): string {
   said.forEach((t, i) => { if (shown.includes(t)) return; if (i > 0 && !shown.includes(said[i - 1])) parts[parts.length - 1] += ` ${t}`; else parts.push(t); });
   return parts.map((p) => `“${p}”`).join(" and ");
 }
+/** Everything in the search that is on a card is in what is shown for it. */
+export const allOf = (q: string, meant: string): boolean => { const said = tokenize(askedFor(q)), shown = tokenize(meant); return said.length === shown.length && said.every((t) => shown.includes(t)); };
 function slipOf(q: string, scope: Scope): Meant | null {
   if (!scope.words.size) return null;
   const typed = tokenize(q), named = typed.filter((t) => !KIND.has(t));
@@ -211,7 +245,10 @@ export function scopeAmong(cards: readonly NamedCard[]): Pick<Scope, "names" | "
   if (!scope) kept.set(cards, (scope = scopeOf(cards.flatMap((c) => [c.name, c.set_name]), cards.flatMap((c) => [c.variant, c.category]))));
   return scope;
 }
+/** The scope of cards in memory. `texts`: their search text, in the same order. */
+export const scopeWith = (cards: readonly NamedCard[], texts: readonly string[]): Scope =>
+  ({ ...scopeAmong(cards), finds: (text) => { const n = searchNeedles(text); return Boolean(n?.length) && texts.some((t) => matchesNeedles(t, n)); } });
 /** meantBy for cards in memory: a vendor's own case, a packing list, a show saved on the phone. `texts`: their search text, in the same order. */
 export function meantAmong(q: string, cards: readonly NamedCard[], texts: readonly string[]): Meant | null {
-  return meantBy(q, { ...scopeAmong(cards), finds: (text) => { const n = searchNeedles(text); return Boolean(n?.length) && texts.some((t) => matchesNeedles(t, n)); } });
+  return meantBy(q, scopeWith(cards, texts));
 }
