@@ -70,13 +70,13 @@ describe("what a table that is not here is told", () => {
     expect(knockKinds(show)[0].people).toBe(3);
     expect(knockKinds({ ...show, starts_on: day(-3), ends_on: day(-3) })).toEqual([]);
   });
-  it("counts tables with cards, against the organizer's number before the map's", () => {
-    expect(hallOf(show)).toEqual({ joined: 0, tables: 0 });
+  it("counts tables with cards, and all that are here, against the organizer's number before the map's", () => {
+    expect(hallOf(show)).toEqual({ joined: 0, here: 1, tables: 0 });
     addCardsToCase(them.id, show.id, [createCard(them.id, { name: "Lugia" }).id]);
     saveShowMap(org.id, show.id, { cols: 10, rows: 10, booths: [{ label: "B07", x: 1, y: 1 }, { label: "B08", x: 2, y: 1 }], landmarks: [] });
-    expect(hallOf(getShow(show.id)!)).toEqual({ joined: 1, tables: 2 });
+    expect(hallOf(getShow(show.id)!)).toEqual({ joined: 1, here: 1, tables: 2 });
     updateShow(org.id, show.id, { table_count: 150 });
-    expect(hallOf(getShow(show.id)!)).toEqual({ joined: 1, tables: 150 });
+    expect(hallOf(getShow(show.id)!)).toEqual({ joined: 1, here: 1, tables: 150 });
     updateShow(org.id, show.id, { name: "Expo 2" });
     expect(getShow(show.id)!.table_count).toBe(150);
     for (const n of [-1, 1.5, NaN, 1e6]) expect(() => updateShow(org.id, show.id, { table_count: n })).toThrow(/number of tables/);

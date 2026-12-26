@@ -60,7 +60,7 @@ describe("while their turn is close or called at another table", () => {
   });
   it("names and marks that booth first, and the walk's next stop after it", async () => {
     const html = await page(), text = words(html);
-    expect(text).toContain("Your turn is close at 3. Go there first. Number 1. They call it when they are free.After that, on your walk: 7, Vintage Vault. Show me the way");
+    expect(text).toContain("Your turn is close at 3. Go there first. Number 1. When they are free, this phone shows it, and they call it.After that, on your walk: 7, Vintage Vault. Show me the way");
     expect(text).not.toContain("Next on your walk");
     expect(box(html, "3")).toContain("fill-[#ffe23d] stroke-[#171500]");
     expect(box(html, "3")).toMatch(/aria-label="Booth 3, Slabs, 1 card\. Your turn is close at 3\. Go there first"/);
