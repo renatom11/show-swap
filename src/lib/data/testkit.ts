@@ -63,3 +63,6 @@ export function imported(over: Partial<ImportedCard> & { name: string }): Import
     ...over,
   };
 }
+
+/** As on a database from before numbers were written down (src/lib/db/numbers.ts): the next new row gets the number of the one that was just deleted. */
+export const numberComesAgain = (table: string) => void getDb().prepare("DELETE FROM numbers_used WHERE what = ?").run(table);

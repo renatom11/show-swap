@@ -8,7 +8,7 @@ import {
   makeLot, marketValues, ownValues, proposeTrade, registerForShow, saveBuying, saveLoopOffers, sellLot, sellMine, sellOps, sellPlan, setStatus, startTradeUp, takeBack, takeByCode, unbuyIt, unsell, updateCard, withoutValue,
 } from ".";
 import { cameFrom } from "./came-from";
-import { freshDb, makeUser } from "./testkit";
+import { freshDb, makeUser, numberComesAgain } from "./testkit";
 
 const TAP = "abcdefgh1234";
 let fan: User, dwayne: User, vault: User, org: User, show: number, regD: number, regV: number, sold: number;
@@ -62,6 +62,7 @@ describe("a card does not go back to the table it was bought at", () => {
     expect(addBought(fan.id, TAP)).toBe(id);
     // Another person's card took its number in the meantime.
     sellOps(fan.id, show, [{ op: "sold", at: 2, things: [{ key: `c${id}`, n: 1 }] }]);
+    numberComesAgain("cards");
     expect(card(vault, "New", null)).toBe(id);
     sellOps(fan.id, show, [{ op: "undo", at: 2 }]);
     const now = addBought(fan.id, TAP);

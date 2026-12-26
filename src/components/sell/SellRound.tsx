@@ -1,10 +1,11 @@
 "use client";
 // The round past the tables that may want what somebody has to sell. The live page and the copy of the show on the phone both draw this;
 // what needs signal gets no `acts`.
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import type { FormState } from "@/app/cards/_lib/options";
 import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
+import { aloud } from "@/components/aloud";
 import { AwayTag } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { cardGradeLine, cardSetName, plural } from "@/components/format";
@@ -37,6 +38,7 @@ function onHash(f: () => void) {
   return () => { for (const e of ["hashchange", "popstate", "sell:hash"]) window.removeEventListener(e, f); };
 }
 
+const soldId = (at: number) => `sold-${at}`;
 const goTo = (id: string) => { location.hash = id; };
 
 export function SellRound({ who, slug, plan: server, acts, map, kinds = [], children }: SellRoundProps) {
@@ -46,6 +48,14 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
   const [ours, setOurs] = useState(false);
   // Which cards a table may see: what they asked for, until somebody ticks otherwise. The question sent ahead and the screen for them go by the same ticks.
   const [ticks, setTicks] = useState<Readonly<Record<number, readonly string[]>>>({});
+  // What was sold a moment ago, with "What did you get?", is what they see once the screen for the vendor is gone: the table they were at may be, too.
+  const [just, setJust] = useState<{ at: number; names: string } | null>(null), shut = !hash.startsWith("#show-"), told = useRef(0);
+  useEffect(() => {
+    // Once: closing the next table's screen without a sale leads nowhere.
+    if (!just || !shut || told.current === just.at) return;
+    told.current = just.at;
+    aloud(`Sold: ${just.names}. Out of My cards.`, soldId(just.at));
+  }, [just, shut]);
   if (!plan) return null;
   const live = plan.phase === "live", hall = plan.map ?? map ?? null;
   const n = Object.values(plan.cards).reduce((sum, c) => sum + (c.face ? c.count : 0), 0), lines = Object.values(plan.cards).filter((c) => !c.face).length;
@@ -62,6 +72,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
     if (things.length) {
       const at = Date.now();
       tap?.({ op: "sold", at, things });
+      setJust({ at, names: things.flatMap(({ key }) => plan.cards[key]?.name ?? []).join(", ") });
       // On this phone alone, and only where one of them is noted there as bought: a place for what they got.
       noteRound(who, slug, plan.showName, at, things.map(({ key, n }) => ({ card: plan.cards[key]?.face ? Number(key.slice(1)) : null, n, name: plan.cards[key] ? short(plan.cards[key]) : "" })));
     }
@@ -87,7 +98,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
       {waiting > 0 && offline && <Notice>No signal. What you tapped is on this phone and is sent when there is some.</Notice>}
       {unsafe && <Notice tone="error">This phone does not let ShowSwap keep anything, so the round is gone when you leave this page without signal.</Notice>}
       {plan.sold.filter((s) => !undoing.has(s.at)).slice(0, 3).map((s) => (
-        <div key={s.at} className="flex flex-wrap items-center justify-between gap-x-4 rounded-lg bg-sale-bg px-4 py-1 text-sale-fg" role="status">
+        <div key={s.at} id={soldId(s.at)} className="flex scroll-mt-20 flex-wrap items-center justify-between gap-x-4 rounded-lg bg-sale-bg px-4 py-1 text-sale-fg">
           <p className="min-w-0 flex-1 basis-40 py-2 leading-snug wrap-anywhere"><b>Sold:</b> {s.names.slice(0, 3).join(", ")}{s.names.length > 3 && ` and ${s.names.length - 3} more`}. Out of My cards.</p>
           <button type="button" className={`min-h-11 shrink-0 ${LINK}`} onClick={() => { tap?.({ op: "undo", at: s.at }); undoRound(who, slug, s.at); }}>Undo<span className="sr-only"> the sale of {s.names[0]}</span></button>
           <span className="basis-full empty:hidden"><GotRound who={who} slug={slug} at={s.at} /></span>

@@ -255,8 +255,9 @@ CREATE TABLE IF NOT EXISTS case_out (
 );
 -- The highest number a row of a table ever had that is gone now: the next one gets a higher one. Without it a sold card got the number of another
 -- one of the same table, on people's walks and in links, when its vendor had left the show and come back (nextEntry in src/lib/data/case-out.ts).
+-- A new card got the place of a deleted one on a sell list (src/lib/db/numbers.ts).
 CREATE TABLE IF NOT EXISTS numbers_used (
-  what TEXT PRIMARY KEY,                       -- 'show_cards'
+  what TEXT PRIMARY KEY,                       -- 'show_cards', 'cards': NUMBERED below
   top  INTEGER NOT NULL
 );
 -- What was about such a card and went with its entry, until it is put back: other people's walks, conversations and lists. LINKS in case-out.ts.
@@ -1932,6 +1933,9 @@ export const MARKED_TABLES = [
   "show_maps", "wants", "set_chases", "lots", "lot_cards",
 ] as const;
 
+/** Tables where a new row never gets the number of one that is gone (./numbers.ts). */
+export const NUMBERED = ["show_cards", "cards", "show_vendors", "wants", "set_chases"] as const;
+
 /**
  * CREATE TRIGGER IF NOT EXISTS leaves one that is there as it is: give a trigger that changes another name, and drop the old one here.
  * changes() and last_insert_rowid() of the statement itself do not see what a trigger does.
@@ -1971,11 +1975,12 @@ CREATE TRIGGER IF NOT EXISTS aside_over AFTER UPDATE OF status, held ON show_car
   DELETE FROM aside_words WHERE show_card_id = NEW.id AND id NOT IN (SELECT id FROM aside_words WHERE show_card_id = NEW.id ORDER BY word <> '' DESC, id DESC
     LIMIT CASE WHEN NEW.status IN ('sold','traded') THEN 0 WHEN NEW.status = 'reserved' THEN MAX(NEW.held, 1) ELSE NEW.held END);
 END;`,
-  // By whatever way an entry goes, also with its vendor's row.
-  `
-CREATE TRIGGER IF NOT EXISTS entry_number_used AFTER DELETE ON show_cards BEGIN
-  INSERT INTO numbers_used (what, top) VALUES ('show_cards', OLD.id) ON CONFLICT (what) DO UPDATE SET top = excluded.top WHERE excluded.top > numbers_used.top;
-END;`,
+  // By whatever way a row goes, also with what it hangs on. Only the last of the highest is written: of 500 cards that go at once, one at most.
+  "\nDROP TRIGGER IF EXISTS entry_number_used;",
+  ...NUMBERED.map((t) => `
+CREATE TRIGGER IF NOT EXISTS number_used_${t} AFTER DELETE ON ${t} WHEN OLD.id > COALESCE((SELECT MAX(id) FROM ${t}), 0) BEGIN
+  INSERT INTO numbers_used (what, top) VALUES ('${t}', OLD.id) ON CONFLICT (what) DO UPDATE SET top = excluded.top WHERE excluded.top > numbers_used.top;
+END;`),
   trigger("users_print", "UPDATE OF name, bio ON users", "'users~'"),
 ].join("");
 

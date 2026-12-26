@@ -417,6 +417,8 @@ on Trades: the card can go out on the table from there.
   has nothing new; forty cards bought in one go for a table of three hundred are new
 - **Not new**: a card moved from the box to the floor, edited, or imported again. One that was taken out and put back keeps its time
   (`case_out`, one row per case) and its number, and so does one that was deleted and typed again. A vendor who sets up slowly may have a real find missed: the rule prefers that to crying wolf
+- **A number is never used twice** for cards, entries of a case, tables, wants and sets somebody builds (`NUMBERED` in `src/lib/db/schema.ts`, `nextNumber` in
+  `src/lib/db/numbers.ts`): SQLite would give a new card the number of a deleted one, and with it that one's place on a sell list. An INSERT into one of them names the number
 - **Only what can be had**: sold, held, not for sale ("pc") and "Home" cards are left out, and so are tables that were taken down and people
   who blocked each other
 - **When somebody was at a table** comes from what My day reads (`lastVisits` in `src/lib/data/day.ts`): done on the walk, a stamp, a card

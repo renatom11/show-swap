@@ -1,5 +1,6 @@
 import { copyHanded, countedOut, filed, holdsFor, soldCopies, standAlone } from "./copies";
 import { getDb } from "@/lib/db";
+import { nextNumber } from "@/lib/db/numbers";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -19,6 +20,7 @@ import { slabKey } from "@/lib/scan/missing";
 import { settleMissing } from "./missing-settle";
 import { noteDeleted } from "./case-out";
 import { leavingCollection } from "./leaving";
+import { offSellLists } from "./selling";
 import { settleLoopsOf } from "./loop-settle";
 import { categoryOf } from "@/lib/sets/kind";
 import { INTENTS, SOURCES, assertOneOf, cardIndexer, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, showTodaySql, tokenClauses, tx } from "./util";
@@ -187,12 +189,12 @@ export function createCard(userId: number, input: CardInput): Card {
   const intent = input.intent ? assertOneOf(input.intent, INTENTS, "intent") : "for_sale";
   const info = getDb()
     .prepare(
-      `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
+      `INSERT INTO cards (id, owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
                           quantity, market_cents, image_url, notes, intent, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')`,
     )
     .run(
-      userId, name, categoryOf({ name, category: input.category ?? "", set_name: input.set_name ?? "" }), (input.set_name ?? "").trim(), (input.card_number ?? "").trim(),
+      nextNumber("cards"), userId, name, categoryOf({ name, category: input.category ?? "", set_name: input.set_name ?? "" }), (input.set_name ?? "").trim(), (input.card_number ?? "").trim(),
       yearOrNull(input.year), (input.variant ?? "").trim(), (input.condition ?? "").trim(), (input.grader ?? "").trim(),
       (input.grade ?? "").trim(), (input.cert_number ?? "").trim(), quantity(input.quantity),
       centsOrNull(input.market_cents, "Market value"),
@@ -258,6 +260,7 @@ export function deleteCard(userId: number, cardId: number): void {
     noteDeleted([cardId]);
     standAlone([cardId]);
     getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
+    offSellLists(userId, [cardId]);
   });
   settleLoopsOf(userId);
 }
@@ -272,10 +275,12 @@ export function bulkDeleteCards(userId: number, cardIds: readonly number[]): num
     leavingCollection(ids);
     noteDeleted(ids);
     standAlone(ids);
-    return chunks(ids).reduce(
+    const n = chunks(ids).reduce(
       (n, part) => n + db.prepare(`DELETE FROM cards WHERE owner_id = ? AND id IN (${placeholders(part.length)})`).run(userId, ...part).changes,
       0,
     );
+    offSellLists(userId, ids);
+    return n;
   });
   settleLoopsOf(userId);
   return n;
@@ -350,9 +355,9 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
   assertOneOf(source, SOURCES, "source");
   const db = getDb();
   const insert = db.prepare(
-    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
+    `INSERT INTO cards (id, owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
                         quantity, market_cents, market_from, image_url, notes, intent, source, external_id, dedupe_key)
-     VALUES (@owner_id, @name, @category, @set_name, @card_number, @year, @variant, @condition, @grader, @grade, @cert_number,
+     VALUES (@id, @owner_id, @name, @category, @set_name, @card_number, @year, @variant, @condition, @grader, @grade, @cert_number,
              @quantity, @market_cents, @market_from, @image_url, @notes, @intent, @source, @external_id, @dedupe_key)`,
   );
   const update = db.prepare(
@@ -385,7 +390,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
     const keepNote = noteKeeper(userId), keepMark = markKeeper(userId), moved: number[] = [];
     const owned = rowsByKey(userId, source);
     const gone = handedKeys(userId, source), lent = lentLocked(userId), copies = soldCopies(userId);
-    let created = 0;
+    let created = 0, free = nextNumber("cards");
     let updated = 0;
     const cardIds: number[] = [];
     const seen = new Set<number>();
@@ -460,7 +465,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         // A key repeated inside one file is not an "update" of a card that this same import created.
         if (!seen.has(id)) updated++;
       } else {
-        id = Number(insert.run(row).lastInsertRowid);
+        id = Number(insert.run({ ...row, id: free++ }).lastInsertRowid);
         index(id, row);
         owned.set(row.dedupe_key, { ...row, id, handed: 0, gone: 0 });
         created++;

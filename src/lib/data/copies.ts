@@ -13,6 +13,7 @@
 //  - A copy in somebody else's case (./lent.ts) is one card there, and is not split either.
 //  - An import does not know what was sold here. Its file may go on counting the copy, and only its owner can say: ./import-counts.ts.
 import { getDb } from "@/lib/db";
+import { nextNumber } from "@/lib/db/numbers";
 import type { ShowCardStatus } from "@/lib/types";
 import { ValidationError } from "./errors";
 import { linksBack, nextEntry, wasIn } from "./case-out";
@@ -67,8 +68,8 @@ export function takeCopy(cardId: number): number {
   const db = getDb();
   const copy = Number(db.prepare(
     // No cert number: nobody said which of the slabs it was.
-    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, market_from, image_url, notes, intent, copy_of, created_at, updated_at)
-     SELECT owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, market_from, image_url, notes, intent, id, created_at, ? FROM cards WHERE id = ?`).run(nowIso(), cardId).lastInsertRowid);
+    `INSERT INTO cards (id, owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, market_from, image_url, notes, intent, copy_of, created_at, updated_at)
+     SELECT ?, owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, market_from, image_url, notes, intent, id, created_at, ? FROM cards WHERE id = ?`).run(nextNumber("cards"), nowIso(), cardId).lastInsertRowid);
   indexCard(copy);
   // The day's recap says what it was worth.
   sameAnswers(cardId, copy);

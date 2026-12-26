@@ -10,6 +10,8 @@ import { settleLoops } from "./loop-settle";
 import { settleMissing } from "./missing-settle";
 import { randomBytes, randomInt } from "node:crypto";
 import { getDb } from "@/lib/db";
+import { nextNumber } from "@/lib/db/numbers";
+import { offSellLists } from "./selling";
 import { cardTitle, type Clock } from "@/lib/format";
 import type { Card, CaseEntry, ShowCardStatus, Want } from "@/lib/types";
 import { getCaseEntry } from "./case";
@@ -85,11 +87,11 @@ export function copyFor(userId: number, c: OnTheCard, origin: { source: string; 
   const id = Number(
     db
       .prepare(
-        `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, quantity, image_url, intent, source, dedupe_key, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO cards (id, owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, quantity, image_url, intent, source, dedupe_key, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
-        userId, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number, n, c.image_url,
+        nextNumber("cards"), userId, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number, n, c.image_url,
         vendor ? "for_sale" : "pc", origin.source, origin.key, now, now,
       ).lastInsertRowid,
   );
@@ -615,7 +617,7 @@ export function takeBack(userId: number, handoverId: number, at: Clock = new Dat
     if (!h || atDesk(h) !== userId) throw new NotFoundError("That handover is not one of yours");
     if (h.status !== "done") throw new ValidationError("There is nothing to take back");
     if (!canTakeBack(h, msOf(at))) throw new ValidationError("It has been in their collection for a while now. Ask them to give it back, or say that you have it again");
-    if (h.new_card_id !== null) getDb().prepare("DELETE FROM cards WHERE id = ?").run(h.new_card_id);
+    if (h.new_card_id !== null) { getDb().prepare("DELETE FROM cards WHERE id = ?").run(h.new_card_id); if (h.to_id !== null) offSellLists(h.to_id, [h.new_card_id]); }
     restore(h, at);
     if (h.to_id !== null) {
       notify(h.to_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: "/cards", text: `${h.from_name || "The person you got it from"} took back ${h.title}, so it is no longer in your cards. If you have the card, ask them to hand it over again.` });
@@ -650,7 +652,7 @@ export function haveItAgain(userId: number, handoverId: number, at: Clock = new 
  */
 export function copyDenied(userId: number, handoverId: number): void {
   const h = load(handoverId)!, clean = untouched(h), db = getDb();
-  if (clean) db.prepare("DELETE FROM cards WHERE id = ?").run(h.new_card_id);
+  if (clean) { db.prepare("DELETE FROM cards WHERE id = ?").run(h.new_card_id); if (h.to_id !== null && h.new_card_id !== null) offSellLists(h.to_id, [h.new_card_id]); }
   haveItAgain(userId, h.id);
   if (clean) for (const o of [h, ...withIt(h)]) db.prepare("DELETE FROM handovers WHERE id = ?").run(o.id);
   else if (h.new_card_id !== null) disputeMove(h, true);
@@ -674,6 +676,7 @@ export function returnCard(userId: number, cardId: number, at: Clock = new Date(
       returnPassport(cardId, card.id);
     }
     getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
+    offSellLists(userId, [cardId]);
     // From somebody else's case it goes back into that one: that is where it was bought. Its owner hears so (./lent-settle.ts).
     let now = card.id;
     if (h.desk_id !== null && h.show_card_id !== null && cardById(h.card_id)) applyShowCardStatus(h.show_card_id, "available");

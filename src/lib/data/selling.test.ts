@@ -3,7 +3,7 @@ import { showToday } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
-  addCardsToCase, addCardsToList, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, deleteList, getMyCard, getShow, listMyCards, listNotifications, myBuying, peopleSelling,
+  addCardsToCase, addCardsToList, bulkDeleteCards, deleteCard, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, deleteList, getMyCard, getShow, listMyCards, listNotifications, myBuying, peopleSelling,
   registerForShow, saveBuying, sayWhatItIs, sellNote, sellOps, sellPlan, sellableIds, sellMine, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell, unsell,
 } from ".";
 import { ANEW, GOES, LINKS, STAYS } from "./card-goes";
@@ -130,8 +130,8 @@ describe("sold", () => {
     addToSell(fan.id, show, [id]);
     sellOps(fan.id, show, sold(1, [id, 1]));
     expect(hangs(id).filter(([, rows]) => rows.length)).toEqual([]);
-    const taken = card(vault, "New");
-    expect(taken).toBe(id); // the old number is another's by now
+    const taken = id; // on an older database the number is another's by now
+    getDb().prepare("INSERT INTO cards (id, owner_id, name) VALUES (?, ?, 'New')").run(id, vault.id);
     sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
     expect(hangs(taken).filter(([, rows]) => rows.length)).toEqual([]);
     expect(hangs(listMyCards(fan.id)[0].id)).toEqual(before);
@@ -159,15 +159,33 @@ describe("sold", () => {
     expect(getMyCard(fan.id, id)).toEqual(row);
     expect(listMyCards(fan.id, { listId: list })).toHaveLength(1);
   });
-  it("gets another number when a new card has taken the old one", () => {
+  it("gets its own number again, which no new card has taken", () => {
     const id = card(fan, "Vaporeon");
     addToSell(fan.id, show, [id]);
     sellOps(fan.id, show, sold(1, [id, 1]));
     const next = card(vault, "New");
+    expect(next).toBeGreaterThan(id);
     sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
     expect(getMyCard(vault.id, next).name).toBe("New");
-    expect(listMyCards(fan.id).map((c) => c.name)).toEqual(["Vaporeon"]);
+    expect(listMyCards(fan.id).map((c) => c.id)).toEqual([id]);
     expect(Object.values(plan().cards).map((c) => c.name)).toEqual(["Vaporeon"]);
+  });
+  it("goes off the list with a question about it when it is deleted, and the next card does not take its place", () => {
+    saveBuying(vault.id, { says: { kinds: ["pokemon:old"], line: "WOTC holos" } });
+    const [a, b, c] = ["Vaporeon", "Jolteon", "Flareon"].map((n) => card(fan, n)), told = () => listNotifications(vault.id).map((n) => n.text);
+    addToSell(fan.id, show, [a, b, c]);
+    askAhead(fan.id, reg, [`c${b}`, `c${c}`]);
+    deleteCard(fan.id, c);
+    expect(askedAhead(vault.id, s()).map((x) => x.cards.map((y) => y.name))).toEqual([["Jolteon"]]);
+    answerAhead(vault.id, askedAhead(vault.id, s())[0].id, true);
+    bulkDeleteCards(fan.id, [b]);
+    expect([askedAhead(vault.id, s()), plan().tables.find((t) => t.id === reg)!.ask]).toEqual([[], ""]);
+    expect(told()).toEqual(["Casey is not bringing the cards over that you said yes to. They are no longer offered.", "Somebody at Hall asked if they should bring 2 cards over. They are no longer offered."]);
+    deleteCard(fan.id, a);
+    const next = ["Luka", "LaMelo", "Wembanyama"].map((n) => card(fan, n, "Basketball", "Prizm"));
+    expect(Math.min(...next)).toBeGreaterThan(c);
+    expect(plan().cards).toEqual({});
+    expect(getDb().prepare("SELECT 1 FROM selling_lists WHERE user_id = ?").get(fan.id)).toBeUndefined();
   });
   it("counts copies", () => {
     const id = card(fan, "Vaporeon", "Pokemon", "Jungle", { quantity: 4 });

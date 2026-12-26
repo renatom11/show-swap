@@ -1,5 +1,5 @@
-// What must be gone: plans once their show is over, and what was noted about a table or a card once it is no more. The database gives the
-// number of the newest row that went to the next one that comes.
+// What must be gone: plans once their show is over, and what was noted about a table or a card once it is no more. A database from before
+// numbers were written down gave the number of the newest row that went to the next one that came.
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
@@ -7,7 +7,7 @@ import {
   addCardsToCase, addSellLine, beenBefore, beforePage, createCard, createShow, createWant, deleteAccount, deleteCard, finishStop, getHunt, getMyCard, getRegistration, getWalk, kidsHuntsPast, leaveShow, listMyCards,
   openQuickTable, quickView, registerForShow, saveImport, saveQuick, searchShow, setKidsLine, startHunt, sweepPastShows,
 } from "./index";
-import { freshDb, imported, makeUser } from "./testkit";
+import { freshDb, imported, makeUser, numberComesAgain } from "./testkit";
 
 let org: User, me: User, them: User, show: Show;
 /** Noon on the day of the show in Detroit, and 8:20 that morning. */
@@ -45,6 +45,7 @@ describe("a table that joins after another has left", () => {
     startHunt(me.id, show.id, { name: "Me", wants: wants(me) }, NOON);
     finishStop(me.id, show.id, old, NOON);
     go();
+    numberComesAgain("show_vendors");
     const next = makeUser("Next");
     expect(fill(next, "Umbreon")).toBe(old);
     expect(getHunt(me.id, show.id, NOON)!.count.mine).toBe(1);
@@ -55,6 +56,7 @@ describe("a table that joins after another has left", () => {
     const old = fill(them, "Lugia");
     beenBefore(me.id, show.id, [{ id: old, been: true }], MORNING);
     go();
+    numberComesAgain("show_vendors");
     expect(fill(makeUser("Next"), "Lugia")).toBe(old);
     expect(beenBefore(me.id, show.id, [], MORNING)).toEqual([]);
     expect(beforePage(me.id, show.id, MORNING)!.view).not.toBeNull();
@@ -65,6 +67,7 @@ describe("a table that joins after another has left", () => {
     setKidsLine(them.id, old, "Dollar box for kids");
     expect(kidsHuntsPast(them.id, old)).toBe(7);
     go();
+    numberComesAgain("show_vendors");
     const next = makeUser("Next");
     expect(fill(next, "Lugia")).toBe(old);
     setKidsLine(next.id, old, "Dollar box for kids");
@@ -78,6 +81,7 @@ describe("a card added after a quick one was deleted in My cards", () => {
     saveQuick(me.id, show.id, [{ key: "line-1", text: "lugia neo genesis" }], NOON);
     const [quick] = listMyCards(me.id);
     deleteCard(me.id, quick.id);
+    numberComesAgain("cards");
     const other = createCard(me.id, { name: "Honus Wagner", category: "Baseball" });
     expect(other.id).toBe(quick.id);
     addCardsToCase(me.id, show.id, [other.id]);
