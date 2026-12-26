@@ -31,7 +31,7 @@ export function readTold(who: number, slug: string): Book {
   return book ?? NONE;
 }
 /** What they came with is worth keeping before there is a purchase: they may be typing it all in again after signing out. */
-const isEmpty = (b: Book) => !b.notes.length && !b.bought.length && !b.brought && !b.into.length;
+const isEmpty = (b: Book) => !b.notes.length && !b.bought.length && !b.brought && !b.into.length && !b.stacks.length;
 /** Read, changed and written in one go, so that a second tab does not lose what this one wrote. False: this phone keeps nothing. */
 export function changeTold(who: number, slug: string, change: (b: Book) => Book): boolean {
   const key = keyOf(who, slug), next = change(readTold(who, slug));
@@ -95,6 +95,12 @@ export function changeSales(who: number, slug: string, b: string, change: (sold:
   const had = it.sold ?? [], next = change(had), ok = changeTold(who, slug, (k) => setSales(k, b, next));
   for (const to of new Set([...had, ...next].map((s) => s.to))) if (to && to !== ".") changeTold(who, to, (k) => (k.brought || k.into.length ? setInto(k, b, it.name, next.filter((s) => s.to === to)) : k));
   return ok;
+}
+/** Of a card in My cards: a show's notebook on this phone has it as bought. */
+export function noted(who: number, card: number): boolean {
+  const slugs = new Set([...unsaved.keys()].flatMap((k) => { const m = partsOf(k); return m && Number(m[1]) === who ? [m[2]] : []; }));
+  try { for (const k of Object.keys(localStorage)) { const m = partsOf(k); if (m && Number(m[1]) === who) slugs.add(m[2]); } } catch { /* blocked */ }
+  return [...slugs].some((slug) => readTold(who, slug).bought.some((x) => x.card === card));
 }
 export const forgetShow = (who: number, slug: string): boolean => changeTold(who, slug, () => NONE);
 /** An account that is gone: everything, whoever's it was. */

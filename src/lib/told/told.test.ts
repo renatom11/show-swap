@@ -366,6 +366,18 @@ describe("bought", () => {
     // Only here until it is copied, like what was paid.
     expect([T.onlyHere(b), T.onlyHere(sold), T.onlyHere(T.copiedNow(sold)), T.onlyHere(T.setSales(T.copiedNow(sold), B, [sale({ cents: 1 })]))]).toEqual([1, 2, 0, 1]);
   });
+  it("keeps one amount for all that one table took, which belongs to no single card", () => {
+    const b = T.bring(T.buy(start(), zard, { cents: 250_00 }, B, AT), 1800_00), s = T.addStack(b, { at: 9, n: 3, names: ["Sylveon", "=Gengar", "a binder"] });
+    expect(T.paidWords(s)).toBe(T.paidWords(b));
+    const got = T.setStack(s, 9, 400_00);
+    expect([T.paidWords(got), T.boughtWords(got, 0)]).toEqual(["1 bought, $250 paid · 3 sold, $400 got · $1,950 left", "1 bought, $1,950 left"]);
+    expect(T.listText(got.bought, [], undefined, got.stacks).split("\n").map((r) => r.split("\t")).slice(1).map((r) => [r[0], r[4], r[6]])).toEqual([["Sylveon Set #1", "250.00", ""], ["Sold: Sylveon, =Gengar, a binder", "", "400.00"]]);
+    expect([T.onlyHere(got), T.onlyHere(T.copiedNow(got))]).toEqual([2, 0]);
+    expect(cleanBook(JSON.parse(JSON.stringify(got)))).toEqual(got);
+    expect(T.setStack(got, 9, null)).toEqual(b);
+    expect(T.merge(got, T.setStack(T.addStack(start(), { at: 10, n: 1, names: ["Mew"] }), 10, 5_00)).stacks.map((x) => x.at)).toEqual([9, 10]);
+    expect(T.stackName({ names: ["a", "b", "c", "d"] })).toBe("a, b, c and 1 more");
+  });
   it("takes back the last copies sold, and an amount that was for all of them", () => {
     const s = [{ cents: 100, n: 2, at: 1, to: "." }, { cents: 300, n: 1, at: 2, to: "." }];
     expect([T.lessSold(s, 0), T.lessSold(s, 1), T.lessSold(s, 2), T.lessSold(s, 3)]).toEqual([s, [s[0]], [{ cents: 0, n: 1, at: 1, to: "" }], []]);

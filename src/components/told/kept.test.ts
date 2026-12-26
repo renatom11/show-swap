@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bring, buy, copiedNow, emptyBook, paid, paidWords, tell, type Asked, type Book } from "@/lib/told/told";
-import { dropSale, goesTo, noteSold, notSold, writeGot } from "./Got";
+import { bring, buy, copiedNow, emptyBook, inMyCards, paid, paidWords, setStack, tell, type Asked, type Book } from "@/lib/told/told";
+import { dropSale, goesTo, noteRound, noteSold, notSold, undoRound, writeGot } from "./Got";
 import { changeTold, dropToldOfOthers, forgetShow, forgetTold, notCopied, readTold, watchTold } from "./kept";
 
 let full = false;
@@ -54,6 +54,35 @@ describe("sold again", () => {
     dropSale(1, { ...w, at });
     expect(words()).toEqual(before);
     expect([goesTo(1, "s", ["t", "s"]), goesTo(1, "x", ["x"]), goesTo(1, "x", ["y"])]).toEqual([".", ".", ""]);
+  });
+});
+describe("sold on the round", () => {
+  const TAP = "tap000000001x", things = (...cards: (number | null)[]) => cards.map((card) => ({ card, n: 1, name: `Card ${card}` })), book = (slug = "s") => readTold(1, slug);
+  beforeEach(() => { changeTold(1, "s", (b) => inMyCards(bring(buy(b, asked(1), { cents: 250_00 }, TAP, 5), 1800_00), TAP, 77)); });
+  it("asks nothing where no card of the stack is noted as bought on this phone", () => {
+    const before = book();
+    noteRound(1, "s", "S", 9, things(5, null));
+    expect(book()).toEqual(before);
+    noteRound(2, "s", "S", 9, things(77));
+    expect(readTold(2, "s")).toEqual(emptyBook());
+  });
+  it("puts one card beside what was paid, a stack under one amount, and Undo takes either away", () => {
+    noteRound(1, "s", "S", 9, things(77));
+    writeGot(1, { tap: TAP, slug: "s" }, 9, 350_00, ["s"]);
+    expect([paidWords(book()), book().stacks]).toEqual(["1 bought, $250 paid · 1 sold, $350 got · $1,900 left", []]);
+    undoRound(1, "s", 9);
+    noteRound(1, "s", "S", 10, things(77, 5, null));
+    changeTold(1, "s", (b) => setStack(b, 10, 400_00));
+    expect(paidWords(book())).toBe("1 bought, $250 paid · 3 sold, $400 got · $1,950 left");
+    undoRound(1, "s", 9);
+    expect(book().stacks).toHaveLength(1);
+    undoRound(1, "s", 10);
+    expect(paidWords(book())).toBe("1 bought, $250 paid, $1,550 left");
+  });
+  it("counts at the show of the round, also for a card out of another notebook", () => {
+    changeTold(1, "t", (b) => bring(b, 100_00));
+    noteRound(1, "t", "T", 9, things(77)); changeTold(1, "t", (b) => setStack(b, 9, 350_00));
+    expect([paidWords(book("t")), paidWords(book())]).toEqual(["1 sold, $350 got · $450 left", "1 bought, $250 paid, $1,550 left"]);
   });
 });
 describe("whose it is", () => {

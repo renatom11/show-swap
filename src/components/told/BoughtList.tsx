@@ -5,7 +5,7 @@ import { useState } from "react";
 import { aloud } from "@/components/aloud";
 import { BoothTag } from "@/components/BoothTag";
 import { Button, Input, Textarea } from "@/components/ui";
-import { beenAt, bring, copiedNow, countBought, gotFor, LEFT_WORDS, leftSays, listText, paidWords, parseMoney, saidWords, shown, stillWanted, sumOf, typedFrom, writePaid, type Book, type Buy, type Wanted } from "@/lib/told/told";
+import { beenAt, bring, copiedNow, countBought, setStack, stackName, gotFor, LEFT_WORDS, leftSays, listText, paidWords, parseMoney, saidWords, shown, stillWanted, sumOf, typedFrom, writePaid, type Book, type Buy, type Stack, type Wanted } from "@/lib/told/told";
 import { writeGot } from "./Got";
 import { changeTold } from "./kept";
 import { SMALL_LINK } from "@/components/told/ToldRow";
@@ -23,25 +23,25 @@ export function BoughtList({ who, slug, show, book, wants, heard, phase }: Pick<
   const rows: Row[] = [...book.bought, ...(heard ?? []).filter((h) => !gone.includes(h.b) && !book.bought.some((x) => x.b === h.b))].sort((a, b) => b.at - a.at);
   const left = heard ? stillWanted(wants, book, heard.map((h) => h.b)) : wants;
   // What they brought has its place from the start. After the show nobody is asked for it any more.
-  if (!rows.length && phase === "past" && !book.brought && !book.into.length) return null;
+  if (!rows.length && phase === "past" && !book.brought && !book.into.length && !book.stacks.length) return null;
   const whoms = [...new Set([...rows.map((r) => r.whom), ...left.map((w) => w.note)])].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b)), named = whoms.some(Boolean);
-  const been = beenAt(book, rows), text = () => listText(rows, left, been), missing = rows.filter((r) => !r.cents).length;
+  const been = beenAt(book, rows), text = () => listText(rows, left, been, book.stacks), missing = rows.filter((r) => !r.cents).length;
   // After signing out this phone has no book of the show, and one that is begun here says which show it is.
   const change = (f: (b: Book) => Book) => changeTold(who, slug, (b) => f({ ...b, show: show.name, tz: show.timezone, ends: show.ends_on }));
   const keep = () => change(copiedNow);
   const said = paidWords(book, countBought(rows)), open = phase === "live" ? [slug] : [];
   const money = <Amount key={book.brought} label="Money I brought" optional cents={book.brought} onSave={(c) => change((b) => bring(b, c))} />;
-  const into = book.into.length > 0 && <ul className="mt-3 border-t border-line pt-3 text-sm">{book.into.map((x) => <li key={x.b} className="wrap-anywhere">Bought at another show and sold here: {x.name}, <span translate="no">{saidWords({ said: "number", cents: x.cents })}</span></li>)}</ul>;
-  if (!rows.length) return <section aria-label="My money" className="rounded-xl border-2 border-line-strong bg-surface px-4 py-3" data-money>{said && <p className="text-lg font-bold" translate="no" data-bought-sum>{said}</p>}{money}{into}</section>;
+  const into = book.into.length + book.stacks.length > 0 && <ul className="mt-3 border-t border-line pt-3 text-sm">{book.stacks.map((s) => <Together key={s.at} stack={s} onGot={(c) => change((b) => setStack(b, s.at, c))} />)}{book.into.map((x) => <li key={x.b} className="wrap-anywhere">Bought at another show and sold here: {x.name}, <span translate="no">{saidWords({ said: "number", cents: x.cents })}</span></li>)}</ul>;
+  if (!rows.length && !book.stacks.length) return <section aria-label="My money" className="rounded-xl border-2 border-line-strong bg-surface px-4 py-3" data-money>{said && <p className="text-lg font-bold" translate="no" data-bought-sum>{said}</p>}{money}{into}</section>;
   const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied("yes"); keep(); aloud("Copied."); } catch { setCopied("no"); } };
   return (
     <section aria-labelledby="bought-title" className="rounded-xl border-2 border-line-strong bg-surface px-4 py-3" data-bought>
-      <h2 id="bought-title" className="type-title text-xl">Bought</h2>
+      <h2 id="bought-title" className="type-title text-xl">{rows.length ? "Bought" : "Sold"}</h2>
       <p className="text-lg font-bold" translate="no" data-bought-sum>{said}</p>
       {missing > 0 && missing < rows.length && <p className="text-sm text-muted">{missing} of them without a price.</p>}
       {money}
       {into}
-      {whoms.map((w) => {
+      {rows.length > 0 && whoms.map((w) => {
         const have = rows.filter((r) => r.whom === w), not = left.filter((x) => x.note === w).map((x) => ({ x, ...leftSays(x, been) }));
         const list = LEFT_WORDS.flatMap((say) => {
           const of = not.filter((n) => n.say === say);
@@ -69,6 +69,17 @@ export function BoughtList({ who, slug, show, book, wants, heard, phase }: Pick<
   );
 }
 
+/** What one table took in one go on the round, for one amount. */
+function Together({ stack: s, onGot }: { stack: Stack; onGot: (cents: number) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="wrap-anywhere" data-stack>
+      <p>{s.n > 1 ? "Sold together" : "Sold"}: <b>{stackName(s, 6)}</b>{s.cents > 0 && <>, got <b translate="no">{saidWords({ said: "number", cents: s.cents })}</b></>}</p>
+      {open ? <Amount label={s.n > 1 ? `What you got for all ${s.n}` : "What you got"} cents={s.cents} onSave={(c) => { onGot(c); setOpen(false); }} />
+        : <button type="button" onClick={() => setOpen(true)} className={SMALL_LINK}>{s.cents ? "Change what you got" : "Write down what you got"}<span className="sr-only"> for {stackName(s)}</span></button>}
+    </li>
+  );
+}
 function Bought({ row: r, who, slug, known, here, onPaid, onGot, onGone }: { row: Row; known?: number | null; who: number; slug: string; onPaid: (cents: number) => void; onGot: (at: number, cents: number) => void; /** This phone has it, and so what was paid. */ here: boolean; onGone: () => void }) {
   const [open, setOpen] = useState(false), [sale, setSale] = useState(0), got = gotFor(r);
   return (

@@ -11,6 +11,7 @@ import { cardGradeLine, cardSetName, plural } from "@/components/format";
 import { Button, Notice, Select, SubmitButton } from "@/components/ui";
 import { MAX_AHEAD, ON_TOP, askedFor, pilesOf, wantedFirst, stopSays, wantedAt, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
 import { More } from "@/components/More";
+import { GotRound, noteRound, undoRound } from "@/components/told/Got";
 import { ShowCards } from "./ShowCards";
 import { useSell } from "./useSell";
 
@@ -58,7 +59,12 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
   const tickedAt = (t: SellTable) => { const on = ticks[t.id] ?? askedFor(t); return wantedFirst(t).filter((k) => on.includes(k)); };
   const cardsOf = (t: SellTable) => wantedFirst(t).flatMap((k) => plan.cards[k] ?? []);
   const finish = (t: SellTable, things: { key: string; n: number }[]) => {
-    if (things.length) tap?.({ op: "sold", at: Date.now(), things });
+    if (things.length) {
+      const at = Date.now();
+      tap?.({ op: "sold", at, things });
+      // On this phone alone, and only where one of them is noted there as bought: a place for what they got.
+      noteRound(who, slug, plan.showName, at, things.map(({ key, n }) => ({ card: plan.cards[key]?.face ? Number(key.slice(1)) : null, n, name: plan.cards[key] ? short(plan.cards[key]) : "" })));
+    }
     tap?.({ op: "been", table: t.id });
     close();
   };
@@ -83,7 +89,8 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
       {plan.sold.filter((s) => !undoing.has(s.at)).slice(0, 3).map((s) => (
         <div key={s.at} className="flex flex-wrap items-center justify-between gap-x-4 rounded-lg bg-sale-bg px-4 py-1 text-sale-fg" role="status">
           <p className="min-w-0 flex-1 basis-40 py-2 leading-snug wrap-anywhere"><b>Sold:</b> {s.names.slice(0, 3).join(", ")}{s.names.length > 3 && ` and ${s.names.length - 3} more`}. Out of My cards.</p>
-          <button type="button" className={`min-h-11 shrink-0 ${LINK}`} onClick={() => tap?.({ op: "undo", at: s.at })}>Undo<span className="sr-only"> the sale of {s.names[0]}</span></button>
+          <button type="button" className={`min-h-11 shrink-0 ${LINK}`} onClick={() => { tap?.({ op: "undo", at: s.at }); undoRound(who, slug, s.at); }}>Undo<span className="sr-only"> the sale of {s.names[0]}</span></button>
+          <span className="basis-full empty:hidden"><GotRound who={who} slug={slug} at={s.at} /></span>
         </div>
       ))}
       {undoing.size > 0 && offline && <p className="text-muted">Undone. The cards are back here when there is signal.</p>}

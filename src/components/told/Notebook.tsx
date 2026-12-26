@@ -68,7 +68,7 @@ export function Notebook({ phase, closes, not, left: wants, heard: known, pad, .
   const next = live && now > 0 ? nextStep(book, of, { now, left, not }) : null;
   const change = (f: (b: Book) => Book) => changeTold(who, slug, f);
   const bought = <BoughtList who={who} slug={slug} show={whose.show} book={book} wants={wants} heard={known} phase={phase} />;
-  const none = !book.notes.length && !book.bought.length && !known?.length, stay = <Stay whose={whose} buys={Boolean(known?.length || (who && book.bought.length))} />;
+  const none = !book.notes.length && !book.bought.length && !book.stacks.length && !known?.length, stay = <Stay whose={whose} buys={Boolean(known?.length || (who && book.bought.length))} />;
   if (!book.notes.length && !none) return <div className="space-y-6" data-told-book>{bought}{stay}</div>;
   if (none) {
     return (
