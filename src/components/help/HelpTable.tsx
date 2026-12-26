@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { CardFace } from "@/components/CardFace";
 import Link from "@/components/Link";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
-import { Instead } from "@/components/search/Instead";
+import { Instead, KindUnsaid } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
 import { useInLine } from "@/components/line/TableLine";
 import { HowMany } from "@/components/HowMany";
@@ -136,7 +136,8 @@ export function HelpTable({ who, base, desk, cards: packed, line }: { who: numbe
       <button type="button" className={PLAIN} onClick={() => { setSelling(!selling); setQuery(""); document.getElementById("find")?.focus({ preventScroll: true }); }}>{selling ? "Back to the case" : "Somebody wants to sell a card?"}</button>
       {selling && <OfferHere slug={base.split("/").at(-1)!} who={who} table={0} skip={NOBODY} query={query} setQuery={setQuery} field="find" helperOf={vendor} />}
       <p className="sr-only" aria-live="polite">{looking ? `${plural(found.length, "card")} found` : ""}</p>
-      {looking && meant && <Instead q={asked} meant={meant} back={only} className="mt-3" />}
+      {looking && meant && <Instead q={asked} meant={meant} back={only} where="in this case" className="mt-3" />}
+      {looking && <KindUnsaid q={asked} cards={lines} className="mt-3" />}
       {looking && !found.length && <p className="mt-3 text-lg">Not in this case. {vendor} may still have one that is not on the list.</p>}
       {looking && found.length > 0 && (
         <ul className={`${LIST} mt-3`}>

@@ -5,7 +5,7 @@ import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
 import { sportIn } from "@/lib/tables/line";
-import { asNumber } from "@/lib/search/match";
+import { asPrinted } from "@/lib/search/match";
 import { isOnly, surnameIn } from "@/lib/search/surname";
 import { matchImport, rowsByKey } from "./import-match";
 import { fileListsOf, type FileList } from "./file-lists";
@@ -112,7 +112,7 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
   // "bin 12" is what lies there and no card besides: it can all go into the case at once.
   const there = cardsByPlace(userId, f.q);
   if (there.length) { where.push("c.id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(there)); return { where: where.join(" AND "), params }; }
-  const number = asNumber(f.q ?? ""), t = tokenClauses(f.q, "c"), noted = t.params.length ? cardsByNote(userId, f.q) : [], also = t.sql.length ? [...cardsBySku(userId, f.q), ...cardsBySurname(userId, f.q), ...noted] : [];
+  const number = asPrinted(f.q ?? ""), t = tokenClauses(f.q, "c"), noted = t.params.length ? cardsByNote(userId, f.q) : [], also = t.sql.length ? [...cardsBySku(userId, f.q), ...cardsBySurname(userId, f.q), ...noted] : [];
   if (also.length) { where.push(`((${t.sql.join(" AND ")}) OR c.id IN (SELECT value FROM json_each(?)))`); params.push(...t.params, JSON.stringify(also)); }
   else { where.push(...t.sql); params.push(...t.params); }
   return { where: where.join(" AND "), params, ...(noted.length && { noted: JSON.stringify(noted) }), ...(number && { number: tokenClauses(number, "c") }) };
@@ -142,6 +142,9 @@ export function countMyCards(userId: number, filters: CardFilters = {}): number 
   const { where, params } = whereFor(userId, filters);
   return (getDb().prepare(`SELECT COUNT(*) AS n FROM cards c WHERE ${where}`).get(...params) as { n: number }).n;
 }
+
+/** Those of their cards that say neither a sport nor a game: "hockey" does not find them. */
+export const countUnsaid = (userId: number): number => (getDb().prepare(`SELECT COUNT(*) AS n FROM cards c WHERE c.owner_id = ? AND c.category = '' AND NOT ${HANDED("c")} AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})`).get(userId) as { n: number }).n;
 
 /** Public read by id (cards are visible to anyone once in a case). Null when missing. */
 export function getCard(cardId: number): Card | null {

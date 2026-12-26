@@ -7,8 +7,8 @@ import { standing } from "./names";
 import { BRANDS } from "./words";
 
 /** Stand before a surname in a search and are no first name. */
-const NO_NAME = new Set(`${BRANDS} vintage graded raw slab signed psa bgs cgc sgc mint rookie rookies auto patch jersey refractor silver gold red blue green black white orange purple pink young the and vs card cards base set lot no number chrome mosaic optic update traded`.split(" "));
-const JUNIOR = /^(?:jr|sr|ii|iii|iv)$/;
+const NO_NAME = new Set(`${BRANDS} vintage graded slabbed raw near mint excellent very good fair poor off center slab signed psa bgs cgc sgc mint rookie rookies auto patch jersey refractor silver gold red blue green black white orange purple pink young the and vs card cards base set lot no number chrome mosaic optic update traded`.split(" "));
+const JUNIOR = /^(?:jr|sr|junior|senior|ii|iii|iv)$/;
 const LETTERS = /^[a-z]{2,}$/;
 type Named = { name: string; category: string; set_name?: string };
 const MAKERS = new Set(BRANDS.split(" ").filter((w) => !/^(?:score|select|stadium|star|sp|ud|leaf|finest)$/.test(w)));

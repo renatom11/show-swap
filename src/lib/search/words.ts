@@ -55,11 +55,21 @@ export const SHORTHAND: Record<string, string> = {
   "first edition": "1st edition", "first ed": "1st ed*", "1st edition": "first edition | 1st ed", rh: "reverse holo*", holofoil: "holo*",
   yg: "young guns", ygs: "young guns", ud: "upper deck", opc: "o pee chee", "o pee chee": "opc", opeechee: "o pee chee | opc", spa: "sp authentic", nt: "national treasures",
   dragons: "dragon*", ghosts: "ghost*", bugs: "bug*", fairies: "fairy*",
+  junior: "jr", jr: "junior", senior: "sr", sr: "senior",
   prism: "prizm", beckett: "bgs",
   // In French
   japonais: "japanese", japonaise: "japanese", japonaises: "japanese", francais: "french", francaise: "french", francaises: "french", anglais: "english", anglaise: "english",
   "1ere edition": "1st edition | first edition", "1re edition": "1st edition | first edition", "premiere edition": "1st edition | first edition", "1e edition": "1st edition | first edition",
 };
+
+/** How a card is kept, a slab or none, and a sport by its league. "=" begins what only the site writes on a card (markers in src/lib/db/text.ts). The word itself still counts: "Mint" and "Raw" are in names of sets. */
+export const KEPT_AS: Record<string, string> = {
+  mint: "=m", "near mint": "=nm", excellent: "=ex", "very good": "=vg", good: "=gd", fair: "=fr", poor: "=pr", "lightly played": "=lp", "light play": "=lp", "moderately played": "=mp", "heavily played": "=hp", damaged: "=dmg",
+  graded: "=g", slab: "=g", slabs: "=g", slabbed: "=g", raw: "=r", ungraded: "=r", unslabbed: "=r",
+  "off center": "off ctr | oc | off centre | off centered", "off centre": "off ctr | oc | off center | off centered", "off centered": "off ctr | oc | off center | off centre", "off ctr": "off center* | off centre* | oc", offcenter: "off center* | off centre* | off ctr | oc", oc: "off center* | off centre* | off ctr",
+};
+/** Said for a kind of card, with the word that stands on one. Few vendors with a list of their own write it. */
+export const LEAGUES: Record<string, string> = { nhl: "hockey", nba: "basketball", nfl: "football", mlb: "baseball" };
 
 /**
  * Set abbreviations as printed on the card or used by TCGplayer. All checked against api.tcgdex.net and tcgcsv.com in December 2026,

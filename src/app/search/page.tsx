@@ -10,6 +10,7 @@ import { ROUTES } from "@/components/routes";
 import { AtTable, BoxLines, EachAlone, TypeFirst } from "@/components/search/Beside";
 import { NamesASum } from "@/components/NamesASum";
 import { SoldLately } from "@/components/search/SoldLately";
+import { kindAsked } from "@/lib/search/spoken";
 import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
@@ -184,7 +185,7 @@ export default async function SearchPage({ searchParams }: Props) {
       )}
 
       {q && results.length === 0 && !spot && (
-        <div id="found"><SayAloud at="found" text={lost ? `Nothing here for “${typed}”.` : noLanguage ? `${noLanguage}.` : only.length ? `${plural(only.reduce((n, o) => n + o.cards, 0), "card")} listed only as “${properLabel(only[0].surname)}”.` : `Nobody has listed “${about}” at an upcoming show.`} /><EmptyState className="mt-6" title={lost ? `Nothing here for “${typed}”` : noLanguage ? noLanguage : wishes && shows.length ? `No card at an upcoming show fits: ${about}` : only.length ? "Or be told if a table lists it" : shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
+        <div id="found"><SayAloud at="found" text={lost ? `Nothing here for “${typed}”.` : noLanguage ? `${noLanguage}.` : only.length ? `${plural(only.reduce((n, o) => n + o.cards, 0), "card")} listed only as “${properLabel(only[0].surname)}”.` : (kindAsked(typed) ? `No card at an upcoming show says “${kindAsked(typed)}”.` : `Nobody has listed “${about}” at an upcoming show.`)} /><EmptyState className="mt-6" title={lost ? `Nothing here for “${typed}”` : noLanguage ? noLanguage : wishes && shows.length ? `No card at an upcoming show fits: ${about}` : only.length ? "Or be told if a table lists it" : shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
             <>
               {!only.length && asked.maybe?.map((n) => <Button key={n} href={`${ROUTES.search}?q=${encodeURIComponent(n)}`}>Show {properLabel(n)}</Button>)}
               {language?.rest && <Button href={`${ROUTES.search}?q=${encodeURIComponent(language.rest)}`}>Search “{language.rest}”</Button>}

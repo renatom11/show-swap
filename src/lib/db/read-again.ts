@@ -11,6 +11,16 @@ import { cardSearchText } from "./text";
 export function readAgain(db: Db): void {
   fromLines(db);
   sportsInNames(db);
+  markAll(db);
+}
+/** "Mint griffey", "graded griffey": what a search text says of a slab and of how a card is kept, for the cards from before it did. Every card, once. */
+function markAll(db: Db): void {
+  if (db.prepare("SELECT 1 FROM db_state WHERE key = 'marked'").get()) return;
+  const some = db.prepare("SELECT c.* FROM cards c JOIN card_search t ON t.card_id = c.id WHERE c.id > ? AND instr(t.text, ' =') = 0 ORDER BY c.id LIMIT 500"), put = db.prepare("UPDATE card_search SET text = ? WHERE card_id = ?");
+  db.transaction(() => {
+    for (let last = 0, cards; (cards = some.all(last) as Card[]).length; last = cards.at(-1)!.id) for (const c of cards) put.run(cardSearchText(c), c.id);
+    db.prepare("INSERT OR IGNORE INTO db_state (key, value) VALUES ('marked', '1')").run();
+  })();
 }
 function fromLines(db: Db): void {
   if (db.prepare("SELECT 1 FROM db_state WHERE key = 'read_again'").get()) return;

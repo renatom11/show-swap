@@ -2,7 +2,8 @@
 // and a phone with no signal (src/lib/pocket) give the same answer.
 import { normalizeText, shortSet } from "@/lib/db/text";
 import type { CardLocation, ShowCardStatus } from "@/lib/types";
-import { asTyped, spansOf, yearWays, type Span, type Way } from "./meaning";
+import { KEPT_AS } from "./words";
+import { asTyped, decadeOf, spansOf, yearWays, type Span, type Way } from "./meaning";
 import { speciesNames } from "./names";
 
 /**
@@ -49,6 +50,24 @@ export function plainName(q: string): string {
 const twoDigits = (q: string, before: RegExp) => new Set([...q.matchAll(before)].map((m) => m[1]));
 /** "#57" is a number, and "'89" a year. */
 const numbered = (q: string) => twoDigits(q, /#\s*(\d\d)(?!\d)/g), dated = (q: string) => twoDigits(q, /(?<![\p{L}\d])['\u2018\u2019\u201B`\u00B4](\d\d)(?![\p{L}\d])/gu);
+/** "“Raw”" is that word on the card and no loose card. */
+const quoted = (q: string) => new Set([...q.matchAll(/["\u201C\u201E]([\p{L}\d]+)["\u201C\u201D]/gu)].map((m) => normalizeText(m[1])));
+const inQuotes = (q: string, which: (word: string) => boolean): string => q.replace(/(?<![\p{L}\d"\u201C\u201E'\u2019])[\p{L}\d]+(?![\p{L}\d"\u201D'\u2019])/gu, (w) => (which(normalizeText(w)) ? `"${w}"` : w));
+/** Read for what they say of a card (./wishes.ts): "80s", "graded". The same search for only the words themselves; null where there is none. */
+export function wishAsPrinted(q: string): string | null {
+  const only = inQuotes(q.replace(/(?<=\d0)['\u2019](?=s\b)/gi, ""), (w) => decadeOf(w) !== null || /^(?:graded|slab|slabs|slabbed)$/.test(w));
+  return only === q ? null : only;
+}
+
+/**
+ * The words that can be printed on a card and also say something about it, as only what is printed: number 89 before the year 1989, and "Mint" in the
+ * name of a set before a card in mint condition. Null where there are none in the search.
+ */
+export function asPrinted(q: string): string | null {
+  if (q.includes(EITHER)) return null;
+  const words = inQuotes(q, (w) => Object.hasOwn(KEPT_AS, w));
+  return asNumber(words) ?? (words === q ? null : words);
+}
 /** "Griffey 89" as a search for number 89 alone, or null where nothing in it is also a year: those cards come before the ones of 1989. */
 export function asNumber(q: string): string | null {
   if (!/\d\d/.test(q) || q.includes(EITHER)) return null;
@@ -67,9 +86,11 @@ export function searchNeedles(q: string | null | undefined): Needle[] | null {
   const tokens = uncounted(tokenize(q));
   if (!tokens.length) return (q ?? "").trim() ? [] : null;
   let room = MOST - tokens.length;
-  const { spans, first } = bare(q ?? "", spansOf(tokens)), no = numbered(q ?? ""), at = dated(q ?? "");
+  const { spans, first } = bare(q ?? "", spansOf(tokens)), no = numbered(q ?? ""), at = dated(q ?? ""), only = quoted(q ?? "");
   return spans.flatMap((s, i): Needle[] => {
     if (first && i === 0) return [first];
+    // "Slabs" alone is a shop.
+    if (s.typed.every((t) => only.has(t)) || (spans.length === 1 && /^slab/.test(s.typed[0]))) return s.typed.map(asTyped);
     if (s.typed.length === 1 && at.has(s.typed[0])) return [yearWays(s.typed[0])];
     if (s.year && no.has(s.typed[0])) return s.typed.map(asTyped);
     const typed = s.typed.map(asTyped);
@@ -83,8 +104,8 @@ export function searchNeedles(q: string | null | undefined): Needle[] | null {
 /** Between two searches that are one: the cards of any of them. Nobody can type it into a box. Made in ./either.ts. */
 export const EITHER = "\n";
 export const partsOf = (q: string | undefined): string[] => (q?.includes(EITHER) ? q.split(EITHER) : []);
-/** Searches whose cards come first (inTurn): each of the two, or the one that takes "89" for a number. */
-export const firstOf = (q: string | undefined): string[] => { const n = q ? asNumber(q) : null; return n ? [n] : partsOf(q); };
+/** Searches whose cards come first (inTurn): each of the two, or the one that takes "89" for a number and "mint" for a word on the card. */
+export const firstOf = (q: string | undefined): string[] => { const n = q ? asPrinted(q) : null; return n ? [n] : partsOf(q); };
 function eitherOf(parts: readonly string[]): Way[] {
   return parts.flatMap((part): Way[] => {
     const all = searchNeedles(part) ?? [], typed = tokenize(part).map(asTyped);

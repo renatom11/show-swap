@@ -47,6 +47,8 @@ export interface RoomAnswer {
   meant?: string;
   /** Null: not known, the phone has no signal. */
   home: HomeCard[] | null;
+  /** How many there are at home in all, when `home` is only the first of them. */
+  homeAll?: number;
   /** It was about a place of their own, "bin 12": all of it is in `home`, and the hall was not asked. */
   own?: true;
   booths: OtherBooth[];

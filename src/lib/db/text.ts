@@ -36,15 +36,27 @@ export function noteText(...notes: (string | null | undefined)[]): string {
   return text && `${text} `;
 }
 
+/** "Near Mint", "NM-MT" and "vg/ex" as one word each. What is not here is found as it is written. */
+const KEPT: readonly [RegExp, string][] = [
+  [/^(?:m|mint)$/, "m"], [/^(?:nm|near mint)(?: |$)/, "nm"], [/^(?:lp|lightly played|light play(?:ed)?)$/, "lp"], [/^(?:mp|moderately played)$/, "mp"], [/^(?:hp|heavily played)$/, "hp"],
+  [/(?:^| )(?:ex|excellent|exc)(?: |$)/, "ex"], [/^(?:vg|very good)(?: |$)/, "vg"], [/^(?:g|gd|good)(?: |$)/, "gd"], [/^(?:f|fr|fair)(?: |$)/, "fr"], [/(?:^| )(?:p|pr|poor)$/, "pr"], [/^(?:d|dmg|damaged)$/, "dmg"],
+];
+/** In a card's search text and nowhere else: nobody can type "=" (normalizeText). "=g" is a card in a slab, "=r" one without, "=nm" how that is kept. */
+function markers(c: SearchableCard): string {
+  if (normalizeText(c.grader) || /\d|auth/i.test(c.grade)) return "=g";
+  const said = normalizeText(c.condition).replace(/^raw /, "");
+  return ["=r", ...KEPT.flatMap(([r, mark]) => (r.test(said) ? [`=${mark}`] : []))].join(" ");
+}
+
 /**
  * The card_search text of a card: every searchable field in the same normal form as the query, space separated and
  * space padded so tokens can be matched on word boundaries. Includes grader+grade joined ("psa10") so both
- * "psa 10" and "psa10" match.
+ * "psa 10" and "psa10" match, and at the end the markers above.
  */
 export function cardSearchText(c: SearchableCard): string {
   const raw = [
     c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, `${c.grader}${c.grade}`, c.category, c.year ?? "",
     c.condition, c.cert_number,
   ];
-  return ` ${shortSet(normalizeText(raw.join(" ")))} `;
+  return ` ${shortSet(normalizeText(raw.join(" ")))} ${markers(c)} `;
 }

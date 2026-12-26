@@ -1,7 +1,7 @@
 // The sheet of somebody who has kept 4,000 cards in bins since the eighties: "YR", "'89", bins as bare numbers, lines between the cards.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { askedPlace, placeName, placeWays, skuFirst } from "@/lib/search/sku";
+import { askedPlace, placeIn, placeName, placeWays, skuFirst } from "@/lib/search/sku";
 import { importCsv, withoutPrices } from ".";
 import { isDivider, yearIn } from "./normalize";
 
@@ -37,7 +37,8 @@ describe("asking for a place", () => {
   it.each([
     ["bin 12", ["Bin 12", "Location 12"]], ["Bin12", ["Bin 12", "Location 12"]], ["bin #12", ["Bin 12", "Location 12"]], ["What's in bin 12?", ["Bin 12", "Location 12"]], ["bin 012", ["Bin 12", "Location 12"]],
     ["bins 10 to 13", ["Bin 10", "Bin 12", "Bin 13", "Bin 13, Bin 40", "Location 12"]], ["bin 10-13", ["Bin 10", "Bin 12", "Bin 13", "Bin 13, Bin 40", "Location 12"]],
-    ["bins 1, 9 and 40", ["Bin 1", "Bin 9", "Bin 13, Bin 40"]], ["case 12", ["Case 12", "Location 12"]], ["location 12", ["Bin 12", "Case 12", "Location 12"]], ["bin b2", ["B2"]], ["bin 2", []],
+    ["bins 1, 9 and 40", ["Bin 1", "Bin 9", "Bin 13, Bin 40"]], ["bin 10 11 12", ["Bin 10", "Bin 12", "Location 12"]], ["bins 10, 11 and 12", ["Bin 10", "Bin 12", "Location 12"]], ["bins 10, 11 12", ["Bin 10", "Bin 12", "Location 12"]], ["bin 9 10 to 12", ["Bin 9", "Bin 10", "Bin 12", "Location 12"]],
+    ["case 12", ["Case 12", "Location 12"]], ["location 12", ["Bin 12", "Case 12", "Location 12"]], ["bin b2", ["B2"]], ["bin 2", []],
   ])("%s", (q, found) => expect(at(q)).toEqual(found));
   it.each(["12", "psa 10", "charizard 151", "casey 12", "box of rain", "bin", "binder", "robin 12", "case 4/102", "binacle", "4/102", ""])("%s is a search for a card", (q) => expect(askedPlace(q)).toBeNull());
   it("brings what lies there at the table, and nothing else", () => {
@@ -51,7 +52,7 @@ describe("asking for a place", () => {
   });
   it("comes to an end on anything", () => {
     const start = performance.now();
-    for (const q of [`bin ${"1 and ".repeat(50_000)}`, `bin ${"1 ".repeat(50_000)}`, `bin${" ".repeat(100_000)}`]) askedPlace(q)?.("Bin 1");
+    for (const q of [`bin ${"1 and ".repeat(50_000)}`, `bin ${"1 ".repeat(50_000)}`, `bin${" ".repeat(100_000)}`, `mew bin ${"1 ".repeat(50_000)}x`, `bin ${"1 ".repeat(50_000)}mew x`]) { askedPlace(q)?.("Bin 1"); placeIn(q); }
     expect(performance.now() - start).toBeLessThan(500);
   });
 });

@@ -7,10 +7,11 @@ import { Button, EmptyState, Notice, PageHeader, Select, Tabs, type TabItem } fr
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
-import { Instead } from "@/components/search/Instead";
+import { kindAsked } from "@/lib/search/spoken";
+import { Instead, KindUnsaid } from "@/components/search/Instead";
 import { requireUser } from "@/lib/auth";
 import { noteOff } from "@/lib/sell/kinds";
-import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
+import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { SpareLine } from "../_home/SpareLine";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
@@ -166,6 +167,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
           </div>
           {open.length > 0 && <NotesFromFiles notes={open.slice(0, 500)} count={open.length} />}
           {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} />}
+          {kindAsked(q) && <KindUnsaid q={q} cards={countUnsaid(user.id)} className="mb-3" />}
           {/* Also with nothing left in it: what was just done can be taken back there. */}
           <CollectionList sellAt={sellAt} cards={cards} all={all?.slice(0, MAX_PICKED)} more={(all?.length ?? 0) > MAX_PICKED} look={only === "look"} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
           {cards.length === 0 && (

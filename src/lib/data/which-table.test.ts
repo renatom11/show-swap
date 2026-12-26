@@ -205,6 +205,8 @@ describe("bins", () => {
     addCardsToCase(sam.id, show.id, ids);
     expect([names({ q: "bins 10 to 13", notAtShow: show.id }), getCase(reg).length]).toEqual([[], 6]);
     expect(whichOfMine("F7", "", shopMarksOf(sam.id, ids).get(ids[0]))).toMatch(/^Bin 1[0-3]/);
+    for (const q of ["bin 10 11 12 13", "bins 10, 11, 12 and 13"]) expect(names({ q }), q).toEqual(names({ q: "bins 10 to 13" }));
+    expect([names({ q: "bin 7 89 lindqvist" }), names({ q: "bin 7 88 lindqvist" })]).toEqual([["Lindqvist, Tor"], []]);
     // What is not in the case is found at the table too, with its bin. A bin is no card that somebody asked for.
     expect(whoHasIt(sam.id, show.id, "bin 7")).toMatchObject({ home: [{ name: "Lindqvist, Tor", place: "Bin 7" }], booths: [], own: true });
     expect(whoHasIt(sam.id, show.id, "halvorsen").home).toMatchObject([{ place: "Bin 16" }]);
@@ -214,7 +216,7 @@ describe("bins", () => {
   });
   it("a name and a bin are the cards of that name in that bin, for the vendor and who helps, and nothing for anybody else", () => {
     bring(SHEET);
-    const mine = ["lindqvist bin 12", "Lindqvist in bin 12", "bin 12 lindqvist", "lindqvist bins 10 to 13"];
+    const mine = ["lindqvist bin 12", "Lindqvist in bin 12", "bin 12 lindqvist", "lindqvist bins 10 to 13", "lindqvist bin 10 11 12", "lindqvist bins 10, 11 and 12", "bin 10 11 12 lindqvist", "bins 10, 12 lindqvist"];
     for (const q of mine) expect(names({ q }), q).toEqual(["Tor Lindqvist RC"]);
     expect([names({ q: "lindqvist '89 bin 7" }), names({ q: "pennington bin 12" }), names({ q: "pennington bin 77" })]).toEqual([["Lindqvist, Tor"], [], []]);
     expect(whoHasIt(sam.id, show.id, "lindqvist bin 12")).toMatchObject({ own: true, home: [{ name: "Tor Lindqvist RC", place: "Bin 12" }], booths: [] });

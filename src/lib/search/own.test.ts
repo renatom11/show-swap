@@ -29,6 +29,8 @@ describe("one's own cards that say only the surname", () => {
   });
   it("are nothing for another set, or a word that is no name", () => {
     expect(look("roberto clemente bowman").found).toEqual([]);
-    expect(look("shiny umbreon").found).toEqual([]);
+    // No surname. The word that no card has is left out, and named.
+    expect(look("shiny umbreon")).toMatchObject({ found: [{ name: "Umbreon" }], meant: "umbreon", nothing: true });
+    expect(look("shiny umbreon").surname).toBeUndefined();
   });
 });
