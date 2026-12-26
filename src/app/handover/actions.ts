@@ -6,7 +6,7 @@ import { addUnlessMissing, noticeParam } from "@/app/_lib/missing";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  LOCATIONS, ValidationError, assertSaid, claimDeal, finishWants, getCaseEntry, giveBack, handoverDesk, haveItAgain, holdByCode, putOutPlaces, readHandover, redeemHolds, setNamedInPassports, takeBack, takeByCode,
+  LOCATIONS, ValidationError, assertSaid, claimDeal, leaveDeal, finishWants, getCaseEntry, giveBack, handoverDesk, haveItAgain, holdByCode, putOutPlaces, readHandover, redeemHolds, setNamedInPassports, takeBack, takeByCode,
 } from "@/lib/data";
 import { oneOf, toId, type ActionResult, type FormState } from "../cards/_lib/options";
 import { SIGNED_OUT, failure, str } from "../cards/_lib/server";
@@ -70,6 +70,19 @@ export async function keepCardsAction(): Promise<number[]> {
   return ids;
 }
 
+/** The same at the top of My case, where they can also say no. */
+export async function cameAction(deal: string, prev: FormState, form: FormData): Promise<FormState> {
+  if (form.get("op") !== "out") return claimDealAction(deal, prev, form);
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  try {
+    leaveDeal(user.id, String(deal));
+  } catch (e) {
+    return { error: failure(e).message };
+  }
+  everywhere();
+  return { said: "It stays out of My cards." };
+}
 /** "Add Gengar to my cards", from a finished reservation, trade or loop. */
 export async function claimDealAction(deal: string, _prev: FormState, _form: FormData): Promise<FormState> {
   void _form;

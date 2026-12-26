@@ -449,6 +449,15 @@ export function dealCards(userId: number, at: Clock = new Date()): DealCard[] {
   return all;
 }
 
+/** Receiver only: "Not in My cards". It is not offered again, and nothing else changes. */
+export function leaveDeal(userId: number, deal: string, at: Clock = new Date()): void {
+  tx(() => {
+    const r = deals(userId, at).find((d) => d.deal === deal);
+    if (!r) throw new NotFoundError("That deal is not one of yours, or it was undone");
+    if (r.taken?.status === "done") throw new ValidationError(`${r.card.name} is in My cards already`);
+    if (!r.taken) getDb().prepare("INSERT INTO handovers (from_id, card_id, show_id, deal, status, title, to_id, sold_at, created_at) VALUES (?, ?, ?, ?, 'off', ?, ?, ?, ?)").run(r.from_id, r.card.id, r.show_id, deal, cardTitle(r.card), userId, r.at, iso(msOf(at)));
+  });
+}
 /** Receiver only: "Add Gengar to my cards". Tapping it twice gives the same card. */
 export function claimDeal(userId: number, deal: string, at: Clock = new Date()): { card_id: number; fresh: boolean } {
   return tx(() => {
@@ -461,6 +470,7 @@ export function claimDeal(userId: number, deal: string, at: Clock = new Date()):
       if (mine) return { card_id: mine, fresh: false };
       throw new ValidationError("Somebody else has this card in their collection already. Ask the vendor about it");
     }
+    if (r.taken?.status === "off") throw new ValidationError("You said that this card stays out of My cards. You can add it there by hand");
     if (r.taken) throw new ValidationError("You added this card before, and it has left your cards since");
     const place = db
       .prepare(

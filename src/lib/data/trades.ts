@@ -22,6 +22,7 @@ import { assertLoose, lotReason, lotTags } from "./lot-guard";
 import { getOrCreateThread } from "./messages";
 import { isNewTo } from "./strangers";
 import { notify, rowKey } from "./notifications";
+import { notApart } from "./news";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
 } from "./reservations";
@@ -416,9 +417,12 @@ export function tradesToConfirm(userId: number, showId?: number): { id: number; 
   });
 }
 /** The other way round: they have said that a trade at this show is done, on this day of it, and the other person has not answered. */
-export function tradesTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; thread_id: number; who: string }[] {
+export function tradesTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; thread_id: number; who: string; card: string }[] {
   const rows = getDb().prepare("SELECT t.id, t.thread_id, u.name AS who, t.updated_at AS said FROM trades t JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me WHERE t.show_id = @show AND (t.vendor_id = @me AND t.status = 'completed' AND t.says = '' OR t.attendee_id = @me AND t.status = 'accepted' AND t.says = 'yes') ORDER BY t.updated_at DESC, t.id DESC").all({ me: userId, show: show.id }) as { id: number; thread_id: number; who: string; said: string }[];
-  return rows.filter((t) => showToday(show.timezone, t.said) === showToday(show.timezone, at)).map(({ id, thread_id, who }) => ({ id, thread_id, who }));
+  return rows.filter((t) => showToday(show.timezone, t.said) === showToday(show.timezone, at)).map(({ id, thread_id, who }) => {
+    const t = loadTrade(userId, id), cards = cardRows(t), got = cards.filter((c) => (c.side === "vendor") === (t.attendee_id === userId));
+    return { id, thread_id, who, card: nameList((got.length ? got : cards).map((c) => c.name)) };
+  });
 }
 /** How many proposals are waiting for my answer, and trades for my word that they took place. */
 export function tradesWaitingCount(userId: number): number {
@@ -711,10 +715,13 @@ export function setTradeStatus(tradeId: number, status: TradeStatus): void {
 export function sayTrade(userId: number, trade: Pick<TradeRow, "id" | "thread_id">, event: string, body: string): void {
   const m = postMessage(userId, trade.thread_id, body, true);
   getDb().prepare("INSERT INTO trade_messages (message_id, trade_id, event) VALUES (?, ?, ?)").run(m.id, trade.id, event);
+  const t = getDb().prepare("SELECT * FROM trades WHERE id = ?").get(trade.id) as TradeRow;
+  // Taken back, done after all, or stopped by whoever said that you swapped.
+  if (["did", "back", "unsay", "completed", "got_back"].includes(event) || (event === "cancelled" && userId === t.attendee_id)) notApart([t.attendee_id, t.vendor_id], rowKey(t));
 }
 
 const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
-const nameList = (names: readonly string[]) => (names.length > 1 ? `${clip(names[0])} + ${names.length - 1} more` : clip(names[0] ?? ""));
+export const nameList = (names: readonly string[]) => (names.length > 1 ? `${clip(names[0])} + ${names.length - 1} more` : clip(names[0] ?? ""));
 
 export interface TradeInput {
   /** Attendee's card ids. */

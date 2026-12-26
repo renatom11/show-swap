@@ -6,7 +6,7 @@ import { showPhase, showToday, type Clock } from "@/lib/format";
 import type { Show } from "@/lib/types";
 import { csvCell } from "./cards-csv";
 import { shopMarksOf } from "./shop-marks";
-import { cameFor } from "./took-in";
+import { cameFor, tradedFor } from "./took-in";
 import { LEFT_MARK } from "./util";
 import { minuteAt } from "./walk";
 
@@ -16,7 +16,7 @@ interface Sale {
 }
 interface Line extends Sale { day: string; time: string; copies: number }
 /** A line as a page reads it. `entry`: the last of its copies in the case, for Undo. 0 when that case is gone. */
-export interface SoldLine { entry: number; day: string; time: string; title: string; about: string; copies: number; status: "sold" | "traded"; by: string; booth: string; sku: string; /** The card that came for it. */ came: string }
+export interface SoldLine { entry: number; day: string; time: string; title: string; about: string; copies: number; status: "sold" | "traded"; by: string; booth: string; sku: string; /** What came for it. */ came: string; /** It came in by hand: what becomes of it is asked in the case. */ asks: boolean }
 
 /** At which of a vendor's tables a card was: the one its entry says, or all that they wrote as their booth. */
 const tableOf = (s: Sale): string => s.booth.trim();
@@ -64,11 +64,11 @@ const conditionOf = (r: Sale) => [r.grader, r.grade].filter(Boolean).join(" ") |
 export function soldLines(userId: number, show: Show, at: Clock = new Date()): { lines: SoldLine[]; today: string | null; /** In the case, and marked at another show: on that one's list. */ elsewhere: number } | null {
   const l = linesAt(userId, show, at);
   if (!l) return null;
-  const skus = shopMarksOf(userId, l.rows.map((r) => r.id)), several = severalIn(l.rows, l.booth), came = cameFor(userId, l.rows.filter((r) => r.status === "traded").map((r) => r.id));
+  const skus = shopMarksOf(userId, l.rows.map((r) => r.id)), several = severalIn(l.rows, l.booth), went = l.rows.filter((r) => r.status === "traded").map((r) => r.id), came = tradedFor(userId, went), hand = cameFor(userId, went);
   const gone = getDb().prepare("SELECT COUNT(*) AS n FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.user_id = ? AND sc.status IN ('sold','traded')").get(show.id, userId) as { n: number };
   return { today: l.today, elsewhere: gone.n - l.here, lines: l.rows.reverse().map((r) => ({
     entry: r.entry, day: r.day, time: r.time, title: [r.name, r.variant].filter(Boolean).join(", "), about: [r.set_name, r.card_number && `#${r.card_number.replace(/^#/, "")}`, conditionOf(r)].filter(Boolean).join(" · "),
-    copies: r.copies, status: r.status, by: r.by, booth: several ? tableOf(r) : "", sku: skus.get(r.id)?.sku ?? "", came: came.get(r.id)?.name ?? "",
+    copies: r.copies, status: r.status, by: r.by, booth: several ? tableOf(r) : "", sku: skus.get(r.id)?.sku ?? "", came: came.get(r.id) ?? "", asks: hand.has(r.id),
   })) };
 }
 /** "23", or "23, traded: 2": copies. */
@@ -91,6 +91,8 @@ export function soldCsv(userId: number, show: Show, at: Clock = new Date()): str
     ["Date", (r) => r.day], ["Time", (r) => r.time], ["Card", (r) => [r.name, r.variant].filter(Boolean).join(", ")], ["Set", (r) => r.set_name], ["Number", (r) => r.card_number],
     ["Grade or condition", conditionOf], ["Copies", (r) => r.copies], ["Sold or traded", (r) => (r.status === "sold" ? "Sold" : "Traded")], ["Marked by", (r) => r.by],
   ];
+  const came = tradedFor(userId, rows.filter((r) => r.status === "traded").map((r) => r.id));
+  if (came.size) columns.push(["Came in", (r) => (r.status === "traded" ? came.get(r.id) ?? "" : "")]);
   if (several) columns.push(["Booth", tableOf]);
   if (rows.some(skuOf)) columns.push(["SKU", skuOf]);
   const total = (words: string, of: readonly Line[]) => columns.map(([h]) => (h === "Card" ? words : h === "Copies" ? of.reduce((n, r) => n + r.copies, 0) : ""));

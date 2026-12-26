@@ -104,3 +104,44 @@ describe("what came in for a trade", () => {
     expect((getDb().prepare("SELECT COUNT(*) AS n FROM took_in").get() as { n: number }).n).toBe(0);
   });
 });
+
+// DWAYNE-NEW-12.
+describe("what came in through a trade on the site", () => {
+  const give = (name: string) => D.createCard(other.id, { name, category: "Baseball", intent: "for_trade" }).id;
+  const trade = (mine: string[], theirs: string[]) => {
+    for (const name of mine) D.updateCard(dwayne.id, ids[name], { intent: "sale_or_trade" });
+    const t = D.proposeTrade(other.id, { attendeeCards: theirs.map(give), vendorCards: mine.map(entry), note: "" }).id;
+    D.acceptTrade(dwayne.id, t); D.completeTrade(dwayne.id, t);
+    return t;
+  };
+  const out = () => pack().gone.map((g) => [g.name, g.came]).sort();
+  it("says both halves at packing up, on the page of sales and in the list to download", () => {
+    trade(["Clemente"], ["Maddux"]);
+    expect(out()).toEqual([["Clemente", "Maddux"]]);
+    expect(D.soldLines(dwayne.id, show)!.lines[0]).toMatchObject({ came: "Maddux", asks: false });
+    expect(D.soldCsv(dwayne.id, show)).toMatch(/Came in[\s\S]*Clemente.*Maddux/);
+    D.setStatus(dwayne.id, entry("Jordan"), "traded"); D.takeIn(dwayne.id, entry("Jordan"), line2);
+    expect(D.soldLines(dwayne.id, show)!.lines.map((l) => l.asks).sort()).toEqual([false, true]);
+  });
+  it("with several on either side", () => {
+    trade(["Clemente", "Ryan"], ["Maddux", "Glavine"]);
+    expect(out()).toEqual([["Clemente", "Maddux and Glavine (one trade, with Ryan)"], ["Ryan", "Maddux and Glavine (one trade, with Clemente)"]]);
+  });
+  it("waits at the top of the case from the other one's yes until it is added, or stays out", () => {
+    const t = trade(["Clemente"], ["Maddux", "Glavine"]), waits = () => D.cameToAdd(dwayne.id, show.id).map((d) => d.name);
+    expect(waits()).toEqual([]);
+    D.tradeHappened(other.id, t, true);
+    expect(waits()).toEqual(["Maddux", "Glavine"]);
+    expect(D.cameToAdd(dwayne.id, next.id)).toEqual([]);
+    const [maddux, glavine] = D.cameToAdd(dwayne.id, show.id);
+    expect(() => D.leaveDeal(other.id, maddux.deal)).toThrow();
+    D.claimDeal(dwayne.id, maddux.deal);
+    expect(waits()).toEqual(["Glavine"]);
+    D.leaveDeal(dwayne.id, glavine.deal); D.leaveDeal(dwayne.id, glavine.deal);
+    expect(waits()).toEqual([]);
+    expect(D.listMyCards(dwayne.id).map((c) => c.name)).toContain("Maddux");
+    expect(D.listMyCards(dwayne.id).map((c) => c.name)).not.toContain("Glavine");
+    expect(() => D.claimDeal(dwayne.id, glavine.deal)).toThrow(/stays out/);
+  });
+});
+const line2 = "Griese 1975 Topps";

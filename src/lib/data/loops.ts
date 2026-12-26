@@ -29,6 +29,7 @@ import { gaveAway } from "./gave-away";
 import { ownValues } from "./own-values";
 import { noticesForCards, type MissingNotice } from "./missing";
 import { forgetKey } from "./hold-news";
+import { notApart, notKey } from "./news";
 import { notify, rowKey } from "./notifications";
 import { completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation } from "./reservations";
 import { hushHold } from "./ring";
@@ -895,7 +896,9 @@ export function answerEnded(userId: number, loopId: number, says: "yes" | "no" |
     else sayLeg(loopId, g.pos, says === "yes" ? "yes" : "back");
     const all = loopLegs(loopId).every(hasGone), show = showById(loop.show_id);
     db.prepare("UPDATE loops SET status = ?, ended = ?, ended_text = ?, updated_at = ? WHERE id = ?").run(all ? "done" : "off", all ? "" : loop.ended, all ? "" : loop.ended_text, nowIso(), loopId);
-    for (const x of legs) if (x !== g) notify(x.giver_id, { kind: "loop", dedupeKey: `loop:${rowKey(loop)}:answers`, href: loopHref(show, loopId), text: `${nameOf(userId)} has ${was ? "changed their answer" : "answered"} about your ${tradeName(loop.size)} at ${show.name}.` });
+    const of = `loop:${rowKey(loop)}`, people = legs.map((x) => x.giver_id);
+    if (!toView(reload(loopId), userId).record?.split) notApart(people, of);
+    for (const x of legs) if (x !== g) notify(x.giver_id, says === "no" ? { kind: "loop", dedupeKey: notKey(of, loop.show_id, `denied:${userId}`), href: loopHref(show, loopId), text: `${nameOf(userId)} says you did not swap ${x.title} and the other cards of your ${tradeName(loop.size)} at ${show.name}. See what to do now.` } : { kind: "loop", dedupeKey: `loop:${rowKey(loop)}:answers`, href: loopHref(show, loopId), text: `${nameOf(userId)} has ${was ? "changed their answer" : "answered"} about your ${tradeName(loop.size)} at ${show.name}.` });
     return toView(reload(loopId), userId);
   });
 }
@@ -912,19 +915,20 @@ export function cardOut(userId: number, loopId: number, op: "they_have" | "have_
       sayLeg(loopId, g.pos, "has");
       offSale(userId, cards);
       settleLoops(cards);
-      for (const x of legs) if (x !== g) notify(x.giver_id, { kind: "loop", dedupeKey: `loop:${rowKey(loop)}:has:${g.pos}`, href, text: x.giver_id === g.receiver_id
-        ? `${nameOf(userId)} says that you have their ${g.title} from the ${trade}, which was stopped. Is that right? You can answer on its page. It says what to do now.`
-        : `${nameOf(userId)} says that ${nameOf(g.receiver_id)} has their card from the ${trade}, which was stopped. Its page says what to do now.` });
+      for (const x of legs) if (x !== g) notify(x.giver_id, { kind: "loop", dedupeKey: notKey(`loop:${rowKey(loop)}`, loop.show_id, `has:${g.pos}`), href, text: x.giver_id === g.receiver_id
+        ? `${nameOf(userId)} says that you have their ${g.title} from the ${trade}, which was stopped. See what to do now.`
+        : `${nameOf(userId)} says that ${nameOf(g.receiver_id)} has their ${g.title} from the ${trade}, which was stopped. See what to do now.` });
     } else if (op === "got_back") {
       if (!out.mine) throw new ValidationError("There is nothing to take back here. Look at the trade again");
       sayLeg(loopId, g.pos, "got");
+      if (!loopLegs(loopId).some((x) => x.says === "has")) notApart(legs.map((x) => x.giver_id), `loop:${rowKey(loop)}`);
       onSaleAgain(userId, cards);
     } else {
       const theirs = legs.find((x) => x.receiver_id === userId && x.says === "has"), got = op === "have_it" ? "yes" : "no";
       if (!theirs) throw new ValidationError("Nobody says that you have their card. Look at the trade again");
       if (theirs.got === got) return toView(loop, userId);
       db.prepare("UPDATE loop_legs SET got = ?, got_at = ? WHERE loop_id = ? AND pos = ?").run(got, nowIso(), loopId, theirs.pos);
-      notify(theirs.giver_id, { kind: "loop", dedupeKey: `loop:${rowKey(loop)}:has:${theirs.pos}:${got}`, href, text: `${nameOf(userId)} says that they ${got === "yes" ? "have" : "do not have"} your card from the ${trade}. Its page says what to do now.` });
+      notify(theirs.giver_id, { kind: "loop", dedupeKey: notKey(`loop:${rowKey(loop)}`, loop.show_id, `has:${theirs.pos}:${got}`), href, text: `${nameOf(userId)} says that they ${got === "yes" ? "have" : "do not have"} your ${theirs.title} from the ${trade}. See what to do now.` });
     }
     return toView(reload(loopId), userId);
   });
@@ -939,9 +943,9 @@ export function loopsToConfirm(userId: number, showId: number): { id: number; wh
 }
 
 /** Loops where this person has said today that the cards went round, and somebody has not answered. */
-export function loopsTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; who: string }[] {
+export function loopsTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; who: string; card: string }[] {
   const rows = getDb().prepare("SELECT l.* FROM loops l JOIN loop_legs g ON g.loop_id = l.id WHERE g.giver_id = ? AND l.show_id = ? AND l.status = 'agreed' AND g.says = 'yes' ORDER BY l.id DESC").all(userId, show.id) as LoopRow[];
-  return rows.filter((l) => showToday(show.timezone, l.updated_at) === showToday(show.timezone, at)).flatMap((l) => told(loopLegs(l.id), userId).left.map((who) => ({ id: l.id, who })));
+  return rows.filter((l) => showToday(show.timezone, l.updated_at) === showToday(show.timezone, at)).flatMap((l) => { const legs = loopLegs(l.id), card = legs.find((g) => g.receiver_id === userId)!.title; return told(legs, userId).left.map((who) => ({ id: l.id, who, card })); });
 }
 
 // ---- Alerts, walk and packing list ----

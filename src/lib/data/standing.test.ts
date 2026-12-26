@@ -38,7 +38,7 @@ may("goes with \"Take out\", and with \"Undo\", which looks itself", "hold-back:
 may("puts back what they took back a moment ago, and looks whether their account is paused", "reservations:holdAsBefore");
 may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "trades:sayTrade", "trades:setTradeStatus", "loops:finishLoop");
 may("puts a card somebody bought where it belongs",
-  "handover:readHandover", "handover:takeByCode", "handover:holdByCode", "handover:redeemHolds", "handover:claimDeal", "handover:offerCards", "handover:takeBack", "handover:giveBack", "lots:claimShare");
+  "handover:readHandover", "handover:takeByCode", "handover:holdByCode", "handover:redeemHolds", "handover:claimDeal", "handover:leaveDeal", "handover:offerCards", "handover:takeBack", "handover:giveBack", "lots:claimShare");
 may("a page that is read, and tidies up on the way",
   "eyes:eyesOnCard", "sets:listMySets", "worth:lookAtShows", "eyes:getEyes", "eyes:myEyes", "eyes:vendorEyes", "eyes:eyesWaiting", "eyes:tidyEyes", "handshake:tablesAt", "loops:loopBoard", "loops:getLoop", "lots:getLotPage", "messages:getThread", "scan:scanDesk");
 may("signing in and out, leaving, and keeping somebody away",
@@ -111,6 +111,7 @@ may("only takes away a word that nobody but the table read: called by ./aside an
 
 may("called by a finished check in ./trades, ./trade-happened and ./loops: a card that is with somebody else is not for sale, or is again", "still-out:offSale", "still-out:onSaleAgain");
 may("it only ends something: they have their own card back, and it is for sale as before", "trade-happened:gotBack");
+may("marks alerts about one trade as read once it is settled, inside a function that checks for itself", "news:notApart");
 may("asks assertActive() for everything but that", "loops:cardOut");
 
 // secrets: the site's own random keys.

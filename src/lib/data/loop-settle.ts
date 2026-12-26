@@ -7,6 +7,7 @@ import type { CardLocation, Intent, ReservationStatus, Show, ShowCardStatus } fr
 import { lotReason, lotTag } from "./lot-guard";
 import { settleLots } from "./lot-settle";
 import { forgetKey } from "./hold-news";
+import { notApart, notKey } from "./news";
 import { notify, rowKey } from "./notifications";
 import { declineReservation } from "./reservations";
 import { HOLDS_CARD, holdsToday, openToTrade, unavailableCollectionCards } from "./trades";
@@ -117,10 +118,12 @@ export function endLoop(loop: LoopRow, legs: readonly LegRow[], ended: Exclude<L
     forgetKey(g.giver_id, loopAskKey(loop));
     forgetKey(g.giver_id, loopOkKey(loop));
     if (g.giver_id === actor) continue;
-    if (g.answer === "yes") {
+    // Somebody has said that you swapped, and this one says no.
+    if (ended === "cancelled" && legs.some((x) => x.says === "yes")) {
+      const show = showById(loop.show_id), who = db.prepare("SELECT name FROM users WHERE id = ?").get(actor) as { name: string };
+      notify(g.giver_id, { kind: "loop", href, dedupeKey: notKey(`loop:${rowKey(loop)}`, loop.show_id, `denied:${actor}`), text: `${who.name} says you did not swap ${g.title} and the other cards of your ${tradeName(loop.size)} at ${show.name}. See what to do now.` });
+    } else if (g.answer === "yes") {
       const free = loop.status !== "agreed" ? "" : !hasGone(g) ? ` Your ${g.title} is no longer promised.`
-        // What to do now, and that button, stand on its page.
-        : ended === "cancelled" ? ` Its page says what to do now. If you still have your ${g.title}, say so there.`
         : ` If you still have your ${g.title}, ${g.from_case ? "put it back on sale in your case" : "open it in My cards and tap “I still have it”"}.`;
       notify(g.giver_id, { kind: "loop", text: `${text}${free}`, href, dedupeKey: `loop:${rowKey(loop)}:off` });
     } else {
@@ -139,6 +142,7 @@ export function settleLoop(loop: LoopRow, at?: Clock): boolean {
   // The last one said it with their own hold, on the page of holds.
   if (loop.status === "agreed" && legs.length === loop.size && legs.every(hasGone)) {
     getDb().prepare("UPDATE loops SET status = 'done', updated_at = ? WHERE id = ?").run(nowIso(), loop.id);
+    notApart(legs.map((g) => g.giver_id), `loop:${rowKey(loop)}`);
     for (const g of legs) for (const key of [loopAskKey(loop), loopOkKey(loop)]) forgetKey(g.giver_id, key);
     return false;
   }

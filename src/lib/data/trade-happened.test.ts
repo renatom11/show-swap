@@ -286,7 +286,7 @@ describe("“We swapped the cards”, said by the visitor first", () => {
     expect(() => D.answerSwapped(fan.id, t, false)).toThrow(/vendor/);
     D.answerSwapped(vault.id, t, false);
     expect([vendors(), [stops(), taken(mine), D.getTrade(fan.id, t).says], D.newsOf(vault.id).holds, D.tradesWaitingAt(vault.id, show)]).toEqual([before, was, [], []]);
-    expect(D.listNotifications(fan.id)[0].text).toBe("Vault says that you have not swapped the cards of your trade yet. It stands as you agreed it. The trade’s page says what to do now.");
+    expect(D.listNotifications(fan.id)[0].text).toMatch(/^Vault says you have not swapped .+ for .+ yet\. See what to do now\.$/);
   });
   it("can be taken back, and then the vendor is not asked any more", () => {
     D.saySwapped(fan.id, t, true); D.saySwapped(fan.id, t, false);
@@ -330,16 +330,16 @@ describe("“We swapped the cards”, said by the visitor first", () => {
     expect([now(fan), now(vault)]).toEqual([[], []]);
     D.saySwapped(fan.id, t, true);
     const link = `/inbox/${D.getTrade(fan.id, t).thread_id}#trade-${t}`;
-    expect([now(fan), now(vault)]).toEqual([[["Ask Vault to tap “Yes, we swapped” on their own phone. Then your trade is finished.", link]], []]);
+    expect([now(fan), now(vault)]).toEqual([[["Ask Vault to tap “Yes, we swapped” for Lugia on their own phone. Then your trade is finished.", link]], []]);
     // Something else comes first: the line is still there without a tap.
     const other = card(vault, "Mewtwo"); D.addCardsToCase(vault.id, show, [other]);
     D.confirmReservation(vault.id, D.requestReservation(fan.id, entry(other)).id);
-    expect(D.whatNow(D.getShow(show)!, fan.id).suggestions[0].text).toMatch(/holding your Mewtwo.* And ask Vault to tap “Yes, we swapped”\.$/);
+    expect(D.whatNow(D.getShow(show)!, fan.id).suggestions[0].text).toMatch(/holding your Mewtwo.* And ask Vault to tap “Yes, we swapped” for Lugia\.$/);
     D.answerSwapped(vault.id, t, false);
     expect(now(fan)).toEqual([]);
     // The vendor first: then the vendor is reminded, until the answer.
     D.completeTrade(vault.id, t);
-    expect([now(fan), now(vault)]).toEqual([[], [["Ask Casey to tap “Yes, we swapped” on their own phone. Then your trade is finished.", link]]]);
+    expect([now(fan), now(vault)]).toEqual([[], [["Ask Casey to tap “Yes, we swapped” for Typhlosion on their own phone. Then your trade is finished.", link]]]);
     getDb().prepare("UPDATE trades SET updated_at = '2020-01-01T12:00:00.000Z'").run();
     expect(now(vault)).toEqual([]);
     getDb().prepare("UPDATE trades SET updated_at = ?").run(new Date().toISOString());

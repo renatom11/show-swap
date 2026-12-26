@@ -19,12 +19,13 @@ import { NotAllowedError, ValidationError } from "./errors";
 import { askKey, cameKey, saidYes } from "./gave-away";
 import { copyDenied, copyStands } from "./handover";
 import { forgetKey } from "./hold-news";
+import { notKey } from "./news";
 import { notSold } from "./kept-sales";
 import { notify, rowKey } from "./notifications";
 import { assertActive } from "./standing";
 import { settleLoops } from "./loop-settle";
 import { offSale, onSaleAgain } from "./still-out";
-import { answersOf, cardRows, completeTrade, getTrade, loadTrade, sayTrade, setTradeStatus, stillTraded, toView, tookIt, type TradeRow, type TradeView } from "./trades";
+import { answersOf, cardRows, completeTrade, getTrade, loadTrade, sayTrade, setTradeStatus, stillTraded, toView, tookIt, type TradeRow, type TradeView, nameList } from "./trades";
 import { nowIso, tx } from "./util";
 
 const swappedYes = "UPDATE trades SET says = ?, updated_at = ? WHERE id = ?";
@@ -68,9 +69,9 @@ export function answerSwapped(userId: number, tradeId: number, yes: boolean): Tr
     getDb().prepare(swappedYes).run("", nowIso(), t.id);
     sayTrade(userId, t, "not_yet", "We did not swap.");
     forgetKey(userId, askKey(t));
-    const dedupeKey = `trade:${rowKey(t)}:not-yet`;
+    const dedupeKey = notKey(rowKey(t), t.show_id, "not-yet");
     forgetKey(t.attendee_id, dedupeKey);
-    notify(t.attendee_id, { kind: "trade", dedupeKey, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that you have not swapped the cards of your trade yet. It stands as you agreed it. The trade’s page says what to do now.` });
+    notify(t.attendee_id, { kind: "trade", dedupeKey, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says you have not swapped ${bothWays(t, t.attendee_id)} yet. See what to do now.` });
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
@@ -91,7 +92,7 @@ export function tradeHappened(userId: number, tradeId: number, yes: boolean): Tr
       for (const id of holds) db.prepare("UPDATE reservations SET status = 'completed', outcome = 'traded', was = 'confirmed', not_me = '' WHERE id = ? AND not_me = 'trade'").run(id);
       setTradeStatus(t.id, "completed");
       for (const r of rows) if (r.side === "attendee") copyStands(`t:${r.id}`, false);
-      forgetKey(t.vendor_id, `trade:${rowKey(t)}:denied`);
+      forgetKey(t.vendor_id, notKey(rowKey(t), t.show_id, "denied"));
       sayTrade(userId, t, "did", "We did swap the cards after all.");
     }
     if (yes) { if (t.says !== "yes") saidYes(t); }
@@ -108,8 +109,8 @@ export function tradeHappened(userId: number, tradeId: number, yes: boolean): Tr
       if (!wasSaid(t.id, "did_not")) {
         const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
         notify(t.vendor_id, {
-          kind: "trade", dedupeKey: `trade:${rowKey(t)}:denied`, href: `/inbox/${t.thread_id}#trade-${t.id}`,
-          text: `${name} says that you did not swap, so ShowSwap counts no trade as long as you do not agree. The trade’s page says what to do now.`,
+          kind: "trade", dedupeKey: notKey(rowKey(t), t.show_id, "denied"), href: `/inbox/${t.thread_id}#trade-${t.id}`,
+          text: `${name} says you did not swap ${bothWays(t, t.vendor_id)}. See what to do now.`,
         });
       }
       sayTrade(userId, t, "did_not", "We did not swap.");
@@ -164,7 +165,7 @@ export function theyHave(userId: number, tradeId: number): TradeView {
     offSale(userId, cards);
     settleLoops(cards);
     sayTrade(userId, t, "has", "You have my card.");
-    notify(other, { kind: "trade", dedupeKey: `trade:${rowKey(t)}:has`, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that you have their ${cards.length > 1 ? "cards" : "card"} from the trade that was stopped. Is that right? You can answer on the trade’s page. It says what to do now.` });
+    notify(other, { kind: "trade", dedupeKey: notKey(rowKey(t), t.show_id, "has"), href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that you have their ${nameList(cardRows(t).filter((r) => (r.side === "vendor") === (userId === t.vendor_id)).map((r) => r.name))}, from the trade that was stopped. See what to do now.` });
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
@@ -176,7 +177,7 @@ export function answerHave(userId: number, tradeId: number, yes: boolean): Trade
     if (out.asked === null) throw new ValidationError("Nobody says that you have their card. Look at the trade again");
     if (out.asked === (yes ? "yes" : "no")) return toView(t, userId);
     sayTrade(userId, t, yes ? "has_it" : "has_not", yes ? "I have your card." : "I do not have your card.");
-    notify(t.has_by, { kind: "trade", dedupeKey: `trade:${rowKey(t)}:has:${yes}`, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that they ${yes ? "have" : "do not have"} your card from the trade that was stopped. The trade’s page says what to do now.` });
+    notify(t.has_by, { kind: "trade", dedupeKey: notKey(rowKey(t), t.show_id, `has:${yes}`), href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that they ${yes ? "have" : "do not have"} your ${nameList(cardRows(t).filter((r) => (r.side === "vendor") === (t.has_by === t.vendor_id)).map((r) => r.name))}. See what to do now.` });
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
@@ -190,6 +191,11 @@ export function gotBack(userId: number, tradeId: number): TradeView {
     sayTrade(userId, t, "got_back", "I have my card back.");
     return toView(loadTrade(userId, tradeId), userId);
   });
+}
+/** "Lugia for Jordan", as this person sees it: what they get comes first. */
+function bothWays(t: TradeRow, viewer: number): string {
+  const of = (mine: boolean) => nameList(cardRows(t).filter((r) => (r.side === "vendor") === ((viewer === t.vendor_id) === mine)).map((r) => r.name));
+  return [of(false), of(true)].filter(Boolean).join(" for ") || "the cards";
 }
 const ownCards = (t: TradeRow, userId: number) => cardRows(t).flatMap((r) => ((r.side === "vendor") === (userId === t.vendor_id) && r.card_id !== null ? [r.card_id] : []));
 

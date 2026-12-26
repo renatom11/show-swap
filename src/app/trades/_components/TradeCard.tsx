@@ -164,7 +164,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
       {/* A stop before anybody met stays what it was: a few small lines, and one question. */}
       {t.status === "cancelled" && !panel && !t.back && <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={false} graded={graded} />}
-      {t.out.ask && <p className="-mb-2 text-sm" data-they-have>{t.give.length > 1 ? THEY_HAVE.askMany : THEY_HAVE.ask}</p>}
+      {t.out.ask && <p className="mb-2 text-sm" data-they-have>{t.give.length > 1 ? THEY_HAVE.askMany : THEY_HAVE.ask}</p>}
       {!panel && buttons}
     </div>
   );

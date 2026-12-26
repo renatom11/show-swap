@@ -151,7 +151,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
         ) : (
           <Link href={`/inbox/${thread.id}?more`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">Report or block</Link>
         )}
-        <ScrollToLatest lastId={last?.id ?? 0} lastIsMine={last?.sender_id === user.id} />
+        <ScrollToLatest lastId={last?.id ?? 0} lastIsMine={last?.sender_id === user.id} trade={last && steps[last.id]?.trade.id === disputed?.id ? disputed?.id : undefined} />
       </div>
 
       <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0 @max-[17rem]:static @max-[17rem]:px-3">

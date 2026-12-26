@@ -52,7 +52,7 @@ export { openEntry, sellMine, unsell } from "./sold-home";
 export { answerReadAgain, readAgainFor, type ReadAgain } from "./read-again";
 export { salesKept, soldCount, soldCsv, soldLines, soldToday, type SoldLine } from "./sold-list";
 export { answersForNote, putInNote } from "./answer-note";
-export { addFromLine, cameFor, takeIn, tradeBack, type Came } from "./took-in";
+export { addFromLine, cameFor, cameToAdd, takeIn, tradedFor, tradeBack, type Came } from "./took-in";
 export * from "./trail";
 export * from "./stamps";
 export * from "./sets";

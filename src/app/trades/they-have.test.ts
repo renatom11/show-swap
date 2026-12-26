@@ -75,7 +75,7 @@ describe("between two", () => {
     expect(steps(a)).toContain("Go to the help desk now: Beside the entrance.");
     expect([steps(a).includes("Yes, I have it"), steps(b).includes("I have it back")]).toEqual([true, true]);
     expect(steps(a) + steps(b)).not.toMatch(/thief|victim|stole/i);
-    expect(alerts(vault)).toEqual([expect.stringMatching(/^Casey says that you have their card from the trade that was stopped\./)]);
+    expect(alerts(vault)).toEqual([expect.stringMatching(/^Casey says that you have their Jordan, from the trade that was stopped\. See what to do now\.$/)]);
     expect(D.listNotifications(org.id)).toEqual([]);
     expect(await list(casey)).toContain("A card is not back yet");
   });
@@ -129,6 +129,51 @@ describe("between two", () => {
   });
 });
 
+describe("news that cannot wait (OMAR-12)", () => {
+  let lugia: number, t: number;
+  const bar = (u: User) => D.newsOf(u.id).holds.map((h) => h.text), first = (u: User) => D.whatNow(D.getShow(show)!, u.id).suggestions[0];
+  beforeEach(() => {
+    lugia = slab(vault, "Lugia", "1"); D.addCardsToCase(vault.id, show, [lugia]);
+    t = D.proposeTrade(casey.id, { attendeeCards: [slab(casey, "Jordan", "2")], vendorCards: [entry(lugia)], note: "" }).id;
+    D.acceptTrade(vault.id, t);
+  });
+  it("a no stands in the bar and first in What now?, above a trade that is agreed later, until it is opened or settled", () => {
+    D.completeTrade(vault.id, t); D.tradeHappened(casey.id, t, false);
+    const said = "Casey says you did not swap Jordan for Lugia. See what to do now.";
+    expect(bar(vault)).toEqual([said]);
+    expect(first(vault)).toMatchObject({ text: "Casey says you did not swap Jordan for Lugia.", action: "See what to do now", href: expect.stringMatching(new RegExp(`#trade-${t}$`)) });
+    const mew = slab(paldea, "Mew", "3"); D.addCardsToCase(paldea.id, show, [mew]);
+    D.acceptTrade(paldea.id, D.proposeTrade(vault.id, { attendeeCards: [slab(vault, "Onix", "4")], vendorCards: [entry(mew)], note: "" }).id);
+    expect(bar(vault)).toEqual([said, expect.stringMatching(/^Paldea said yes to your trade/)]);
+    const [h] = D.newsOf(vault.id).holds; expect(h.apart).toBe(true);
+    D.markNotificationsRead(vault.id, [h.id]);
+    expect([bar(vault).length, first(vault).key.startsWith("apart:")]).toEqual([1, false]);
+  });
+  it("goes for both when it is settled", () => {
+    D.completeTrade(vault.id, t); D.tradeHappened(casey.id, t, false); D.stillMine(vault.id, t);
+    expect(bar(vault)).toEqual([]);
+  });
+  it("the vendor's no, and “They have my card”, also two days after the show", () => {
+    D.saySwapped(casey.id, t, true); D.answerSwapped(vault.id, t, false);
+    expect(bar(casey)[0]).toBe("Vault says you have not swapped Lugia for Jordan yet. See what to do now.");
+    D.cancelTrade(casey.id, t); expect(bar(casey)).toEqual([]);
+    D.theyHave(vault.id, t);
+    expect(first(casey).text).toBe("Vault says that you have their Lugia, from the trade that was stopped.");
+    daysAgo(2); expect(bar(casey)).toHaveLength(1); D.markNotificationsRead(0); daysAgo(3);
+    D.gotBack(vault.id, t); expect(bar(casey)).toEqual([]);
+  });
+  it("“ask them to tap” names the card", () => {
+    D.saySwapped(casey.id, t, true);
+    expect(D.whatNow(D.getShow(show)!, casey.id).suggestions.find((s) => s.key.startsWith("said:"))!.text).toBe("Ask Vault to tap “Yes, we swapped” for Lugia on their own phone. Then your trade is finished.");
+  });
+  it("after the tap the page stands at that trade (OMAR-13)", async () => {
+    D.completeTrade(vault.id, t);
+    at.me = casey; const f = new FormData(); f.set("tradeId", String(t)); f.set("op", "did_not");
+    expect(await answerTrade({}, f)).toMatchObject({ at: `trade-${t}` });
+    f.set("op", "did"); expect((await answerTrade({}, f)).at).toBeUndefined();
+  });
+});
+
 describe("between three", () => {
   let mine: number, gengar: number, umbreon: number, id: number, key: string;
   const page = async (u: User) => { at.me = u; return renderToStaticMarkup(await LoopsPage({ params: Promise.resolve({ slug: D.getShow(show)!.slug }), searchParams: Promise.resolve({}) })); };
@@ -156,7 +201,7 @@ describe("between three", () => {
     expect(steps(pages[0])).toMatch(/Vault stopped the trade, .*Casey says that Vault has their card, .*Vault has not answered A card is not back yet/);
     for (const p of pages) for (const c of ["48123456", "49430966", "50111222", "Umbreon"]) expect(p).toContain(c);
     expect([steps(pages[1]).includes("Yes, I have it"), steps(pages[2]).includes("Yes, I have it")]).toEqual([true, false]);
-    expect([alerts(vault).length, alerts(paldea).length]).toEqual([1, 1]);
+    expect([D.newsOf(vault.id), D.newsOf(paldea.id)].map((n) => n.holds.map((h) => h.text))).toEqual([[expect.stringMatching(/^Casey says that you have their .*Typhlosion.* from the three-way trade/)], [expect.stringMatching(/^Casey says that Vault has their .*Typhlosion.* from/)]]);
     expect(promisedMark(D.promisedBy(casey.id).get(mine), 1)).toBe("Not with you");
     // Stopping it from an old page changes nothing.
     await press(casey, "no"); expect(D.getLoop(casey.id, id).out).toMatchObject({ mine: true, standing: true });
