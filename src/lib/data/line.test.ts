@@ -384,6 +384,25 @@ describe("no new numbers", () => {
     stop("last"); stop(false); expect(mine(casey)?.state).toBe("over"); stop("last"); expect(line()?.off).toBe("vendor");
     go("13:00", 2); stop("last"); expect(line()?.off).toBe("vendor");
   });
+  it("stays closed after the last one was served, until they give numbers again or the next day, and asks once", () => {
+    const served = { can: false, ended: true, served: true };
+    take(casey); stop("last"); expect(seen().served).toBeUndefined(); expect(line()?.asks).toBeUndefined();
+    later(1); free(1); expect([seen().served, line()?.asks]).toEqual([undefined, undefined]);
+    numberCame(vault.user.id, show.id, 1); expect(seen()).toMatchObject(served); expect(seen().last).toBe("Sunday, 9 AM"); expect(line()?.asks).toBe(true);
+    expect(() => take(eli)).toThrow(/^Vault gives no numbers today any more\. They take nobody new$/);
+    // "Not yet": the question is over, the table stays closed.
+    tapAway(vault.user.id, show.id, { op: "stay", tap: "s", ageMs: 0 }); later(90);
+    expect(line()).toMatchObject({ off: "last" }); expect(line()?.asks).toBeUndefined(); expect(seen().served).toBe(true);
+    stop(true); expect(seen()).toMatchObject({ can: true }); expect(seen().ended).toBeUndefined();
+    take(dana); stop("last"); later(1); free(2); numberCame(vault.user.id, show.id, 2); expect(line()?.asks).toBe(true);
+    go("13:00", 2); expect(seen()).toMatchObject({ can: true }); expect(seen().ended).toBeUndefined(); expect(line()).toBeNull();
+  });
+  it("stays closed too when nobody calls the last ones, or the tap comes just after the last one was served", () => {
+    take(casey); stop("last"); later(31); expect(mine(casey)?.state).toBe("over");
+    expect(line()).toMatchObject({ off: "quiet" }); expect(line()?.asks).toBeUndefined(); expect(seen()).toMatchObject({ ended: true, served: true });
+    stop(true); expect(seen()).toMatchObject({ can: true });
+    take(casey); later(1); free(2); numberCame(vault.user.id, show.id, 2); stop("last"); expect(line()).toMatchObject({ off: "last", asks: true });
+  });
 });
 
 describe("limits", () => {

@@ -26,7 +26,7 @@ function readTap(body: unknown): AwayTap | null {
     case "away": case "more": return { op: b.op, minutes: count(b.minutes), ...base };
     case "who": return { op: "who", name: String(b.name ?? "").slice(0, 200), ...base };
     case "done": return { op: "done", line: b.line === "last" || b.line === "off" ? b.line : "", ...base };
-    case "back": case "read": return { op: b.op, ...base };
+    case "back": case "read": case "stay": return { op: b.op, ...base };
     default: return null;
   }
 }

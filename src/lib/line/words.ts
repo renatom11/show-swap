@@ -55,6 +55,8 @@ export interface MyNumber {
   /** The table is empty until about then. */
   away: string;
   card: number;
+  /** They said "I can’t hear you call". */
+  unheard?: true;
   /** From where they said they are. */
   way: string[];
   map: string;
@@ -72,6 +74,8 @@ export interface LineHere {
   ended?: boolean;
   /** With `ended`: people who have a number are still called, so nobody is asked to walk up. When the table is there again: "Saturday, 10 AM", or "". */
   last?: string;
+  /** With `last`: the last one has been served, and they still take nobody new. */
+  served?: true;
   /** "2 are waiting", or "". */
   word: string;
   mine: MyNumber | null;
@@ -84,7 +88,7 @@ export interface TableLine {
   next: number;
   /** What the next one came for, when they said so. */
   card: string;
-  called: { n: number; until: string; coming: boolean; card: string }[];
+  called: { n: number; until: string; coming: boolean; card: string; /** Wave, do not call. Said here and at no other time. */ unheard?: true }[];
   missed: { n: number; left: boolean } | null;
   /** Minutes nobody was called, once the people waiting have heard it. */
   quiet: number;
@@ -94,6 +98,8 @@ export interface TableLine {
   feet: number[];
   /** They said no a moment ago, and can take it back as if nothing had been. */
   undo: boolean;
+  /** "No new numbers", and the last one has been served: are they done for today? Until they have answered. */
+  asks?: true;
 }
 
 const COUNT = ["nobody", "one person", "two people", "three people", "four people", "five people", "six people", "seven people", "eight people", "nine people"];
@@ -121,8 +127,8 @@ const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "ei
 /** To say out loud. */
 export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;
 export const peopleWait = (n: number, next: number) => (n === 1 ? `Number ${next} is waiting` : `${n} people are waiting. Next: number ${next}`);
-/** To whoever comes while the last numbers are called ("No new numbers, I still call these 2"). `back`: LineHere.last. */
-export const lastWords = (back: string) => `They call the last numbers now and take nobody new today.${back && ` Back ${back}.`}`;
+/** To whoever comes after "No new numbers, I still call these 2". `back`: LineHere.last. `served`: LineHere.served. */
+export const lastWords = (back: string, served = false) => `They ${served ? "" : "call the last numbers now and "}take nobody new today.${back && ` Back ${back}.`}`;
 /**
  * How many are in the line by what the screen shows now: what was tapped on this phone counts at once, before the server has answered.
  * `free`: the number that was just called, `came`: those who were just marked as here.

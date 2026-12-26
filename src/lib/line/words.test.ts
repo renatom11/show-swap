@@ -44,5 +44,7 @@ describe("how many are in the line", () => {
 });
 it("sends nobody to the table while the last numbers are called", () => {
   expect(lastWords("Saturday, 10 AM")).toBe("They call the last numbers now and take nobody new today. Back Saturday, 10 AM.");
+  expect(lastWords("Saturday, 10 AM", true)).toBe("They take nobody new today. Back Saturday, 10 AM.");
+  expect(lastWords("", true)).toBe("They take nobody new today.");
   expect(lastWords("")).toBe("They call the last numbers now and take nobody new today.");
 });

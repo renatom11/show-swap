@@ -37,6 +37,8 @@ export type AwayTap =
   | { op: "who"; name: string; tap: string; ageMs: number }
   /** Done for today. `line`: what becomes of the people who wait. "": nobody has said, and then it is asked. */
   | { op: "done"; line: "" | "last" | "off"; tap: string; ageMs: number }
+  /** "Not yet", to "That was the last one. Done for today?" */
+  | { op: "stay"; tap: string; ageMs: number }
   | { op: "back"; tap: string; ageMs: number }
   | { op: "read"; tap: string; ageMs: number };
 

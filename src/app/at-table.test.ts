@@ -201,8 +201,8 @@ describe("a table that lists no cards", () => {
     expect(await mine()).not.toContain("You’re away");
     expect(await seen()).not.toMatch(/Back (in )?about/);
     setNumbers(petra.id, show.id, false);
-    expect(await mine()).toMatch(/No more numbers today.*Visitors can’t take a number today\./);
+    expect(await mine()).toMatch(/No more numbers today.*Give numbers again/);
     setNumbers(petra.id, show.id, true);
-    expect(await mine()).not.toContain("can’t take a number");
+    expect(await mine()).toMatch(/No numbers today/); expect(await mine()).not.toContain("Give numbers again");
   });
 });

@@ -6,6 +6,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { whyNoWords } from "./strangers";
 import { nowIso, tx } from "./util";
 import { postMessage } from "./message-post";
+import { REMOVED_MESSAGE } from "./reports";
 import { stir } from "./news";
 import { nameAt } from "./old-names";
 import { assertActive, assertReach, closedTo } from "./standing";
@@ -231,6 +232,18 @@ export const OPEN_QUESTION = `t.asks IS NOT 0 AND (t.asks > 0 OR
 export function needsNoAnswer(userId: number, threadId: number): void {
   if (participantThread(userId, threadId).vendor_id !== userId) throw new NotAllowedError("Only the vendor can say that");
   getDb().prepare("UPDATE threads SET asks = 0 WHERE id = ?").run(threadId);
+}
+
+/** "Use an earlier answer": the last three different answers of this vendor to people who wrote to their table at this show. Nobody else is ever given them. */
+export function earlierAnswers(userId: number, t: Pick<Thread, "vendor_id" | "show_id">): string[] {
+  if (t.vendor_id !== userId || t.show_id === null) return [];
+  // An open conversation asks this every few seconds: it looks at the ones that moved last, and not again before something was written.
+  return keptHere<{ body: string }>(
+    `SELECT m.body FROM (SELECT id, starter_id FROM threads WHERE vendor_id = ? AND show_id = ? ORDER BY updated_at DESC, id DESC LIMIT 40) t JOIN messages m ON m.thread_id = t.id
+     WHERE m.sender_id = ? AND m.body <> ? AND EXISTS (SELECT 1 FROM show_vendors sv WHERE sv.show_id = ? AND sv.user_id = ?)
+       AND EXISTS (SELECT 1 FROM messages q WHERE q.thread_id = t.id AND q.sender_id = t.starter_id AND q.id < m.id AND NOT EXISTS (SELECT 1 FROM trade_messages x WHERE x.message_id = q.id))
+       AND NOT EXISTS (SELECT 1 FROM trade_messages x WHERE x.message_id = m.id) GROUP BY m.body ORDER BY MAX(m.id) DESC LIMIT 3`, userId, t.show_id, userId, REMOVED_MESSAGE, t.show_id, userId,
+  ).map((m) => m.body);
 }
 
 export interface Wrote { thread_id: number; who_id: number; who: string; card: string; /** They have read it, and not answered. */ read: boolean }

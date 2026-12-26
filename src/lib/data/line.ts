@@ -34,7 +34,8 @@ import { minuteAt } from "./walk";
 type End = "off" | "quiet" | "closed" | "gone";
 interface LineRow {
   show_vendor_id: number; day: string; v: number; last: number; waiting: number; called: number; calls: number; gap: number; since: string; free_at: string; due_at: string; missed: string;
-  off: "" | "vendor" | "last" | "quiet"; off_at: string; last_tap: string; demo: string; by_hand: number; feet: string;
+  /** "lapsed": "last", and then nobody called them for a long time. For the vendor it is "quiet", for whoever comes it stays "last". */
+  off: "" | "vendor" | "last" | "quiet" | "lapsed"; off_at: string; last_tap: string; demo: string; by_hand: number; feet: string;
 }
 /**
  * A number given at the table to somebody without a phone. It stands in the row of the table and nowhere else: there is nobody it belongs to, so
@@ -43,7 +44,7 @@ interface LineRow {
 interface Foot { n: number; t: string; at?: string; keep?: string }
 interface Place {
   id: number; show_vendor_id: number; user_id: number; day: string; number: number; pos: number; state: "waiting" | "called" | "served" | "passed" | "left" | End;
-  taken_at: string; called_at: string; keep_until: string; coming: number; again: number; show_card_id: number | null; ended_at: string;
+  taken_at: string; called_at: string; keep_until: string; coming: number; again: number; show_card_id: number | null; unheard: number; ended_at: string;
 }
 /** So many times the limits of a day for the demo's shared accounts. */
 const DEMO_TIMES = 10;
@@ -60,7 +61,8 @@ const nameOf = (userId: number) => one<{ name: string }>("SELECT name FROM users
 const placesIn = (table: number, state: "waiting" | "called") => all<Place>("SELECT * FROM line_places WHERE show_vendor_id = ? AND state = ? ORDER BY pos", table, state);
 const footOf = (row: Pick<LineRow, "feet">): Foot[] => (row.feet ? (JSON.parse(row.feet) as Foot[]) : []);
 /** Those who stand in the line now. When it was all called off, they stay written down for a while, for the vendor's "Give numbers again". */
-const afoot = (row: LineRow): Foot[] => (row.off === "vendor" || row.off === "quiet" ? [] : footOf(row));
+const afoot = (row: LineRow): Foot[] => (sentOff(row) ? [] : footOf(row));
+const sentOff = (row: LineRow) => row.off === "vendor" || row.off === "quiet" || row.off === "lapsed";
 const setFeet = (row: LineRow, feet: Foot[]): LineRow => ({ ...row, feet: JSON.stringify(feet) });
 const regOf = (table: number) => one<Reg & { show_id: number; removed_at: string }>("SELECT id, user_id, booth, show_id, removed_at FROM show_vendors WHERE id = ?", table);
 const where = (booth: string) => (isNoBooth(booth) ? "" : ` (booth ${booth})`);
@@ -89,7 +91,7 @@ function lineRow(table: number, show: Show, at: Clock): LineRow | null {
   const row = rowOf(table);
   if (!row || showPhase(show, at) !== "live") return null;
   const day = showToday(show.timezone, at), now = ms(at);
-  if (row.demo && (row.day !== day || row.off === "quiet" || (!row.waiting && !row.called && !row.off && since(row.since, now) >= DEMO_REST_MIN))) return tx(() => demoAgain(row, day, now));
+  if (row.demo && (row.day !== day || row.off === "quiet" || row.off === "lapsed" || (!row.waiting && !row.called && !row.off && since(row.since, now) >= DEMO_REST_MIN))) return tx(() => demoAgain(row, day, now));
   if (row.day !== day) return null;
   // Only its own three people wait: it looks as if the last call had been a minute ago, and nothing is written.
   if (row.demo && !row.by_hand && !row.due_at) return { ...row, since: iso(now), free_at: iso(now - MIN) };
@@ -142,7 +144,7 @@ function settle(was: LineRow, show: Show, at: Clock): LineRow {
   for (const p of placesIn(table, "called")) {
     const keep = Math.max(Date.parse(p.keep_until), gone.until ? gone.until + COMING_MIN * MIN : gone.ended > Date.parse(p.called_at) ? gone.ended + COMING_MIN * MIN : 0);
     if (keep > now) { if (iso(keep) !== p.keep_until) run("UPDATE line_places SET keep_until = ? WHERE id = ?", iso(keep), p.id); continue; }
-    run("UPDATE line_places SET state = 'passed', ended_at = ? WHERE id = ?", iso(keep), p.id);
+    run("UPDATE line_places SET state = 'passed', unheard = 0, ended_at = ? WHERE id = ?", iso(keep), p.id);
     if (p.called_at >= row.free_at) row = { ...row, missed: `${p.number}:passed` };
     // The same alert says how it went: nobody is rung twice for one call.
     tell(p, show, `Number ${p.number} was called at {vendor} at ${timeOf(show, p.called_at)}. Been there? Then all is well.${p.again ? "" : " Missed it? You can get back near the front, once."}`, "called");
@@ -156,7 +158,7 @@ function settle(was: LineRow, show: Show, at: Clock): LineRow {
   if (gone.ended > Date.parse(row.since || iso(0))) row = { ...row, since: iso(gone.ended) };
   // They said when they are back: the time until then does not count.
   if (gone.until) row = { ...row, since: iso(now) };
-  else if (row.waiting && !demoWaits(row) && since(row.since, now) >= quietAfter(row.calls).end) return end({ ...row, off: "quiet", off_at: iso(now) }, show, "quiet", at);
+  else if (row.waiting && !demoWaits(row) && since(row.since, now) >= quietAfter(row.calls).end) return end({ ...row, off: row.off === "last" ? "lapsed" : "quiet", off_at: iso(now) }, show, "quiet", at);
   return save(row, show, at);
 }
 
@@ -193,9 +195,9 @@ function end(row: LineRow, show: Show, why: End, at: Clock, words = WHY[why]): L
   for (const p of open) finish(p, why, at);
   for (const p of open) if (why !== "closed") tell(p, show, `${words}.`, "over", why === "gone" ? `/shows/${show.slug}` : undefined);
   // Nobody can tell the others but the vendor, who reads which numbers those are.
-  return save(row.off === "vendor" || row.off === "quiet" || !row.feet ? row : setFeet(row, []), show, at);
+  return save(sentOff(row) || !row.feet ? row : setFeet(row, []), show, at);
 }
-const finish = (p: Place, state: Place["state"], at: Clock) => run("UPDATE line_places SET state = ?, ended_at = ? WHERE id = ?", state, iso(ms(at)), p.id);
+const finish = (p: Place, state: Place["state"], at: Clock) => run("UPDATE line_places SET state = ?, unheard = 0, ended_at = ? WHERE id = ?", state, iso(ms(at)), p.id);
 const said = (words: string, reg: Reg) => words.replace("{vendor}", () => `${nameOf(reg.user_id)}${where(reg.booth)}`);
 function tell(p: Place, show: Show, words: string, about: "called" | "over", href?: string): void {
   const reg = regOf(p.show_vendor_id);
@@ -242,15 +244,15 @@ function tableAt(table: number, at: Clock): At {
 }
 const openHere = (userId: number, table: number, day: string) => one<Place>("SELECT * FROM line_places WHERE user_id = ? AND show_vendor_id = ? AND day = ? AND state IN ('waiting','called')", userId, table, day);
 
-/** Nobody new, and whoever has a number is still called. */
-const lastOnes = (row: LineRow) => row.off === "last" && row.waiting + row.called > 0;
+/** "No new numbers": whoever has one is still called, and nobody new is taken after that either, until they give numbers again. */
+const lastOnes = (row: LineRow) => row.off === "last" || row.off === "lapsed", stillCalled = (row: LineRow) => row.waiting + row.called > 0;
 /** Why a table gives no number now, or "". Without what it takes a look at the person to know. */
 function whyNot({ show, reg, row }: At, at: Clock, empty = () => breakAt(show, reg.id, at) !== null): string {
   const doors = doorsNow(show, at);
   if (!doors) return "Numbers are for while the show is on";
   if (doors.state === "before") return "The doors are not open yet";
   if (doors.state === "closed" || (doors.left ?? DAY) < LAST_MINUTES) return "The doors are about to close, so there are no new numbers. Walk up to the table now";
-  if (row && lastOnes(row)) return `${nameOf(reg.user_id)} gives no numbers today any more. They only call the last ones now`;
+  if (row && lastOnes(row)) return `${nameOf(reg.user_id)} gives no numbers today any more. They ${stillCalled(row) ? "only call the last ones now" : "take nobody new"}`;
   if (row?.off) return noNumbers(nameOf(reg.user_id));
   if ((row?.waiting ?? 0) >= MAX_WAITING) return `${MAX_WAITING} people are waiting there already. Come by later`;
   return empty() ? "Nobody is at that table just now. Its page can remind you when they are back" : "";
@@ -330,7 +332,7 @@ function settleOthers(userId: number, at: Clock): void {
 /** What is left of an earlier day is over, whatever it was. */
 function newDay(table: number, day: string): LineRow {
   const old = rowOf(table);
-  if (old && old.day !== day) run("UPDATE line_places SET state = 'closed' WHERE show_vendor_id = ? AND state IN ('waiting','called') AND day <> ?", table, day);
+  if (old && old.day !== day) run("UPDATE line_places SET state = 'closed', unheard = 0 WHERE show_vendor_id = ? AND state IN ('waiting','called') AND day <> ?", table, day);
   return fresh(table, day, old);
 }
 
@@ -403,6 +405,22 @@ export function sayLineCard(userId: number, placeId: number, showCardId: number,
     save(row, show, at);
   });
 }
+/**
+ * "I can't hear you call". Whoever stands at the table reads it with the number when it is called, and nobody else ever does. It moves nobody
+ * ahead and keeps no place longer. When the number is over in any way it is gone from here (finish): their phone knows it for the day, and says it
+ * again (components/line/unheardDay.ts).
+ */
+export function sayUnheard(userId: number, placeId: number, on: boolean, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const p = one<Place>("SELECT * FROM line_places WHERE id = ? AND user_id = ? AND state IN ('waiting','called')", placeId, userId);
+    if (!p) throw new NotFoundError("That number is not there any more");
+    const { row, show } = tableAt(p.show_vendor_id, at);
+    if (!row || (p.unheard === 1) === on || !openHere(userId, p.show_vendor_id, row.day)) return;
+    run("UPDATE line_places SET unheard = ? WHERE id = ?", on ? 1 : 0, p.id);
+    save(row, show, at);
+  });
+}
 /** The name of a card in this case that somebody can come for. A card that is gone is nobody's reason to call them. */
 function cardHere(showCardId: number | null, table: number): string {
   const e = showCardId ? getCaseEntry(showCardId) : null;
@@ -439,7 +457,7 @@ function numberOf(p: Mine, show: Show, at: Clock): MyNumber | null {
     id: p.id, table: reg.id, number: p.number, state: over ? "over" : (p.state as "waiting"), before, vendor: nameOf(reg.user_id), booth, href: `/shows/${show.slug}/vendors/${reg.id}`,
     until: p.state === "called" ? timeOf(show, p.keep_until) : "", until_ms: p.state === "called" ? Date.parse(p.keep_until) : 0, coming: p.coming === 1, back: p.state === "passed" && !p.again,
     about: waits && p.calls >= 3 && p.gap && quiet < quietAfter(p.calls).tell ? aboutWait(p.gap * (before + 1)) : 0, quiet: quiet >= quietAfter(p.calls).tell ? quiet : 0, untried: p.calls === 0,
-    away: waits ? breakAt(show, reg.id, at)?.about ?? "" : "", card: p.show_card_id ?? 0, way: way?.steps ?? [], map: spot ? `/shows/${show.slug}/map?booth=${encodeURIComponent(spot)}` : "",
+    away: waits ? breakAt(show, reg.id, at)?.about ?? "" : "", card: p.show_card_id ?? 0, ...(p.unheard === 1 && { unheard: true as const }), way: way?.steps ?? [], map: spot ? `/shows/${show.slug}/map?booth=${encodeURIComponent(spot)}` : "",
     why: over ? said(`${p.state === "off" && breakAt(show, reg.id, at)?.about.startsWith("Gone ") ? HOME : WHY[p.state as End]}.`, reg) : "",
   };
 }
@@ -470,7 +488,7 @@ export function lineAt(userId: number | null, show: Show, reg: Reg, at: Clock = 
   // Somebody the vendor has blocked reads what everybody reads at a table that has stopped, never less.
   const blocked = userId !== null && closedTo(userId).has(reg.user_id), doors = doorsNow(show, at);
   const over = row !== null && (row.off !== "" || (row.last > 0 && (blocked || (doors?.left ?? DAY) < LAST_MINUTES))) && doors?.state !== "closed" && doors?.state !== "before" && !(empty ?? breakAt(show, reg.id, at) !== null);
-  const ended = over && { ended: true, ...(lastOnes(row) && { last: backOn(show, at) }) };
+  const ended = over && { ended: true, ...(lastOnes(row) && { last: backOn(show, at), ...(!stillCalled(row) && { served: true as const }) }) };
   if (blocked) return { ...none, mine, ...ended };
   // The button is in sight by what the table does, never by who takes numbers.
   const used = row !== null && !row.off && row.calls > 0 && since(row.free_at, now) < IN_USE_MIN;
@@ -548,7 +566,8 @@ export function setNumbers(userId: number, showId: number, on: boolean | "last",
     if (showPhase(show, at) !== "live") throw new ValidationError("Numbers are for while the show is on");
     if (!ofToday(show, at, ageMs)) return;
     const row = had ?? newDay(reg.id, day);
-    if (on === "last" && (row.waiting || row.called)) {
+    // Served while the tap was on its way, the last one was still the last one.
+    if (on === "last" && row.last) {
       if (!row.off) save({ ...row, off: "last", off_at: iso(now) }, show, at);
       return;
     }
@@ -574,6 +593,11 @@ export function setNumbers(userId: number, showId: number, on: boolean | "last",
   });
 }
 
+/** Data-layer use (./away): they have answered "Done for today?" after the last one, or did not wait for the question. It comes once. */
+export function lastAnswered(table: number): void {
+  run("UPDATE table_lines SET off_at = '' WHERE show_vendor_id = ? AND off = 'last'", table);
+}
+
 /** The line in front of a table, for whoever stands behind it. Null when there is nothing to say, which costs nothing to find out. */
 export function tableLine(table: number, show: Show, at: Clock = new Date()): TableLine | null {
   const row = lineRow(table, show, at), now = ms(at);
@@ -586,8 +610,9 @@ export function tableLine(table: number, show: Show, at: Clock = new Date()): Ta
   if (!row.waiting && !row.called && !row.off && !recent && !open) return null;
   return {
     waiting: row.waiting, next: before?.number ?? (row.waiting && foot ? foot.n : 0), card: before ? cardHere(before.show_card_id, table) : "", feet: feet.map((f) => f.n),
-    called: row.called ? [...placesIn(table, "called").map((p) => ({ pos: p.pos, n: p.number, until: timeOf(show, p.keep_until), coming: p.coming === 1, card: cardHere(p.show_card_id, table) })), ...feet.flatMap((f) => (f.keep ? { pos: f.n, n: f.n, until: timeOf(show, f.keep), coming: false, card: "" } : []))].sort((a, b) => a.pos - b.pos).map(({ n, until, coming, card }) => ({ n, until, coming, card })) : [],
-    missed: recent ? { n: Number(n), left: how === "left" } : null, quiet: quiet >= quietAfter(row.calls).tell && !breakAt(show, table, at) ? quiet : 0, off: row.off, undo: row.off === "vendor" && since(row.off_at, now) < UNDO_MIN,
+    called: row.called ? [...placesIn(table, "called").map((p) => ({ pos: p.pos, n: p.number, until: timeOf(show, p.keep_until), coming: p.coming === 1, card: cardHere(p.show_card_id, table), ...(p.unheard === 1 && { unheard: true as const }) })), ...feet.flatMap((f) => (f.keep ? { pos: f.n, n: f.n, until: timeOf(show, f.keep), coming: false, card: "" } : []))].sort((a, b) => a.pos - b.pos).map((c) => ({ n: c.n, until: c.until, coming: c.coming, card: c.card, ...("unheard" in c && { unheard: true as const }) })) : [],
+    missed: recent ? { n: Number(n), left: how === "left" } : null, quiet: quiet >= quietAfter(row.calls).tell && !breakAt(show, table, at) ? quiet : 0, off: row.off === "lapsed" ? "quiet" : row.off, undo: row.off === "vendor" && since(row.off_at, now) < UNDO_MIN,
+    ...(row.off === "last" && row.off_at && !stillCalled(row) && { asks: true as const }),
   };
 }
 /** The same by whose table it is, for the answer their phone polls. */
@@ -622,6 +647,8 @@ export function partLine(userId: number, withId?: number, goes = false, at: Cloc
 /** Two days after the show nobody knows any more who waited where. */
 export function sweepLines(at: Clock = new Date()): void {
   const day = new Date(ms(at) - 2 * DAY).toISOString().slice(0, 10);
+  // A number that nobody looked at any more after closing. By then its day is over everywhere.
+  run("UPDATE line_places SET unheard = 0 WHERE unheard = 1 AND day < ?", new Date(ms(at) - DAY / 2).toISOString().slice(0, 10));
   run("DELETE FROM line_places WHERE show_vendor_id IN (SELECT l.show_vendor_id FROM table_lines l JOIN show_vendors sv ON sv.id = l.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE s.ends_on < ?)", day);
   run("DELETE FROM table_lines WHERE demo = '' AND show_vendor_id IN (SELECT l.show_vendor_id FROM table_lines l JOIN show_vendors sv ON sv.id = l.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE s.ends_on < ?)", day);
 }

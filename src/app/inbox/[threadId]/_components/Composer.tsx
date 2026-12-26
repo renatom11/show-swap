@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState, type KeyboardEvent } from 
 import { withQuestion } from "@/lib/condition-ask";
 import { dropBoxNote, readBoxNote } from "@/lib/found/note";
 import { AFTER_ASKING } from "@/lib/say/sum";
+import { aloud } from "@/components/aloud";
 import { Notice, SubmitButton, Textarea } from "@/components/ui";
 import { sendReply, type SendState } from "../actions";
 
@@ -33,11 +34,26 @@ export interface ComposerProps {
   start?: string;
   /** From "Found a box of cards?": the vendor whose message is written on this phone (@/lib/found/note). */
   box?: number;
+  /** For the vendor: what they answered others at this show, the last one first. */
+  earlier?: readonly string[];
 }
-export function Composer({ me, threadId, otherName, maxLength, start, box }: ComposerProps) {
+export function Composer({ me, threadId, otherName, maxLength, start, box, earlier = [] }: ComposerProps) {
   const [state, action, pending] = useActionState<SendState, FormData>(sendReply, {});
   const [ahead] = useState(box), key = `${me}:${threadId}`, field = useRef<HTMLTextAreaElement>(null), asks = Boolean(start);
   const [first] = useState(() => withQuestion(drafts.get(key) ?? "", start));
+  const [typed, setTyped] = useState(first.trim() !== ""), [picks, setPicks] = useState(false), [answered, setAnswered] = useState(state);
+  if (answered !== state) {
+    setAnswered(state);
+    setTyped(Boolean(state.body));
+  }
+  // It only fills the box: what goes out is still read and sent by hand.
+  const use = (text: string) => {
+    field.current!.value = text;
+    drafts.set(key, text);
+    setPicks(false);
+    setTyped(true);
+    aloud("It is in the box and not sent yet.", "send-reply");
+  };
 
   // Only the phone knows it, so it comes after the page. What they had begun to write stays above it.
   useEffect(() => {
@@ -88,12 +104,18 @@ export function Composer({ me, threadId, otherName, maxLength, start, box }: Com
           readOnly={pending}
           placeholder="Write a message"
           defaultValue={state.body ?? (state.sent ? "" : first)}
-          onInput={(e) => void drafts.set(key, e.currentTarget.value)}
+          onInput={(e) => { drafts.set(key, e.currentTarget.value); setTyped(e.currentTarget.value.trim() !== ""); }}
           onKeyDown={onKeyDown}
           className="flex-1"
         />
-        <SubmitButton pendingLabel="Sending…">Send</SubmitButton>
+        <SubmitButton id="send-reply" pendingLabel="Sending…">Send</SubmitButton>
       </div>
+      {earlier.length > 0 && !typed && !pending && (
+        <div data-earlier>
+          <button type="button" aria-expanded={picks} onClick={() => setPicks(!picks)} className="min-h-11 text-left font-bold underline decoration-2 underline-offset-4">Use an earlier answer</button>
+          {picks && <ul className="mb-1 grid gap-1.5">{earlier.map((text) => <li key={text}><button type="button" onClick={() => use(text)} className="min-h-11 w-full rounded-lg border-2 border-line-strong bg-surface px-3 py-2 text-left leading-snug wrap-anywhere hover:border-ink"><span className="line-clamp-2">{text}</span></button></li>)}</ul>}
+        </div>
+      )}
       {ahead && state.sent && <p role="status" className="mt-2 leading-snug" data-after-asking>{AFTER_ASKING}</p>}
       <p className="mt-1 hidden text-sm text-muted pointer-fine:block">Enter sends. Shift+Enter starts a new line.</p>
     </form>
