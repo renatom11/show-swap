@@ -17,10 +17,11 @@ vi.mock("@/components/asks/AskBeacon", () => ({ AskBeacon: (p: { q: string }) =>
 import KidsPage from "@/app/shows/[slug]/kids/page";
 import MapPage from "@/app/shows/[slug]/map/page";
 import ShowPage from "@/app/shows/[slug]/page";
+import WayPage from "@/app/shows/[slug]/way/page";
 import { MapView, ShowView, WayView, type ViewProps } from "@/app/pocket/views";
 import { KindPage } from "@/components/kids/KindList";
 import {
-  addCardsToCase, createShow, forgetPocket, getCase, getRegistration, getShowMap, markNotHere, pocketUpdate, registerForShow, saveImport, saveShowMap, sayHere, searchShow, searchShowBooths, searchShowPage, setKidsLine, setShowHours,
+  addCardsToCase, createShow, forgetPocket, getCase, getRegistration, getShowMap, markNotHere, pocketUpdate, registerForShow, saveImport, saveShowMap, sayHere, searchShow, searchShowBooths, searchShowPage, setKidsLine, setShowHours, tapAway,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { EMPTY_MAP, addRows } from "@/lib/floormap";
@@ -89,6 +90,19 @@ describe("a booth, a vendor or a place in the search box", () => {
       const food = await ask("food");
       expect(text(food)).toContain("Not on this show’s map. Ask at the entrance.");
       expect(food).not.toContain("way?to=food");
+    });
+  }
+  for (const [how, ask] of [["with signal", (q: Record<string, string>) => live(WayPage, q)], ["from the copy", (q: Record<string, string>) => saved(WayView, q)]] as const) {
+    it(`${how}: the way to a table that nobody is at says so before the directions`, async () => {
+      expect(await ask({ to: "D09" })).not.toContain("data-away-first");
+      tapAway(ortegas.id, show.id, { op: "done", line: "", tap: "w1", ageMs: 0 });
+      const page = await ask({ to: "D09" }), first = page.indexOf("data-away-first");
+      expect(text(page)).toMatch(/To booth D09 +Gone home/);
+      expect(first).toBeGreaterThan(0);
+      expect(first).toBeLessThan(page.indexOf("The Ortegas"));
+      expect(await ask({ to: "A05" })).not.toContain("data-away-first");
+      tapAway(corner.id, show.id, { op: "away", minutes: 15, tap: "w2", ageMs: 0 });
+      expect(text(await ask({ to: "A05" }))).toMatch(/To booth A05 +Back about 3:15/);
     });
   }
   it("does not count as something people ask for, unless it found cards", async () => {

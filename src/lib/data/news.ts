@@ -20,10 +20,12 @@ export interface News {
   holds: HoldLine[];
   /** They wait for somebody, so their phone asks. */
   waits: boolean;
-  /** Who wrote last. */
-  wrote: { id: number; who: string; thread: number } | null;
+  /** Who wrote last. `step`: they did something with a trade, and typed nothing. */
+  wrote: { id: number; who: string; thread: number; step?: true } | null;
+  /** The other side has said too that the cards were swapped. Only heard: it is among the alerts. */
+  done?: HoldLine;
 }
-interface Seen { n: number; wrote?: { id: number; by: number; thread: number }; own?: { n: number; at: number; db: object; holds: HoldLine[]; waits: boolean } }
+interface Seen { n: number; wrote?: { id: number; by: number; thread: number }; own?: { n: number; at: number; db: object; holds: HoldLine[]; waits: boolean; done?: HoldLine } }
 const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS, TALK_DAYS = 7, MOST = 5, MOST_PEOPLE = 20_000;
 // Pages and addresses are bundles of their own, and this is one memory for both.
 const memory = ((globalThis as { __showswapNews?: { boot: string; people: Map<number, Seen> } }).__showswapNews ??= { boot: "", people: new Map() });
@@ -58,12 +60,13 @@ export function holdWaits(n: { href: string; dedupe_key: string | null }, now: n
   return show !== null && showPhase(show, new Date(now)) !== "past";
 }
 
-function own(userId: number, s: Seen, alerts: number, now: number): { holds: HoldLine[]; waits: boolean } {
+function own(userId: number, s: Seen, alerts: number, now: number): NonNullable<Seen["own"]> {
   const db = getDb();
   if (s.own && s.own.n === s.n && s.own.db === db && now - s.own.at < HOUR_MS) return s.own;
   const rows = !alerts ? [] : db.prepare(`SELECT id, text, href, created_at, dedupe_key FROM notifications WHERE user_id = ? AND read_at IS NULL AND ${ANSWER} ORDER BY ${ASKS} DESC, id DESC LIMIT ?`)
     .all(userId, MOST) as { id: number; text: string; href: string; created_at: string; dedupe_key: string }[];
   const holds = rows.filter((r) => holdWaits(r, now)).map((r): HoldLine => ({ id: r.id, key: `${r.id}@${r.created_at}`, text: r.text, href: r.href }));
+  const done = !alerts ? undefined : db.prepare("SELECT id, text, href, created_at FROM notifications WHERE user_id = ? AND read_at IS NULL AND substr(dedupe_key, 1, 15) = 'handover:trade:' ORDER BY id DESC LIMIT 1").get(userId) as { id: number; text: string; href: string; created_at: string } | undefined;
   const day = (ms: number) => showToday(null, new Date(now + ms));
   const { waits } = db.prepare(
     `SELECT EXISTS (SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
@@ -72,14 +75,14 @@ function own(userId: number, s: Seen, alerts: number, now: number): { holds: Hol
          OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id WHERE g.giver_id = ? AND l.status IN ('open','agreed') AND s.ends_on >= ?)
          OR EXISTS (SELECT 1 FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.user_id = ? AND s.starts_on <= ? AND s.ends_on >= ?) AS waits`,
   ).get(userId, day(-DAY_MS), userId, new Date(now - TALK_DAYS * DAY_MS).toISOString(), userId, new Date(now - TALK_DAYS * DAY_MS).toISOString(), userId, day(-DAY_MS), userId, day(0), day(0)) as { waits: number };
-  s.own = { n: s.n, at: now, db, holds, waits: waits > 0 };
+  s.own = { n: s.n, at: now, db, holds, waits: waits > 0, ...(done && { done: { id: done.id, key: `${done.id}@${done.created_at}`, text: `The trade is done. ${done.text}`, href: done.href } }) };
   return s.own;
 }
 
 export function newsOf(userId: number, now: number = Date.now()): News {
-  const s = seen(userId), alerts = unreadNotificationCount(userId), unread = unreadCount(userId), { holds, waits } = own(userId, s, alerts, now);
-  const by = unread && s.wrote && !closedTo(userId).has(s.wrote.by) ? (getDb().prepare("SELECT name FROM users WHERE id = ?").get(s.wrote.by) as { name: string } | undefined) : undefined;
-  return { v: `${boot()}.${s.n}`, alerts, unread, holds, waits, wrote: by ? { id: s.wrote!.id, who: by.name, thread: s.wrote!.thread } : null };
+  const s = seen(userId), alerts = unreadNotificationCount(userId), unread = unreadCount(userId), { holds, waits, done } = own(userId, s, alerts, now);
+  const by = unread && s.wrote && !closedTo(userId).has(s.wrote.by) ? (getDb().prepare("SELECT name, EXISTS (SELECT 1 FROM trade_messages WHERE message_id = ?) AS step FROM users WHERE id = ?").get(s.wrote.id, s.wrote.by) as { name: string; step: number } | undefined) : undefined;
+  return { v: `${boot()}.${s.n}`, alerts, unread, holds, waits, wrote: by ? { id: s.wrote!.id, who: by.name, thread: s.wrote!.thread, ...(by.step && { step: true }) } : null, ...(done && { done }) };
 }
 /** For a phone that says what it knows. Null: that is still so, and nothing was read. */
 export const newsSince = (userId: number, known: string, now?: number): News | null => (known === `${boot()}.${seen(userId).n}` ? null : newsOf(userId, now));

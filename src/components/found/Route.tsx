@@ -9,16 +9,18 @@ import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { NamesASum } from "@/components/NamesASum";
 import { Button } from "@/components/ui";
-import { alsoAsk, routeFor, type Answers, type FoundHall } from "@/lib/found/box";
+import { alsoAsk, routeFor, writePlace, type Answers, type FoundHall } from "@/lib/found/box";
 import { ALSO, CASED, ELSEWHERE, askAhead, goodToKnow, hallWord, headline, intro, moreFor, noneFor, sayAt, slip, takeOut, whyAt } from "@/lib/found/words";
 import { boxNote } from "@/lib/found/note";
 import { YOU_COULD_SAY } from "@/lib/say/common";
+import { keepRound } from "./kept";
 
 const H2 = "type-title text-2xl", LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
 export interface RouteProps { hall: FoundHall; a: Answers; draw: number; heading?: RefObject<HTMLHeadingElement | null>; onShow: () => void }
 export function Route({ hall, a, draw, heading, onShow }: RouteProps) {
   const { stops, start, full, none, more } = useMemo(() => routeFor(hall, a, draw), [hall, a, draw]);
+  useEffect(() => keepRound(hall.slug, writePlace({ answers: a, draw, show: false }), stops.length), [hall.slug, a, draw, stops.length]);
   const also = alsoAsk(hall, a, stops, draw);
   const onMap = stops.flatMap((s, i) => (s.label ? [{ number: i + 1, booth: s.label, path: s.path }] : [])), base = `/shows/${hall.slug}`;
   return (

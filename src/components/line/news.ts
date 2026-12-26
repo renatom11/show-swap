@@ -35,8 +35,11 @@ export function hearNews(news: News | null | undefined): void {
   at = Date.now();
   if (!news || older(news.v, now.v)) return;
   const had = new Map(now.holds.map((h) => [h.key, h])), came = news.holds.filter((h) => !had.has(h.key)), wrote = news.wrote && news.wrote.id > (now.wrote?.id ?? 0) ? news.wrote : null;
+  const done = news.done && news.done.key !== now.done?.key && !location.pathname.startsWith(news.done.href.split("#")[0]) ? news.done : undefined;
+  // What became of a trade is said in full, and not once more as "wrote to you".
+  const told = wrote?.step && [...came, ...(done ? [done] : [])].some((h) => h.href.split("#")[0] === `/inbox/${wrote.thread}`);
   set({ ...news, wrote: news.wrote ?? now.wrote, who: now.who, holds: news.holds.map((h) => had.get(h.key) ?? { ...h, came: location.pathname }) });
-  const say = [...came.map((h) => h.text).reverse(), wrote && location.pathname !== `/inbox/${wrote.thread}` ? `${wrote.who} wrote to you.` : ""].filter(Boolean).join(" ");
+  const say = [done?.text, ...came.map((h) => h.text).reverse(), wrote && !told && location.pathname !== `/inbox/${wrote.thread}` ? `${wrote.who} wrote to you.` : ""].filter(Boolean).join(" ");
   aloudNews(say);
 }
 /** The address of a question, with what this phone knows already. */

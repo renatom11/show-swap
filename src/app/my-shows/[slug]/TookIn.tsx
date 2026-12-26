@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
+import { aloud } from "@/components/aloud";
 import { Button } from "@/components/ui";
 import { tookInAction } from "../actions";
 
@@ -16,6 +17,7 @@ export function TookIn({ id, name, onSkip }: { id: number; name: string; onSkip:
           let r: Awaited<ReturnType<typeof tookInAction>>;
           try { r = await tookInAction(id, line); } catch { r = { ok: false, message: "Could not reach ShowSwap, so that was not saved. Try again." }; }
           setError(r.ok ? "" : r.message);
+          if (r.ok) aloud(`${r.message}.`);
         });
       }}
     >

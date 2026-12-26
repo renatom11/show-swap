@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useAloud } from "@/components/aloud";
 import { Button, Input, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { addTradeCard, sendTrade, type AddedCard, type TradeActionState } from "../actions";
@@ -33,7 +33,7 @@ export interface TradeBuilderProps {
 const FEW = 6;
 /** Pick the cards on both sides, add a note, send. There is no field for money: that is settled at the table. */
 export function TradeBuilder(p: TradeBuilderProps) {
-  const [state, action] = useActionState<TradeActionState, FormData>(sendTrade, {});
+  const [state, action] = useAloud<TradeActionState, FormData>(sendTrade, {});
   const [give, setGive] = useState(p.selectedGive);
   const [get, setGet] = useState(p.selectedGet);
   const [note, setNote] = useState("");

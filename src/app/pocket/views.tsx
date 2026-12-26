@@ -295,11 +295,11 @@ export function WayView({ copy, base, query, go }: ViewProps) {
   const back = <Back href={base}>{show.name}</Back>;
   if (!map || !to) return <div className="page-narrow">{back}<EmptyState title={map ? "That booth is not on the map" : "No floor map for this show"}>Booth numbers are on every card and vendor.</EmptyState></div>;
   const index = boothIndex(map.booths.map((b) => b.label));
-  const who = copy.vendors.filter((v) => matchBooths(v.booth, index).includes(to)).map((v) => v.name).join(" and ");
+  const here = copy.vendors.filter((v) => matchBooths(v.booth, index).includes(to)), who = here.map((v) => v.name).join(" and ");
   return (
     <div className="page-narrow">
       {back}
-      <WayTo map={map} slug={show.slug} to={to} asked={asked} who={who} form={(label, value) => (
+      <WayTo map={map} slug={show.slug} to={to} asked={asked} who={who} away={here.flatMap((v) => { const away = awayInPocket(copy, v.id); return away ? [{ name: here.length > 1 ? v.name : "", away }] : []; })} form={(label, value) => (
         <form key={asked} className="mt-6 flex flex-wrap items-end gap-2 border-t border-line pt-4" onSubmit={(e) => {
           e.preventDefault();
           const at = String(new FormData(e.currentTarget).get("from") ?? "").trim();

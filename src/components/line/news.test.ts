@@ -35,6 +35,15 @@ it("does not say that somebody wrote in the very conversation that is open", () 
   N.hearNews(news(2, { unread: 1, wrote: { id: 5, who: "Vault", thread: 3 } }));
   expect(heard).toEqual([]);
 });
+it("says that a trade is done, once, and not that somebody wrote", () => {
+  N.pageNews(7, news(1));
+  const next = news(2, { unread: 1, done: { ...hold(4, "The trade is done."), href: "/inbox/3#trade-9" }, wrote: { id: 5, who: "Vault", thread: 3, step: true } });
+  N.hearNews(next); N.hearNews({ ...next, v: "b.3" });
+  expect(heard).toEqual(["The trade is done."]);
+  // Words they typed are still told.
+  N.hearNews({ ...next, v: "b.4", wrote: { id: 6, who: "Vault", thread: 3 } });
+  expect(heard[1]).toBe("Vault wrote to you.");
+});
 it("an older answer that comes late takes nothing back, and one from after a restart counts", () => {
   N.pageNews(7, news(5));
   N.hearNews(news(4, { holds: [hold(1, "old")] }));

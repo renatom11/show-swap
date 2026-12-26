@@ -5,6 +5,7 @@ import { cache } from "react";
 import { parseId } from "@/app/reservations/_lib/forms";
 import { isOpen, reservationState } from "@/app/reservations/_lib/state";
 import { LocationBadge, StatusBadge } from "@/components/badges";
+import { SayAloud } from "@/components/aloud";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
@@ -94,12 +95,16 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const tradeValues = ownValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
 
+  // "Send proposal" has led here a moment ago.
+  const sent = last?.sender_id === user.id && steps[last.id]?.event === "proposed" && momentAgo(last.created_at) ? steps[last.id].trade : null;
+
   // Before the first message: what the table says of itself, which may be the answer already.
   const table = messages.length || thread.i_am_vendor || thread.runs_show || thread.show_id === null || closed ? null : getVendor(getRegistration(thread.vendor_id, thread.show_id)?.id ?? 0);
 
   // With large text (the width holds fewer than 17rem) nothing stays put but the site's own two bars: the messages need the screen.
   return (
     <div className="@container mx-auto flex w-full max-w-3xl flex-col">
+      {sent && <SayAloud at="trade-now" text={`Your ${sent.version > 1 ? "counter-offer" : "proposal"} is sent to ${thread.other_name}. You hear it here when they answer.`} />}
       <header className="sticky top-(--top-h) z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x @max-[17rem]:static @max-[17rem]:px-3">
         <div className="flex items-center gap-3 @max-[17rem]:flex-wrap @max-[17rem]:gap-y-1">
           <Link href="/inbox" className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">Inbox</Link>
@@ -162,6 +167,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   );
 }
 
+const momentAgo = (at: string) => Date.now() - Date.parse(at) < 60_000;
 /** The line at this show and "About you", as they stand on the table's page. */
 const ownLines = ({ blurb, bio }: { blurb: string; bio: string }) => [blurb, bio === blurb ? "" : bio].map((s) => s.trim()).filter(Boolean).map((s, i, all) => (i < all.length - 1 && /[\p{L}\p{N})]$/u.test(s) ? `${s}.` : s)).join(" ");
 /** Longer than this it is folded, so that the field to write in stays in sight on a small phone. */
@@ -196,7 +202,7 @@ const STATE_LINE = "-mx-2 mt-1 flex min-h-11 flex-wrap items-center gap-x-2 gap-
 function TradeNow({ trade: t }: { trade: TradeView }) {
   const state = tradeState(t);
   return (
-    <a href={`#trade-${t.id}`} className={STATE_LINE} data-trade-now>
+    <a id="trade-now" href={`#trade-${t.id}`} className={STATE_LINE} data-trade-now>
       <Badge tone={state.tone} icon={<YesNo yes={state.yes} />}>{state.short ?? state.label}</Badge>
       <span className="underline decoration-line-strong underline-offset-4">Your trade</span>
     </a>

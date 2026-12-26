@@ -1,13 +1,15 @@
 "use client";
 // "Undo", right after cards were taken out. Outside the list of the case: with its last card out there is no list on the page any more.
 import { useState, useSyncExternalStore, useTransition } from "react";
+import { aloud } from "@/components/aloud";
 import { Notice } from "@/components/ui";
 import { cx } from "@/components/cx";
 import { unstable_rethrow } from "next/navigation";
+import { at } from "../_lib/caseSays";
 import { backIntoCaseAction, writeToLostAction } from "../actions";
 
 /** `cards`: in My cards, what can be put back. None: they are back. `lost`: whose hold "Undo" could not bring back. */
-interface Taken { showId: number; cards: number[]; text: string; lost?: { name: string; card: string; entry: number; person: number }[]; at: number }
+interface Taken { showId: number; cards: number[]; /** The card to go on from once it is read. */ near?: number; text: string; lost?: { name: string; card: string; entry: number; person: number }[]; at: number }
 const WHILE_MS = 120_000;
 let taken: Taken | null = null;
 const listeners = new Set<() => void>();
@@ -27,15 +29,19 @@ export function JustTaken({ showId, className }: { showId: number; className?: s
   const undo = () => start(async () => {
     try {
       const r = await backIntoCaseAction(showId, t.cards);
-      if (r.ok || r.lost) setTaken({ showId, cards: [], text: r.message, lost: r.lost });
-      setError(r.ok || r.lost ? "" : r.message);
-    } catch { setError("Could not reach ShowSwap, so nothing was put back. Check your connection and try again."); }
+      const done = r.ok || r.lost, lost = (r.lost ?? []).map((l) => ` The hold for ${l.name} on ${l.card} could not be brought back.`).join("");
+      if (done) setTaken({ showId, cards: [], near: t.cards[0], text: r.message, lost: r.lost });
+      setError(done ? "" : r.message);
+      aloud(done ? `${r.message}.`.replace(/\.\.$/, ".") + lost : r.message, done ? at.tick(t.cards[0]) : at.undoTaken);
+    } catch { const no = "Could not reach ShowSwap, so nothing was put back. Check your connection and try again."; setError(no); aloud(no, at.undoTaken); }
   });
   const write = (l: { entry: number; person: number }) => start(async () => {
-    try { setError((await writeToLostAction(l.entry, l.person)).message); } catch (e) { unstable_rethrow(e); setError("Could not reach ShowSwap. Check your connection and try again."); }
+    let no = "Could not reach ShowSwap. Check your connection and try again.";
+    try { no = (await writeToLostAction(l.entry, l.person)).message; } catch (e) { unstable_rethrow(e); }
+    setError(no); aloud(no);
   });
   return (
-    <Notice tone={error ? "error" : "success"} className={cx("pb-1! leading-snug shadow-case", className)}>
+    <Notice quiet tone={error ? "error" : "success"} className={cx("pb-1! leading-snug shadow-case", className)}>
       <span className="wrap-anywhere" data-just-taken>{error || t.text}</span>
       {!error && t.lost?.map((l) => (
         <span key={`${l.entry} ${l.person}`} className="block wrap-anywhere">
@@ -43,8 +49,8 @@ export function JustTaken({ showId, className }: { showId: number; className?: s
         </span>
       ))}
       <span className="flex flex-wrap items-center gap-x-6">
-        {t.cards.length > 0 && <button type="button" disabled={pending} className={`${LINK} font-bold`} onClick={undo}>{pending ? "One moment…" : "Undo"}</button>}
-        <button type="button" className={LINK} onClick={() => { setError(""); setTaken(null); }}>Dismiss</button>
+        {t.cards.length > 0 && <button id={at.undoTaken} type="button" disabled={pending} className={`${LINK} font-bold`} onClick={undo}>{pending ? "One moment…" : "Undo"}</button>}
+        <button type="button" className={LINK} onClick={() => { setError(""); setTaken(null); aloud("", at.tick(t.near ?? t.cards[0] ?? 0)); }}>Dismiss</button>
       </span>
     </Notice>
   );

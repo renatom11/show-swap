@@ -38,7 +38,7 @@ const MONEY = /[$€£%]|\b(price|prices|priced|value|values|valuable|valued|wor
 /** Words of the trade. */
 const TRADE = /\b(slabs?|slabbed|raw|graded|grading|grades?|vintage|wotc|bulk|holos?|holographic|foils?|rookies?|rc|autos?|psa|bgs|cgc|sgc|tcg|mint|nm|commons?|variants?|parallels?|inserts?|singles|wax|lots?|toploaders?|penny|one-touch|comps?|dealers?|vendors?|binders?|era|condition|sealed|non-sport)\b/i;
 
-/** Without the four sentences for when somebody names a sum: those are about money, and a tap away. */
+/** Without the six sentences for when somebody names a sum: those are about money, and a tap away. */
 const bare = (t: string) => SUM.reduce((x, line) => x.replace(line, ""), t);
 
 describe("the questions", () => {
@@ -325,6 +325,36 @@ describe("a box with several kinds in it", () => {
     expect(page(hallOf([modern]), { ...ball, year: "new" })).not.toContain("In their words");
     expect(page(hallOf([modern]), { ...ball, year: "mid" })).toContain("In their words: “2018 and up”");
   });
+  it("takes Pokémon from before 2000 to a table for old ones, whatever else was answered, and to one for newer ones only when nobody else is there", () => {
+    const vault = table(1, { "pokemon:old": 90 }, says(["pokemon:old"])), newer = table(2, { "pokemon:new": 300 }, says(["pokemon:new"])), shows = table(3, { "pokemon:new": 300 }), sport = table(4, { baseball: 90 }, says(["baseball"]));
+    for (const draw of DRAWS) for (const year of ["old", "mid"]) for (const plan of ["sell", "know", "unsure"]) for (const cases of ["yes", "no"]) for (const what of ["baseball+pokemon", "unsure"]) {
+      const a: Answers = { what, year, cases, many: "few", plan };
+      expect(ids(hallOf([vault, newer, shows, sport]), a, draw).sort(), JSON.stringify(a)).toEqual([1, 4]);
+      expect(ids(hallOf([newer, sport]), a, draw).sort(), JSON.stringify(a)).toEqual([2, 4]);
+      expect(ids(hallOf([{ ...vault, full: true }, newer, sport]), a, draw).sort()).toEqual([2, 4]);
+    }
+    expect(ids(hallOf([vault, newer, sport]), { ...grace, what: "baseball+pokemon", year: "new", many: "few" }).sort()).toEqual([1, 2, 4]);
+  });
+  it("asks nobody for newer cards about old ones while another table takes them, and first the one whose words name these years", () => {
+    const wide = (id: number, over = {}) => table(id, { football: 90 }, says(["football"], over)), line = (id: number, words: string) => ({ ...table(id, { football: 90 }, says(["football"])), line: words, narrow: narrowIn({ ...NO_BUYING, kinds: ["football"], line: words }) });
+    const modern = line(1, "2018 and up"), closet = line(2, "Football before 2000"), a: Answers = { ...grace, what: "football", year: "mid", many: "few" };
+    for (const draw of DRAWS) {
+      expect(ids(hallOf([modern, wide(3)]), a, draw)).toEqual([3]);
+      expect(ids(hallOf([modern]), a, draw)).toEqual([1]);
+      expect(ids(hallOf([closet, wide(3), wide(4), wide(5), wide(6)]), a, draw)).toContain(2);
+      const both = table(7, { football: 90, baseball: 90 }, says(["football", "baseball"])), hall = hallOf([closet, wide(3, { bulk: true }), wide(4), both, table(8, { baseball: 90 }, says(["baseball"]))]);
+      for (const many of ["few", "lots"]) {
+        const got = ids(hall, { ...a, what: "baseball+football", many }, draw);
+        expect(got).toEqual(expect.arrayContaining([2, 7, 8]));
+        expect(got).not.toContain(4);
+      }
+      // No room for it and two of everything: the second for the game is named below the round.
+      const full = hallOf([both, line(2, "Football before 2000"), table(3, { football: 90, basketball: 90 }, says(["football", "basketball"], { bulk: true })), ...["baseball", "basketball", "pokemon:old", "pokemon:old"].map((k, i) => table(20 + i, { [k]: 90 }, says([k])))]);
+      const r = routeFor(full, { ...grace, year: "mid" }, draw);
+      expect(r.stops.map((s) => s.table.id).filter((id) => id < 22).sort((x, y) => x - y)).toEqual([2, 3, 7, 20, 21]);
+      expect(r.more).toMatchObject([{ tick: "pokemon", second: true }]);
+    }
+  });
   it("reads that in the sentence, and nothing into one that is open", () => {
     const read = (kinds: string[], line: string, names: string[] = []) => narrowIn({ ...NO_BUYING, kinds, line, names }), whole = (k: string) => [k, `${k}/old`, `${k}/mid`, `${k}/new`];
     for (const line of ["Women’s basketball. Nobody else asks, so ask me.", "WNBA only", "Pistons only"]) expect(read(["basketball"], line), line).toEqual(whole("basketball"));
@@ -355,7 +385,7 @@ describe("a box with several kinds in it", () => {
 });
 
 describe("when a sum is named, and before they go", () => {
-  it("has the four sentences behind one line, directly under “At every table”", () => {
+  it("has the six sentences behind one line, directly under “At every table”", () => {
     const h = html(busy, old), fold = /<details([^>]*)data-sum[^>]*>([^]*?)<\/details>/.exec(h)!;
     expect(fold[1]).not.toMatch(/open/);
     for (const line of SUM) expect(text(fold[2])).toContain(line);

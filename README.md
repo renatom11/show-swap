@@ -157,7 +157,7 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - **The glass** is what lies under it, for the vendor alone: a card is "in the glass" or "behind the case". The plan of it is **Lay out my case**, a place in it is "Back row, 3rd from the left", a card in the photo is "marked"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
-- What an action did is said in one sentence, and the focus is never on nothing after it: `src/components/aloud.tsx`, the only place for either. A form uses `useAloud` instead of `useActionState` and its action answers with `said` (or `message`) and, where something else is next, `at` (an id); a page that shows an answer has `<SayAloud>`. Nobody who sees the page notices, except that an answer out of sight comes into view
+- What an action did is said in one sentence, and the focus is never on nothing after it: `src/components/aloud.tsx`, the only place for either. A form uses `useAloud` instead of `useActionState` and its action answers with `said` (or `message`) and, where something else is next, `at` (an id); a page that shows an answer has `<SayAloud>`. In My case every sentence and every place for the focus comes from `my-shows/_lib/caseSays.ts`. Nobody who sees the page notices, except that an answer out of sight comes into view
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
 - Filtering a show by "For sale" or "For trade" includes cards that are both (`intentsFor` in `src/lib/types.ts`, also offline)
 - A list of a show's cards has what can be seen now first, then what is on hold, then what is not at the show, then what is gone (`inOrder` in `src/lib/data/sheets.ts`, `sortLikeCase` for the phone)
@@ -1234,18 +1234,20 @@ is for, a sentence to say there, and a page to turn round to the vendor. The fir
 
 - `src/lib/found/box.ts` turns answers into what `src/lib/sell/match.ts` matches, and `words.ts` has every word. `found.test.ts` goes through
   all combinations of answers and refuses words about money and words of the trade. Add an answer there, and it is read too.
-- **Nothing is stored or sent.** `foundHall` (`src/lib/data/found.ts`) sends the same public facts to everybody: what tables say they buy and
+- **Nothing is sent, and nothing stored with us.** `foundHall` (`src/lib/data/found.ts`) sends the same public facts to everybody: what tables say they buy and
   how many cards of which kind they show. The phone does the rest, so it goes on without signal once it is open. The answers are
-  behind the `#` of the address, which browsers keep to themselves. No count is kept, and no vendor is told.
+  behind the `#` of the address, which browsers keep to themselves. No count is kept, and no vendor is told. The phone
+  keeps the last round until the end of the day (`src/components/found/kept.ts`), to offer it next to starting again.
 - **No table can be bought or favoured.** Fits are counted in steps of a quarter, and between equals a number decides that the phone drew with
   the first answer (`lotOf`). The order on the page is the walk from the entrance.
 - **Two tables for every kind** that was ticked, where the show has two: one that takes several of them comes first, and there are never more than six stops (`roundFor`). With one table for a
   kind the page says so there; when there was no room for the second, it names it below the round. One kind is three tables as before.
 - **A sentence can make a kind smaller**: "Women's basketball", "Lions only", "Football before 2000" (`src/lib/found/narrow.ts`, read on the server). Such a table is asked about a box of that kind
-  only where there are not two others, and then with its own words.
+  only where there are not two others, and then with its own words. One for other years than those of the box is asked only when nobody else takes the kind; one whose words name its years
+  ("Football before 2000", and the box is from 1980 to 1999) comes before a table for all years. With sports in the box, Pokemon from before 2000 goes to tables for old Pokemon.
 - **"Ask them before you go"** opens a message that is written already. The phone keeps it in the memory of the tab (`src/lib/found/note.ts`), past a sign-up, and only Send
   sends it. A table that takes no first messages has no such link (`to` in `foundHall`).
-- **No figure of our own.** "If somebody names a sum" (`src/lib/say/sum.ts`) has four sentences and no verdict. `src/lib/search/worth.ts` says what a number on a card's page is
+- **No figure of our own.** "If somebody names a sum" (`src/lib/say/sum.ts`) has six sentences and no verdict. `src/lib/search/worth.ts` says what a number on a card's page is
   for, shows the same card in other grades for what it is, and leads to recent sales when nobody has the card that was typed.
 - Left out: tables that say "not today", that say they buy other things, that take only hard cases when there are none, and those that are taken
   down, paused or blocked. Before the doors open it says when to come, and sends nobody in.
