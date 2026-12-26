@@ -39,7 +39,7 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, myEndedHold, myHolds, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, outOfCaseNow, walkOverview, whereLent } from "@/lib/data";
+import { askedEnough, breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, myEndedHold, myHolds, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, outOfCaseNow, walkOverview, whereLent } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase, type ShowPhase } from "@/lib/format";
@@ -159,6 +159,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const spot = gone ? null : inCasePhoto(show, entry.show_vendor_id, [entry.show_card_id]);
   const canAct = !gone && !showIsOver(show);
   const phase = showPhase(show), live = phase === "live", own = user?.id === entry.vendor_id;
+  const enough = user && canAct && !held && !own && entry.intent !== "pc" ? askedEnough(user.id, entry.show_card_id, entry.booth) : "";
   /** Shown for a collector, and that is who reads this. */
   const yours = entry.lent && user && !own ? whereLent(user.id, entry.id) : null;
   const open = live && entry.intent !== "pc" && user?.id !== entry.vendor_id;
@@ -171,6 +172,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
     : entry.location === "off_site" ? { label: "Ask for it to be brought", href: "#bring" }
     : entry.intent === "for_trade" && !entry.lent ? { label: "Offer a trade", href: "#trade" }
     : held ? { label: held.status === "confirmed" ? "See your hold" : "See your request", href: "#hold" }
+    : enough ? { label: "Go over and talk", href: "#hold" }
     : ended && canAct ? { label: "See their answer", href: "#hold" }
     : onTrail(entry) ? { label: "Go and see it", href: `/shows/${show.slug}/trail/${entry.show_card_id}` }
     : { label: entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it", href: user ? "#hold" : `/signup?next=${encodeURIComponent(`/shows/${show.slug}/cards/${entry.show_card_id}#hold`)}` };
@@ -301,7 +303,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           <div id="bring" className="empty:hidden">{!gone && !yours && <BringIt entry={entry} show={show} user={user} />}</div>
           <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
           {entry.intent === "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions several={several !== undefined} entry={entry} show={show} user={user} ended={ended} threads={threads} askedAbove={askedAbove} back={away?.about} quiet={vendor?.quiet} say={atHold} look={raw ? look : ""} />}</div>
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions several={several !== undefined} entry={entry} show={show} user={user} ended={ended} enough={enough} threads={threads} askedAbove={askedAbove} back={away?.about} quiet={vendor?.quiet} say={atHold} look={raw ? look : ""} />}</div>
           {entry.intent !== "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           <SecondEyes eyes={eyes} />
 

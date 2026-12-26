@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { HowMany } from "@/components/HowMany";
+import { piecesOf, piecesToo } from "@/lib/several";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { Instead } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
@@ -129,7 +130,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
   // Suggestions are an offer, not part of the job, until they are taken.
   const job = now.filter((r) => (way === "show" ? r.state !== "home" && !(r.group === "suggest" && r.state === "todo") : true) && !isGone(r));
   const done = job.filter((r) => decided(r, way)).length;
-  const left = job.length - done;
+  const left = job.length - done, leftPieces = piecesToo(left, piecesOf(job.filter((r) => !decided(r, way)).map((r) => ({ quantity: r.copies ?? 1 }))));
   const promises = job.filter((r) => !decided(r, way) && (way === "show" ? r.group === "must" : r.promised.length > 0)).length;
   const wentNow: readonly Gone[] = [...now.filter(isGone).map((r) => ({ show_card_id: r.show_card_id ?? 0, name: r.name, status: r.status as Gone["status"] })), ...gone], goneNow = wentNow.length;
   const movable = now.filter((r) => sectionOf(r, way) !== place(r) && decided(r, way)).length;
@@ -260,8 +261,8 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
             <span className={cx("block text-sm", promises && way === "show" ? "font-bold text-danger-text" : "text-muted")}>
               {way === "show"
                 ? promises ? `${plural(promises, "promise")} still not in the box`
-                  : left ? `${plural(left, "card")} to decide` : job.length ? "Everything is decided. Safe travels." : "Everything is staying home."
-                : <>{left ? `${left} still on the table` : "Nothing left on the table"}{goneNow > 0 && <>{left ? ", " : ". "}{searching ? `${goneNow} sold or traded` : <a href="#pack-went" className="underline decoration-2 underline-offset-4">{goneNow} sold or traded</a>}</>}</>}
+                  : left ? `${plural(left, "card")}${leftPieces} to decide` : job.length ? "Everything is decided. Safe travels." : "Everything is staying home."
+                : <>{left ? `${leftPieces ? plural(left, "card") + leftPieces : left} still on the table` : "Nothing left on the table"}{goneNow > 0 && <>{left ? ", " : ". "}{searching ? `${goneNow} sold or traded` : <a href="#pack-went" className="underline decoration-2 underline-offset-4">{goneNow} sold or traded</a>}</>}</>}
             </span>
             {few.length > 0 && <a href="#still-out" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{plural(few.length, "slab")} still out</a>}
           </p>

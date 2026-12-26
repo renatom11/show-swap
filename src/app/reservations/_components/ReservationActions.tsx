@@ -7,7 +7,7 @@ import { Button, Notice, SubmitButton, type ButtonVariant } from "@/components/u
 import { openReservationThread, updateReservation, type ActionState } from "../actions";
 
 export interface ReservationOp {
-  op: "confirm" | "decline" | "cancel" | "sold" | "traded" | "other" | "available" | "not_me" | "was_me";
+  op: "confirm" | "decline" | "cancel" | "sold" | "traded" | "other" | "available" | "not_me" | "was_me" | "undo";
   label: string;
   variant?: ButtonVariant;
 }
@@ -48,7 +48,8 @@ export function ReservationActions({ reservationId, ops, legend, offer, kept = 1
   return (
     <form action={action} className="min-w-0">
       <input type="hidden" name="reservationId" value={reservationId} />
-      <fieldset className="min-w-0">
+      {/* The second tap of a double tap on “Hold it for them” is no “Sold”. */}
+      <fieldset className="min-w-0" onClick={(e) => { if (e.detail > 1) e.preventDefault(); }}>
         {legend && <legend className="mb-2 text-sm font-bold">{legend}</legend>}
         <div className="flex flex-wrap gap-2">
           {offer && <input type="hidden" name="copies" value={offer.copies} />}

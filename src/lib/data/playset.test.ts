@@ -161,6 +161,70 @@ describe("one card stays one card", () => {
   });
 });
 
+describe("bought fewer than are kept", () => {
+  const walkedOff = (tap: string, n: number, wantId: number | null = null) => D.buyIt(judy.id, line, { tap, n, wantId });
+  it("the rest stays on hold for them, what they bought is not held any more, and Undo makes it four again", () => {
+    const r = ask(judy, 4); keep(r, 4);
+    walkedOff(TAP, 1);
+    expect([row(r), D.heldForMe(judy.id, show.id)[line], left()]).toEqual([["confirmed", 3, 3], 3, 6]);
+    expect(stockOf(ask(max, 3))).toMatchObject({ free: 3 });
+    D.unbuyIt(judy.id, TAP);
+    expect(row(r)).toEqual(["confirmed", 4, 4]);
+  });
+  it("the rest bought as well: then it has ended, and both come back in either order", () => {
+    for (const taps of [[TAP, TAP2], [TAP2, TAP]]) {
+      const r = ask(judy, 4); keep(r, 4);
+      walkedOff(TAP, 1); walkedOff(TAP2, 3);
+      expect(row(r)[0]).toBe("cancelled");
+      for (const t of taps) D.unbuyIt(judy.id, t);
+      expect(row(r)).toEqual(["confirmed", 4, 4]);
+      D.cancelReservation(judy.id, r);
+    }
+  });
+  it("two of four were kept, or nobody has answered: they are still asking for what is missing", () => {
+    const r = ask(judy, 4); keep(r, 2);
+    walkedOff(TAP, 1);
+    expect(row(r)).toEqual(["confirmed", 3, 1]);
+    D.unbuyIt(judy.id, TAP);
+    expect(row(r)).toEqual(["confirmed", 4, 2]);
+    const q = ask(max, 4);
+    D.buyIt(max.id, line, { tap: TAP2, n: 3 });
+    expect(row(q)).toEqual(["pending", 1, 1]);
+  });
+  it("all six were kept: one is free for others, and Undo takes it only while it is free", () => {
+    const r = ask(judy, 6); keep(r, 6);
+    expect(D.getCaseEntry(line)!.status).toBe("reserved");
+    walkedOff(TAP, 1);
+    expect(D.getCaseEntry(line)!.status).toBe("available");
+    keep(ask(max, 1), 1);
+    D.unbuyIt(judy.id, TAP);
+    expect([row(r)[2], D.getCaseEntry(line)!.status]).toEqual([5, "reserved"]);
+  });
+  it("the want counts every copy once when the vendor marks the rest sold", () => {
+    const want = D.createWant(judy.id, { query: "lightning bolt", copies: 6 });
+    const r = ask(judy, 4); keep(r, 4);
+    walkedOff(TAP, 1, want.id);
+    expect(need()).toEqual([5]);
+    D.completeReservation(vendor.id, r, "sold");
+    // The vendor counts what was still on hold: three, and one of those is the one they wrote down.
+    expect([left(), need()]).toEqual([3, [3]]);
+  });
+});
+
+describe("Sold on several rows at once", () => {
+  it("says how many pieces went: what each hold was for, and one of a card without", () => {
+    const r = ask(judy, 4); keep(r, 4);
+    const went = { pieces: 0, several: false };
+    expect(D.bulkUpdateCase(vendor.id, [line, slabLine], { status: "sold", to: "holder" }, went)).toBe(2);
+    expect([went, left()]).toEqual([{ pieces: 5, several: true }, 2]);
+  });
+  it("single cards are counted as before", () => {
+    const went = { pieces: 0, several: false };
+    D.bulkUpdateCase(vendor.id, [slabLine], { status: "sold" }, went);
+    expect(went).toEqual({ pieces: 1, several: false });
+  });
+});
+
 describe("I bought it, and My cards", () => {
   const buy = (tap = TAP, on = line, n = 1) => D.buyIt(judy.id, on, { tap, n });
   it("adds nothing by itself; one tap adds it with its number, and it can be traded", () => {

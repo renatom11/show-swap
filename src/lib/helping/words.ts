@@ -10,6 +10,8 @@
 const HELPER_MAY = {
   look: "Find a card in the case, and where it lies. Read that a customer has a question about a card, not who asks or what",
   hold: "Say yes or no when somebody asks to hold a card",
+  aside: "Put a card aside for somebody at the table, and read for whom one is, until the doors close",
+  free: "Let one of those go",
   sold: "Mark a card sold",
   traded: "Mark a card traded",
   back: "Undo that, as long as nobody has touched the card since",
@@ -46,6 +48,8 @@ export const EMPTY_FOR = [5, 15, 30] as const;
 /** A question that did not get through for this long is not asked any more: whoever wanted to know has walked on. */
 export const ASK_FOR_MS = 10 * 60_000;
 
+/** Of a tap: "close red cap". No longer than a word for whom and when they are back. */
+export const MAX_SAY = 50;
 /** What a phone sends. `help`: the number of this helper at this table. `ref`: a card of the case, a hold, or 0. `say`: "yes", "no", a question, minutes. */
 export interface HelpTap { help: number; act: HelpAct; ref: number; say: string; /** They were told that a hold ends with it. */ sure: boolean; /** Names the tap, so that sending it twice is the same as once. */ tap: string }
 

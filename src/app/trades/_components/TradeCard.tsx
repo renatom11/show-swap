@@ -9,7 +9,7 @@ import { AddDealCard } from "@/components/passport/AddDealCard";
 import { Cert } from "@/components/Cert";
 import { Disagree } from "@/components/Disagree";
 import { MissingNote } from "@/components/missing/MissingNote";
-import { getShow, handedOverIds, noticesForCards, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
+import { getShow, handedOverIds, noticesForCards, saidEnough, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { NOT_SWAPPED, YES_SWAPPED, askThem, tradeState, waitsForYes } from "../_lib/state";
 import { TradeActions, type TradeOp } from "./TradeActions";
@@ -38,12 +38,13 @@ function opsFor(t: TradeView): TradeOp[] {
   // The vendor said no to "We swapped the cards". Either can put it right.
   if (t.split && t.says !== "no") {
     if (t.i_am_vendor) return t.status === "accepted" ? [{ op: "complete", label: YES_SWAPPED }, stop] : [];
-    return [{ op: "unsay", label: "We did not swap" }, ...(t.status === "accepted" ? [{ op: "swapped", label: "We swapped the cards", variant: "ghost" } as const, stop] : [])];
+    return [{ op: "unsay", label: "We did not swap" }, ...(t.status !== "accepted" ? [] : saidEnough(t.id) ? [stop] : [{ op: "swapped", label: "We swapped the cards", variant: "ghost" } as const, stop])];
   }
   if (t.status === "accepted") {
     if (t.says === "yes") return t.i_am_vendor ? [{ op: "complete", label: YES_SWAPPED, variant: "primary" }, { op: "not_yet", label: NOT_SWAPPED, variant: "ghost" }] : [{ op: "unsay", label: "Take that back" }];
     return [
-      t.i_am_vendor ? { op: "complete", label: "Trade done", variant: "primary" } : { op: "swapped", label: "We swapped the cards" },
+      // After the vendor's second no nobody is asked again.
+      ...(t.i_am_vendor ? [{ op: "complete", label: "Trade done", variant: "primary" } as const] : saidEnough(t.id) ? [] : [{ op: "swapped", label: "We swapped the cards" } as const]),
       stop,
     ];
   }

@@ -13,7 +13,7 @@ const KEEP_MS = 12 * 3_600_000;
  * the table.
  */
 export function tapKey({ help, act, ref, say }: Pick<HelpTap, "help" | "act" | "ref" | "say">): string {
-  const about = (act === "sold" || act === "traded") && say ? `gone-${say.split(" ")[0]}` : act === "sold" || act === "traded" || act === "back" ? "gone" : act === "floor" || act === "behind" ? "place" : act === "away" || act === "here" ? "table" : act === "ask" ? `ask-${say}` : act;
+  const about = (act === "sold" || act === "traded") && say ? `gone-${say.split(" ")[0]}` : act === "sold" || act === "traded" || act === "back" ? "gone" : act === "floor" || act === "behind" ? "place" : act === "away" || act === "here" ? "table" : act === "ask" ? `ask-${say}` : act === "free" ? "aside" : act;
   return `${help}:${about}:${ref}`;
 }
 export function sortOut(kept: readonly Kept[], now: number): { send: Kept[]; stale: Kept[] } {

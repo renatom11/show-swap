@@ -9,6 +9,7 @@ import {
   updateRegistration, whereLent, getPassport, giveBack, setNamedInPassports,
 } from "@/lib/data";
 import * as data from "@/lib/data";
+import { letAsideGo, sayAside } from "./aside";
 import { sweepPastShows } from "./after-show";
 import { boxCards } from "./boxes";
 import { waitWords, lentStory, ownerWords, vendorWords } from "@/lib/lent/words";
@@ -637,4 +638,14 @@ it("tells the phones when there is something new, and only the two", () => {
   openLent(vendor.id, show.id, offer().code);
   const c = all();
   expect([c[0] !== b[0], c[1] !== b[1], c[2]]).toEqual([true, true, ""]);
+});
+
+it("put aside for somebody at the table: the owner says that they have it back, and it leaves when it is let go", () => {
+  const sc = lend();
+  setStatus(vendor.id, sc, "reserved");
+  sayAside(vendor.id, sc, { word: "red cap", back: "" });
+  returnLent(owner.id, loan().id, true);
+  expect(getCaseEntry(sc)).toMatchObject({ status: "reserved" });
+  letAsideGo(vendor.id, sc);
+  expect(getCaseEntry(sc)).toBeNull();
 });

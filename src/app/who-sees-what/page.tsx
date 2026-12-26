@@ -29,7 +29,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   </> },
   { id: "wants", what: "Your want list", who: <>
     <p><b>Nobody can open it.</b> Vendors and organizers see numbers, never names: a vendor may read “17 people are looking for cards you own”. Fewer than {MIN_ASKERS} people are not mentioned. A note you write beside a want or a set is seen by you alone.</p>
-    <p>So is what you bought. No vendor, organizer or friend sees that you tapped “I bought it”, and what you paid is only on your phone. It stays there, out of sight, when you sign out, until somebody else signs in on it. If you had asked for a hold on that card, it ends, and the vendor reads that you no longer need it held, not why.</p>
+    <p>So is what you bought. No vendor, organizer or friend sees that you tapped “I bought it”, and what you paid is only on your phone. It stays there, out of sight, when you sign out, until somebody else signs in on it. If you had asked for a hold on that card, it ends, and the vendor reads that you are not coming for it any more, not why. If it was for several and you bought some of them, it goes on for the rest.</p>
     <p>If you show a vendor your code at the table, look through binders with somebody, join trade night or share wants with friends, that person sees the cards that match, or the ones you ticked. With a table at a show, visitors who own a card you look for are told so. You can switch that off in My case, under Across the table.</p>
   </> },
   { id: "cards", what: "Your cards", who: <>
@@ -43,6 +43,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
     <p>A vendor who steps away sees how many people are on their way, by name only if they agreed a time. The map shows which aisles are full, from {MIN_CROWD} people on and without a number. The organizer sees which rows walks went to. Friends you hunt together with see your next stop, and where and when you agreed to meet.</p>
   </> },
   { id: "hold", what: "A hold, and when you will come", who: <>
+    <p><b>A card put aside for somebody at the table:</b> the vendor and whoever helps there can write a word for whom, like “red cap”, and when they are back. Only the vendor and today’s helpers read it. You read that the vendor is holding the card for someone, as always. The word is deleted when the card is sold or let go, and at the latest when the show closes that day.</p>
     <p><b>The vendor sees your name, your message, your time and how many you ask for.</b> So does somebody who helps at that table for the day. If you ask a vendor to bring a card, they see your name and the day you come.</p>
     <p>Everybody else sees “On hold”, and not for whom. How many the vendor keeps for you is read by you alone; how many there are in all is not said, whatever number you ask for. If the card goes to somebody else, you hear that it is gone, and not who has it. If a vendor says that you came for a card and it was not you, say so under Holds: it then counts for nobody, and the vendor reads that you said so. If you take a number in a line, the table sees the number, and the card if you say which. Everybody else sees how many wait there. Nobody sees your name.</p>
   </> },

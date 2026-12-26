@@ -18,7 +18,7 @@ export function withTicks(mine: PocketMine, map: FloorMap | null, ticks: readonl
   };
   for (const t of news) {
     if (isBuy(t.say)) {
-      holds = holds?.filter((h) => h.show_card_id !== t.stop);
+      holds = holds?.flatMap((h) => (h.show_card_id !== t.stop ? [h] : (h.copies ?? 1) > (t.n ?? 1) ? [{ ...h, copies: h.copies! - (t.n ?? 1), asks: Math.max(h.copies!, h.asks ?? 1) - (t.n ?? 1) }] : []));
       const want = wants?.find((w) => w.id === t.want), n = t.n ?? 1, ends = want && (want.copies ?? 1) <= n;
       if (want) wants = ends ? wants!.filter((w) => w !== want) : wants!.map((w) => (w === want ? { ...w, copies: w.copies! - n } : w));
       const lefts = (s: MineStop) => s.items.filter((i) => i.show_card_id !== t.stop && !(ends && i.just && i.wants?.every((id) => !wants!.some((w) => w.id === id))));

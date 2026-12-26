@@ -1,7 +1,7 @@
 // "I bought it", from the one who bought: a visitor with a want list, at a table or on the way home. It ends that want on the list, on the
 // walk and in the alerts, or takes one off when they need several. What they paid is on their phone only (src/lib/told/told.ts): nothing here
 // has a place for an amount. And it is nobody else's business: the vendor's card is not marked sold by it, and no vendor, organizer or friend
-// reads any of this. Their own hold on that copy ends with it, and its vendor reads only that they no longer need it held. A want that was bought stays as it is with paused = 2, so that "Undo" brings it back: everything that looks for a want
+// reads any of this. Their own hold on that copy ends with it, and its vendor reads only that they are not coming for it any more, as after "I can’t come". A want that was bought stays as it is with paused = 2, so that "Undo" brings it back: everything that looks for a want
 // looks for paused = 0. The number comes off the sets they build like one ticked by hand (./sets), so friends who hunt along are not sent for it
 // either. One bought for a want with a note ("For Tom") is not for their own set.
 // Nothing goes into My cards by itself. "Add Lightning Bolt to my cards" puts it there (addBought), without a cert number and without a passport: only
@@ -115,7 +115,7 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
   const facts: Facts = { name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number, year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, ...(off !== 1 && took && { off }), ...(sale && { sale }) };
   const when = new Date(at).toISOString();
   const walk = boughtOnWalk(userId, e, () => tx(() => {
-    const hold = endBoughtHold(userId, showCardId, when);
+    const hold = endBoughtHold(userId, showCardId, when, n);
     db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at, hold, ticked, copies, card_id, facts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", when, hold, want?.note ? "" : tickOwned(userId, e.id).map((t) => t.join(" ")).join(","),
         n, soldTo(userId, showCardId, when)?.card_id ?? null, JSON.stringify(facts));

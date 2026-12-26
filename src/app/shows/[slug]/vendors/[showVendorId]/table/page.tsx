@@ -9,7 +9,7 @@ import { TableWatch } from "@/components/table/TableWatch";
 import { BoothTag } from "@/components/BoothTag";
 import { Button, EmptyState } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_TOGETHER, TABLE_MINUTES, getOverlap, getVendorCase, myTable, roomToAsk, tableVersion } from "@/lib/data";
+import { askedEnough, MAX_TOGETHER, TABLE_MINUTES, getOverlap, getVendorCase, myTable, roomToAsk, tableVersion } from "@/lib/data";
 
 type Props = { params: Promise<{ slug: string; showVendorId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -63,8 +63,10 @@ export default async function TablePage({ params, searchParams }: Props) {
       </div>
     );
   }
+  // One they may not ask for again (askedEnough) is not offered for a hold.
+  const here = o.here.map((c) => (c.hold && askedEnough(user.id, c.show_card_id!, o.vendor.booth) ? { ...c, hold: false } : c));
   // What they have asked for already comes last: it is there to be seen, not to be picked.
-  const cards = [...o.here, ...o.bag], free = [...o.here.filter((c) => c.hold), ...o.here.filter((c) => c.reason === "asked")];
+  const cards = [...here, ...o.bag], free = [...here.filter((c) => c.hold), ...here.filter((c) => c.reason === "asked")];
   const shown = table && new Set([...table.case_cards.map((c) => `booth:${c.show_card_id}`), ...table.bag_cards.map((c) => `bag:${c.card_id}`)]);
   const room = roomToAsk(user.id, { show_id: found.show.id, reg: id, vendor: name, booth: o.vendor.booth });
   return (
@@ -87,7 +89,7 @@ export default async function TablePage({ params, searchParams }: Props) {
           </p>
           <PickList
             showVendorId={id} vendorName={name} most={MAX_TOGETHER} room={room} on={shown ? [...shown] : undefined}
-            sides={[{ title: "Your cards", cards: o.bag }, { title: "Cards in their case", cards: o.here }]}
+            sides={[{ title: "Your cards", cards: o.bag }, { title: "Cards in their case", cards: here }]}
           />
           {o.phase === "live" && <p className="mt-4">Is it another collector with a binder? <Link href={`/shows/${slug}/binders`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Open Two binders</Link></p>}
         </>

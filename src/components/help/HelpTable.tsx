@@ -11,11 +11,13 @@ import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { Instead, KindUnsaid } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
 import { useInLine } from "@/components/line/TableLine";
+import { AsideFields } from "@/components/AsideFields";
 import { HowMany } from "@/components/HowMany";
 import { Button } from "@/components/ui/Button";
 import type { TableLine } from "@/lib/line/words";
 import { isNotToday } from "@/lib/away";
 import type { HelpAsked, HelpCard, HelpDesk } from "@/lib/data";
+import { asideLine, asideName } from "@/lib/aside-words";
 import { cardSearchText } from "@/lib/db/text";
 import { ASKS, didWords, low, replyWords, type HelpAct, type HelpAsk } from "@/lib/helping/words";
 import { unpackRows, type PackedRows } from "@/lib/rows";
@@ -142,7 +144,7 @@ export function HelpTable({ who, base, desk, cards: packed, line }: { who: numbe
       {looking && found.length > 0 && (
         <ul className={`${LIST} mt-3`}>
           {found.slice(0, MAX_FOUND).map((c) => {
-            const gone = waits("sold", c.id), place = waits("floor", c.id);
+            const gone = waits("sold", c.id), place = waits("floor", c.id), put = waits("aside", c.id);
             // Of several copies each sale on its way is one fewer. The last one is a single card.
             const sent = unsent.filter((k) => k.ref === c.id && k.say && (k.act === "sold" || k.act === "traded")), left = c.quantity - [...new Map([...sent.map((k): [string, number] => [tapKey(k), tookIn(k.say)]), ...sales.filter((s) => s.on === packed && s.ref === c.id && !trouble[s.key]).map((s): [string, number] => [s.key, s.n])]).values()].reduce((n, x) => n + x, 0);
             const now: HelpCard = {
@@ -151,7 +153,7 @@ export function HelpTable({ who, base, desk, cards: packed, line }: { who: numbe
             return (
               <Row
                 key={c.id} card={now} vendor={vendor} base={base} open={found.length < 3 || open === c.id} toggle={() => setOpen(open === c.id ? 0 : c.id)} tap={tap}
-                several={c.quantity > 1} going={gone || place || sent.length ? going : null} mine={!gone && desk.sales.includes(c.id)}
+                several={c.quantity > 1} backs={desk.backs} going={gone || place || put || sent.length ? going : null} mine={!gone && desk.sales.includes(c.id)}
                 asking={questions.filter((q) => waits("ask", c.id, q))} asked={desk.asked.filter((a) => a.card === c.id)} lost={lost}
               />
             );
@@ -221,14 +223,15 @@ function Asked({ a, vendor, drop }: { a: HelpAsked; vendor: string; drop: () => 
 interface RowProps {
   card: HelpCard; /** There were several copies when this page was read, and a tap says how many it saw. */ several: boolean; vendor: string; base: string; open: boolean; toggle: () => void; tap: (act: HelpAct, ref?: number, say?: string, sure?: boolean) => void;
   /** Something about it is on its way. */
-  going: React.ReactNode; mine: boolean; asking: HelpAsk[]; asked: HelpAsked[]; lost: boolean;
+  /** When somebody can be back for it (backTimes). */
+  backs: string[]; going: React.ReactNode; mine: boolean; asking: HelpAsk[]; asked: HelpAsked[]; lost: boolean;
 }
-function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, asking, asked, lost }: RowProps) {
-  const [step, setStep] = useState<"" | "ask" | "sold" | "traded">(""), [many, setMany] = useState(0);
-  const gone = c.status === "sold" || c.status === "traded", aside = c.status === "reserved" && !c.held;
-  const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? (several && c.status !== "reserved" ? `${c.kept ?? c.holds ?? 1} on hold${c.holds ? "" : ` for ${c.held}`}` : `On hold for ${c.holds ? `${c.holds} people` : c.held}`) : c.aside ? "" : aside ? `${vendor} has put it aside` : "", put = c.aside && !gone ? `${vendor} has put ${c.status === "reserved" && !c.held ? "every copy" : c.aside === 1 ? "one" : c.aside} aside` : "";
+function Row({ card: c, several, backs, vendor, base, open, toggle, tap, going, mine, asking, asked, lost }: RowProps) {
+  const [step, setStep] = useState<"" | "ask" | "sold" | "traded" | "aside">(""), [many, setMany] = useState(0);
+  const gone = c.status === "sold" || c.status === "traded", notes = gone ? [] : c.aside_for ?? [], aside = c.status === "reserved" && !c.held && !notes.length, unsaid = (c.aside ?? 0) - notes.length;
+  const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? (several && c.status !== "reserved" ? `${c.kept ?? c.holds ?? 1} on hold${c.holds ? "" : ` for ${c.held}`}` : `On hold for ${c.holds ? `${c.holds} people` : c.held}`) : c.aside || notes.length ? "" : aside ? `${vendor} has put it aside` : "", put = unsaid > 0 && !gone ? `${vendor} has put ${c.status === "reserved" && !c.held && !notes.length ? "every copy" : unsaid === 1 ? "one" : unsaid} ${notes.length ? "more " : ""}aside` : "";
   const lies = gone ? "" : liesOf(c);
-  const mark = (act: "sold" | "traded") => { if (c.held || c.aside || (c.asked && !several)) setStep(act); else tap(act, c.id, several ? `${c.quantity}` : ""); };
+  const mark = (act: "sold" | "traded") => { if (c.held || c.aside || notes.length || (c.asked && !several)) setStep(act); else tap(act, c.id, several ? `${c.quantity}` : ""); };
   const sellOne = (to: "sold" | "traded", held = "") => { tap(to, c.id, `${c.quantity}${held}`); setStep(""); };
   const took = (to: "sold" | "traded", say: string) => { tap(to, c.id, say, true); setStep(""); };
   return (
@@ -240,6 +243,7 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
           <span className="block text-sm text-muted">{factsOf(c)}</span>
           {lies && <span className="block font-semibold">{lies}</span>}
           {state && <span className="block font-bold">{state}</span>}
+          {notes.map((n) => <span key={n.id} className="block font-bold" data-aside>{asideLine(n)}</span>)}
           {put && <span className="block font-bold">{put}</span>}
         </span>
       </button>
@@ -258,10 +262,11 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
             </>
           ) : (step === "sold" || step === "traded") && several ? (
             <>
-              <p className="mb-2 text-lg leading-snug">{c.held ? (c.kept ? "Who took them?" : "Who took this one?") : `${put}. Is this another one?`}</p>
+              <p className="mb-2 text-lg leading-snug">{c.held || notes.length ? (c.kept ? "Who took them?" : "Who took this one?") : `${put}. Is this another one?`}</p>
               <div className="flex flex-wrap gap-2">
                 {c.held && !c.holds && <Button className="wrap-anywhere" onClick={() => (c.kept ? setMany(c.kept) : sellOne(step, " held"))}>{c.held}</Button>}
-                {c.status !== "reserved" && <Button variant="secondary" onClick={() => sellOne(step, c.held ? " other" : "")}>{!c.held ? "Yes, another one" : c.holds ? "Nobody with a hold" : "Somebody else"}</Button>}
+                {notes.map((n) => <Button key={n.id} className="wrap-anywhere" onClick={() => sellOne(step, ` aside${n.id}`)}>{asideName(n)}</Button>)}
+                {c.status !== "reserved" && <Button variant="secondary" onClick={() => sellOne(step, c.held ? " other" : "")}>{!c.held && notes.length ? "Somebody else" : !c.held ? "Yes, another one" : c.holds ? "Nobody with a hold" : "Somebody else"}</Button>}
                 <Button variant="secondary" onClick={() => setStep("")}>Go back</Button>
               </div>
               {c.holds && <p className="mt-2">If it was one of the {c.holds} with a hold, ask {vendor} to mark it.</p>}
@@ -269,14 +274,23 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
             </>
           ) : step === "sold" || step === "traded" ? (
             <>
-              <p className="mb-2 text-lg leading-snug">{c.held ? `It is on hold for ${c.held}. Who took it?` : `${c.asked === 1 ? "Somebody has" : `${c.asked} people have`} asked to hold it, and will hear no. Is it gone?`}</p>
+              <p className="mb-2 text-lg leading-snug">{c.held ? `It is on hold for ${c.held}. Who took it?` : notes.length ? "Who took it?" : `${c.asked === 1 ? "Somebody has" : `${c.asked} people have`} asked to hold it, and will hear no. Is it gone?`}</p>
               <div className="flex flex-wrap gap-2">
-                <Button className="wrap-anywhere" onClick={() => took(step, "")}>{c.held || `Yes, mark it ${step}`}</Button>
-                {c.held && <Button variant="secondary" onClick={() => took(step, "other")}>Somebody else</Button>}
-                <Button variant="secondary" onClick={() => setStep("")}>{c.held ? "Leave it" : "No, go back"}</Button>
+                <Button className="wrap-anywhere" onClick={() => took(step, notes.length ? "aside" : "")}>{c.held || (notes[0] && asideName(notes[0])) || `Yes, mark it ${step}`}</Button>
+                {(c.held || notes.length > 0) && <Button variant="secondary" onClick={() => took(step, "other")}>Somebody else</Button>}
+                <Button variant="secondary" onClick={() => setStep("")}>{c.held || notes.length ? "Leave it" : "No, go back"}</Button>
               </div>
               {c.held && <p className="mt-2">If it was somebody else, {c.held} hears that it is gone.</p>}
+              {!c.held && notes.length > 0 && c.asked > 0 && <p className="mt-2">{c.asked === 1 ? "Somebody has" : `${c.asked} people have`} asked to hold it, and will hear no.</p>}
             </>
+          ) : step === "aside" ? (
+            <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); tap("aside", c.id, `${f.get("back") ?? ""} ${String(f.get("word") ?? "").trim()}`); setStep(""); }}>
+              <AsideFields backs={backs} />
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="submit">Put it aside</Button>
+                <Button variant="secondary" onClick={() => setStep("")}>Go back</Button>
+              </div>
+            </form>
           ) : step === "ask" ? (
             <>
               <div className="grid gap-2">{questions.map((q) => <Button key={q} variant="secondary" onClick={() => { tap("ask", c.id, q); setStep(""); }}>{ASKS[q].ask}</Button>)}</div>
@@ -287,6 +301,8 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
             <div className="flex flex-wrap gap-2">
               {!c.only && !aside && <><Button onClick={() => mark("sold")}>Sold</Button><Button variant="secondary" onClick={() => mark("traded")}>Traded</Button></>}
               <Button variant="secondary" onClick={() => setStep("ask")}>Ask {vendor}</Button>
+              {!c.only && c.status === "available" && <Button variant="secondary" onClick={() => setStep("aside")}>Put it aside</Button>}
+              {!c.only && notes.map((n) => <button key={n.id} type="button" onClick={() => tap("free", c.id, String(n.id))} className={`${PLAIN} px-1 wrap-anywhere`}>Let it go{notes.length > 1 && `: ${asideName(n)}`}</button>)}
               {!c.only && <button type="button" onClick={() => tap(c.behind ? "floor" : "behind", c.id)} className={`${PLAIN} px-1`}>{c.behind ? "Put it on the floor" : "Put it behind the case"}</button>}
             </div>
           )}

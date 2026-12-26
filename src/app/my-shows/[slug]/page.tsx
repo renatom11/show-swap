@@ -18,7 +18,7 @@ import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
-import { cameFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
+import { asidesIn, backTimes, cameFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
 import { NoNumber } from "../_components/NoNumber";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
@@ -38,6 +38,7 @@ import { ReadBetter } from "../_components/ReadBetter";
 import { Invitation } from "../_components/Invitation";
 import { JoinForm } from "../_components/JoinForm";
 import { caseCount } from "../_lib/caseCount";
+import { piecesOf } from "@/lib/several";
 import { NO_HOLDS } from "../_lib/holdWords";
 import { holdsFor } from "../_lib/holds";
 import { leaveShowAction, updateBoothAction } from "../actions";
@@ -219,7 +220,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {entries.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-40">
-            <h2 className="type-title text-xl">{caseCount({ there, gone: entries.length - there })}</h2>
+            <h2 className="type-title text-xl">{caseCount({ there, gone: entries.length - there, pieces: piecesOf(entries.filter((e) => e.status !== "sold" && e.status !== "traded")) })}</h2>
             {demand.cards > 0 && (
               <p className="text-sm leading-snug text-muted">
                 {demand.people.toLocaleString("en-US")} people are looking for {demand.cards === 1 ? "one of them" : `${demand.cards.toLocaleString("en-US")} of them`}.
@@ -249,7 +250,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet." + (phase !== "past" ? " No app? Type a few cards and say what is in your boxes." : "")}
         </EmptyState>
       ) : (
-        <CaseManager dealing={dealing} tables={tables} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />
+        <CaseManager asides={Object.fromEntries(asidesIn(reg.id, show, user.id))} backs={phase === "live" ? backTimes(show) : null} dealing={dealing} tables={tables} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />
       )}
 
       {open && !entries.length && !none && <OfferAlone slug={show.slug} who={user.id} table={reg.id} skip={skip} first={first(sp.offer).slice(0, 120)} />}

@@ -1,5 +1,7 @@
 import { isGone, noAnswer, reservationState } from "@/app/reservations/_lib/state";
+import { KeptForYou } from "@/app/reservations/_components/KeptForYou";
 import { ReservationActions } from "@/app/reservations/_components/ReservationActions";
+import { SayBooth } from "@/app/reservations/_components/SayBooth";
 import { otherHolder, ReservationCard } from "@/app/reservations/_components/ReservationCard";
 import { SayLink } from "@/components/say/Say";
 import { Ring } from "@/components/ring/Ask";
@@ -8,6 +10,7 @@ import { Button, Notice, Panel } from "@/components/ui";
 import { copiesLeft, copiesWanted, getMyOpenReservation, getReservation, getShowHours, isNewTo, listForVendor, otherWay, minuteAt, noNoteTo, type listThreads, type ReservationView, listBlocked, myOpenReports } from "@/lib/data";
 import { emptyWords, isNotToday } from "@/lib/away";
 import { cardTable } from "@/lib/booths";
+import { isNoBooth } from "@/lib/floormap";
 import { showPhase, showToday } from "@/lib/format";
 import { tapHours } from "@/lib/route/tap-hours";
 import { noNewWords } from "@/lib/strangers";
@@ -21,6 +24,8 @@ export interface CardActionsProps {
   user: User | null;
   /** The vendor said no, or it ended. */
   ended?: ReservationView | null;
+  /** They may not ask again, and why (askedEnough). */
+  enough?: string;
   /** The button for a hold is further up on the page. */
   askedAbove?: boolean;
   /** Nobody is at the table until about then. */
@@ -37,8 +42,9 @@ export interface CardActionsProps {
   several?: boolean;
 }
 
+const HOW_LONG = "They decide how long to keep it. Late, or can’t come? Tell them with one tap.";
 /** What the person looking at the card can do about it: reserve and message, or manage it when it is theirs. */
-export function CardActions({ entry, show, user, ended = null, askedAbove = false, back, threads, say, look, quiet, several = false }: CardActionsProps) {
+export function CardActions({ entry, show, user, ended = null, enough = "", askedAbove = false, back, threads, say, look, quiet, several = false }: CardActionsProps) {
   if (user?.id === entry.vendor_id) return <OwnerActions entry={entry} show={show} user={user} />;
 
   const here = `/shows/${show.slug}/cards/${entry.show_card_id}`;
@@ -102,8 +108,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
         </Notice></div>
         {waiting && live && <Ring who={user!.id} why="hold" className="mt-3" />}
         {say && <p className="mt-1"><SayLink /></p>}
-        {/* A vendor has no field for it, so nobody waits for an end that is not said. */}
-        {kept && <div className="mt-3 space-y-2"><p>They gave no end time. Late? Send a message.</p>{message}</div>}
+        {kept && <div className="mt-3"><KeptForYou hold={mine} /></div>}
         {(mine.eta || mine.note) && (
           <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
             {mine.eta && <><dt className="text-muted">Coming</dt><dd className="font-bold wrap-anywhere">{mine.eta}</dd></>}
@@ -119,8 +124,8 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
           </details>
         )}
         <div className="mt-3 space-y-3">
-          {!kept && message}
-          {!waiting && <ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel hold", variant: "ghost" }]} />}
+          {message}
+          {!waiting && !kept && <ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel hold", variant: "ghost" }]} />}
         </div>
       </Panel>
     );
@@ -141,7 +146,8 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
           </ul>
         )}
         {message}
-        {!gone && !over && entry.intent !== "pc" && (
+        {enough && <p className="mt-3 font-bold wrap-anywhere" data-enough>{enough}</p>}
+        {!gone && !over && !enough && entry.intent !== "pc" && (
           <details className="mt-3">
             <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">Ask again</summary>
             <div className="pt-2 pb-3"><ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} many={many} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /></div>
@@ -165,11 +171,12 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
     return (
       <div className="space-y-3">
         {message}
-        {user && entry.intent !== "pc" && (
+        {enough && <p className="font-bold wrap-anywhere" data-enough>{enough}</p>}
+        {user && !enough && entry.intent !== "pc" && (
           <details className="rounded-xl border border-line bg-surface px-4">
             <summary className="flex min-h-12 items-center font-bold">Ask for a hold as well</summary>
             <div className="pt-1 pb-4">
-              <p className="mb-4 text-muted">Only if you mean to come for it. {entry.vendor_name} has to say yes, and then decides how long to keep it. It is free, and you still don’t have to buy it.</p>
+              <p className="mb-4 text-muted">Only if you mean to come for it. {entry.vendor_name} has to say yes. It is free, and you still don’t have to buy it. {HOW_LONG}</p>
               <ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} many={many} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" />
             </div>
           </details>
@@ -180,12 +187,13 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
 
   // There is nothing to keep a card for that nobody can have. "Go and see it" is further up.
   if (askedAbove || entry.intent === "pc") return message;
+  if (enough) return <Panel as="section" title="Go over and talk"><p className="mb-4 font-bold wrap-anywhere" data-enough>{enough}</p>{message}</Panel>;
 
   return (
     <Panel as="section" title={entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it"}>
       <p className="mb-4 text-muted">
         {entry.status === "reserved" && "They are holding it for someone else, who may not show up. "}
-        <b className="text-ink">Free, and you don’t have to {entry.intent === "for_trade" ? "trade for it" : "buy it"}.</b> If they say yes, they decide how long to keep it.
+        <b className="text-ink">Free, and you don’t have to {entry.intent === "for_trade" ? "trade for it" : "buy it"}.</b> {HOW_LONG}
       </p>
       <div className="space-y-3">
         {user ? <ReserveForm quiet={shut !== null} noNote={noNote} live={live} hours={hours} many={many} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join(`${here}#hold`)} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
@@ -212,6 +220,7 @@ function OwnerActions({ entry, show, user }: { entry: CaseEntry; show: Show; use
           <li key={r.id}><ReservationCard person={people[i]} reservation={r} side="vendor" heldFor={otherHolder(reservations, r)} hideCard /></li>
         ))}
       </ul>
+      {reservations.some((r) => r.status === "pending" || r.status === "confirmed") && isNoBooth(entry.booth) && showPhase(show) === "live" && <SayBooth reg={entry.show_vendor_id} show={show} />}
     </section>
   );
 }

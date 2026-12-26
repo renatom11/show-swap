@@ -18,7 +18,7 @@ import { closeSaid } from "./lent-settle";
 import { backOnWant, severalWanted, takeOffWant } from "./hold-want";
 import { settleLoops } from "./loop-settle";
 import { assertLoose, lotTags } from "./lot-guard";
-import { sellSeveral } from "./playset";
+import { sellSeveral, undoSale } from "./playset";
 import { isRinger, ringAsked, ringClosing, ringHold } from "./ring";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { assertActive, assertReach, closedTo } from "./standing";
@@ -115,6 +115,17 @@ export function roomToAsk(userId: number, at: AskAt, /** Cards of this very requ
   if (cards >= MAX_WAITING_SHOW) return { left: 0, short, waiting: cards, why: `${has}, and ${cards === MAX_WAITING_SHOW ? "that" : MAX_WAITING_SHOW} is the most. ${or}` };
   return { left: MAX_WAITING_SHOW - cards, waiting: cards, short: `${cards === 1 ? "One" : cards} of your cards wait${cards === 1 ? "s" : ""} for an answer at this show, and ${MAX_WAITING_SHOW} is the most`, why: `${has}, and ${MAX_WAITING_SHOW} is the most. You can ask for ${MAX_WAITING_SHOW - cards} more` };
 }
+/**
+ * For the same card at the same show: after the vendor's second no, or after they have taken it back three times themselves, there is no asking again. "": there is.
+ * What a sale, a deal, or "I bought it" ended is neither, and a card taken out of the case ends its holds without a no (./hold-back.ts).
+ */
+export function askedEnough(userId: number, showCardId: number, booth: string): string {
+  const n = getDb().prepare(
+    `SELECT COALESCE(SUM(r.status = 'declined'), 0) AS no, COALESCE(SUM(r.status = 'cancelled' AND NOT EXISTS (SELECT 1 FROM bought b WHERE b.user_id = r.requester_id AND CAST(b.hold AS INTEGER) = r.id)), 0) AS back
+     FROM reservations r WHERE r.show_card_id = ? AND r.requester_id = ? AND r.status IN ('declined','cancelled') AND r.was = '' AND r.not_me = '' AND NOT EXISTS (${OF_A_DEAL.replaceAll("?", "r.id")})`,
+  ).get(showCardId, userId) as { no: number; back: number };
+  return n.no < 2 && n.back < 3 ? "" : `${n.no < 2 ? "You took it back three times" : "They said no twice"}. Go over to ${isNoBooth(booth) ? "their table" : `booth ${booth}`} and talk.`;
+}
 function assertRoom(userId: number, at: AskAt): void {
   const { left, why } = roomToAsk(userId, at);
   if (!left) throw new ValidationError(`Not sent. ${why}`);
@@ -162,6 +173,8 @@ export function requestReservation(userId: number, showCardId: number, note = ""
     // Nobody can have it, so there is nothing to keep. One from before the vendor took it off sale stands until somebody ends it.
     if (sc.intent === "pc") throw new ValidationError("That card is not for sale, so it can’t be held. You can still go and see it");
     if (sc.called_off) throw new ValidationError("The organizer has called this show off, so nothing can be held there");
+    const enough = askedEnough(userId, showCardId, sc.booth);
+    if (enough) throw new ValidationError(enough);
     if (!more) assertRoom(userId, sc);
   }
   const info = db
@@ -183,7 +196,7 @@ export function heldForMe(userId: number, showId: number): Record<number, number
     `SELECT r.show_card_id AS id, r.copies AS n, (SELECT l.id FROM show_cards l WHERE l.card_id = c.copy_of AND l.show_vendor_id = sc.show_vendor_id) AS line
      FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
      WHERE r.requester_id = ? AND r.copies > 1 AND r.not_me = '' AND (r.status = 'confirmed' OR (r.status = 'completed' AND r.outcome IN ('sold','traded'))) AND sv.show_id = ?
-       AND NOT EXISTS (SELECT 1 FROM bought b JOIN show_cards o ON o.id = b.show_card_id WHERE b.user_id = r.requester_id AND o.card_id IN (c.id, c.copy_of)) ORDER BY r.id`, userId, showId);
+       AND (r.status = 'confirmed' OR NOT EXISTS (SELECT 1 FROM bought b JOIN show_cards o ON o.id = b.show_card_id WHERE b.user_id = r.requester_id AND o.card_id IN (c.id, c.copy_of))) ORDER BY r.id`, userId, showId);
   return Object.fromEntries(rows.flatMap((r) => (r.line ? [[r.id, r.n], [r.line, r.n]] : [[r.id, r.n]])));
 }
 /** The number the form starts with, from their own want list. 1: one, or not on it. */
@@ -352,6 +365,23 @@ export function completeReservation(
   return done;
 }
 
+/** A hold that the vendor has just closed as sold or traded, and can open again right there. One of a deal has its own way back. */
+export const canUndoSale = (r: ReservationView, now = Date.now()): boolean =>
+  (r.status === "completed" || r.status === "declined") && r.was === "confirmed" && !r.not_me && (r.show_card_status === "sold" || r.show_card_status === "traded")
+  && now - Date.parse(r.updated_at) < 3600_000 && showPhase(r) !== "past" && !getDb().prepare(OF_A_DEAL).get(r.id, r.id, r.id);
+/** Vendor only: "Undo" beside that hold. The card is on the table again, and the hold is as it was. */
+export function undoHoldSale(userId: number, reservationId: number): ReservationView {
+  assertActive(userId);
+  return tx(() => {
+    const r = load(reservationId);
+    if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can take that back");
+    if (!canUndoSale(r)) throw new ValidationError("That can’t be undone here any more. Open the card in your case and tap “Available”");
+    assertLoose([r.show_card_id], true);
+    undoSale(r.show_card_id, "available", true, { holdsToo: true });
+    return load(reservationId);
+  });
+}
+
 /** Requester only. pending | confirmed -> cancelled. Cancelling a confirmed hold releases the card if nobody else holds it. */
 export function cancelReservation(userId: number, reservationId: number): ReservationView {
   const done = tx(() => {
@@ -373,18 +403,30 @@ export function cancelReservation(userId: number, reservationId: number): Reserv
 const OF_A_DEAL = "SELECT 1 FROM trade_cards WHERE reservation_id = ? UNION ALL SELECT 1 FROM loop_legs WHERE reservation_id = ? UNION ALL SELECT 1 FROM lot_holds WHERE reservation_id = ?";
 /**
  * "I bought it" (./bought): their own open hold on that copy has done its work, and the vendor reads that nobody needs it held any more, no
- * more than that. One they asked for after they had bought it stays, and so does one that is part of a deal. Returns what "Undo" needs, "" for none.
+ * more than that. Bought fewer than it was for: the rest stays as it was, on hold or asked for. One they asked for after they had bought it stays, and so does one that is part of a deal. Returns what "Undo" needs, "" for none.
  */
-export function endBoughtHold(userId: number, showCardId: number, at: string): string {
+export function endBoughtHold(userId: number, showCardId: number, at: string, /** How many they bought. */ n = 1): string {
   const r = getMyOpenReservation(userId, showCardId);
   if (!r || r.created_at > at || getDb().prepare(OF_A_DEAL).get(r.id, r.id, r.id)) return "";
   if (r.status === "confirmed" && lotTags([showCardId]).size) return "";
-  cancelReservation(userId, r.id);
-  return `${r.id} ${r.status}`;
+  const rest = r.copies - n;
+  if (rest < 1) { cancelReservation(userId, r.id); return `${r.id} ${r.status}`; }
+  const asks = Math.max(rest, r.asks - n);
+  getDb().prepare("UPDATE reservations SET copies = ?, asks = ?, updated_at = ? WHERE id = ?").run(rest, asks, nowIso(), r.id);
+  if (r.status === "confirmed") release(showCardId);
+  return `${r.id} ${r.status} ${n} ${r.asks - asks}`;
+}
+/** The hold went on for the rest: it is for those again too, as far as there are any left. One they ended by buying the rest as well comes back with them (holdAsBefore). */
+function moreAgain(r: ReservationView, status: string, n: number, asked: number): void {
+  if (r.not_me || (r.status !== status && r.status !== "cancelled")) return;
+  const db = getDb(), free = (db.prepare(`SELECT ${COPIES} - ${HELD_NOW} AS n FROM show_cards WHERE id = ?`).get(r.show_card_id) as { n: number }).n;
+  db.prepare("UPDATE reservations SET copies = copies + ?, asks = asks + ?, updated_at = ? WHERE id = ?").run(r.status === "confirmed" ? Math.max(0, Math.min(n, free)) : n, asked, nowIso(), r.id);
+  if (r.status === "confirmed" && n >= free) db.prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ? AND status = 'available'").run(nowIso(), r.show_card_id);
 }
 /** Not bought after all: the hold is back as it was. One that was held is only asked for again when somebody else has the card on hold by now. */
 export function holdAsBefore(userId: number, was: string): void {
-  const [id, status] = was.split(" "), r = getReservation(Number(id) || 0);
+  const [id, status, less, asked] = was.split(" "), r = getReservation(Number(id) || 0);
+  if (less) return void (r && r.requester_id === userId && moreAgain(r, status, Number(less), Number(asked)));
   if (!r || r.requester_id !== userId || r.status !== "cancelled" || r.not_me || r.show_card_status === "sold" || r.show_card_status === "traded" || showPhase(r) === "past") return;
   const closed = closedTo(userId); // themselves too, while their account is paused
   if (getMyOpenReservation(userId, r.show_card_id) || closed.has(userId) || closed.has(r.vendor_id) || lotTags([r.show_card_id]).size) return;
@@ -398,13 +440,14 @@ export function holdAsBefore(userId: number, was: string): void {
   stir(userId);
   settleLoops([r.card_id]);
 }
+type OpenHold = Pick<ReservationView, "id" | "status" | "name" | "vendor_id" | "show_id" | "show_card_id">;
 /** The open holds of theirs on these cards that they can take back alone: for "Done here", when one is still open at that table. */
-export function openHoldsOn(userId: number, showCardIds: readonly number[]): Pick<ReservationView, "id" | "status" | "name">[] {
+export function openHoldsOn(userId: number, showCardIds: readonly number[]): OpenHold[] {
   const ids = cleanIds(showCardIds);
   return ids.length ? getDb().prepare(
-    `SELECT r.id, r.status, c.name FROM json_each(?) j CROSS JOIN reservations r ON r.show_card_id = j.value JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id
+    `SELECT r.id, r.status, r.show_card_id, c.name, sv.user_id AS vendor_id, sv.show_id FROM json_each(?) j CROSS JOIN reservations r ON r.show_card_id = j.value JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
      WHERE r.requester_id = ? AND r.status IN ('pending','confirmed') AND sc.status IN ('available','reserved') AND NOT EXISTS (${OF_A_DEAL.replaceAll("?", "r.id")}) ORDER BY r.id`,
-  ).all(JSON.stringify(ids), userId) as Pick<ReservationView, "id" | "status" | "name">[] : [];
+  ).all(JSON.stringify(ids), userId) as OpenHold[] : [];
 }
 /** "Take it back", for those of these that are still open. */
 export function cancelThese(userId: number, reservationIds: readonly number[]): void {

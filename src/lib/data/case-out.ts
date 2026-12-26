@@ -2,12 +2,13 @@
 // per case. A card is known by its number while it is in My cards. One that was deleted is known by what was written on it: whoever deletes a
 // card and types it again would otherwise be first on the big board as often as they like.
 // To visitors it is the same card as well: put back, it has the number again that is in its address, on people's walks and in links they posted.
-// What was about that number in other tables goes with the entry, so it waits in out_links. Holds and questions to bring it do not: they ended, and
-// whoever asked was told so.
+// What was about that number in other tables goes with the entry, so it waits in out_links. Holds wait there too, for "Undo" alone (./hold-back.ts).
+// Questions to bring it do not: they ended, and whoever asked was told so.
 import { getDb } from "@/lib/db";
 import { normalizeText } from "@/lib/db/text";
 import type { Card, CardLocation } from "@/lib/types";
 import { MARKED_GONE } from "./handed";
+import { holdsOver, takeHolds } from "./hold-back";
 
 /** When it had been put in, where it was, on which of the vendor's tables, its number in the case, and when the card was written down: another card can get the number of one that was deleted. */
 type Was = [at: string, location?: CardLocation, table?: string, entry?: number, born?: string];
@@ -68,6 +69,7 @@ export function noteTakenOut(showCardIds: readonly number[]): void {
 export function linksBack(showCardIds: readonly number[]): void {
   const db = getDb(), ids = JSON.stringify(showCardIds);
   if (!showCardIds.length || !db.prepare("SELECT 1 FROM out_links WHERE show_card_id IN (SELECT value FROM json_each(?)) LIMIT 1").get(ids)) return;
+  holdsOver(takeHolds(showCardIds));
   for (const [what, [, back]] of Object.entries(LINKS)) db.prepare(`${back} WHERE o.what = '${what}' AND o.show_card_id IN (SELECT value FROM json_each(?))${STAYED[what] ?? ""}`).run(ids);
   db.prepare("DELETE FROM out_links WHERE show_card_id IN (SELECT value FROM json_each(?))").run(ids);
 }

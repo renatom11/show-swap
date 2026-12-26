@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
+import { piecesOf } from "@/lib/several";
 import { aboutGrading, noCards } from "@/lib/tables/none";
 import { isSoldCopy } from "./handed";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
@@ -19,7 +20,7 @@ import { linesAt, nameAt } from "./old-names";
 import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
-import { compareNocase, isThere, listedCases, listedIn, type OpenCase } from "./sheets";
+import { cardsIn, compareNocase, isThere, listedCases, listedIn, type OpenCase } from "./sheets";
 import { readFirst } from "./strangers";
 import { settleTables } from "./which-table";
 
@@ -42,10 +43,11 @@ export type VendorSummary = ShowVendor & {
 /** One of my registrations joined with its show. */
 export type MyShow = Show & { show_vendor_id: number; booth: string; blurb: string; /** 2: no cards here at all (src/lib/tables/none.ts). */ partial: number; card_count: number; case: CaseCount };
 /** What is still there, and what was sold or traded: that stays listed, copies one by one. */
-export interface CaseCount { there: number; gone: number }
+export interface CaseCount { there: number; gone: number; /** With several copies of a card among them: how many pieces that is. The vendor's business (./copies-shown.ts), so it is in nothing a visitor gets. */ pieces?: number }
 export function countCase(showVendorId: number, userId: number): CaseCount {
-  const all = listedIn(showVendorId, userId), there = all.filter(isThere).length;
-  return { there, gone: all.length - there };
+  const all = listedIn(showVendorId, userId), open = all.filter(isThere), there = open.length;
+  const cards = cardsIn(showVendorId), pieces = piecesOf(open.flatMap((c) => { const x = cards.get(c.card_id); return x ? [{ quantity: x.quantity, lent: x.owner_id !== userId }] : []; }));
+  return { there, gone: all.length - there, ...(pieces > there && { pieces }) };
 }
 
 const behind = (c: OpenCase) => (isNoBooth(c.booth) ? (c.cards.length ? 1 : 2) : 0);

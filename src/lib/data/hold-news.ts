@@ -19,7 +19,7 @@ import { cleanIds, nowIso } from "./util";
 
 type Row = Pick<Card, "name" | "grader" | "grade"> & Pick<Show, "starts_on" | "ends_on" | "timezone"> &
   { id: number; asks: number; copies: number; asked_with: number; created_at: string; person: number; status: string; entry: number; location: CardLocation; vendor: string; vendor_id: number; booth: string; show_id: number; slug: string; show: string };
-export type HoldNews = "yes" | "no" | "released" | "sold" | "traded" | "out" | "left" | "again";
+export type HoldNews = "yes" | "no" | "released" | "sold" | "traded" | "out" | "left" | "again" | "back";
 
 function rowsOf(where: "r.id" | "r.show_card_id", ids: readonly number[]): Row[] {
   return getDb().prepare(
@@ -42,15 +42,17 @@ function others(r: Row): number {
   return e ? copiesLeft(e, r.person).length : 0;
 }
 
+const OUT = "It is no longer in their case, ", ENDED = "so your hold has ended.", NOBODY = "so nobody is holding it for you.";
 function words(r: Row, how: HoldNews): { text: string; href: string } {
   const it = titled(r), got = keptOf(r), had = r.status === "confirmed", card = `/shows/${r.slug}/cards/${r.entry}`;
-  const was = had ? `${r.vendor} was holding ${it} for you at ${r.show}.` : `You asked ${r.vendor} to hold ${it} at ${r.show}.`, so = had ? "so your hold has ended." : "so nobody is holding it for you.";
+  const was = had ? `${r.vendor} was holding ${it} for you at ${r.show}.` : `You asked ${r.vendor} to hold ${it} at ${r.show}.`, so = had ? ENDED : NOBODY;
   switch (how) {
     case "yes": return { text: `${r.vendor} is holding ${got} for you: ${whereWhen(r.show, r)}.${r.location === "off_site" && showPhase(r) === "live" ? " It is not at the show now, so message them before you walk over." : ""}`, href: card };
     case "again": return { text: had ? `${r.vendor} is holding ${got} for you after all: ${whereWhen(r.show, r)}.` : `${it} is not gone after all. ${r.vendor} has your question about it again: ${whereWhen(r.show, r)}.`, href: card };
+    case "back": return { text: `${it} is back. ${r.vendor} ${had ? `is holding ${r.copies > 1 ? "them" : "it"} for you again` : "has your question about it again"}.`, href: card };
     case "no": return { text: `${r.vendor} can’t hold ${it} for you: ${whereWhen(r.show, r)}.`, href: card };
     case "released": return { text: `${was} They have let it go, ${so}`, href: card };
-    case "out": return { text: `${was} It is no longer in their case, ${so}`, href: "/reservations" };
+    case "out": return { text: `${was} ${OUT}${so}`, href: "/reservations" };
     case "left": return { text: `${was} They do not have a table there any more, ${so}`, href: "/reservations" };
     case "sold": case "traded": {
       const n = others(r);
@@ -95,6 +97,39 @@ function say(r: Row, how: HoldNews): void {
   if (had?.text === text) return;
   if (had) forgetKey(r.person, key);
   notify(r.person, { kind: "hold", text, href, dedupeKey: key });
+}
+
+// ---------------------------------------------------------------- taken out of the case, and back (./hold-back.ts)
+
+type Alert = { text: string; href: string; created_at: string; read_at: string | null };
+/** What stood in their alerts: about this hold, and about the whole request it came with. */
+export type OldNews = [own: Alert | null, together: Alert | null];
+const alertOf = (person: number, key: string) => (getDb().prepare("SELECT text, href, created_at, read_at FROM notifications WHERE user_id = ? AND dedupe_key = ?").get(person, key) as Alert | undefined) ?? null;
+export const newsOf = (person: number, r: Pick<Row, "id" | "created_at" | "asked_with" | "show_id">): OldNews => [alertOf(person, keyFor(r)), r.asked_with ? alertOf(person, keyTogether(r)) : null];
+/** The hold is there again. They have not read yet that it had ended: then nothing has happened, and their alerts are as before. False: they have. `was`: its number then. */
+export function newsAsItWas(reservationId: number, was: number, [own, together]: OldNews): boolean {
+  const [r] = rowsOf("r.id", [reservationId]);
+  if (!r) return true;
+  const key = keyFor({ ...r, id: was }), now = alertOf(r.person, key), put = (key: string, a: Alert, text = a.text) =>
+    getDb().prepare("INSERT OR REPLACE INTO notifications (user_id, kind, text, href, dedupe_key, created_at, read_at) VALUES (?, 'hold', ?, ?, ?, ?, ?)").run(r.person, text, a.href, key, a.created_at, a.read_at);
+  if (now) forgetKey(r.person, key);
+  if (!now || now.read_at !== null) return false;
+  if (own) put(keyFor(r), own);
+  if (together && r.asked_with && r.status === "confirmed") {
+    const ids = (getDb().prepare("SELECT id FROM reservations WHERE asked_with = ? AND requester_id = ? AND status = 'confirmed'").all(r.asked_with, r.person) as { id: number }[]).map((x) => x.id);
+    put(keyTogether(r), together, held(rowsOf("r.id", ids)));
+  }
+  return true;
+}
+/** The card is in the case again some time later, and nobody holds it. The old alert leads to it. */
+export function backToAsk(person: number, r: Pick<Row, "id" | "created_at">, showCardId: number): void {
+  const at = getDb().prepare("SELECT s.id, s.slug, s.starts_on, s.ends_on, s.timezone FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE sc.id = ?")
+    .get(showCardId) as (Pick<Show, "starts_on" | "ends_on" | "timezone"> & { id: number; slug: string }) | undefined;
+  if (!at || showPhase(at) === "past") return;
+  const again = "It is back in their case. Ask again.";
+  const n = getDb().prepare("UPDATE notifications SET text = replace(replace(text, ?, ?), ?, ?), href = ? WHERE user_id = ? AND dedupe_key = ? AND instr(text, ?) > 0")
+    .run(OUT + ENDED, again, OUT + NOBODY, again, `/shows/${at.slug}/cards/${showCardId}`, person, keyFor({ ...r, show_id: at.id }), OUT).changes;
+  if (n) stir(person);
 }
 
 /** It was answered. */
