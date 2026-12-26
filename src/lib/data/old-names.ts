@@ -13,12 +13,12 @@ import { PosingError } from "./errors";
 import { notify } from "./notifications";
 import { onPaper } from "./paper-list";
 import { openCases, type OpenCase } from "./sheets";
-import { todayIso } from "./util";
+import { dayAgo } from "./util";
 import { onCards } from "./vouch";
 
 type Listed = Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "organizer_id">;
 /** Shows that are not over, however they are called. Few, and kept until one changes. */
-export const showsAhead = (): readonly Listed[] => kept<Listed>("SELECT id, name, starts_on, ends_on, city, region, organizer_id FROM shows WHERE removed_at = '' AND ends_on >= ? ORDER BY id", todayIso());
+export const showsAhead = (): readonly Listed[] => kept<Listed>("SELECT id, name, starts_on, ends_on, city, region, organizer_id FROM shows WHERE removed_at = '' AND ends_on >= ? ORDER BY id", dayAgo());
 
 type Of = Pick<Show, "id" | "name" | "organizer_id"> & Partial<Pick<Show, "city" | "region">>;
 /** Whom a name poses as. `also`: this account runs a show by that name, and somebody else runs one too. */
@@ -181,7 +181,7 @@ export function titleAsk(organizerId: number, next: ShowWords, was?: ShowWords, 
   const title = now.find((t) => t.at === "name")?.text ?? "";
   if (saysOff(title)) return { at: "name", off: true };
   for (const t of now) { const whom = blamesAll(t.text); if (whom) return { at: t.at, whom }; }
-  const tables = kept<{ name: string }>("SELECT DISTINCT u.name FROM show_vendors sv JOIN users u ON u.id = sv.user_id JOIN shows s ON s.id = sv.show_id WHERE sv.removed_at = '' AND s.removed_at = '' AND s.ends_on >= ? AND sv.user_id <> ?", todayIso(), organizerId);
+  const tables = kept<{ name: string }>("SELECT DISTINCT u.name FROM show_vendors sv JOIN users u ON u.id = sv.user_id JOIN shows s ON s.id = sv.show_id WHERE sv.removed_at = '' AND s.removed_at = '' AND s.ends_on >= ? AND sv.user_id <> ?", dayAgo(), organizerId);
   const names = [...tables.map((t) => t.name).filter((n) => !isSuspect(n)), ...withTables.map((s) => s.name)];
   for (const t of now) { const whom = blamesOne(t.text, names, onCards); if (whom) return { at: t.at, whom }; }
   const says = blamesIn(title);

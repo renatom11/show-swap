@@ -28,6 +28,9 @@ import { searchNeedles, tokenize } from "@/lib/search/match";
 
 export { normalizeText, tokenize };
 
+/** Yesterday in UTC, as YYYY-MM-DD: a show that ended before it is over in every time zone. Every later one may still be on. */
+export const dayAgo = (now: number = Date.now()): string => new Date(now - 86_400_000).toISOString().slice(0, 10);
+
 /**
  * SQL for "today" where show `s` is held: the same rule as showPhase(show, at). The dates are worked out here, one per
  * time zone in use, and handed over as one JSON object.

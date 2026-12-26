@@ -105,6 +105,8 @@ describe("going in", () => {
   });
 
   it("gives a code to one vendor, once, for ten minutes", () => {
+    // Eleven minutes from now can be tomorrow.
+    getDb().prepare("UPDATE shows SET ends_on = ?").run(day(1));
     offerLent(owner.id, show.id, [card.id]);
     const { code } = offer();
     expect(() => openLent(buyer.id, show.id, code)).toThrow(/need a table/);

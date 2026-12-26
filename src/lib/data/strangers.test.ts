@@ -1,5 +1,5 @@
 // "Who can write to me first?" (./strangers): Rudy was blocked and is back as "Casey C.", an account nobody can tell from any other new one.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { conditionAsk } from "@/lib/condition-ask";
 import { onlyTime } from "@/lib/strangers";
 import { getDb } from "@/lib/db";
@@ -33,6 +33,13 @@ describe("only people I already deal with", () => {
     expect(isNewTo(zoe.id, organizer.id)).toBe(false);
     getDb().prepare("UPDATE shows SET starts_on = '2020-01-01', ends_on = '2020-01-02'").run();
     expect(isNewTo(zoe.id, organizer.id)).toBe(true);
+    // The last evening of a show in New York is the next day in Greenwich.
+    getDb().prepare("UPDATE shows SET starts_on = '2026-06-13', ends_on = '2026-06-13'").run();
+    vi.useFakeTimers({ now: new Date("2026-06-14T01:00:00Z"), toFake: ["Date"] });
+    expect(isNewTo(zoe.id, organizer.id)).toBe(false);
+    vi.setSystemTime(new Date("2026-06-14T04:01:00Z"));
+    expect(isNewTo(zoe.id, organizer.id)).toBe(true);
+    vi.useRealTimers();
   });
   it("is off until somebody chooses it, and then everybody can write as before", () => {
     expect(firstFrom(zoe.id)).toBe("");

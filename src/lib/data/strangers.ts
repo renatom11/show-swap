@@ -8,10 +8,10 @@
 // - What was written before stays. Whoever is new reads that the table takes no messages from new people, and not why, nor since when.
 import { getDb } from "@/lib/db";
 import { noNewWords, NO_NEW_ORGANIZER, type OtherWay } from "@/lib/strangers";
-import { DEFAULT_TIMEZONE, showPhase, type Clock } from "@/lib/format";
+import { DEFAULT_TIMEZONE, showPhase, showToday, type Clock } from "@/lib/format";
 import type { Show } from "@/lib/types";
 import { ValidationError } from "./errors";
-import { todayIso } from "./util";
+import { dayAgo } from "./util";
 
 export type FirstFrom = "" | "known" | "today";
 /** Of users.first_from, as it counts now. */
@@ -21,16 +21,18 @@ export const firstFrom = (userId: number, at: Clock = new Date()): FirstFrom => 
 
 /** `me` has dealt with `other`, by something `me` did. */
 function dealsWith(me: number, other: number): boolean {
-  return getDb().prepare(
+  const db = getDb(), dealt = db.prepare(
     `SELECT 1 WHERE EXISTS (SELECT 1 FROM threads t JOIN messages m ON m.thread_id = t.id WHERE ((t.starter_id = @me AND t.vendor_id = @other) OR (t.starter_id = @other AND t.vendor_id = @me))
          AND m.sender_id = @me AND NOT EXISTS (SELECT 1 FROM trade_messages s WHERE s.message_id = m.id))
        OR EXISTS (SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = @other AND sv.user_id = @me AND r.status IN ('confirmed','completed'))
        OR EXISTS (SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = @me AND sv.user_id = @other AND r.status IN ('pending','confirmed','completed'))
        OR EXISTS (SELECT 1 FROM trades WHERE ((attendee_id = @me AND vendor_id = @other) OR (attendee_id = @other AND vendor_id = @me)) AND (status IN ('accepted','completed') OR (status = 'pending' AND proposer_id = @me)))
        OR EXISTS (SELECT 1 FROM show_vendors v JOIN shows s ON s.id = v.show_id WHERE v.user_id = @me AND s.organizer_id = @other)
-       OR EXISTS (SELECT 1 FROM shows s JOIN show_vendors v ON v.show_id = s.id WHERE s.organizer_id = @me AND v.user_id = @other AND s.ends_on >= @day)
        OR EXISTS (SELECT 1 FROM lent_cards WHERE (owner_id = @me AND vendor_id = @other) OR (owner_id = @other AND vendor_id = @me))`,
-  ).get({ me, other, day: todayIso() }) !== undefined;
+  ).get({ me, other }) !== undefined;
+  // Over where the show is: on its last evening in Detroit it is already the next day in Greenwich.
+  return dealt || (db.prepare("SELECT s.ends_on, s.timezone FROM shows s JOIN show_vendors v ON v.show_id = s.id WHERE s.organizer_id = ? AND v.user_id = ? AND s.ends_on >= ?")
+    .all(me, other, dayAgo()) as { ends_on: string; timezone: string }[]).some((s) => s.ends_on >= showToday(s.timezone));
 }
 /** No free words from `userId` to `toId`. One row is read while the other one takes messages from anybody. */
 export const isNewTo = (userId: number, toId: number): boolean => firstFrom(toId) !== "" && !dealsWith(toId, userId);
