@@ -7,7 +7,7 @@ import { digWords, missWords, saysFor } from "@/lib/dig/boxes";
 import { boxWords, isQuestion, languageIn } from "@/lib/search/ask";
 import { isOnly, surnameIn } from "@/lib/search/surname";
 import { searchText, typeIn, withoutArticle } from "@/lib/search/types";
-import { wishWords } from "@/lib/search/wishes";
+import { hasWish, readWishes, wishWords } from "@/lib/search/wishes";
 import { AtTable, BoxLine, EachAlone, OnlySurname, TypeFirst } from "@/components/search/Beside";
 import { properLabel } from "@/lib/search/label";
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -136,6 +136,14 @@ function CardList({ cards, base, mine, vendor }: { cards: readonly PocketCard[];
 const INTENTS = Object.keys(INTENT_LABEL);
 const PLACES = Object.keys(LOCATION_SHORT);
 
+/** What was filtered for with signal, out of the address. */
+const filtersIn = (query: URLSearchParams) => ({
+  intent: INTENTS.includes(query.get("intent") ?? "") ? (query.get("intent") as Intent) : undefined,
+  location: PLACES.includes(query.get("location") ?? "") ? (query.get("location") as CardLocation) : undefined,
+  category: query.get("category") ?? "",
+  chosen: readWishes((name) => query.get(name) ?? ""),
+});
+
 export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
   const { show, map } = copy;
   const phase = showPhase(show);
@@ -145,14 +153,12 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
   if (inAddress !== was) { setWas(inAddress); if (inAddress !== text.trim()) setText(inAddress); }
   // The box never waits for the list.
   const q = useDeferredValue(withoutArticle(searchText(text)));
-  const intent = INTENTS.includes(query.get("intent") ?? "") ? (query.get("intent") as Intent) : undefined;
-  const location = PLACES.includes(query.get("location") ?? "") ? (query.get("location") as CardLocation) : undefined;
-  const category = query.get("category") ?? "";
-  const filters = [category, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location]].filter(Boolean);
+  const { category, intent, location, chosen } = useMemo(() => filtersIn(query), [query]);
+  const filters = [category.split(",").join(", "), ...wishWords({ ...chosen, type: undefined }), intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location]].filter(Boolean);
   const searching = Boolean(q) || filters.length > 0 || query.has("type");
   const [literal, setLiteral] = useState("");
   const kind = typeIn(query.get("type") ?? "")?.type;
-  const { cards: found, meant, asked, elsewhere, noValue, noYear } = useMemo(() => (kind && !q ? askPocket(copy, { q: `${kind} type` }) : askPocket(copy, { q, category, intent, location }, q === literal)), [copy, kind, q, literal, category, intent, location]);
+  const { cards: found, meant, asked, elsewhere, noValue, noYear } = useMemo(() => (kind && !q ? askPocket(copy, { q: `${kind} type` }) : askPocket(copy, { q, category, intent, location }, q === literal, chosen)), [copy, kind, q, literal, category, intent, location, chosen]);
   const beside = useMemo(() => {
     if (!q || asked.spot) return null;
     const said = asked.wishes || asked.any || asked.tables ? null : surnameIn(meant || asked.words, found);
@@ -181,7 +187,9 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
     next.delete("page");
     go(next.size ? `${base}?${next}` : base, true);
   };
-  const mapHref = `${base}/map${q ? `?q=${encodeURIComponent(q)}` : ""}`;
+  const forMap = new URLSearchParams(query);
+  if (q) forMap.set("q", q);
+  const mapHref = `${base}/map${forMap.size ? `?${forMap}` : ""}`;
   return (
     <>
       <section className="felt">
@@ -228,7 +236,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             {asked.types?.slice(1).map((t) => <TypeFirst key={t} type={t} count={askPocket(copy, { q: `${t} type` }).cards.length} href={`${base}?type=${t}`} />)}
             {(meant || asked.named) && !wish && !asked.tables && <Instead q={q} meant={meant || asked.words} named={asked.named} grades={asked.grade && otherGrades(asked.grade, found, found.length)} back={() => setLiteral(q)} />}
             {filters.length > 0 && (
-              <p className="mt-1">Only {filters.join(", ")}. <a href={q ? `${base}?q=${encodeURIComponent(q)}` : base} className={LINK}>Look at everything</a></p>
+              <p className="mt-1">Only {filters.join(", ")}. <a href={q ? `${base}?q=${encodeURIComponent(q)}` : base} className={LINK}>Look at everything</a> Without signal you can’t change filters here. Type what you want instead, like “basketball football psa 9 or 10”.</p>
             )}
             {round.length > 1 && round.length <= 12 && map && (
               <p className="mt-2" data-round>
@@ -277,14 +285,15 @@ export function MapView({ copy, base, query }: ViewProps) {
   const q = query.get("q") ?? "";
   if (!map) return <div className="page"><Back href={base}>{copy.show.name}</Back><EmptyState title="No floor map for this show">Booth numbers are on every card and vendor.</EmptyState></div>;
   const { byBooth } = mapVendors(map, vendors, new Map(vendors.flatMap((v) => { const a = awayInPocket(copy, v.id); return a ? [[v.id, a] as const] : []; })));
-  const matches = q ? boothCounts(map, askPocket(copy, { q }).cards) : undefined;
+  const { chosen, ...rest } = filtersIn(query);
+  const matches = q || rest.category || rest.intent || rest.location || hasWish(chosen) ? boothCounts(map, askPocket(copy, { q, ...rest }, false, chosen).cards) : undefined;
   const [initial] = query.get("booth") ? matchBooths(query.get("booth")!, boothIndex(map.booths.map((b) => b.label))) : [];
   return (
     <div className="page">
-      <Back href={q ? `${base}?q=${encodeURIComponent(q)}` : base}>{q ? `Cards for “${q}”` : copy.show.name}</Back>
+      <Back href={matches ? `${base}?${query}` : base}>{q ? `Cards for “${q}”` : matches ? "The cards" : copy.show.name}</Back>
       <h1 className="type-display mb-2 text-heading md:text-4xl">Floor map</h1>
-      <p className="mb-5 text-muted">{q ? `The number on a booth is how many cards match “${q}” there.` : "Tap a filled booth to see who is there."}</p>
-      {!q && <PlaceLinks map={map} slug={copy.show.slug} title="How to walk to" className="mb-3" />}
+      <p className="mb-5 text-muted">{q ? `The number on a booth is how many cards match “${q}” there.` : matches ? "The number on a booth is how many of those cards are there." : "Tap a filled booth to see who is there."}</p>
+      {!matches && <PlaceLinks map={map} slug={copy.show.slug} title="How to walk to" className="mb-3" />}
       <FloorMapView key={`${q}|${initial ?? ""}`} map={map} vendors={byBooth} matches={matches} initial={initial} base={base} plainLinks />
     </div>
   );

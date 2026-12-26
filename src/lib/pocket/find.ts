@@ -5,6 +5,7 @@ import { forTrade, type KindTable } from "@/lib/kids/types";
 import { planRoute } from "@/lib/route";
 import { searchFor, understand, type Asking, type Understood } from "@/lib/search/ask";
 import { meantAmong, nameNear, scopeAmong, scopeWith, type Meant } from "@/lib/search/correct";
+import { fitsGrades } from "@/lib/search/grades";
 import { inTurn, matchesNeedles, firstOf, searchNeedles, sortLikeCase } from "@/lib/search/match";
 import { isOfType } from "@/lib/search/names";
 import { readPlace } from "@/lib/search/place";
@@ -13,7 +14,7 @@ import { hasWish, type Wishes } from "@/lib/search/wishes";
 import { intentsFor, type CardLocation, type Intent } from "@/lib/types";
 import type { PocketCard, PocketShow, PocketVendor } from "./format";
 
-export interface PocketFilters { q?: string; category?: string; intent?: Intent; location?: CardLocation; vendorId?: number }
+export interface PocketFilters { q?: string; /** One, or several with a comma between them, as in the address of the show's page. */ category?: string; intent?: Intent; location?: CardLocation; vendorId?: number }
 
 /** Working out a card's search text takes a moment for a whole show, so it is done once per copy. */
 const texts = new WeakMap<PocketShow, { card: PocketCard; text: string }[]>();
@@ -26,11 +27,11 @@ function searchable(show: PocketShow) {
 /** The same cards in the same order as searchShow in src/lib/data/case.ts, for the same filters. `vendorId` is a registration id. */
 export function searchPocket(show: PocketShow, f: PocketFilters = {}): PocketCard[] {
   const needles = searchNeedles(f.q);
-  const category = f.category?.trim().toLowerCase();
+  const kinds = (f.category ?? "").toLowerCase().split(",").map((c) => c.trim()).filter(Boolean);
   const fit = searchable(show)
     .filter(({ card, text }) =>
       matchesNeedles(text, needles) &&
-      (!category || card.category.toLowerCase() === category) &&
+      (!kinds.length || kinds.includes(card.category.toLowerCase())) &&
       (!f.intent || intentsFor(f.intent).includes(card.intent)) &&
       (!f.location || card.location === f.location) &&
       (f.vendorId === undefined || card.show_vendor_id === f.vendorId));
@@ -56,7 +57,7 @@ export function narrowPocket(cards: readonly PocketCard[], w: Wishes): { cards: 
   const fit = cards.filter((c) => {
     if (w.type && !(isPokemon(c) && isOfType(c.name, letterOf(w.type)))) return false;
     if (w.at && c.location !== w.at) return false;
-    if (w.graded && !c.grader) return false;
+    if ((w.graded && !c.grader) || (w.grade && !fitsGrades(w.grade, c))) return false;
     if (w.buy && (isGone(c) || c.location === "off_site" || (c.intent !== "for_sale" && c.intent !== "sale_or_trade"))) return false;
     if (kinds?.length && !kinds.includes(c.category.toLowerCase())) return false;
     if (w.from || w.to) {
@@ -92,12 +93,12 @@ export interface PocketAsked {
   elsewhere: boolean;
   noValue: number; noYear: number;
 }
-/** searchPocket, and when that finds nothing the same words read as the live pages read them (src/lib/search/ask.ts). `literal`: only as typed. */
-export function askPocket(show: PocketShow, f: PocketFilters, literal = false): PocketAsked {
+/** searchPocket, and when that finds nothing the same words read as the live pages read them (src/lib/search/ask.ts). `literal`: only as typed. `chosen`: what was filtered for before the signal went. */
+export function askPocket(show: PocketShow, f: PocketFilters, literal = false, chosen: Wishes = {}): PocketAsked {
   const q = f.q?.trim() ?? "", cards = searchPocket(show, f), at = askingPocket(show), spot = literal && q ? at.place(q) : null;
-  const asked = literal ? { spot, wishes: null, words: q, meant: null, lost: false } : understand(q, cards.length > 0 || Boolean((f.category || f.intent || f.location) && at.finds(q)), at);
+  const asked = literal ? { spot, wishes: null, words: q, meant: null, lost: false } : understand(q, cards.length > 0 || Boolean((f.category || f.intent || f.location || hasWish(chosen)) && at.finds(q)), at);
   const words = searchFor(asked), table = asked.tables?.[0].id;
-  const look = (vendorId = f.vendorId) => narrowPocket(words || asked.wishes || !q ? (words === q ? cards : searchPocket(show, { ...f, vendorId, q: words })) : [], asked.wishes ?? {});
+  const look = (vendorId = f.vendorId) => narrowPocket(words || asked.wishes || !q ? (words === q ? cards : searchPocket(show, { ...f, vendorId, q: words })) : [], { ...chosen, ...asked.wishes });
   const theirs = look(table), elsewhere = table !== undefined && !theirs.cards.length;
   return { ...(elsewhere ? look() : theirs), elsewhere, meant: asked.meant?.found ? asked.meant.q : "", asked };
 }

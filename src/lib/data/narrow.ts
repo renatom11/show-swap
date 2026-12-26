@@ -1,5 +1,6 @@
 // Narrowing a search by what a card goes for, how old it is and whether it is in a slab. Everything comes from the lists that are kept of
 // the cases (./sheets) and the values kept with them, so a filter is no new question to the database.
+import { fitsGrades } from "@/lib/search/grades";
 import { isOfType } from "@/lib/search/names";
 import { letterOf, type PokemonType } from "@/lib/search/types";
 import { hasWish, type Wishes } from "@/lib/search/wishes";
@@ -27,6 +28,7 @@ export function narrowSearch(showId: number, filters: ShowSearch, w: Wishes): Na
     (!w.type || (isPokemon(l) && isOfType(l.name, letterOf(w.type)))) &&
     (!w.at || l.location === w.at) &&
     (!w.graded || l.grader !== "") &&
+    (!w.grade || fitsGrades(w.grade, l)) &&
     (!w.buy || (isAtTable(l) && (l.intent === "for_sale" || l.intent === "sale_or_trade"))) &&
     (!w.kinds?.length || w.kinds.some((k) => sameNocase(k, l.category))));
   if (w.from || w.to) {

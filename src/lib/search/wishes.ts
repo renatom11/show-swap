@@ -2,6 +2,7 @@
 // only where the words as typed find nothing on any card (or say "$", which no card does), so a plain search is never read this way.
 import { normalizeText } from "@/lib/db/text";
 import type { CardLocation } from "@/lib/types";
+import { gradeParam, gradesIn, gradeWords, readGrades, type Grades } from "./grades";
 import { isType, typeWords, type PokemonType } from "./types";
 
 export interface Wishes {
@@ -10,6 +11,8 @@ export interface Wishes {
   /** Years on the card, both ends included. */
   from?: number; to?: number;
   graded?: boolean;
+  /** Which grades: "PSA 9 or 10", "9 and up". */
+  grade?: Grades;
   /** For sale, at the show and not gone. */
   buy?: boolean;
   /** Any of these categories. */
@@ -27,7 +30,8 @@ const VINTAGE_TO = 1979;
 export function readWishes(get: (name: string) => string): Wishes {
   const dollars = (s: string) => { const n = Number(s.replace(/[$,\s]/g, "")); return s.trim() && Number.isFinite(n) && n >= 0 && n <= MOST ? n : undefined; };
   const year = (s: string) => (/^\s*(1[89]|20)\d\d\s*$/.test(s) ? Number(s) : undefined);
-  const w: Wishes = { min: dollars(get("min")) || undefined, max: dollars(get("max")), from: year(get("from")), to: year(get("to")), graded: get("graded") === "1", buy: get("buy") === "1", ...(isType(get("type")) && { type: get("type") as PokemonType }) };
+  const grade = readGrades(get("graded"));
+  const w: Wishes = { min: dollars(get("min")) || undefined, max: dollars(get("max")), from: year(get("from")), to: year(get("to")), graded: get("graded") === "1", buy: get("buy") === "1", ...(grade && { grade }), ...(isType(get("type")) && { type: get("type") as PokemonType }) };
   // Filled in the wrong way round.
   if (w.min !== undefined && w.max !== undefined && w.min > w.max) [w.min, w.max] = [w.max, w.min];
   if (w.from !== undefined && w.to !== undefined && w.from > w.to) [w.from, w.to] = [w.to, w.from];
@@ -45,9 +49,9 @@ export function withTyped(href: string, typed: FormData): string {
   return to.search === was ? href : to.href;
 }
 export const wishParams = (w: Wishes): Record<(typeof WISH_PARAMS)[number], string> => ({
-  min: w.min?.toString() ?? "", max: w.max?.toString() ?? "", from: w.from?.toString() ?? "", to: w.to?.toString() ?? "", graded: w.graded ? "1" : "", buy: w.buy ? "1" : "",
+  min: w.min?.toString() ?? "", max: w.max?.toString() ?? "", from: w.from?.toString() ?? "", to: w.to?.toString() ?? "", graded: w.grade ? gradeParam(w.grade) : w.graded ? "1" : "", buy: w.buy ? "1" : "",
 });
-export const hasWish = (w: Wishes): boolean => Boolean(w.min !== undefined || w.max !== undefined || w.from || w.to || w.graded || w.buy || w.kinds?.length || w.type || w.at);
+export const hasWish = (w: Wishes): boolean => Boolean(w.min !== undefined || w.max !== undefined || w.from || w.to || w.graded || w.grade || w.buy || w.kinds?.length || w.type || w.at);
 
 const money = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 export const moneyWish = ({ min, max }: Wishes): string =>
@@ -55,7 +59,7 @@ export const moneyWish = ({ min, max }: Wishes): string =>
 export const yearWish = ({ from, to }: Wishes): string => (from && to ? (from === to ? `from ${from}` : `from ${from} to ${to}`) : to ? `from ${to} or before` : from ? `from ${from} or later` : "");
 const PLACE: Record<CardLocation, string> = { on_floor: "at the table", behind_case: "behind the case", off_site: "not at the show" };
 /** ["Basketball, Football", "graded", "$500 or more", "for sale here"] */
-export const wishWords = (w: Wishes): string[] => [w.type ? typeWords(w.type) : "", (w.kinds ?? []).join(" or "), w.graded ? "graded" : "", yearWish(w), moneyWish(w), w.buy ? "for sale here" : "", w.at ? PLACE[w.at] : ""].filter(Boolean);
+export const wishWords = (w: Wishes): string[] => [w.type ? typeWords(w.type) : "", (w.kinds ?? []).join(" or "), w.grade ? gradeWords(w.grade) : w.graded ? "graded" : "", yearWish(w), moneyWish(w), w.buy ? "for sale here" : "", w.at ? PLACE[w.at] : ""].filter(Boolean);
 
 const SUM = String.raw`(\$?)\s?(\d[\d,]*(?:\.\d{1,2})?)(k?)(?![\d/])\s*(dollars?|bucks|usd)?`;
 const re = (s: string) => new RegExp(s, "i");
@@ -100,6 +104,9 @@ export function wishesIn(typed: string, kinds: readonly string[] = []): { q: str
   /** It says that it is money. */
   const said = (m: RegExpExecArray, at: number) => Boolean(m[at] || m[at + 3]);
 
+  // Before the sums: "psa 9 and up" is no $9.
+  const slab = gradesIn(q);
+  if (slab) { w.grade = slab.grades; q = `${slab.before} ${slab.after}`; }
   while (take(re(String.raw`(?<!\d)'?(?:${YEAR.replace(String.raw`\d\d`, String.raw`\d0`)}|([3-9]0))'?s\b|\b(${Object.keys(DECADES).join("|")})\b`), (m) => {
     const d = m[3] ? DECADES[m[3].toLowerCase()] : m[2] ? 1900 + Number(m[2]) : Number(m[1]);
     w.from = Math.min(w.from ?? d, d);
@@ -116,7 +123,7 @@ export function wishesIn(typed: string, kinds: readonly string[] = []): { q: str
     // "Charizard $40": what somebody has in their pocket.
     if (w.min === undefined && w.max === undefined) take(ABOUT, (m) => { if (!said(m, 1)) return false; w.max = sum(m, 1); });
   }
-  take(/(?<!un)\b(?:graded|slabs?|slabbed)\b/i, () => { w.graded = true; });
+  take(/(?<!un)\b(?:graded|slabs?|slabbed)\b/i, () => { if (!w.grade) w.graded = true; });
   take(/\b(?:for sale|to buy)\b/i, () => { w.buy = true; });
   // "On the floor" is what a card at the table was called before, and what some vendors say.
   take(/\b(?:on the (?:show )?floor|(?:at|on) the tables?)\b/i, () => { w.at = "on_floor"; });
