@@ -99,11 +99,16 @@ export interface BoothSearch {
  * show (on the floor or behind the case). A vendor with two booths counts at both.
  */
 export function searchShowBooths(showId: number, map: FloorMap, filters: ShowSearch): BoothSearch {
+  const { booths, elsewhere } = searchShowTables(showId, map, filters);
+  return { booths, elsewhere };
+}
+/** The same, with each of the tables that are not on the map. */
+export function searchShowTables(showId: number, map: FloorMap, filters: ShowSearch): BoothSearch & { off: { id: number; booth: string; count: number }[] } {
   const index = boothIndex(map.booths.map((b) => b.label));
-  const out: BoothSearch = { booths: {}, elsewhere: 0 };
-  for (const { booth, count } of countBoothMatches(showId, filters)) {
+  const out: BoothSearch & { off: { id: number; booth: string; count: number }[] } = { booths: {}, elsewhere: 0, off: [] };
+  for (const { show_vendor_id: id, booth, count } of countBoothMatches(showId, filters)) {
     const labels = matchBooths(booth, index);
-    if (!labels.length) out.elsewhere += count;
+    if (!labels.length) { out.elsewhere += count; out.off.push({ id, booth, count }); }
     for (const label of labels) out.booths[label] = (out.booths[label] ?? 0) + count;
   }
   return out;

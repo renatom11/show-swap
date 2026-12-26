@@ -11,7 +11,7 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 import { POST as preview } from "@/app/cards/import/preview/route";
 import { POST as save } from "@/app/cards/import/save/route";
 import { NO_FIXES, type ImportPreview, type ImportSaved } from "@/app/cards/import/types";
-import { addCardsToCase, answerReadAgain, createShow, getRegistration, listMyCards, myDigBoxes, readAgainFor, registerForShow, saveImport, saySports, searchShow, surnameOnly, todayIso, withoutSport } from "@/lib/data";
+import { addCardsToCase, addToWalk, answerReadAgain, createShow, getCard, getRegistration, keepOne, leaveTwice, requestReservation, setStatus, twiceFor, twoAgain, updateCard, listMyCards, myDigBoxes, readAgainFor, registerForShow, saveImport, saySports, searchShow, surnameOnly, todayIso, withoutSport } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import { readAgain } from "@/lib/db/read-again";
@@ -266,4 +266,105 @@ it("a remark beside a surname is no part of the name, and another name is", () =
   expect(["Bird", "Bird (creased)", "Bird [pinhole]", "Bird - corner wear"].map((n) => only(n))).toEqual([true, true, true, true]);
   expect(["Sue Bird", "Bird Man", "Larry Bird (creased)", "Mark Fidrych (The Bird)", "Magic - Bird"].map((n) => only(n))).toEqual([false, false, false, false, false]);
   expect([only("Bird (creased)", "OPC"), only("Bird (creased)", "Jungle")]).toEqual([true, false]);
+});
+
+describe("the same list on a table that was saved before lines were read as they are now", () => {
+  let dot: User, show: Show;
+  const send = async <T,>(route: typeof save, body: unknown) => (await route(new Request("http://x/", { method: "POST", body: JSON.stringify(body) }))).json() as Promise<T>;
+  /** What the reader of then made of DOT: name, year, set, variant, condition, copies. Everything else is read as it was. */
+  const THEN: [string, number | null, string, string, string, number][] = [
+    ["Yaz 67", null, "", "", "", 3], ["misc. Tigers team bag", null, "", "", "", 1], ["Pete Rose 73", null, "", "", "", 1], ["75 Yount", null, "", "Rookie", "", 1], ["Reggie Jackson 74", null, "", "", "", 2], ["Seaver 70", null, "", "", "", 1],
+    ["Morris 78", null, "", "Rookie", "", 1], ["Ken Dryden 72-73", null, "", "", "", 1], ["Lafleur 73", null, "", "", "", 1], ["Fidrych 77", null, "", "", "", 2], ["Willie Horton 66", null, "", "", "", 1], ["Norm Cash 64 - pinhole", null, "", "", "", 1],
+    ["Mickey Lolich 65", null, "", "", "", 1], ["Denny McLain 66", null, "", "Rookie", "", 1], ["Frank Robinson G", 1967, "Topps", "", "", 1], ["Brooks 67", null, "", "", "", 1], ["Carew 69", null, "", "", "", 1], ["Stargell 71", null, "", "", "", 1],
+    ["Bobby Clarke 71-72", null, "", "", "", 1], ["83 Boggs", null, "", "", "", 1], ["84 Mattingly", null, "Topps", "", "", 1], ["Monster Boxes Card", null, "", "", "", 4], ["Old Wax Packs", null, "", "", "", 6],
+    ["Clemente", 1971, "Topps", "", "VG", 1], ["Kaline", 1968, "Topps", "", "EX", 1], ["Al Kaline", 1965, "Topps", "", "", 1], ["Gretzky (creased)", 1980, "OPC", "", "", 1], ["wax pack", 1986, "Topps", "", "", 1], ["wax pack", 1986, "OPC", "", "", 1],
+  ];
+  const LIST = DOT.split("\n").filter((l) => /Yaz|Tigers|Rose|Yount|Reggie|Seaver|Morris|Dryden|Lafleur|Fidrych|Horton|Cash|Lolich|McLain|Robinson|Brooks|Carew|Stargell|Clarke|Boggs|Mattingly|monster|wax|Clemente|Kaline|Gretzky/.test(l)).join("\n");
+  const page = (text: string, fixes: Partial<Fixes> = {}, sheet: object = {}) => {
+    const { own, fixed } = read(text, fixes);
+    return { csv: fixed.text, source: "generic", answers: {}, lines: true, typed: true, show: show.id, put: true, all: true, boxes: boxesOf(own, { ...NO_FIXES, ...fixes }), sheet: { words: own.lines.filter((l) => l.kind !== "box").map((l) => [l.at, l.words]), boxes: own.lines.filter((l) => l.kind === "box").map((l) => l.bare), sports: [], again: [], counts: [], ...sheet } };
+  };
+  const cards = () => listMyCards(dot.id, {}), one = (name: string) => cards().filter((c) => c.name === name), id = (name: string) => one(name)[0].id;
+  const entry = (card: number) => getDb().prepare("SELECT id, status FROM show_cards WHERE card_id = ?").get(card) as { id: number; status: string } | undefined;
+  const pasteNaively = () => { // as the import did before it knew old names
+    const list = importCsv(read(LIST, { brand: { name: "Topps", lines: read(LIST).fixed.bare.map((l) => l.said) } }).fixed.text, "generic").cards.filter((c) => !(c.set_name === "Topps" && [1971, 1965, 1968].includes(c.year!) && /Clemente|Kaline/.test(c.name)) && !/creased|wax|Wax|bag/.test(c.name));
+    getDb().prepare("UPDATE cards SET created_at = '2020-01-01T00:00:00.000Z', updated_at = '2020-01-01T00:00:00.000Z' WHERE owner_id = ?").run(dot.id);
+    const ids = saveImport(dot.id, "generic", list).cardIds;
+    addCardsToCase(dot.id, show.id, ids);
+    ids.forEach((c, i) => getDb().prepare("INSERT INTO list_lines (user_id, words, card_id) VALUES (?, ?, ?)").run(dot.id, `line ${i}`, c));
+    getDb().exec("DELETE FROM db_state WHERE key LIKE 'read_again%'");
+    readAgain(getDb() as Parameters<typeof readAgain>[0]);
+    return ids.length;
+  };
+  beforeEach(() => {
+    freshDb();
+    asks.who = dot = makeUser("Dot");
+    show = createShow(makeUser("Org").id, { name: "Hall", starts_on: todayIso(), timezone: "UTC" });
+    registerForShow(dot.id, show.id, "F17");
+    addCardsToCase(dot.id, show.id, saveImport(dot.id, "generic", THEN.map(([name, year, set_name, variant, condition, quantity], i) => imported({ name, year, set_name, variant, condition, quantity, category: "", card_number: "", dedupe_key: `then ${i}` }))).cardIds);
+  });
+  it("reads the old cards better where they are, with brand and sport, and adds none", async () => {
+    const yount = id("75 Yount"), monster = id("Monster Boxes Card"), ids = cards().map((c) => c.id).sort(), brand = { name: "Topps", lines: read(LIST).fixed.bare.map((l) => l.said) };
+    getDb().prepare("UPDATE show_cards SET status = 'sold' WHERE card_id = ?").run(yount);
+    updateCard(dot.id, id("Yaz 67"), { quantity: 2 });
+    const body = page(LIST, { brand }), p = await send<ImportPreview>(preview, body);
+    expect([p.count, p.newCount, p.known!.length, p.boxed!.map((b) => b.name)]).toEqual([0, 0, THEN.length - 1, ["Monster Boxes Card"]]);
+    expect(p.known!.filter((k) => k.gone).map((k) => k.name)).toEqual(["Yount"]);
+    expect(p.known!.find((k) => k.name === "Yaz")).toMatchObject({ have: 2, says: 3, old: true, about: "1967 Topps" });
+    expect(p.known!.find((k) => k.name === "Clemente")!.old).toBeUndefined();
+    const sports = p.known!.filter((k) => k.name === "Lafleur").map((k) => [k.at, "Hockey"]);
+    expect(await send<ImportSaved>(save, { ...body, sheet: { ...body.sheet, sports } })).toMatchObject({ created: 0, boxes: ["4 monster boxes"] });
+    expect(cards().map((c) => c.id).sort()).toEqual(ids.filter((c) => c !== monster));
+    expect(one("Yaz")).toMatchObject([{ year: 1967, set_name: "Topps", quantity: 2 }]);
+    expect(one("Lafleur")).toMatchObject([{ year: 1973, category: "Hockey" }]);
+    expect(one("Frank Robinson")).toMatchObject([{ condition: "GD" }]);
+    expect(entry(yount)!.status).toBe("sold");
+    // And known by its line from now on.
+    expect((await send<ImportPreview>(preview, page(LIST))).known).toHaveLength(THEN.length - 1);
+    await send(save, page(LIST, {}, { counts: [read(LIST).own.lines.findIndex((l) => /Yaz/.test(l.said))] }));
+    expect(one("Yaz")[0].quantity).toBe(3);
+    expect(readAgainFor(dot.id)).toBeNull();
+  });
+  it("the pairs that are there already become one each with one tap, and two again with Undo", () => {
+    const yount = id("75 Yount");
+    updateCard(dot.id, id("Yaz 67"), { quantity: 2 });
+    getDb().prepare("UPDATE show_cards SET status = 'sold' WHERE card_id = ?").run(yount);
+    const pasted = pasteNaively(), all = () => JSON.stringify(cards().map((c) => ({ ...c, updated_at: "", mine_at: "" })).sort((a, b) => a.id - b.id)), before = all(), entries = () => getDb().prepare("SELECT id, card_id, status FROM show_cards ORDER BY id").all(), was = entries();
+    const { pairs } = twiceFor(dot.id)!, ids = pairs.map((p) => p.old);
+    expect([pairs.length, pairs.filter((p) => p.sold).map((p) => p.name), pairs.filter((p) => p.was !== p.list).map((p) => [p.name, p.was, p.list])]).toEqual([pasted, ["Yount"], [["Yaz", 2, 3]]]);
+    expect(readAgainFor(dot.id)).toBeNull();
+    expect(keepOne(dot.id, ids, "was")).toEqual({ one: pasted, both: 0 });
+    expect(one("Boggs")).toMatchObject([{ id: ids[pairs.findIndex((p) => p.name === "Boggs")], year: 1983, set_name: "Topps" }]);
+    expect([one("Yaz").map((c) => c.quantity), cards().filter((c) => /Yount/.test(c.name)).map((c) => c.id), entry(yount)!.status]).toEqual([[2], [yount], "sold"]);
+    expect(getDb().prepare("SELECT COUNT(*) AS n FROM list_lines").get()).toEqual({ n: pasted });
+    expect(twiceFor(dot.id)).toEqual({ pairs: [], undo: pasted });
+    expect(twoAgain(dot.id)).toBe(pasted);
+    expect([all(), entries()]).toEqual([before, was]);
+    expect(twiceFor(dot.id)!.pairs).toHaveLength(pasted);
+    keepOne(dot.id, ids, "list");
+    expect(one("Yaz")[0].quantity).toBe(3);
+    leaveTwice(dot.id);
+    expect(twiceFor(dot.id)).toBeNull();
+  });
+  it("whatever somebody waits for stays, on either of the two, and both where both have something", () => {
+    pasteNaively();
+    const fan = makeUser("Fan"), { pairs } = twiceFor(dot.id)!, old = (name: string) => pairs.find((p) => p.name === name)!.old, now = (name: string) => one(name)[0].id;
+    const boggs = now("Boggs"), carew = now("Carew"), rose = old("Pete Rose"), seaver = now("Seaver");
+    requestReservation(fan.id, entry(boggs)!.id, "please");
+    requestReservation(fan.id, entry(rose)!.id, "please");
+    requestReservation(fan.id, entry(carew)!.id, "please");
+    addToWalk(fan.id, entry(old("Carew"))!.id);
+    expect(keepOne(dot.id, pairs.map((p) => p.old), "was")).toEqual({ one: pairs.length - 1, both: 1 });
+    expect([one("Boggs").map((c) => c.id), one("Pete Rose").map((c) => c.id), getCard(carew)?.id, getCard(old("Carew"))?.id, getCard(seaver)]).toEqual([[boggs], [rose], carew, old("Carew"), null]);
+    expect(getDb().prepare("SELECT COUNT(*) AS n FROM reservations WHERE status = 'pending'").get()).toEqual({ n: 3 });
+    // What was sold since is not two again.
+    setStatus(dot.id, entry(old("Stargell"))!.id, "sold");
+    expect(twoAgain(dot.id)).toBe(pairs.length - 2);
+  });
+  it("two cards that somebody wrote down as two are no pair", () => {
+    saveImport(dot.id, "generic", [imported({ name: "Hodges", year: 1955, set_name: "Topps", category: "", dedupe_key: "h1" }), imported({ name: "Hodges", year: 1956, set_name: "Topps", category: "", dedupe_key: "h2" })]);
+    getDb().exec("DELETE FROM db_state WHERE key = 'read_again_twice'");
+    readAgain(getDb() as Parameters<typeof readAgain>[0]);
+    expect(twiceFor(dot.id)).toBeNull();
+  });
 });

@@ -1,4 +1,5 @@
 // Asking a saved copy of a show the questions the live pages answer. Pure functions.
+import { foundWord } from "@/lib/tables/packs";
 import { cardSearchText } from "@/lib/db/text";
 import { boothIndex, isNoBooth, matchBooths, type FloorMap } from "@/lib/floormap";
 import { forTrade, type KindTable } from "@/lib/kids/types";
@@ -131,7 +132,7 @@ export function quickAnswer(found: readonly PocketCard[], live: boolean): Answer
     const named = booths.length > NAMED + 1 ? [...booths.slice(0, NAMED), `${booths.length - NAMED} more`] : booths;
     const where = booths.length ? ` at ${booths.length === 1 ? "booth" : "booths"} ${list(named)}` : "";
     const all = here.every((c) => c.status === "reserved") ? (here.length === 1 ? ", held for someone" : ", all held for someone") : "";
-    return { kind: "yes", text: `${live ? "Yes" : "Coming"}: ${here.length.toLocaleString("en-US")} ${here.length === 1 ? "card" : "cards"}${where}${all}` };
+    return { kind: "yes", text: `${live ? "Yes" : "Coming"}: ${here.length.toLocaleString("en-US")} ${foundWord(here)}${here.length === 1 ? "" : "s"}${where}${all}` };
   }
   const empty = found.filter((c) => !isGone(c) && c.location !== "off_site").length;
   if (empty) return { kind: "away", text: empty === 1 ? "1 card, but its table is not here today" : `${empty} cards, but their tables are not here today` };

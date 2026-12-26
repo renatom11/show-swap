@@ -229,6 +229,14 @@ CREATE TABLE IF NOT EXISTS read_again (
   cards   TEXT NOT NULL                       -- JSON: cards.id[], the name could be read better
 );
 
+-- Cards that a vendor has twice, because a list was pasted again after lines were read better (src/lib/data/twice.ts). Until they answered, and
+-- then until they have seen it. Written once per database (src/lib/db/read-again.ts).
+CREATE TABLE IF NOT EXISTS card_twins (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  pairs   TEXT NOT NULL,                      -- JSON: [cards.id of the older one, cards.id of the one from the list][]
+  undo    TEXT NOT NULL DEFAULT '[]'          -- JSON: Done[], what each pair was before
+);
+
 -- Which card came of which line of a pasted list, by its words without how many and without a price: the same list again adds nothing twice
 -- (src/lib/data/list-lines.ts). For the owner alone.
 CREATE TABLE IF NOT EXISTS list_lines (

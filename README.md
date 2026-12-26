@@ -1364,6 +1364,9 @@ stays open. A list of a card game and a file are not asked. A sport somebody gav
 
 **The same sheet next week** (`list_lines`, `data/list-lines.ts`): the words of each line, without how many, are kept with the card that came of it. A line that is here already is not added and not asked
 about, whatever was answered or put right since, but it goes into the case of this show. Another number of copies is asked about. One that was sold comes back only with "I have one again".
+A card from before lines were read as they are now ("75 Yount") is found by its old name, read again and compared (`before` in `list-lines.ts`), and put right where it stands. "Monster Boxes Card" goes when its line is a box.
+Whoever has such cards twice already is asked once in My case, "You have 19 cards twice. Keep one of each?" (`data/twice.ts`, `card_twins`, found once per database), with Undo. The row that a hold, a sale, a message or a walk
+hangs on stays (`hangsOn`: any table that points at a card counts, unless it is named there as harmless); when both have something, both stay.
 
 **The check page** shows 25 lines of a file (a pasted list all of them, up to 500), and one tap the rest: 500 at a time (`ROWS_STEP`), which the same address reads again with `from`.
 

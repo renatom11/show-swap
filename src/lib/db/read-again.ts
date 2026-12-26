@@ -5,6 +5,7 @@
 import { betterOf, betterOwn, isMisfiled, shapeOf } from "@/lib/tables/better";
 import { MAKERS, sportIn } from "@/lib/tables/line";
 import { isGame } from "@/lib/tables/year";
+import { fits, look } from "@/lib/data/same-card";
 import type { Card } from "@/lib/types";
 import { slotWriter, type Db } from "./setup";
 import { cardSearchText } from "./text";
@@ -13,6 +14,7 @@ export function readAgain(db: Db): void {
   fromLines(db);
   sportsInNames(db);
   yearsInNames(db);
+  twice(db);
   markAll(db);
 }
 /** "Mint griffey", "graded griffey": what a search text says of a slab and of how a card is kept, for the cards from before it did. Every card, once. */
@@ -72,6 +74,31 @@ function yearsInNames(db: Db): void {
       if (own.filter((c) => MAKERS.test(c.set_name) && (c.year ?? 0) < 1996).length > own.filter((c) => isGame(c.category)).length) offer(db, list);
     }
     db.prepare("INSERT INTO db_state (key, value) VALUES ('read_again_year', '1')").run();
+  })();
+}
+/** A list that was pasted once before its years were read, and once after: the old row and the new one are written down as a pair. Only asked about. */
+function twice(db: Db): void {
+  if (db.prepare("SELECT 1 FROM db_state WHERE key = 'read_again_twice'").get()) return;
+  db.transaction(() => {
+    const all = db.prepare("SELECT c.*, EXISTS (SELECT 1 FROM list_lines l WHERE l.card_id = c.id) AS lined FROM cards c WHERE c.owner_id = ? AND c.source IN ('generic', 'manual') AND c.copy_of IS NULL ORDER BY c.id");
+    const put = db.prepare("INSERT OR REPLACE INTO card_twins (user_id, pairs) VALUES (?, ?)"), last = (name: string) => name.toLowerCase().match(/\p{L}{2,}/gu) ?? [];
+    for (const { id } of db.prepare("SELECT DISTINCT user_id AS id FROM list_lines").all() as { id: number }[]) {
+      const rows = all.all(id) as (Card & { lined: number })[], lines = rows.filter((c) => c.lined && c.quantity > 0), at = new Map<string, Card[]>(), used = new Set<number>(), pairs: [number, number][] = [];
+      for (const c of lines) for (const w of new Set(last(c.name))) { const have = at.get(w); if (have) have.push(c); else at.set(w, [c]); }
+      for (const old of rows) {
+        if (old.lined) continue;
+        const better = betterOwn(old);
+        // Read better already, with "Change all": then it was written once more since.
+        if (!better && old.updated_at === old.created_at) continue;
+        const l = look({ ...old, ...better }), can = [...new Set(last(better?.name ?? old.name).flatMap((w) => at.get(w) ?? []))]
+          .flatMap((now) => { const open = used.has(now.id) || now.created_at <= old.created_at ? null : fits(l, look(now)); return open === null ? [] : [{ now, open }]; }).sort((a, b) => a.open - b.open);
+        if (!can.length) continue;
+        used.add(can[0].now.id);
+        pairs.push([old.id, can[0].now.id]);
+      }
+      if (pairs.length) put.run(id, JSON.stringify(pairs));
+    }
+    db.prepare("INSERT INTO db_state (key, value) VALUES ('read_again_twice', '1')").run();
   })();
 }
 function offer(db: Db, cards: readonly Card[]): void {
