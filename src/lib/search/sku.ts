@@ -28,7 +28,8 @@ export function placeName(heading: string, cell: string): string {
 export function askedPlace(q: string): ((place: string | undefined) => boolean) | null {
   const m = ASKS.exec(q.slice(0, 200).trim().replace(/[?!.]+$/, "").replace(/^what(?:['’]?s| is) in (?:my |the )?/i, ""));
   if (!m) return null;
-  const parts = m[2].split(/\s*(?:[,&+]|\band\b)\s*/i).filter(Boolean), one = new RegExp(`^(?:${CODE})$`, "i");
+  // "bin 10 11 12"
+  const parts = m[2].replace(/(?<=\d)\s+(?=\d)/g, ",").split(/\s*(?:[,&+]|\band\b)\s*/i).filter(Boolean), one = new RegExp(`^(?:${CODE})$`, "i");
   const tests = parts.map((p) => {
     const r = /^(\d{1,4})\s*(?:-|–|to|through)\s*(\d{1,4})$/i.exec(p);
     return r ? (c: string) => /^\d+$/.test(c) && Number(c) >= Number(r[1]) && Number(c) <= Number(r[2]) : one.test(p) ? (c: string) => c === code(p) : null;
@@ -39,8 +40,10 @@ export function askedPlace(q: string): ((place: string | undefined) => boolean) 
     return at !== null && (anywhere(at[1]) || anywhere(m[1]) || at[1].toLowerCase() === m[1].toLowerCase()) && tests.some((t) => t!(code(at[2])));
   });
 }
-const PUT = `(?:${KIND})(?:e?s)?(?:[\\s#-]+|(?=\\d))(?:\\d{1,4}\\s*(?:-|–|to|through)\\s*\\d{1,4}|${CODE})`;
-const NAMED = [new RegExp(`^(.*\\p{L}{2}.*?)[\\s,]+(?:(?:in|from)\\s+)?(?:(?:my|the)\\s+)?(${PUT})$`, "iu"), new RegExp(`^(${PUT})[\\s,:]+(.*\\p{L}{2}.*)$`, "iu")];
+const ONE = `(?:\\d{1,4}\\s*(?:-|–|to|through)\\s*\\d{1,4}|${CODE})(?![\\p{L}\\d])`;
+/** One place or several. Without a comma a second number can be a year, "bin 12 89 griffey": before a name it takes three of them. */
+const PUT = (spaced: string) => `(?:${KIND})(?:e?s)?(?:[\\s#-]+|(?=\\d))${ONE}(?:(?:\\s*[,&+]\\s*(?:and\\s+)?|\\s+and\\s+)${ONE}|${spaced})*`;
+const NAMED = [new RegExp(`^(.*\\p{L}{2}.*?)[\\s,]+(?:(?:in|from)\\s+)?(?:(?:my|the)\\s+)?(${PUT("\\s+\\d{1,3}(?!\\d)")})$`, "iu"), new RegExp(`^(${PUT("(?:\\s+\\d{1,3}(?![\\p{L}\\d])){2,}")})[\\s,:]+(.*\\p{L}{2}.*)$`, "iu")];
 /** "griffey bin 12", "griffey in bins 10 to 13", "bin 12 griffey": the words, and the place. Null without both. */
 export function placeIn(q: string): { rest: string; there: (place: string | undefined) => boolean } | null {
   const said = q.slice(0, 200).trim().replace(/[?!.]+$/, "");

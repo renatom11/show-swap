@@ -68,7 +68,7 @@ export function wantAnswers(wants: readonly Want[], at?: Clock): Map<number, Wan
     out.get(w.id)!.unknown = spansOf(tokenize(w.query)).flatMap((s) => (s.typed[0] === code || s.ways.length || s.typed.length > 1 || !/^\p{L}{3,}$/u.test(s.typed[0]) || saysRookie(s.typed[0]) || shownWith(s.typed).length ? [] : (w.query.split(/\s+/).find((x) => tokenize(x)[0] === s.typed[0]) ?? s.typed[0])));
   }
   const slips = [...none].sort((a, b) => Number(out.get(b.id)!.unknown.length > 0) - Number(out.get(a.id)!.unknown.length > 0)).slice(0, MOST_CHECKED).flatMap((w) => {
-    const slip = meantAnywhere(w.query, at)?.q ?? "";
+    const m = meantAnywhere(w.query, at), slip = m && !m.odd ? m.q : "";
     // "Counter spell" for "Counterspell" is no other word.
     if (!slip || normalizeText(slip).replaceAll(" ", "") === normalizeText(w.query).replaceAll(" ", "")) return [];
     out.get(w.id)!.slip = slip;

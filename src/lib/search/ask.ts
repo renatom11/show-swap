@@ -6,7 +6,7 @@ import { normalizeText } from "@/lib/db/text";
 import type { Meant } from "./correct";
 import { eitherIn, type Either } from "./either";
 import { properLabel } from "./label";
-import { EITHER, plainName } from "./match";
+import { EITHER, plainName, wishAsPrinted } from "./match";
 import { isSentence, namesIn } from "./named";
 import { speciesNames } from "./names";
 import { saysAll } from "@/lib/tables/none";
@@ -138,6 +138,9 @@ const isNameWish = (w: Wishes) => Object.entries(w).every(([k, v]) => v === unde
 
 /** `found`: the words as typed find a card. Then only a "$" is read, and a booth, a vendor or a place named beside it. */
 export function understand<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>): Understood<V> {
+  // "Graded charizard" and "eighties" are wishes, and the page says so, unless those words are on a card.
+  const only = found ? wishAsPrinted(q) : null;
+  if (only && !at.finds(only)) found = false;
   const u = asCards(q, found, at);
   // No card, no place and no name: "raw cards", "penny sleeves". The tables that sell no cards have written what they do.
   if (!q || found || u.spot || u.wishes || u.any || u.types || u.tables || u.meant?.found || (u.words && at.finds(u.words))) return u;
@@ -152,8 +155,9 @@ function whoDoes<V extends PlaceVendor>(q: string, vendors: readonly V[]): V[] {
 }
 function asCards<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>): Understood<V> {
   const u = read(q, found, at);
-  if (!q || found || u.any || u.types || u.tables || u.meant?.found || (u.spot && (u.spot.whole || !u.spot.kids)) || (u.wishes && !u.words) || (u.words && at.finds(u.words))) return u;
+  if (!q || found || u.any || u.types || u.tables || (u.meant?.found && !u.meant.odd) || (u.spot && (u.spot.whole || !u.spot.kids)) || (u.wishes && !u.words) || (u.words && at.finds(u.words))) return u;
   const { sure, maybe } = namesIn(q, u.words || q, at.names), here = sure.filter((n) => at.finds(n)).map(properLabel), perhaps = maybe.filter((n) => at.finds(n));
+  if (!here.length && u.meant?.odd) return u;
   if (!here.length) return perhaps.length ? { ...u, maybe: perhaps } : { ...u, lost: u.lost || (!u.spot && !u.wishes && !u.meant && isSentence(q, at.names)) };
   return { ...u, words: here.join(" or "), meant: u.wishes || here.length > 1 ? null : { q: here[0], found: true }, ...(here.length > 1 && { any: here }), named: true, lost: false };
 }

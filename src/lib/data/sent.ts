@@ -8,7 +8,7 @@
 import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { boothsWith, inTurn, lineOf, type HomeCard, type RoomAnswer, type RoomCard, type RoomFacts } from "@/lib/not-me";
-import { askedFor } from "@/lib/search/spoken";
+import { askedFor, kindAsked } from "@/lib/search/spoken";
 import { isOnly, surnameIn } from "@/lib/search/surname";
 import type { Card, Show, ShowVendor } from "@/lib/types";
 import { sightingText } from "@/lib/worth/words";
@@ -71,21 +71,26 @@ function open(userId: number, showId: number): ReturnType<typeof here> {
 // ---------------------------------------------------------------- who has it
 
 /** The vendor's own cards for this question that are not in the case at this show, those that only a note of theirs names at the end. */
-function atHome(userId: number, showVendorId: number, q: string, there: number[]): HomeCard[] {
+function atHome(userId: number, showVendorId: number, q: string, there: number[]): Pick<RoomAnswer, "homeAll"> & { home: HomeCard[] } {
+  const from = (sql: string) => `FROM cards c WHERE c.owner_id = ? AND ${sql} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.show_vendor_id = ?)
+         AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) AND NOT ${HANDED("c")}`;
   const read = (sql: string, params: string[], most: number) => getDb()
     .prepare(
-      `SELECT c.*, COALESCE((SELECT l.name FROM list_cards lc JOIN lists l ON l.id = lc.list_id WHERE lc.card_id = c.id ORDER BY l.id DESC LIMIT 1), '') AS list FROM cards c
-       WHERE c.owner_id = ? AND ${sql} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.show_vendor_id = ?)
-         AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) AND NOT ${HANDED("c")}
+      `SELECT c.*, COALESCE((SELECT l.name FROM list_cards lc JOIN lists l ON l.id = lc.list_id WHERE lc.card_id = c.id ORDER BY l.id DESC LIMIT 1), '') AS list ${from(sql)}
        ORDER BY c.name COLLATE NOCASE, c.id LIMIT ?`,
     )
     .all(userId, ...params, showVendorId, most) as (Card & { list: string })[];
   const these = (ids: number[], most: number) => (ids.length ? read("c.id IN (SELECT value FROM json_each(?))", [JSON.stringify(ids)], most) : []), t = tokenClauses(q, "c");
   const whole = there.length ? [] : read(t.sql.join(" AND "), t.params, MOST_HOME), name = there.length || whole.length >= MOST_HOME ? null : surnameIn(q, whole, true);
-  const alone = name ? onlyCalled(name, (sql, params) => read(sql, params, MOST_THERE)).slice(0, MOST_HOME - whole.length) : [];
-  const noted = there.length ? [] : these(cardsByNote(userId, q), MOST_HOME), rows = there.length ? these(there, MOST_THERE) : [...whole, ...alone, ...noted.filter((c) => !alone.some((a) => a.id === c.id))];
+  const called = name ? onlyCalled(name, (sql, params) => read(sql, params, MOST_THERE)) : [], alone = called.slice(0, MOST_HOME - whole.length);
+  const byNote = there.length ? [] : cardsByNote(userId, q), noted = these(byNote, MOST_HOME), rows = there.length ? these(there, MOST_THERE) : [...whole, ...alone, ...noted.filter((c) => !alone.some((a) => a.id === c.id))];
   const marks = shopMarksOf(userId, rows.map((c) => c.id));
-  return rows.map((c) => ({ card_id: c.id, keep: c.intent === "pc", name: c.name, line: lineOf(c), list: c.list, ...(marks.get(c.id)?.place && { place: marks.get(c.id)!.place }), ...(noted.includes(c) && { noted: true as const }) }));
+  // Only the first few are named, and it is the whole number that a customer is told.
+  const count = (sql: string, params: string[]) => (getDb().prepare(`SELECT COUNT(*) AS n ${from(sql)}`).get(userId, ...params, showVendorId) as { n: number }).n;
+  const listed = JSON.stringify([...there, ...byNote, ...called.map((c) => c.id)]), all = rows.length < MOST_HOME ? rows.length
+    : there.length ? count("c.id IN (SELECT value FROM json_each(?))", [listed]) : count(`((${t.sql.join(" AND ")}) OR c.id IN (SELECT value FROM json_each(?)))`, [...t.params, listed]);
+  const home = rows.map((c) => ({ card_id: c.id, keep: c.intent === "pc", name: c.name, line: lineOf(c), list: c.list, ...(marks.get(c.id)?.place && { place: marks.get(c.id)!.place }), ...(noted.includes(c) && { noted: true as const }) }));
+  return { home, ...(all > home.length && { homeAll: all }) };
 }
 
 /** Whose turn it is, for ./not-me: today's sends by this vendor, and by how many others; and who sent this vendor somebody who came. */
@@ -126,8 +131,8 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
   if (!t.params.length) return none;
   // "bin 12" asks about their own bins, and nobody else in the hall.
   const there = cardsByPlace(userId, q), home = atHome(userId, reg.id, q, there);
-  if (there.length) return { ...none, home, own: true };
-  if (showPhase(show, at) !== "live") return { ...none, home, ...(asksPlace(userId, q) && { own: true }) };
+  if (there.length) return { ...none, ...home, own: true };
+  if (showPhase(show, at) !== "live") return { ...none, ...home, ...(asksPlace(userId, q) && { own: true }) };
 
   const closed = closedTo(userId);
   const ids = new Set(shownWith([q])), last = (l: Listed) => 2 * Number(!isThere(l)) + Number(l.location === "off_site");
@@ -144,10 +149,10 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
   const booths = boothsWith(open.filter((c) => c.location !== "off_site"), getShowMap(showId), reg.booth, facts);
   const apart = inTurn(boothsWith(open.filter((c) => c.location === "off_site" && c.intent !== "pc"), null, reg.booth));
   // "pikachu bin 12" with no Pikachu in that bin: nobody else is asked for one.
-  if (!cards.length && asksPlace(userId, q)) return { ...none, home, own: true };
+  if (!cards.length && asksPlace(userId, q)) return { ...none, ...home, own: true };
   const want = { user_id: userId, query: q, form: "any" as const, min_grade: null };
   const seen = booths.length ? undefined : sightingsOf(userId, [want], at).get(want);
-  return { q, home, booths, apart, gone: cards.length > open.length, sighting: seen ? sightingText(seen, at) : "" };
+  return { q, ...home, booths, apart, gone: cards.length > open.length, sighting: seen ? sightingText(seen, at) : "" };
 }
 
 /** Counts it as asked, unless the vendor may have been looking for a card of their own: then only what they say themselves counts. */
@@ -161,6 +166,8 @@ export function askedAtTable(userId: number, showId: number, text: string, at: C
     return cardsBySurname(userId, words).length > 0;
   };
   if (own(q) || asksPlace(userId, q) || cardsByNote(userId, q).length || meantAmongMine(userId, q)?.found) return false;
+  // Not understood, or a whole sport that few of the lists here name: nobody can say that it is missing.
+  if (kindAsked(q) || meantAtShow(showId, q)?.odd) return false;
   return recordTableAsk(userId, showId, q, new Date(ms(at)));
 }
 

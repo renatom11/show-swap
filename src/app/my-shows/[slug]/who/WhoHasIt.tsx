@@ -7,6 +7,8 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { onSaved, readShow, type Copy } from "@/components/pocket/store";
 import { fetchFor } from "@/lib/search/load";
+import { leftOut } from "@/lib/search/correct";
+import { kindAsked } from "@/lib/search/spoken";
 import { properLabel } from "@/lib/search/label";
 import { Button } from "@/components/ui";
 import { answerFromCopy, chanceText, whyFirst, type OtherBooth, type RoomAnswer } from "@/lib/not-me";
@@ -95,7 +97,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
   const home = answer?.home ?? [];
 
   // They have none at all, so they were not looking for their own card: somebody asked.
-  const counts = Boolean(settled && !inCase && !home.length);
+  const counts = Boolean(settled && !inCase && !home.length && !kindAsked(q));
   useEffect(() => {
     if (!counts || !say) return;
     const timer = setTimeout(() => say({ op: "asked", q }), READ_MS);
@@ -154,10 +156,10 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
       {asking && !answer && lost !== q && !mine && <p className="mt-3 min-h-11 text-muted">Looking round the room…</p>}
       {answer && (
         <div className={cx("mt-3 space-y-3", !settled && "opacity-60")}>
-          {answer.meant && !inCase && <p className="leading-snug" data-meant>Nobody has “{q}”. This is for <b>{properLabel(answer.meant)}</b>.</p>}
+          {answer.meant && !inCase && <p className="leading-snug" data-meant>{leftOut(q, answer.meant) ? `No card here with ${leftOut(q, answer.meant)}` : `Nobody has “${q}”`}. This is for <b>{properLabel(answer.meant)}</b>.</p>}
           {home.length > 0 && (
             <div className="rounded-xl border-2 border-primary bg-surface px-3 py-2.5 md:px-4" data-home>
-              <p className="type-title text-lg">{inCase ? "And" : "You own"} {home.length === 1 ? "one" : home.length} that {home.length === 1 ? "is" : "are"} not in this case</p>
+              <p className="type-title text-lg">{inCase ? "And" : "You own"} {home.length === 1 ? "one" : (answer.homeAll ?? home.length).toLocaleString("en-US")} that {home.length === 1 ? "is" : "are"} not in this case</p>
               <ul>
                 {home.map((c) => (
                   <li key={c.card_id}>
@@ -168,6 +170,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
                   </li>
                 ))}
               </ul>
+              {answer.homeAll && <Link href={`/cards?q=${encodeURIComponent(answer.meant ?? q)}`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4" data-all-home>See all of them in My cards</Link>}
             </div>
           )}
           {answer.own && !home.length && !inCase && <p className="leading-snug" data-none-there>None of your cards there fits. Try the name alone.</p>}
@@ -182,7 +185,8 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
               {list}
             </section>
           ))}
-          {!booths.length && !mine && !answer.own && (
+          {!booths.length && !mine && !answer.own && kindAsked(q) && <p className="leading-snug" data-kind-unsaid>No other card here says “{kindAsked(q)}”. Many vendors do not write it, so ask for a player, a character or a set.</p>}
+          {!booths.length && !mine && !answer.own && !kindAsked(q) && (
             <section aria-label={`Nobody${other} here has it`} className="rounded-xl border-2 border-line-strong bg-surface px-3 py-2.5 md:px-4" data-nobody>
               <h3 className="type-title text-lg">{answer.apart.length ? `Nobody${other} has one listed at the show` : answer.gone ? "It was here, and it is gone" : `Nobody${other} here has it listed`}</h3>
               {answer.apart.slice(0, 2).map((b) => (

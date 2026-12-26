@@ -3,7 +3,7 @@
 // ask log. Nothing here is a guess: guesses about slips of the thumb are in ./correct.ts.
 import { normalizeText } from "@/lib/db/text";
 import { ASIAN, beginning, inEnglish, nameKey, speciesNames, startsName } from "./names";
-import { BRANDS, GROUPS, INITIALS, JAPANESE_FORMS, NICKNAMES, SETS, SETS_WITH_NUMBER, SHORTHAND } from "./words";
+import { BRANDS, GROUPS, INITIALS, JAPANESE_FORMS, KEPT_AS, LEAGUES, NICKNAMES, SETS, SETS_WITH_NUMBER, SHORTHAND } from "./words";
 
 /** Pieces of a card's search text, spaces included, that must all be there. */
 export type Way = readonly string[];
@@ -23,7 +23,7 @@ const NUMBER = /^\d+(\.\d+)?$/;
 export const asTyped = (t: string) => (NUMBER.test(t) ? ` ${t} ` : ` ${t}`);
 
 interface Entry { ways: Way[]; proper?: string[]; numbered?: boolean }
-const way = (s: string): Way => s.trim().split(/\s+/).map((w) => (w.endsWith("*") ? ` ${normalizeText(w)}` : ` ${normalizeText(w)} `));
+const way = (s: string): Way => s.trim().split(/\s+/).map((w) => (w.startsWith("=") ? ` ${w} ` : w.endsWith("*") ? ` ${normalizeText(w)}` : ` ${normalizeText(w)} `));
 const table = new Map<string, Entry>();
 /** The first words of entries of two or more. */
 const starts = new Set<string>();
@@ -37,6 +37,8 @@ function enter(words: Record<string, string>, named: boolean, more?: Partial<Ent
 }
 enter(SHORTHAND, false);
 enter(GROUPS, false);
+enter(KEPT_AS, false);
+enter(LEAGUES, false);
 enter(SETS_WITH_NUMBER, true, { numbered: true });
 enter(SETS, true);
 enter(NICKNAMES, true);
@@ -84,10 +86,23 @@ function isShortYear(tokens: readonly string[], i: number): boolean {
   return Number(t) >= 96 || !tokens.some((w) => speciesNames().includes(w));
 }
 
+const GRADERS = /^(?:psa|bgs|bvg|cgc|sgc|csg|hga|tag|beckett)\d*$/;
+const DECADES = "twenties thirties forties fifties sixties seventies eighties nineties".split(" ");
+/** "80s", "1980s", "eighties": the first year. Null for any other word. "20s" is nothing certain. */
+export function decadeOf(t: string): number | null {
+  const m = /^(?:(1[89]\d0|20[0-2]0)|([3-9]0))s$/.exec(t), said = DECADES.indexOf(t);
+  return m ? (m[1] ? Number(m[1]) : 1900 + Number(m[2])) : said >= 0 ? 1920 + said * 10 : null;
+}
+
 function oneWord(tokens: readonly string[], i: number): Omit<Span, "typed"> | null {
   const t = tokens[i];
-  const at = table.get(t);
+  const at = t === "mint" ? undefined : table.get(t);
   if (at && (!at.numbered || isCardNumber(tokens[i + 1]) || isCardNumber(tokens[i - 1]))) return at;
+  const decade = decadeOf(t);
+  if (decade !== null) return { ways: Array.from({ length: 10 }, (_, n) => [` ${decade + n} `]) };
+  // "PSA 9 mint", "gem mint": the word on the slab.
+  if (t === "mint" && (tokens[i - 1] === "gem" || tokens.some((w) => GRADERS.test(w)))) return { ways: [[" =g "]] };
+  if (t === "mint") return table.get(t)!;
   if (/^\d/.test(t)) {
     const next = tokens[i + 1];
     // "86 fleer". Cards were not made in 2031 yet, and hardly before 1931.

@@ -15,6 +15,7 @@ import { NotThePrice } from "@/components/MarketValue";
 import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
 import { SoldLately } from "@/components/search/SoldLately";
+import { kindAsked } from "@/lib/search/spoken";
 import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
 import { serves } from "@/lib/search/place";
@@ -467,7 +468,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               {total === 0 && spot ? null : total === 0 ? (
                 <>
                 <EmptyState
-                  title={shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : narrowed.length ? "Nothing listed here fits all of that" : q && (digs.length || only) ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
+                  title={shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : narrowed.length ? "Nothing listed here fits all of that" : q && (digs.length || only) ? "Or be told if a table lists it" : kindAsked(q) ? `No card here says “${kindAsked(q)}”` : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
                     <>
                       {!only && u.maybe?.map((n) => <Button key={n} href={`${base}?q=${encodeURIComponent(n)}`}>Show {properLabel(n)}</Button>)}
@@ -482,6 +483,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {!shop && meant && !filtered && <>You typed “{q}”. </>}
                   {shop ? notHereLine(hall!, phase) : lost ? "This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name."
                     : language ? "A vendor may have one all the same: few of them write down the language. Ask at the table."
+                    : kindAsked(q) && !narrowed.length ? "Many vendors do not write the sport or the game. Search a player, a character or a set."
                     : q && !narrowed.length
                     ? `${hallLine(hall!, phase)} Or try fewer words, just the name.`
                     : "Take a filter off to see more cards."}

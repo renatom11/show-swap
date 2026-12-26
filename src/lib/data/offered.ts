@@ -120,7 +120,7 @@ export function offeredCard(userId: number, show: Show, ask: OfferAsk, helper = 
   if (!found.length && ask.of !== NONE) {
     found = elsewhere(words);
     const meant = found.length ? null : meantAtShow(show.id, words);
-    if (meant?.found) { words = meant.q; out.meant = meant.q; found = inHall(userId, show.id, words); }
+    if (meant?.found && !meant.odd) { words = meant.q; out.meant = meant.q; found = inHall(userId, show.id, words); }
   }
   const which = whichCard(found, words, ask.of);
   if (!which.card && which.picks.length) return { ...out, picks: which.picks, more: which.more };

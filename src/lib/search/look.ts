@@ -1,6 +1,6 @@
 // A search box over cards that are already on the phone: a vendor's own case, a packing list, the cards without a number.
 import { meantAmong, type NamedCard } from "./correct";
-import { asNumber, matchesNeedles, searchNeedles } from "./match";
+import { asPrinted, matchesNeedles, searchNeedles } from "./match";
 import { isOnly, surnameIn } from "./surname";
 
 type Kind = { name: string; category: string; set_name?: string };
@@ -22,7 +22,7 @@ export function lookIn<T extends NamedCard>(items: readonly T[], textOf: (item: 
   const texts = items.map(textOf);
   const pick = (n: typeof needles) => items.filter((_, i) => matchesNeedles(texts[i], n));
   // "Jordan 57": number 57, and then those of 1957.
-  const number = asNumber(q), first = new Set(number ? pick(searchNeedles(number) ?? []) : []), fit = pick(needles);
+  const number = asPrinted(q), first = new Set(number ? pick(searchNeedles(number) ?? []) : []), fit = pick(needles);
   const whole = first.size ? [...first, ...fit.filter((c) => !first.has(c))] : fit, name = surnameIn(q, whole as Kind[], true), rest = name && searchNeedles(name.rest);
   // A dealer writes "Clemente", and whoever stands at the table asks for Roberto Clemente.
   const alone = name && rest ? items.filter((item, i) => isOnly(item as Kind, name.surname) && matchesNeedles(texts[i], rest) && !whole.includes(item)) : [];

@@ -14,7 +14,7 @@ export function offerFromCopy(show: PocketShow, me: number, ask: Asked, skip: re
   if (!typed) return out;
   let words = typed, found = find(words);
   const meant = found.length || ask.of === NONE ? null : meantInPocket(show, words);
-  if (meant?.found) { words = out.meant = meant.q; found = find(words); }
+  if (meant?.found && !meant.odd) { words = out.meant = meant.q; found = find(words); }
   const which = whichCard(found, words, ask.of), card = which.card;
   if (!card && which.picks.length) return { ...out, picks: which.picks, more: which.more };
   if (!card) return { ...out, card: { of: 0, name: words, line: "" } };

@@ -10,10 +10,10 @@
 import { normalizeText } from "@/lib/db/text";
 import { edits } from "./edits";
 import { matchesNeedles, searchNeedles, tokenize } from "./match";
-import { spansOf } from "./meaning";
+import { decadeOf, isSetCode, spansOf } from "./meaning";
 import { speciesNames, standing } from "./names";
 import { askedFor } from "./spoken";
-import { MISSPELLED } from "./words";
+import { BRANDS, KEPT_AS, LEAGUES, MISSPELLED } from "./words";
 
 export interface Scope {
   /** Names of cards and of sets in normal form, each once. */
@@ -28,6 +28,8 @@ export interface Meant {
   q: string;
   /** False: the name is certain (a Pokemon), and no card here has it either. */
   found: boolean;
+  /** Words that no card here has, or none together with the others: they were left out. */
+  odd?: readonly string[];
 }
 
 const LETTERS = /^[a-z]+$/;
@@ -65,13 +67,56 @@ const LABEL = new Set("psa bgs bvg cgc sgc tag hga ace raw gem mint near excelle
 /** How a card is kept, and what few vendors write: "raw charizard" and "luka prizm rookie" are not searches without a result when the card is here without that word. */
 const KIND = new Set("rookie rookies rc rcs raw ungraded unslabbed slab slabs slabbed graded single singles loose".split(" "));
 
+/** The site knows them and they can be missing on a card that is right: how it is kept, a sport, a decade. */
+const SOFT = new Set(`${Object.keys(KEPT_AS).join(" ")} centre cond condition ${Object.keys(LEAGUES).join(" ")} hockey football baseball basketball soccer pokemon nice clean sharp corner corners shiny holo foil`.split(" "));
+const soft = (t: string) => SOFT.has(t) || KIND.has(t) || decadeOf(t) !== null;
+/** With one of these it is the name of another card: "Dark Magician Girl". */
+const TITLES = new Set("girl boy man woman king queen prince princess lord lady master knight kid dragon warrior wizard mage soldier captain".split(" "));
+const makers = new Set(BRANDS.split(" "));
+/**
+ * "Griffey sparkly": no card says that. The search without the word, when what is left names somebody on a card here. Never without a name that we know,
+ * and never for a first name alone: "Ken Caminiti" is not every Ken.
+ */
+function without(q: string, scope: Scope): Meant | null {
+  const tokens = tokenize(askedFor(q));
+  if (tokens.length < 2 || standing("a") === "unsure") return null;
+  const all = [...scope.words], here = (t: string) => all.some((w) => w.startsWith(t));
+  const people = scope.names.map((n) => { const w = n.split(" "); while (w.length > 1 && /^(?:jr|sr|junior|senior|ii|iii|iv|v|ex|gx|vmax|vstar|rc|rookie|\d+)$/.test(w.at(-1)!)) w.pop(); return w; });
+  const last = new Set(people.map((w) => w.at(-1)!));
+  // "Jordan Luv" is somebody else than Michael Jordan.
+  const begins = new Set(people.flatMap((w) => (w.length > 1 ? [w[0]] : []))), other = tokens.some((t, i) => i > 0 && !soft(t) && !here(t) && !speciesNames().includes(tokens[i - 1]) && begins.has(tokens[i - 1]));
+  const names = (rest: string[]) => rest.some((t) => t.length > 2 && !makers.has(t) && !soft(t) && (last.has(t) || speciesNames().includes(t)));
+  const can = tokens.filter((t) => soft(t) || (/^[a-z]{3,}$/.test(t) && !here(t) && standing(t) !== "known" && !TITLES.has(t) && !makers.has(t) && !LABEL.has(t) && !isSetCode(t)));
+  const strange = can.filter((t) => !soft(t) && !here(t));
+  if (!can.length || strange.length > 2 || other) return null;
+  // As few as possible: "mint griffey sparkly" is still a mint one.
+  for (const out of [strange, ...can.map((t) => [...new Set([...strange, t])]), can]) {
+    const rest = tokens.filter((t) => !out.includes(t));
+    if (out.length && names(rest) && scope.finds(rest.join(" "))) return { q: rest.join(" "), found: true, odd: out };
+  }
+  return null;
+}
 /** What was probably meant by a search that found nothing, or null when there is nothing safe to say. */
 export function meantBy(q: string, scope: Scope): Meant | null {
+  const slip = slipOf(q, scope);
+  return slip?.found || !scope.words.size || scope.finds(q) ? slip : without(q, scope) ?? slip;
+}
+/** The words of a search that are not in what is shown for it, “shiny” and “off center”, or "" when it was only spelled another way. */
+export function leftOut(q: string, meant: string): string {
+  const said = tokenize(askedFor(q)), shown = tokenize(meant), parts: string[] = [];
+  if (!shown.length || !shown.every((t) => said.includes(t))) return "";
+  said.forEach((t, i) => { if (shown.includes(t)) return; if (i > 0 && !shown.includes(said[i - 1])) parts[parts.length - 1] += ` ${t}`; else parts.push(t); });
+  return parts.map((p) => `“${p}”`).join(" and ");
+}
+function slipOf(q: string, scope: Scope): Meant | null {
   if (!scope.words.size) return null;
   const typed = tokenize(q), named = typed.filter((t) => !KIND.has(t));
   if (named.length && named.length < typed.length && !scope.finds(q)) {
     const said = named.join(" ");
-    return scope.finds(said) ? { q: said, found: true } : meantBy(said, scope);
+    if (scope.finds(said)) return { q: said, found: true };
+    // "Graded griffeys": still only the graded ones, when there are any.
+    const m = slipOf(said, scope), all = m?.found ? `${typed.filter((t) => KIND.has(t)).join(" ")} ${m.q}` : "";
+    return all && scope.finds(all) ? { q: all, found: true } : m;
   }
   // "do you have charizard": said to a person, not to a search box.
   const bare = askedFor(q);

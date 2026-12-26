@@ -11,13 +11,13 @@ import { HowMany } from "@/components/HowMany";
 import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
 import { ScanLink } from "@/components/scan/ScanLink";
-import { Instead } from "@/components/search/Instead";
+import { Instead, KindUnsaid } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
 import { Button, Checkbox, Notice, Select } from "@/components/ui";
 import { layOut } from "@/lib/boxes/layout";
 import { properLabel } from "@/lib/search/label";
 import { lookIn } from "@/lib/search/look";
-import { asNumber } from "@/lib/search/match";
+import { asPrinted } from "@/lib/search/match";
 import { skuFirst } from "@/lib/search/sku";
 import { askedFor } from "@/lib/search/spoken";
 import { cardSearchText } from "@/lib/db/text";
@@ -443,7 +443,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const look = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked, (i) => i.note), { only, exactly, noted } = look;
   const { hits, found: matches } = skuFirst(items, query, look.found, (these, words) => lookIn(these, (i) => cardSearchText({ cert_number: "", ...i }), words, false, (i) => i.note).found), meant = hits ? "" : look.meant;
   // "Griffey 89": number 89, and then those of 1989.
-  const number = asNumber(asked), numbered = new Set(number ? lookIn(matches, (i) => cardSearchText({ cert_number: "", ...i }), number, false).found : []);
+  const number = asPrinted(asked), numbered = new Set(number ? lookIn(matches, (i) => cardSearchText({ cert_number: "", ...i }), number, false).found : []);
   // The last one was put back: this is the whole case again.
   if (kind && !pending && !items.some((i) => i.status === kind)) setKind(null);
   const visible = kind ? items.filter((i) => i.status === kind) : hideGone ? matches.filter((i) => !isGone(i)) : matches;
@@ -527,7 +527,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
         <Checkbox label="Hide sold and traded" checked={hideGone} onChange={(e) => { setHideGone(e.target.checked); setKind(null); }} />
       </div>
       <p className="sr-only" aria-live="polite">{pending ? "Saving" : query.trim() ? `${plural(visible.length, "card")} found` : ""}</p>
-      {meant && <Instead q={asked} meant={meant} back={only} className="mt-3" />}
+      {meant && <Instead q={asked} meant={meant} back={only} where="in this case" className="mt-3" />}
+      {asking && <KindUnsaid q={asked} cards={items} className="mt-3" />}
       {just ? (
         <div role="status" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-just>
           <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{cameOf(just.id) ? `${just.name} out, ${cameOf(just.id)} in.` : just.left === undefined ? `${just.name} is marked ${just.word}.` : `${just.n ?? "One"} ${just.name} ${just.n ? "are" : "is"} marked ${just.word}. ${just.left} left.`}</p>
