@@ -38,7 +38,7 @@ export function noteRound(who: number, slug: string, show: string, at: number, t
   // One card out of this show's own notebook: what it brought stands beside what was paid.
   const one = things.length === 1 && readTold(who, slug).bought.find((x) => x.card === things[0].card);
   if (one) changeSales(who, slug, one.b, (s) => [...s, { cents: 0, n: things[0].n, at, to: "" }]);
-  else changeTold(who, slug, (b) => addStack({ ...b, show: b.show || show }, { at, n: things.reduce((n, t) => n + t.n, 0), names: things.map((t) => t.name) }));
+  else changeTold(who, slug, (b) => addStack({ ...b, show: b.show || show }, { at, n: things.reduce((n, t) => n + t.n, 0), names: things.map((t) => t.name), b: b.bought.filter((x) => x.card && things.some((t) => t.card === x.card)).map((x) => x.b) }));
 }
 export const undoRound = (who: number, slug: string, at: number): void =>
   void changeTold(who, slug, (b) => b.bought.reduce((k, x) => (x.sold?.some((s) => s.at === at) ? setSales(k, x.b, x.sold.filter((s) => s.at !== at)) : k), setStack(b, at, null)));

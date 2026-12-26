@@ -23,6 +23,7 @@ import { claimDeal, copyFor, isAsAdded, soldTo, type OnTheCard } from "./handove
 import { countedBySale } from "./hold-want";
 import { isTapId } from "./once";
 import { endBoughtHold, holdAsBefore } from "./reservations";
+import { dropSoldOf } from "./selling";
 import { withdrawSightingAsks } from "./sightings";
 import { tickOwned, tickSlot } from "./sets";
 import { assertActive } from "./standing";
@@ -196,6 +197,7 @@ export function unbuyIt(userId: number, tap: string, at: Clock = new Date()): vo
     lookOn(row);
     if (row.hold) holdAsBefore(userId, row.hold);
     db.prepare("DELETE FROM bought WHERE id = ?").run(row.id);
+    dropSoldOf(userId, tap, row.card_id);
     // What they put into My cards for it goes too, unless they have done something with it, or its vendor handed it to them.
     if (row.card_id !== null && isAsAdded(userId, row.card_id, row.copies) && !db.prepare("SELECT 1 FROM handovers WHERE new_card_id = ? AND status = 'done'").get(row.card_id)) deleteCard(userId, row.card_id);
     // Another copy of it may have been bought as well: then they still have the number.

@@ -49,14 +49,30 @@ const MAX_SALES = 40;
 
 interface Line { k: number; text: string; kind: string }
 /** Enough to put a card back the way it was. */
-interface Gone { id: number; n: number; name: string; /** When the card is gone: all of it. Left out when some copies stayed, or its history did. */ back?: Along }
+interface Gone { id: number; n: number; name: string; /** The purchase it came from (./bought.ts). */ tap?: string; /** When the card is gone: all of it. Left out when some copies stayed, or its history did. */ back?: Along }
 interface Sale { at: number; cards: Gone[]; lines: Line[] }
-interface SellList { cards: number[]; lines: Line[]; been: number[]; sales: Sale[]; /** The number the next line gets. */ next: number; /** What they said a card is, when nothing on it did: key -> kind. */ said?: Record<string, string> }
+/** What the visits to one table were about. A key in neither was not on the list then. `off`: skipped, or nobody knows any more if it was shown. */
+interface Seen { shown: string[]; off: string[]; /** The last time they skipped it. */ skip?: true }
+interface SellList { cards: number[]; lines: Line[]; been: number[]; /** By table. Missing for a visit from before this was written down. */ seen?: Record<string, Seen>; sales: Sale[]; /** The number the next line gets. */ next: number; /** What they said a card is, when nothing on it did: key -> kind. */ said?: Record<string, string> }
 const EMPTY = (): SellList => ({ cards: [], lines: [], been: [], sales: [], next: 1 });
 
 function read(userId: number, showId: number): SellList {
   const row = getDb().prepare("SELECT list FROM selling_lists WHERE user_id = ? AND show_id = ?").get(userId, showId) as { list: string } | undefined;
   try { return row ? { ...EMPTY(), ...(JSON.parse(row.list) as SellList) } : EMPTY(); } catch { return EMPTY(); }
+}
+/** Everything a visit can have been about: what is on the list, and what was sold off it, which "Undo" brings back. */
+const keysOf = (l: SellList): string[] => [...l.cards.map((id) => `c${id}`), ...l.lines.map((x) => `l${x.k}`), ...l.sales.flatMap((s) => [...s.cards.map((c) => `c${c.id}`), ...s.lines.map((x) => `l${x.k}`)])];
+/** Before anything new comes on the list: what is there now is not new to a table that they were done with before visits were written down. */
+function settleSeen(l: SellList): SellList {
+  const old = l.been.filter((id) => !l.seen?.[id]);
+  return old.length ? { ...l, seen: { ...l.seen, ...Object.fromEntries(old.map((id) => [id, { shown: [], off: keysOf(l) }])) } } : l;
+}
+/** Done with a table. `keys`: what the phone had on the list. An old page does not say, nor whether it was "Skip": then nothing is claimed. A second time it was there for the new ones only, and what was skipped before stays so. */
+function doneWith(l: SellList, o: { table: number; keys?: string[]; skip?: true }): void {
+  const all = new Set(keysOf(l)), had = l.seen?.[o.table], now = o.keys?.filter((k) => all.has(k)) ?? [...all], real = Boolean(o.keys && !o.skip);
+  const shown = new Set([...(had?.shown ?? []), ...(real ? now.filter((k) => !had?.off.includes(k)) : [])]), off = new Set([...(had?.off ?? []), ...(real ? [] : now)].filter((k) => !shown.has(k)));
+  l.seen = { ...l.seen, [o.table]: { shown: [...shown], off: [...off], ...(o.skip && { skip: true }) } };
+  l.been = [...l.been.filter((id) => id !== o.table), o.table];
 }
 const STILL = `c.owner_id = ? AND ${STILL_HERE("c")}`;
 /** Those of these cards that they still have. One that was sold or traded since stays written on the list, so that Undo puts it back there too. */
@@ -133,7 +149,7 @@ export function addToSell(userId: number, showId: number, cardIds: readonly numb
   const show = openShow(showId, at);
   sweepSelling(at);
   return tx(() => {
-    const l = read(userId, showId), have = new Set(l.cards);
+    const l = settleSeen(read(userId, showId)), have = new Set(l.cards);
     const cards = cardsOf(userId, cleanIds(cardIds).filter((id) => !have.has(id)).slice(0, 5000)), no = promised(userId, cards.map((c) => c.id), show);
     const good = cards.filter((c) => !no.has(c.id)), room = Math.max(0, MAX_SELL_CARDS - l.cards.length), take = good.slice(0, room);
     if (take.length) save(userId, show, { ...l, cards: [...l.cards, ...take.map((c) => c.id)] });
@@ -177,7 +193,7 @@ export function addSellLine(userId: number, showId: number, text: string, kind =
   if (!readTyped(thingOfLine("l1", clean, known), clean, hallOf(show.id)).kinds.length) throw new ValidationError("ShowSwap cannot tell what kind of cards those are. Choose it below the line.");
   sweepSelling(at);
   tx(() => {
-    const l = read(userId, showId);
+    const l = settleSeen(read(userId, showId));
     if (l.lines.some((x) => x.text.toLowerCase() === clean.toLowerCase())) return;
     if (l.lines.length >= MAX_SELL_LINES) throw new ValidationError(`${MAX_SELL_LINES} lines are the most. Take one off first.`);
     save(userId, show, { ...l, lines: [...l.lines, { k: l.next, text: clean, kind: known }], next: l.next + 1 });
@@ -200,8 +216,8 @@ export function takeOffSell(userId: number, showId: number, keys: readonly strin
     const l = read(userId, showId), off = new Set(keys ?? []);
     if (keys === null) {
       dropAsks(userId, showId);
-      // What was sold can still be undone.
-      return save(userId, show, { ...EMPTY(), sales: l.sales, next: l.next });
+      // With what was sold: an "Undo" for a list that is gone would bring back cards that nobody asks for any more.
+      return save(userId, show, { ...EMPTY(), next: l.next });
     }
     const next = { ...l, cards: l.cards.filter((id) => !off.has(`c${id}`)), lines: l.lines.filter((x) => !off.has(`l${x.k}`)) };
     if (next.cards.length !== l.cards.length || next.lines.length !== l.lines.length) save(userId, show, next);
@@ -311,11 +327,15 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   const dealers = dealersAt(userId, show, cards, at), dealer = new Map(dealers.map((d) => [d.id, d])), been = new Set(l.been);
   // Where they got a card today is no place to sell it.
   const came = cameFrom([userId], showId), backTo = (d: Dealer, t: Thing) => t.key.startsWith("c") && came.get(Number(t.key.slice(1)))?.users.has((d as (typeof dealers)[number]).userId) === true;
-  const fit = (d: Dealer, t: Thing) => (backTo(d, t) ? null : fitOf(d, t));
+  const might = (d: Dealer, t: Thing) => (backTo(d, t) ? null : fitOf(d, t));
+  // A table they are done with is there again for what was not on the list then, and for nothing else.
+  const known = new Map(l.been.flatMap((id) => { const s = l.seen?.[id]; return s ? [[id, new Set([...s.shown, ...s.off])] as const] : []; }));
+  const isNew = (id: number, t: Thing) => known.has(id) && !known.get(id)!.has(t.key);
+  const fit = (d: Dealer, t: Thing) => (been.has(d.id) && !isNew(d.id, t) ? null : might(d, t));
   // A question ends with the last card it was about. A "not today" stands: it was about the table.
   const asks = new Map((getDb().prepare("SELECT a.show_vendor_id AS id, a.status AS status, a.things AS things FROM sell_asks a JOIN show_vendors sv ON sv.id = a.show_vendor_id WHERE a.user_id = ? AND sv.show_id = ?").all(userId, showId) as { id: number; status: AskState; things: string }[])
     .filter((a) => a.status === "no" || (JSON.parse(a.things) as string[]).some((k) => by.has(k))).map((a) => [a.id, a.status]));
-  const choice = chooseTables(things, dealers.filter((d) => !been.has(d.id)), Math.max(3, MAX_STOPS - been.size), fit, { wants: asksFor, asked: new Set(asks.keys()), no: new Set([...asks].filter(([, s]) => s === "no").map(([id]) => id)) });
+  const choice = chooseTables(things, dealers.filter((d) => !been.has(d.id) || things.some((t) => isNew(d.id, t))), Math.max(3, MAX_STOPS - been.size), fit, { wants: asksFor, asked: new Set(asks.keys()), no: new Set([...asks].filter(([, s]) => s === "no").map(([id]) => id)) });
 
   // ---- In walking order. Whoever buys at a quiet hour or before closing comes last, while it is neither ----
   const map = getShowMap(showId), now = live ? minuteAt(show, at) : null, crowd = live && map ? crowdOn(show, map, at)?.areas ?? [] : [], doors = live ? doorsNow(show, at) : null;
@@ -338,7 +358,7 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
     return {
       id, vendor: d.name, booth: d.booth, why: s.why, cards: s.cards, also: s.also, named: own.filter((t) => asksFor(d, t)).map((t) => t.key), ask: asks.get(id) ?? "", quote: s.why === "deals" ? "" : d.says?.line ?? "", timing: times.get(id)!.text,
       reason: [listed.length ? `${names(listed)} ${listed.length === 1 ? "is" : "are"} on their want list` : "", s.why === "says" || (s.why === "wants" && d.says) ? buyingWords(d.says!) : s.why === "deals" ? dealsLine(d, own) : ""].filter(Boolean).join(". "),
-      away: gone ? { about: gone.about, until: gone.until } : null, steps: leg?.steps ?? [], path: leg?.path ?? [], onMap: Boolean(leg), trades: (d.trades ?? 0) > 0,
+      away: gone ? { about: gone.about, until: gone.until } : null, steps: leg?.steps ?? [], path: leg?.path ?? [], onMap: Boolean(leg), trades: (d.trades ?? 0) > 0, ...(been.has(id) && { again: true as const }),
     };
   });
   const others = (choice.others ?? []).map(({ id, keys }) => {
@@ -354,13 +374,13 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
       ...cards.map((c): [string, SellCard] => [`c${c.id}`, { key: `c${c.id}`, name: c.name, count: c.quantity, value: values[c.id] as MarketValue | null ?? null, face: { name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url } }]),
       ...l.lines.map((x): [string, SellCard] => [`l${x.k}`, { key: `l${x.k}`, name: x.text, count: 1, value: null, face: null }]),
     ]),
-    tables, ...(others.length && { others }), done: l.been.flatMap((id) => { const d = dealer.get(id); return d ? [{ id, vendor: d.name, booth: d.booth }] : []; }),
+    tables, ...(others.length && { others }), done: l.been.filter((id) => !order.includes(id)).flatMap((id) => { const d = dealer.get(id), s = l.seen?.[id]; return d ? [{ id, vendor: d.name, booth: d.booth, ...(s?.skip && !s.shown.length ? { how: "skip" as const } : s && !s.skip && !s.off.length ? { how: "been" as const } : {}) }] : []; }),
     loose: choice.loose.map((x) => { const d = dealer.get(x.id)!; return { key: x.key, vendor: d.name, booth: d.booth }; }),
     asks: unsure,
     bag: choice.none.filter((x) => !asked.has(x.key)).map(({ key, full }) => {
-      const t = by.get(key)!, shut = full === null ? null : dealer.get(full)!, seen = [...been].map((id) => dealer.get(id)).find((d) => d && fit(d, t));
-      if (!seen && !shut && dealers.some((d) => backTo(d, t) && fitOf(d, t))) return { key, why: `${cameWords(came.get(Number(key.slice(1)))!)}, and no other table here says it wants it` };
-      return { key, why: seen ? `You have shown it to everybody here who might want it` : shut ? `${shut.name} would, but is not buying today` : t.sealed ? `Nobody here says they buy sealed ${kinds(t)}` : t.bulk ? `Nobody here buys bulk ${kinds(t)}` : whichSport(t) && notThis(t) ? "Write the sport with it. The tables that buy old cards here want only one sport" : notThis(t) ? `No table here asks for this. The ones that buy ${kinds(t)} say they want other cards` : `Nobody here seems to buy ${kinds(t)}` };
+      const t = by.get(key)!, shut = full === null ? null : dealer.get(full)!, seen = l.been.filter((id) => { const d = dealer.get(id); return d && might(d, t); }), at = (of: "shown" | "off") => (id: number) => Boolean(l.seen?.[id]?.[of].includes(key));
+      if (!seen.length && !shut && dealers.some((d) => backTo(d, t) && fitOf(d, t))) return { key, why: `${cameWords(came.get(Number(key.slice(1)))!)}, and no other table here says it wants it` };
+      return { key, why: shut ? `${shut.name} would, but is not buying today` : seen.length ? (seen.every(at("shown")) ? "You have shown it to everybody here who might want it" : seen.every((id) => at("off")(id) && l.seen![id].skip) ? "You skipped every table here that might want it" : "You have crossed off every table here that might want it") : t.sealed ? `Nobody here says they buy sealed ${kinds(t)}` : t.bulk ? `Nobody here buys bulk ${kinds(t)}` : whichSport(t) && notThis(t) ? "Write the sport with it. The tables that buy old cards here want only one sport" : notThis(t) ? `No table here asks for this. The ones that buy ${kinds(t)} say they want other cards` : `Nobody here seems to buy ${kinds(t)}` };
     }),
   };
 }
@@ -378,12 +398,13 @@ export function sellOps(userId: number, showId: number, sent: unknown, at: Clock
   const show = openShow(showId, at), ops = cleanOps(sent);
   let trouble = "", sold = false;
   tx(() => {
-    const before = JSON.stringify(read(userId, showId)), l = JSON.parse(before) as SellList;
+    const before = JSON.stringify(read(userId, showId)), l = settleSeen(JSON.parse(before) as SellList);
     for (const o of ops) {
       if (o.op === "been") {
-        if (!l.been.includes(o.table) && l.been.length < 200 && getDb().prepare("SELECT 1 FROM show_vendors WHERE id = ? AND show_id = ?").get(o.table, showId)) l.been.push(o.table);
-      } else if (o.op === "back") l.been = l.been.filter((id) => id !== o.table);
-      else if (o.op === "undo") { const s = l.sales.find((x) => x.at === o.at); if (s) { putBack(userId, l, s); sold = true; } }
+        if ((l.been.includes(o.table) || l.been.length < 200) && getDb().prepare("SELECT 1 FROM show_vendors WHERE id = ? AND show_id = ?").get(o.table, showId)) doneWith(l, o);
+      } else if (o.op === "back") { l.been = l.been.filter((id) => id !== o.table); delete l.seen?.[o.table]; }
+      else if (o.op === "forget") l.sales = l.sales.filter((s) => s.at > o.at);
+      else if (o.op === "undo") { const s = l.sales.find((x) => x.at === o.at); if (s) { trouble = putBack(userId, l, s) || trouble; sold = true; } }
       else if (o.op === "sold" && !l.sales.some((s) => s.at === o.at)) { trouble = sell(userId, show, l, o.at, o.things) || trouble; sold = true; }
     }
     if (JSON.stringify(l) !== before) save(userId, show, l);
@@ -396,7 +417,7 @@ function sell(userId: number, show: Show, l: SellList, at: number, things: { key
   const mine = cardsOf(userId, l.cards.filter((id) => n.has(`c${id}`))), no = promised(userId, mine.map((c) => c.id), show), left = new Map(free(userId, mine).map((c) => [c.id, c.quantity])), sale: Sale = { at, cards: [], lines: l.lines.filter((x) => n.has(`l${x.k}`)) };
   for (const c of mine) {
     if (no.has(c.id) || !left.has(c.id)) continue;
-    const some = Math.min(n.get(`c${c.id}`)!, left.get(c.id) ?? 0), gone: Gone = { id: c.id, n: some, name: c.name };
+    const some = Math.min(n.get(`c${c.id}`)!, left.get(c.id) ?? 0), from = db.prepare("SELECT tap FROM bought WHERE user_id = ? AND card_id = ?").get(userId, c.id) as { tap: string } | undefined, gone: Gone = { id: c.id, n: some, name: c.name, ...from };
     if (some < c.quantity || keepsRow(c.id)) db.prepare("UPDATE cards SET quantity = quantity - ?, updated_at = ? WHERE id = ?").run(some, nowIso(), c.id);
     else {
       gone.back = goesAlong({ ...c });
@@ -412,8 +433,20 @@ function sell(userId: number, show: Show, l: SellList, at: number, things: { key
   const stuck = mine.find((c) => no.has(c.id));
   return stuck ? `${stuck.name} ${no.get(stuck.id)}, so it is still in My cards. Settle that first.` : "";
 }
-function putBack(userId: number, l: SellList, s: Sale): void {
-  const db = getDb();
+/** Purchases that a card on a sale came from. One sold before `tap` was written down has it only when the whole card went. */
+const tapsOf = (g: Gone): string[] => (g.tap ? [g.tap] : (g.back?.links?.bought ?? []).map(String));
+/** A purchase was taken back: what they sold of it is no sale any more, and no "Undo" can bring it. `cardId`: where it still is in My cards. */
+export function dropSoldOf(userId: number, tap: string, cardId: number | null): void {
+  for (const { show_id } of getDb().prepare("SELECT show_id FROM selling_lists WHERE user_id = ?").all(userId) as { show_id: number }[]) {
+    const l = read(userId, show_id), show = getShow(show_id), all = l.sales.flatMap((s) => s.cards);
+    const ids = new Set([cardId, ...all.filter((g) => tapsOf(g).includes(tap)).map((g) => g.id)]), theirs = (g: Gone) => tapsOf(g).includes(tap) || (!tapsOf(g).length && ids.has(g.id));
+    if (!show || !all.some(theirs)) continue;
+    save(userId, show, { ...l, sales: l.sales.map((s) => ({ ...s, cards: s.cards.filter((g) => !theirs(g)) })).filter((s) => s.cards.length + s.lines.length > 0) });
+  }
+}
+/** Returns what did not come back, in words. */
+function putBack(userId: number, l: SellList, s: Sale): string {
+  const db = getDb(), left: string[] = [];
   // As sales were written down before ./card-goes.ts. A list goes two days after its show, so this can go soon.
   for (const g of l.sales.flatMap((x) => x.cards) as (Gone & Partial<Along> & { lists?: number[]; prices?: Along["row"][]; checks?: Along["row"][] })[]) {
     if (g.row && !g.back) g.back = { row: g.row, rows: { list_cards: (g.lists ?? []).map((list_id) => ({ list_id })), card_prices: g.prices ?? [], card_price_checks: g.checks ?? [] } };
@@ -421,6 +454,9 @@ function putBack(userId: number, l: SellList, s: Sale): void {
   }
   for (const g of s.cards) {
     let id = g.id;
+    // Bought at a show: only while that purchase stands, and not when they have put it into My cards again since.
+    const from = tapsOf(g).map((tap) => db.prepare("SELECT card_id FROM bought WHERE user_id = ? AND tap = ?").get(userId, tap) as { card_id: number | null } | undefined);
+    if (from.some((b) => !b || (b.card_id !== null && b.card_id !== g.id))) { left.push(g.name); continue; }
     // Some copies went first and the last ones later: the later sale has the card. It comes back with these copies, and that sale keeps its own.
     const later = g.back ? undefined : l.sales.flatMap((x) => x.cards).find((x) => x !== g && x.id === g.id && x.back);
     if (later) {
@@ -435,12 +471,14 @@ function putBack(userId: number, l: SellList, s: Sale): void {
       if (id !== g.id) {
         for (const x of l.sales.flatMap((y) => y.cards)) if (x !== g && x.id === g.id) x.id = id;
         if (l.said?.[`c${g.id}`]) l.said[`c${id}`] = l.said[`c${g.id}`];
+        for (const v of Object.values(l.seen ?? {})) for (const keys of [v.shown, v.off]) if (keys.includes(`c${g.id}`)) keys.push(`c${id}`);
       }
     }
     if (!l.cards.includes(id)) l.cards.push(id);
   }
   for (const x of s.lines) if (!l.lines.some((y) => y.k === x.k)) l.lines.push(x);
   l.sales = l.sales.filter((x) => x !== s);
+  return left.length ? `Not put back: ${left.join(", ")}. ${left.length > 1 ? "Those are" : "That is"} in My cards again already, or you took the purchase back.` : "";
 }
 
 // ---------------------------------------------------------------- asking ahead

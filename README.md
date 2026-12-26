@@ -1263,6 +1263,8 @@ not say what it is, the page asks.
   seller asks that table first (`askAhead`): then the ticked cards and a name, until taken back. Only what the table asked for is ticked before anybody touches it (`askedFor`), there and on "Show them the cards". Alerts name no cards. Vendors who opt in get
   a count of kinds, by the rule of small groups.
 - Sold cards leave My cards, and undo brings them back whole. A card with a history (a case, a trade, a passport) stays with quantity 0.
+- An old sale goes with its "Undo" when its purchase is taken back (`dropSoldOf`, card by card), when they clear the money of the day (`forgetSales`: the phone says only that) and with "Clear the whole list". On the server, undo gives back a bought card only while its purchase stands and nothing else in My cards came from it.
+- A visit remembers what was on the list (`seen` in the list of `selling.ts`). The table is back on the round for cards that came later, and for these only. "You have shown it to everybody here" needs a real visit with that card at each table that might want it: "Skip", and visits from before this was written down, say something else.
 - The round works without signal: `src/components/sell/useSell.ts` keeps it in localStorage for that account and sends taps to
   `/api/sell/<slug>`. It goes at sign-out. The service worker and the saved copy of the show never have it.
 - What cases are made of is remembered for ten minutes (`casesAt`), and kept for each case until its cards change (`profileOf`).

@@ -7,6 +7,7 @@ export const keyFor = (key: string | null, id: number, name: string): string => 
 export const forCard = (): { same: Note[]; other: Note[] } => ({ same: [], other: [] });
 export const rowsOf = (): Row[] => [];
 export const isFor = (): boolean => false;
+export const isSold = (): boolean => false;
 const words = (): string => "";
 export { words as heard, words as saidWords, words as termsOf, words as boughtWords, words as pocketSays };
 export const countBought = (): number => 0;

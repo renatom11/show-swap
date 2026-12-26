@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bring, buy, copiedNow, emptyBook, inMyCards, paid, paidWords, setStack, tell, type Asked, type Book } from "@/lib/told/told";
+import { bring, buy, copiedNow, emptyBook, inMyCards, isSold, paid, paidWords, setStack, tell, type Asked, type Book } from "@/lib/told/told";
 import { dropSale, goesTo, noteRound, noteSold, notSold, undoRound, writeGot } from "./Got";
 import { changeTold, dropToldOfOthers, forgetShow, forgetTold, notCopied, readTold, watchTold } from "./kept";
 
@@ -78,6 +78,17 @@ describe("sold on the round", () => {
     expect(book().stacks).toHaveLength(1);
     undoRound(1, "s", 10);
     expect(paidWords(book())).toBe("1 bought, $250 paid, $1,550 left");
+  });
+  it("knows a bought card as sold, alone or in a stack, until Undo", () => {
+    const sold = () => isSold(book(), TAP);
+    for (const cards of [[77], [77, 5, null]]) {
+      noteRound(1, "s", "S", 9, things(...cards));
+      expect(sold()).toBe(true);
+      undoRound(1, "s", 9);
+      expect(sold()).toBe(false);
+    }
+    noteRound(1, "s", "S", 9, things(77, 5));
+    expect([book().stacks[0].b, isSold(book(), "tap000000002x")]).toEqual([[TAP], false]);
   });
   it("counts at the show of the round, also for a card out of another notebook", () => {
     changeTold(1, "t", (b) => bring(b, 100_00));

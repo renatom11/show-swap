@@ -134,6 +134,12 @@ describe("the round on a phone without signal", () => {
     expect(p.sold).toEqual([{ at: 5, names: ["c1", "c2"], count: 3 }]);
     expect(applyOps(plan, [])).toEqual(plan);
   });
+  it("knows a skipped table from one they were at, and lets go of old sales", () => {
+    const keys = ["c1", "c2", "c3"], ops = cleanOps([{ op: "been", table: 1, keys: [...keys, "x", 5] }, { op: "been", table: 2, keys, skip: true }, { op: "been", table: 3, skip: "yes" }, { op: "forget", at: 5 }, { op: "forget" }]);
+    expect(ops).toEqual([{ op: "been", table: 1, keys }, { op: "been", table: 2, keys, skip: true }, { op: "been", table: 3 }, { op: "forget", at: 5 }]);
+    const p = applyOps({ ...plan, sold: [{ at: 6, names: ["b"], count: 1 }, { at: 5, names: ["a"], count: 1 }] }, ops);
+    expect([p.done.map((d) => d.how), p.sold.map((s) => s.at)]).toEqual([["been", "skip", undefined], [6]]);
+  });
   it("sends a tap once, and nothing for a sale undone before it was sent", () => {
     const sold = { op: "sold" as const, at: 5, things: [{ key: "c1", n: 1 }] };
     expect(addOp([sold], sold)).toEqual([sold]);

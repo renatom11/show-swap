@@ -64,7 +64,7 @@ export interface Sale {
 /** At another show than this it was bought, and what it brought counts here. */
 export interface Into { b: string; name: string; cents: number; n: number }
 /** What one table took in one go, with something among it that they had bought: people sell in a stack, and get one amount for it. */
-export interface Stack { /** The sale's own name, as in src/lib/sell/plan.ts. */ at: number; cents: number; copied?: number; /** Cards. */ n: number; names: string[] }
+export interface Stack { /** The sale's own name, as in src/lib/sell/plan.ts. */ at: number; cents: number; copied?: number; /** Cards. */ n: number; names: string[]; /** Purchases of this show among them, by their tap. */ b?: string[] }
 /** A card they bought. The account knows that they did (src/lib/data/bought.ts); what they paid is written down here and nowhere else. */
 export interface Buy extends Asked {
   /** The tap that said so: the account has it under the same one. */
@@ -194,7 +194,7 @@ const cleanInto = (x: unknown): Into[] =>
   (Array.isArray(x) ? x.slice(0, MAX_BUYS) : []).flatMap((s: Partial<Into> | null) => (s && typeof s === "object" && typeof s.b === "string" && /^[a-z0-9]{12,40}$/.test(s.b) && amountOf(s.cents) ? [{ b: s.b, name: plain(s.name, 200), cents: s.cents!, n: countOf(s.n) }] : []));
 const MAX_NAMES = 40;
 const cleanStacks = (x: unknown): Stack[] =>
-  (Array.isArray(x) ? x.slice(0, MAX_BUYS) : []).flatMap((s: Partial<Stack> | null) => (s && typeof s === "object" && moment(s.at) && Array.isArray(s.names) ? [{ at: s.at, cents: amountOf(s.cents), ...(whole(s.copied) && { copied: s.copied }), n: countOf(s.n), names: s.names.slice(0, MAX_NAMES).map((n) => plain(n, 200)).filter(Boolean) }] : []));
+  (Array.isArray(x) ? x.slice(0, MAX_BUYS) : []).flatMap((s: Partial<Stack> | null) => (s && typeof s === "object" && moment(s.at) && Array.isArray(s.names) ? [{ at: s.at, cents: amountOf(s.cents), ...(whole(s.copied) && { copied: s.copied }), n: countOf(s.n), names: s.names.slice(0, MAX_NAMES).map((n) => plain(n, 200)).filter(Boolean), ...(Array.isArray(s.b) && s.b.length && { b: s.b.filter((x) => typeof x === "string" && x.length <= 60).slice(0, MAX_BUYS) }) }] : []));
 function cleanBuy(x: unknown): Buy | null {
   const r = x as Partial<Buy> | null;
   if (!r || typeof r !== "object" || typeof r.b !== "string" || !/^[a-z0-9]{12,40}$/.test(r.b) || !whole(r.id) || !whole(r.v) || !moment(r.at) || typeof r.key !== "string" || r.key.length > MAX_KEY) return null;
@@ -302,6 +302,8 @@ export const addStack = (book: Book, s: Omit<Stack, "cents">): Book => cleanBook
 /** Null: not sold after all. */
 export const setStack = (book: Book, at: number, cents: number | null): Book => ({ ...book, stacks: book.stacks.flatMap((x) => (x.at !== at ? [x] : cents === null ? [] : [{ ...x, cents }])) });
 /** "Umbreon, Gengar and 2 more" */
+/** They sold it, alone or with others for one amount. */
+export const isSold = (book: Book, b: string): boolean => Boolean(book.bought.find((x) => x.b === b)?.sold?.length) || book.stacks.some((s) => s.b?.includes(b));
 export const stackName = (s: Pick<Stack, "names">, most = 3): string => `${s.names.slice(0, most).join(", ")}${s.names.length > most ? ` and ${s.names.length - most} more` : ""}`;
 /** The last `n` copies did not go after all, and what was written down for them goes too. */
 export function lessSold(sold: readonly Sale[], n: number): Sale[] {

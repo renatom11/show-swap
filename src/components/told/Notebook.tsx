@@ -14,6 +14,7 @@ import type { MarketValueData } from "@/components/MarketValue";
 import { soldOnEbay } from "@/lib/pricing/types";
 import { NO_SHAPE, copyOf } from "@/lib/told/from";
 import { cardsOf, forCard, heard, nextStep, notAsked, pick, rowsOf, saidWords, setDone, type Asked, type Book, type Buy, type Copy, type Note, type Step, type Wanted } from "@/lib/told/told";
+import { forgetSales } from "@/components/sell/useSell";
 import { changeTold, forgetShow, useNow, useTold } from "./kept";
 import { SMALL_LINK, ToldRow } from "@/components/told/ToldRow";
 import { BoughtList } from "./BoughtList";
@@ -186,7 +187,7 @@ function Stay({ whose, buys }: { whose: Whose; buys: boolean }) {
       </details>
       {sure ? (
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Clear everything?">
-          <Button variant="danger" onClick={() => forgetShow(whose.who, whose.slug)}>Clear them for good</Button>
+          <Button variant="danger" onClick={() => { forgetShow(whose.who, whose.slug); forgetSales(whose.who, whose.slug); }}>Clear them for good</Button>
           <Button variant="secondary" onClick={() => setSure(false)}>Keep them</Button>
         </div>
       ) : <button type="button" onClick={() => setSure(true)} className={SMALL_LINK}>Clear what I wrote down at this show</button>}
