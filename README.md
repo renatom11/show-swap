@@ -1268,6 +1268,9 @@ No advice, no price field, and nothing about who offered it. Rules: `src/lib/off
 - Several printings are asked about, never guessed. A slab somebody reported missing shows that notice first, and has no "I bought it".
 - **I bought it** is a line of the quick table with its own key (`b-…`, `src/lib/tables/line.ts`): in the collection, the case and the search at once,
   one card however often it is sent, kept on the phone without signal, undone with one tap unless somebody has a hold on it.
+- **One more of the same**: when the case has that very card already, the stack says so and one tap makes it one more copy (`QuickLine.one`, `fold` in `data/twice.ts`). It is asked, because nobody said what condition the new one is in. Not answered, it stays a card of its own.
+  A file that then says more than the line has is held against what was bought (`data/bought-too.ts`): "Is that one of the 5?", once for all. After a yes the case has exactly the file's number; what has a hold, a trade or a sale on it stays, and counts.
+- A table that only shows the card is said too, after those that sell it: "one other table shows one, not for sale" (`tables.see`).
 - A person hears once about a card. From the sixth card of a stack within an hour that meets the same wish, one "More cards that match" stands for the rest (`alertWants`).
 - Without signal the tables and references come from the saved copy of the show; how many people look for it needs signal.
 

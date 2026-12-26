@@ -14,7 +14,7 @@ export function AskOnce({ question, answer, busy, typed, onAnswer }: { question:
           {question.pairs.map((p, i) => <li key={i} className="py-1.5 leading-snug">{typed ? "You wrote" : "The file says"}: <b>{p.line}</b><br />You have: <b>{p.have}</b></li>)}
         </ul>
       )}
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="clear-both flex flex-wrap gap-2 pt-3">
         {question.options.map((o) => (
           <button
             key={o.value} type="button" aria-pressed={o.value === answer} onClick={() => { if (!busy && o.value !== answer) onAnswer(question.id, o.value); }}

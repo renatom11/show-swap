@@ -74,18 +74,19 @@ export function whichCard<C extends HallCard>(found: readonly C[], words: string
 }
 
 const isThere = (c: HallCard) => c.status === "available" || c.status === "reserved";
-export interface OtherTable { booth: string; vendor: string; shape: string; held: boolean }
+export interface OtherTable { booth: string; vendor: string; shape: string; held: boolean; /** Only to look at. */ see?: true }
 export const SHOWN_TABLES = 3;
-/** Other tables that have this card with them, to sell or trade. */
-export function otherTables(same: readonly HallCard[], me: number): { n: number; list: OtherTable[] } {
-  const by = new Map<number, HallCard>();
+/** Other tables that have this card with them. `n`: to sell or trade. `see`: those that only show one, after the others. */
+export function otherTables(same: readonly HallCard[], me: number): OfferAnswer["tables"] {
+  const by = new Map<number, HallCard>(), rank = (c: HallCard) => (c.intent === "pc" ? 2 : Number(c.status === "reserved"));
   for (const c of same) {
-    if (c.show_vendor_id === me || !isThere(c) || c.location === "off_site" || c.intent === "pc") continue;
+    if (c.show_vendor_id === me || !isThere(c) || c.location === "off_site") continue;
     const had = by.get(c.show_vendor_id);
-    if (!had || (had.status === "reserved" && c.status === "available")) by.set(c.show_vendor_id, c);
+    if (!had || rank(c) < rank(had)) by.set(c.show_vendor_id, c);
   }
-  const list = [...by.values()].sort((a, b) => Number(a.status === "reserved") - Number(b.status === "reserved") || a.booth.localeCompare(b.booth, "en", { numeric: true }) || a.show_vendor_id - b.show_vendor_id);
-  return { n: list.length, list: list.slice(0, SHOWN_TABLES).map((c) => ({ booth: c.booth.trim(), vendor: c.vendor_name, shape: shapeWord(c), held: c.status === "reserved" })) };
+  const list = [...by.values()].sort((a, b) => rank(a) - rank(b) || a.booth.localeCompare(b.booth, "en", { numeric: true }) || a.show_vendor_id - b.show_vendor_id);
+  const see = list.filter((c) => c.intent === "pc").length;
+  return { n: list.length - see, list: list.slice(0, SHOWN_TABLES).map((c) => ({ booth: c.booth.trim(), vendor: c.vendor_name, shape: shapeWord(c), held: c.status === "reserved", ...(c.intent === "pc" && { see: true as const }) })), ...(see && { see }) };
 }
 /** The vendor's own ones. `id`: the entry in this case, 0 for one that is in no case here. */
 export interface OwnOne { id: number; shape: string; at: CardLocation | "" }
@@ -111,7 +112,7 @@ export interface OfferAnswer {
   /** How many of them would take it in this shape: enough to say so, or not. "": the shape is not known, or there is nobody to speak of. */
   like: "some" | "few" | "";
   next: { name: string; people: number } | null;
-  tables: { n: number; list: OtherTable[] };
+  tables: { n: number; list: OtherTable[]; see?: number };
   own: OwnOne[];
   /** References for a listed copy. `for`: whose they are, when that is another shape than the one in the hand. */
   market: { for: string; quotes: PriceQuote[] } | null;

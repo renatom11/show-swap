@@ -117,6 +117,16 @@ describe("which card, and who has it", () => {
     expect(look("umbreon").picks).toHaveLength(1);
     expect(look("umbreon vmax").card).toMatchObject({ name: "Umbreon VMAX" });
   });
+  it("one that is only there to be seen is said, as in “Do you have it?”", () => {
+    list(them, { grader: "PSA", grade: "10", intent: "pc" });
+    const a = look("charizard base set");
+    expect(a.tables).toEqual({ n: 0, see: 1, list: [{ booth: "B07", vendor: "Them", shape: "PSA 10", held: false, see: true }] });
+    expect(sumUp(a)).toBe("Hardly anybody here has said that they look for it, and one other table shows one, not for sale.");
+    expect(sumUp({ ...a, people: null })).toBe("One other table shows one, not for sale.");
+    // The same table sells one as well: that is the one that counts.
+    list(them, { condition: "LP" });
+    expect(look("charizard base set").tables).toEqual({ n: 1, list: [{ booth: "B07", vendor: "Them", shape: "LP", held: false }] });
+  });
   it("counts tables and not cards, names three, and leaves out what cannot be had here", () => {
     list(them, { grader: "PSA", grade: "9" }); list(them, { condition: "LP" });
     const others = ["C1", "C2", "C3", "C4", "C5"].map((booth) => { const u = makeUser(booth); registerForShow(u.id, show.id, booth); return u; });
@@ -126,8 +136,9 @@ describe("which card, and who has it", () => {
     const a = look("charizard base set");
     expect(a.tables.n).toBe(3);
     expect(a.tables.list.map((t) => [t.booth, t.shape, t.held])).toEqual([["B07", "PSA 9", false], ["C1", "NM", false], ["C5", "", true]]);
+    expect(a.tables.see).toBe(1);
     blockPerson(me.id, others[0].id);
-    expect(look("charizard base set").tables.n).toBe(2);
+    expect(look("charizard base set").tables).toMatchObject({ n: 2, see: 1, list: [{ booth: "B07" }, { booth: "C5" }, { booth: "C3", see: true }] });
   });
   it("says what they have themselves, and where", () => {
     list(me, { grader: "PSA", grade: "8" }, "behind_case"); createCard(me.id, { ...BASE, condition: "NM" });

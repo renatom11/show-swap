@@ -12,7 +12,7 @@ import { Button, EmptyState, PageHeader, Notice, Panel, Select, SubmitButton } f
 import { requireUser } from "@/lib/auth";
 import { showPhase } from "@/lib/format";
 import type { Card } from "@/lib/types";
-import { casePlaces, countCase, countMyCards, getRegistration, getShowBySlug, lastCase, listLists, listMyCards, marketValues, meantAmongMine, myCardsByValue, shopMarksOf, wantedCounts, waysToPlaces } from "@/lib/data";
+import { casePlaces, countCase, countMyCards, getRegistration, getShowBySlug, lastCase, listLists, listMyCards, marketValues, meantAmongMine, myCardsByValue, offersOpen, shopMarksOf, wantedCounts, waysToPlaces } from "@/lib/data";
 import { ActionForm } from "../../../cards/_components/ActionForm";
 import { LOCATION_OPTIONS, toId, type RouteProps } from "../../../cards/_lib/options";
 import { applyListAction } from "../../actions";
@@ -66,6 +66,8 @@ async function AddToCasePage({ params, searchParams }: RouteProps<"slug">) {
     return `/my-shows/${show.slug}/add${p ? `?${p}` : ""}`;
   };
   const narrowed = Boolean(q || listId || graded);
+  // A card that was bought a minute ago is in no collection yet: "Want to buy it?" of My case while that is open, or the page to type cards in.
+  const enter = offersOpen(show) && !reg.removed_at ? `/my-shows/${show.slug}?offer=#case-find` : showPhase(show) === "past" || reg.removed_at ? "/cards/new" : `/my-shows/${show.slug}/quick`;
   const wanted = wantedCounts(user.id, show.id, mine.map((c) => c.id));
   const marks = shopMarksOf(user.id, mine.map((c) => c.id)), ways = waysToPlaces(user.id);
   const cards = mine.map((c) => ({
@@ -132,7 +134,7 @@ async function AddToCasePage({ params, searchParams }: RouteProps<"slug">) {
           </p>
           {cards.length === 0 ? (
             there + went > 0 ? (
-              <EmptyState title={went ? "Nothing left to add" : narrowed ? "All of these are in your case" : "Your whole collection is in your case"} action={narrowed && countMyCards(user.id, { notAtShow: show.id }) ? <Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button> : <Button href={`/my-shows/${show.slug}`}>Go to my case</Button>}>{went ? "What is still yours is in your case." : "Nothing left to add here."}</EmptyState>
+              <EmptyState title={went ? "Nothing left to add" : narrowed ? "All of these are in your case" : "Your whole collection is in your case"} action={narrowed && countMyCards(user.id, { notAtShow: show.id }) ? <Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button> : <><Button href={`/my-shows/${show.slug}`}>Go to my case</Button><Button href={enter} variant="secondary">Enter a card I just bought</Button></>}>{went ? "What is still yours is in your case." : "Nothing left to add here."}</EmptyState>
             ) : (
               <EmptyState title="No cards match" action={<Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button>}>Try fewer words.</EmptyState>
             )
