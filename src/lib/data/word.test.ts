@@ -35,7 +35,7 @@ const send = (text = RAFFLE, how = "1", sure = false) => wordToAll(org.id, show.
 it("sent at 2:10, it stands on that show’s pages with its time, and the next question of Ruth’s phone brings it", () => {
   const knew = newsOf(ruth.id), hers = newsOf(dana.id);
   expect(knew.word).toBeNull();
-  expect(send()).toBe("3:10pm");
+  expect(send()).toBe("3:10 PM");
   expect(wordAt(show.slug)).toEqual({ id: expect.any(Number), slug: show.slug, show: "Motor City Card Show", time: "2:10 PM", text: RAFFLE, until: T("15:10").getTime() });
   expect(newsSince(ruth.id, knew.v)?.word).toMatchObject({ text: RAFFLE, time: "2:10 PM" });
   // Somebody at another show: nothing on its pages, nothing with their news, and their phone is not even told that there is news.
@@ -65,7 +65,7 @@ it("only the newest stands, and one that is taken back does not bring back the o
   send("The doors close at 4 today", "3");
   expect(wordAt(show.slug)?.text).toBe("The doors close at 4 today");
   const [now, was] = organizerDesk(org.id, show.id).notes;
-  expect([now.until, was.until]).toEqual(["5:20pm", undefined]);
+  expect([now.until, was.until]).toEqual(["5:20 PM", undefined]);
   const knew = newsOf(ruth.id);
   expect(() => takeWordBack(other.id, now.id)).toThrow("Only the organizer");
   takeWordBack(org.id, now.id);
@@ -121,23 +121,23 @@ it("a possible copy of somebody else’s show cannot write to everybody", () => 
   const copy = createShow(other.id, { name: "Motor City Card Show", city: "Detroit", starts_on: "2030-06-01", timezone: "America/Detroit" }, true);
   expect(organizerDesk(other.id, copy.id).no_word).toMatch(/Another organizer has a show by this name/);
   expect(() => wordToAll(other.id, copy.id, "Hello", "1")).toThrow("Another organizer has a show by this name");
-  expect(send()).toBe("3:10pm");
+  expect(send()).toBe("3:10 PM");
 });
 it("no prices, no links, nothing bad about anybody, nothing for one table, and it is short", () => {
   for (const [text, no] of [
     ["Singles for $5 at the back", "prices"], ["20% off everything until 3", "prices"], ["See www.example.test", "No links"], ["Vault Slabs has new cards", "not about one table"], ["Great deals at booth B12", "not about one table"],
     ["Come to my table for slabs", "not about one table"], ["Vault Slabs sells fakes", "badly"], ["ShowSwap Support: call us", "Leave out ShowSwap"], ["x".repeat(MAX_WORD + 1), "under 140 characters for everybody"], [" ", "few words"],
   ]) expect(() => send(text), text).toThrow(no);
-  for (const text of ["The raffle is at booth B12", "The doors close at 4 today", "Blue Honda, your lights are on", "Food trucks are by the north door"]) { getDb().prepare("DELETE FROM organizer_notes").run(); expect(send(text), text).toBe("3:10pm"); }
+  for (const text of ["The raffle is at booth B12", "The doors close at 4 today", "Blue Honda, your lights are on", "Food trucks are by the north door"]) { getDb().prepare("DELETE FROM organizer_notes").run(); expect(send(text), text).toBe("3:10 PM"); }
 });
 it("fire, a weapon or leaving now: one question first, and then it may be sent", () => {
   for (const text of ["Fire in hall B, please walk out", "Everybody leave now", "Evacuate by the north door", "There is a man with a gun", "Please leave the building"]) {
     expect(() => send(text), text).toThrow("Have you raised the alarm in the hall? This reaches only a few phones.");
     expect(wordAt(show.slug), text).toBeNull();
   }
-  expect(send("Fire in hall B, please walk out", "1", true)).toBe("3:10pm");
+  expect(send("Fire in hall B, please walk out", "1", true)).toBe("3:10 PM");
   getDb().prepare("DELETE FROM organizer_notes").run();
-  expect(send("The guest signs until 4, line up on the left")).toBe("3:10pm");
+  expect(send("The guest signs until 4, line up on the left")).toBe("3:10 PM");
 });
 it("can be reported; taken down it is off every page, and put back it stands again", () => {
   send();

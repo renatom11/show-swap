@@ -330,7 +330,7 @@ export function noWord(show: Show, at: Clock = new Date()): string {
   if (showPhase(show, at) !== "live") return "You can write to everybody on the days of your show";
   return sameNamed(show) ? "Another organizer has a show by this name, so you cannot write to everybody here" : "";
 }
-const endOf = (show: Show, until: number) => clock(show, new Date(until).toISOString()).replace("12:00am", "midnight");
+const endOf = (show: Show, until: number) => clock(show, new Date(until).toISOString()).replace("12:00 AM", "midnight");
 /** It speaks of fire, a weapon or leaving now. Not a no: the same again with `sure` sends it. */
 export class AlarmError extends ValidationError {
   constructor() { super(ALARM_FIRST); this.name = "AlarmError"; }
