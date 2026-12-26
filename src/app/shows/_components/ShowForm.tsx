@@ -65,7 +65,7 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
       {length > 1 && <p role="status" className={length > LONG ? "font-bold text-danger-text" : "text-sm text-muted"}>{length > LONG ? `That is ${length} days in a row. Is that right?` : `${length} days: ${daysText(dates.first, dates.last)}.`}</p>}
       <Input label="Venue" name="venue" optional maxLength={120} defaultValue={v.venue} error={e.venue} autoComplete="off" />
       {initial && <Input label="Street address" name="address" optional maxLength={120} defaultValue={v.address} error={e.address} autoComplete="off" />}
-      <div className="grid grid-cols-[1fr_7rem] gap-5">
+      <div className="grid grid-cols-[1fr_7rem] gap-5 max-[15rem]:grid-cols-1">
         <Input label="City" name="city" optional maxLength={80} defaultValue={v.city} error={e.city} autoComplete="off" />
         <Input label="State" name="region" optional maxLength={40} defaultValue={v.region} error={e.region} autoComplete="off" />
       </div>

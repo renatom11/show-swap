@@ -142,10 +142,10 @@ async function ShowMapPage({ params, searchParams }: Props) {
 function VendorLine({ href, booth, name, cards, partial, away }: { href: string; booth: string; name: string; cards: number; partial?: number; away?: Away }) {
   return (
     <li>
-      <Link href={href} className="flex min-h-14 items-center gap-4 px-4 py-2 hover:bg-sunken">
+      <Link href={href} className="flex min-h-14 items-center gap-4 max-[17rem]:flex-wrap max-[17rem]:gap-y-0 px-4 py-2 hover:bg-sunken">
         <span className="type-number w-14 shrink-0 text-xl wrap-anywhere"><span className="sr-only">Booth </span>{booth}</span>
         <span className="min-w-0 flex-1 font-bold wrap-anywhere">{name} <AwayTag away={away} className="ml-1 align-middle" /></span>
-        <span className="shrink-0 text-sm text-muted tabular-nums">{cardsShown(cards, partial)}</span>
+        <span className="shrink-0 max-[17rem]:w-full text-sm text-muted tabular-nums">{cardsShown(cards, partial)}</span>
       </Link>
     </li>
   );

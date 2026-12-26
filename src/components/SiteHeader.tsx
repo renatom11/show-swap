@@ -30,6 +30,9 @@ interface Item {
   of?: string;
 }
 
+/** The number on a tab. On a phone at 200% it ends with the icon: the last tab stands right at the edge. */
+const ON_TAB = "absolute -top-2 left-3.5 max-[15rem]:right-0 max-[15rem]:left-auto";
+
 /** Top bar everywhere, plus a tab bar at thumb height below 768px. The root layout pads the body for it. */
 export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOutAction }: SiteHeaderProps) {
   const items: Item[] = [
@@ -51,8 +54,8 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
       </a>
       <header className="sticky top-0 z-40 border-b border-line bg-surface">
         {/* From 768px on everything is capped by the width too: five words, two numbers, the bell and the account fit there whatever size the text is. */}
-        <div className="page-x flex h-(--header-h) items-center gap-[min(1.5rem,6vw)] md:gap-[min(1.5rem,1.9vw)] md:px-[min(1.5rem,3vw)]!">
-          <Link href={ROUTES.home} aria-label="ShowSwap home" className="flex min-h-11 items-center text-[min(1.25rem,5.4vw)] md:text-[min(1.25rem,2.6vw)]"><Logo /></Link>
+        <div className="page-x flex h-(--header-h) items-center gap-[min(1.5rem,6vw)] max-[15rem]:gap-1 max-[15rem]:px-2! md:gap-[min(1.5rem,1.9vw)] md:px-[min(1.5rem,3vw)]!">
+          <Link href={ROUTES.home} aria-label="ShowSwap home" className="flex min-h-11 min-w-11 items-center max-[15rem]:justify-center text-[min(1.25rem,5.4vw)] md:text-[min(1.25rem,2.6vw)]"><Logo /></Link>
           <nav aria-label="Main" className="hidden h-full flex-1 md:block">
             <ul className="flex h-full gap-[min(0.25rem,4px)]">
               {items.map((i) => (
@@ -70,7 +73,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
               ))}
             </ul>
           </nav>
-          <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-[min(0.5rem,1vw)]">
+          <div className="ml-auto flex shrink-0 items-center gap-2 max-[15rem]:gap-1 md:gap-[min(0.5rem,1vw)]">
             {user && (
               <NavLink
                 href={ROUTES.alerts}
@@ -105,7 +108,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
               >
                 <span className="relative">
                   <Icon className="size-[min(1.5rem,32px)]" />
-                  {href === ROUTES.inbox ? <InboxCount first={n ?? 0} className="absolute -top-2 left-3.5" /> : !!n && <span className="absolute -top-2 left-3.5"><UnreadCount n={n} of={of} /></span>}
+                  {href === ROUTES.inbox ? <InboxCount first={n ?? 0} className={ON_TAB} /> : !!n && <span className={ON_TAB}><UnreadCount n={n} of={of} /></span>}
                 </span>
                 {label}
               </NavLink>

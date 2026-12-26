@@ -7,7 +7,7 @@ export function TakeOff({ name, action }: { name: string; action: (prev: FormSta
   return (
     <ActionForm action={action} className="rounded-lg border border-line p-3">
       <p className="mb-3 wrap-anywhere">{name}’s table and cards go off every page of this show, and people waiting in its line lose their number. {name} reads that you did it. Their cards, holds and messages stay with them. They cannot join again until you let them back, and nobody else can use this name or number until you free it. You can do both here.</p>
-      <SubmitButton variant="danger" pendingLabel="One moment…">Take {name} off this show</SubmitButton>
+      <SubmitButton variant="danger" className="wrap-anywhere" pendingLabel="One moment…">Take {name} off this show</SubmitButton>
     </ActionForm>
   );
 }

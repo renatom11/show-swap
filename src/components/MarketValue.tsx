@@ -47,7 +47,7 @@ export function MarketValue({ value, layout = "strip", note, scope, sales, class
   const own = value?.source === "import", unfit = value?.not_for && `Not for this condition (${value.not_for})`;
   if (layout === "stack") {
     return (
-      <span className={cx("flex max-w-[42vw] flex-col items-end text-right", className)}>
+      <span className={cx("flex max-w-[42vw] max-[11rem]:max-w-[40vw] flex-col items-end text-right", className)}>
         {value ? (
           <>
             <span className="type-number text-lg leading-6">{formatPrice(value.cents)}</span>

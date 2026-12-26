@@ -264,10 +264,10 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
               {[...vendors].sort((a, b) => a.booth.localeCompare(b.booth, "en", { numeric: true })).map((v) => (
                 <li key={v.id}>
-                  <a href={`${base}/vendors/${v.id}`} className="flex min-h-14 items-center gap-4 px-4 py-2 hover:bg-sunken">
+                  <a href={`${base}/vendors/${v.id}`} className="flex min-h-14 items-center gap-4 max-[17rem]:flex-wrap max-[17rem]:gap-y-0 px-4 py-2 hover:bg-sunken">
                     <span className="type-number w-14 shrink-0 text-xl wrap-anywhere"><span className="sr-only">Booth </span>{v.booth || "TBA"}</span>
                     <span className="min-w-0 flex-1 font-bold wrap-anywhere">{v.name} <AwayTag away={awayInPocket(copy, v.id)} className="ml-1 align-middle" /></span>
-                    <span className="shrink-0 text-sm text-muted tabular-nums">{cardsShown(v.card_count, v.partial)}</span>
+                    <span className="shrink-0 max-[17rem]:w-full text-sm text-muted tabular-nums">{cardsShown(v.card_count, v.partial)}</span>
                   </a>
                 </li>
               ))}

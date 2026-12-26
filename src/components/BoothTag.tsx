@@ -25,7 +25,7 @@ export function BoothTag({ booth: given, size = "sm", className, card, was }: Bo
     );
   }
   const tag = (
-    <span className={cx("inline-flex items-baseline gap-1 rounded bg-ink px-1.5 py-0.5 text-bg", !long && "shrink-0", className)}>
+    <span className={cx("inline-flex items-baseline gap-1 rounded bg-ink px-1.5 py-0.5 text-bg", !long && "shrink-0 max-[15rem]:shrink max-[15rem]:flex-wrap", className)}>
       <span className="text-xs leading-5 font-semibold">Booth</span>
       <span className="type-number text-base leading-5">{number}</span>
     </span>

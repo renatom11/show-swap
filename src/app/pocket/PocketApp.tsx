@@ -195,7 +195,7 @@ export function PocketApp() {
     <>
       <PocketBar>
         <div className="page-x flex min-h-15 flex-wrap items-center justify-between gap-x-5 gap-y-1 py-2">
-          <a href={here!} className="flex min-h-11 items-center text-xl" aria-label="The whole show"><Logo /></a>
+          <a href={here!} className="flex min-h-11 min-w-11 items-center text-xl" aria-label="The whole show"><Logo /></a>
           <p className="min-w-0 flex-1 basis-52 text-sm leading-snug" role="status">
             {signal
               ? <><b>You have signal again.</b> This is still the copy on your phone, updated {agoText(now - savedAt)}.</>
