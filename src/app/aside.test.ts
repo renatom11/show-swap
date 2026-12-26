@@ -14,6 +14,7 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, refresh: () => {} }));
 import HoldsPage from "@/app/reservations/page";
+import PackPage from "@/app/my-shows/[slug]/pack/page";
 import CasePage from "@/app/my-shows/[slug]/page";
 import { asideAction, setCardAction } from "@/app/my-shows/actions";
 import { GET as SOLD } from "@/app/my-shows/[slug]/sold.csv/route";
@@ -116,6 +117,33 @@ describe("a word between the people at the table", () => {
     expect((await say(gem, { word })).error).toMatch(why);
     expect(() => help(dee, "aside", five, ` ${word}`)).toThrow(why);
     expect([mine(), held()]).toEqual([[], 0]);
+  });
+});
+
+describe("the packing list", () => {
+  const item = (card: number) => D.packList(fern.id, show.id).items.find((i) => i.show_card_id === card)!;
+  it("has it under “Still promised”, with the name, the time and who promised it, and to the show too", async () => {
+    help(dee, "aside", gem, "60 lady with stroller");
+    const line = "For: lady with stroller, back at 3:05. Dee, 2:05";
+    const home = words(await open(PackPage, fern, {}, { way: "home" }));
+    expect(home).toMatch(new RegExp(`Still promised to someone.*Moonbreon.*${line}.*On the floor.*Pikachu`));
+    const out = words(await open(PackPage, fern));
+    expect(out).toContain(line);
+    expect(out).not.toContain("You marked it on hold");
+  });
+  it("without a word it is promised as well, and each of several copies says its own", async () => {
+    D.setStatus(fern.id, gem, "reserved");
+    expect(item(gem)).toMatchObject({ put: 1, reasons: ["You marked it on hold"] });
+    expect(words(await open(PackPage, fern, {}, { way: "home" }))).toMatch(/Still promised to someone.*Moonbreon.*You marked it on hold/);
+    help(dee, "aside", five, " red cap"); help(marco, "aside", five, " blue bag");
+    D.setAside(fern.id, five, 3);
+    expect(item(five)).toMatchObject({ put: 3, aside: 3, reasons: ["For: red cap. Dee, 2:05", "For: blue bag. Marco, 2:05", "You put one more aside"] });
+  });
+  it("Holds tells the same card in three conditions apart", async () => {
+    getDb().prepare("UPDATE cards SET condition = 'LP' WHERE name = 'Moonbreon'").run();
+    getDb().prepare("INSERT INTO shop_marks (card_id, owner_id, sku, place) SELECT id, owner_id, 'KC-103-LP', '' FROM cards WHERE name = 'Moonbreon'").run();
+    help(dee, "aside", gem, " red cap");
+    expect(words(await holds())).toMatch(/Moonbreon LP · KC-103-LP For: red cap/);
   });
 });
 

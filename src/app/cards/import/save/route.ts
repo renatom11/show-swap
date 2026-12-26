@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SALES_SAID, SOURCES, addCardsToList, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteSeen, noticesForCards, sameCards, saveImport, sawMissing, settled } from "@/lib/data";
+import { INTENTS, SALES_SAID, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteSeen, noticesForCards, sameCards, saveImport, sawMissing, settled } from "@/lib/data";
 import { addUnlessMissing } from "@/app/_lib/missing";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { showPhase } from "@/lib/format";
@@ -36,6 +36,8 @@ export async function POST(request: Request): Promise<Response> {
     const { rows: twins, waits } = settled(sameCards(req.user.id, result.source, owned, keyed, req.typed), req.answers.same);
     // A card of theirs changed, or one more came in, since they looked: the page asks, and so does this.
     if (waits) return json({ error: "Some of these may be cards that you have here already. Go back, read it again, and say whether they are." }, 409);
+    // What an earlier file knew says nothing about this one.
+    if (sales === undefined && !req.typed && [...countsIn(req.user.id, result.source, owned, keyed).values()].some((c) => c.asks)) return json({ error: "Copies were sold at your table. Go back, read the file again, and say whether they are already taken off in it." }, 409);
     here.push(...twins.values());
     filled = fillSame(req.user.id, keyed, twins);
     cards = cards.filter((_, i) => !twins.has(keyed[i].dedupe_key));

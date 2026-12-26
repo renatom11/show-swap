@@ -2,7 +2,7 @@
 //
 // WHO READS IT: the vendor and whoever helps at that table, on that day. No visitor, no organizer, no list that is downloaded. Visitors read what
 // they always read, "The vendor is holding it for someone right now". So nothing but this file reads aside_words, and only
-// ./helping.ts, the case and Holds of the vendor ask it.
+// ./helping.ts, and the case, Holds and packing list of the vendor ask it.
 //
 // WHEN IT GOES: with the card, when that is sold or let go (the trigger aside_over in the schema, whatever changed the card), and when the doors
 // close that day. It is not kept anywhere, also not in what a helper did. Whether the card stays aside is another thing: that never ends by itself.

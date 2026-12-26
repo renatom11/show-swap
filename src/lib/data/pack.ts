@@ -24,6 +24,8 @@ import { enough } from "./small-groups";
 import { wantMatcher } from "./want-match";
 import { wantedBy } from "./wants";
 import { assertActive } from "./standing";
+import { asidesIn } from "./aside";
+import { asideLine, type AsideNote } from "@/lib/aside-words";
 
 /** todo: not decided. packed: in the box. home: staying home. */
 export type PackState = "todo" | "packed" | "home";
@@ -44,6 +46,8 @@ export interface PackItem extends PackCard {
   reasons: string[];
   /** Who has a hold or an agreed trade on it: leaving it home or selling it breaks that. */
   promised: string[];
+  /** Put aside by hand: how many of `reasons`, right after those of `promised`, say for whom, until when and who did it. */
+  put?: number;
   /** People still expected who asked for it, and how many of them have no answer yet. */
   askers: number;
   waiting: number;
@@ -134,9 +138,9 @@ const fields = (c: Card): PackCard => ({
   condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url, intent: c.intent, value: null,
 });
 
-interface Demand { group: PackGroup; reasons: string[]; promised: string[]; kept: number; score: number; soonest: string; waiting: number; trade: boolean }
+interface Demand { group: PackGroup; reasons: string[]; promised: string[]; put: number; kept: number; score: number; soonest: string; waiting: number; trade: boolean }
 /** One person counts once per card, by the strongest thing they did. */
-function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly BringVisitor[], wanting: ReadonlySet<number>): Demand {
+function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly BringVisitor[], wanting: ReadonlySet<number>, notes: readonly AsideNote[]): Demand {
   const seen = new Set<number>();
   const reasons: string[] = [];
   const promised: string[] = [];
@@ -148,7 +152,9 @@ function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly Brin
     reasons.push(h.loop ? `Three-way trade: it goes to ${h.name}` : h.trade ? `Agreed trade with ${h.name}` : `${h.copies > 1 ? `${h.copies} held` : "Held"} for ${h.name}${said(h.eta)}`);
   }
   const aside = e.quantity > 1 ? e.held ?? 0 : 0, reservedByHand = aside > 0 || (e.status === "reserved" && !promised.length);
-  if (reservedByHand) reasons.push(aside ? `You put ${aside === 1 ? "one" : aside} aside` : "You marked it on hold");
+  const rest = reservedByHand ? Math.max(0, (aside || 1) - notes.length) : 0;
+  const put = reservedByHand ? [...notes.map(asideLine), ...(rest ? [aside ? `You put ${rest === 1 ? "one" : rest}${notes.length ? " more" : ""} aside` : "You marked it on hold"] : [])] : [];
+  reasons.push(...put);
   const coming = visitors.filter((v) => !seen.has(v.user_id));
   for (const v of coming) seen.add(v.user_id);
   coming.slice(0, 2).forEach((v) => {
@@ -168,7 +174,7 @@ function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly Brin
   const first = visitors.find((v) => v.visit_day);
   return {
     group: promised.length || reservedByHand ? "must" : score ? "asked" : "rest",
-    reasons, promised, kept, score,
+    reasons, promised, put: put.length, kept, score,
     soonest: first ? `${first.visit_day} ${first.visit_time || "99"}` : "9",
     waiting: visitors.filter((v) => v.status === "waiting").length,
     trade: holds.some((h) => h.trade && h.status === "confirmed"),
@@ -192,13 +198,13 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
   const marks = new Map(ticksIn(reg.id).packed.map((m) => [m.show_card_id, m]));
   const called = phase === "upcoming" ? new Set<number>() : calledThatDay(show, reg.id, at);
 
-  const went = copiesGone(all);
+  const went = copiesGone(all), asides = asidesIn(reg.id, show, userId, at);
 
   const rows = all
     .filter((e) => e.status === "available" || e.status === "reserved")
     .map((e) => {
       const mine = holds.get(e.show_card_id) ?? [];
-      const d = demandFor(e, mine, visitors.get(e.show_card_id) ?? [], wanted.get(e.id) ?? new Set());
+      const d = demandFor(e, mine, visitors.get(e.show_card_id) ?? [], wanted.get(e.id) ?? new Set(), asides.get(e.show_card_id) ?? []);
       const m = marks.get(e.show_card_id);
       const back = isBack(m, show, today);
       // "Leave it home" stands until somebody new is counting on the card.
@@ -209,7 +215,7 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
       const item: PackItem = {
         ...fields(e), show_card_id: e.show_card_id, location: e.location, status: e.status, state, group: d.group,
         reasons: lots.has(e.show_card_id) ? [...d.reasons, `Goes together in the lot “${lots.get(e.show_card_id)!.name}”`] : d.reasons,
-        promised: d.promised, ...(e.quantity > 1 && d.kept > d.promised.length && { kept: d.kept }), askers: visitors.get(e.show_card_id)?.length ?? 0, waiting: d.waiting, back, open_trade: d.trade,
+        promised: d.promised, ...(d.put && { put: d.put }), ...(e.quantity > 1 && d.kept > d.promised.length && { kept: d.kept }), askers: visitors.get(e.show_card_id)?.length ?? 0, waiting: d.waiting, back, open_trade: d.trade,
         last_call: called.has(e.show_card_id), ...(e.quantity > 1 && { copies: e.quantity, ...(e.held && { aside: e.held }) }), ...(went.has(e.id) && { went: went.get(e.id) }),
       };
       return { item, d };

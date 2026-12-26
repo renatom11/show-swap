@@ -1,4 +1,6 @@
 // A new file while the table sells: whether it knows of the sales, a quantity of 0, and "One fewer, not sold here".
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const asks = vi.hoisted(() => ({ who: null as unknown }));
@@ -9,6 +11,7 @@ vi.mock("next/server", async (whole) => ({ ...(await whole<object>()), after: ()
 vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who }));
 
 import { oneFewerAction, quickEditCard } from "@/app/cards/actions";
+import { Changes } from "@/app/cards/import/Changes";
 import { POST as preview } from "@/app/cards/import/preview/route";
 import { POST as save } from "@/app/cards/import/save/route";
 import type { ImportPreview, ImportSaved } from "@/app/cards/import/types";
@@ -79,6 +82,23 @@ describe("does the file know what the table sold", () => {
     expect((await check({ Charizard: 2 })).sales).toBeNull(); // settled
     await load({ Charizard: 2 });
     expect(have("Charizard")).toBe(2);
+  });
+  it("nothing is chosen for a new file: not the last answer, not “not sure”, and without an answer nothing is saved", async () => {
+    await start({ Charizard: 6, Mew: 4 });
+    await load({ Charizard: 5, Mew: 4 }, { sales: "no" });
+    const file = { Charizard: 4, Mew: 1 }, p = await check(file);
+    const page = (said: "yes" | "no" | "" | null) => renderToStaticMarkup(createElement(Changes, { preview: p, said, onSaid: () => {}, zero: false, onZero: () => {} }));
+    expect(page(null)).toContain("Last time: No.");
+    expect(page(null)).not.toMatch(/aria-pressed="true"|→|quantit(y|ies) change/);
+    expect(page("")).toMatch(/aria-pressed="true"[^>]*>I’m not sure/);
+    expect(page("no")).toContain("2 quantities change");
+    for (const more of [{}, { sales: "maybe" }]) {
+      const r = await save(new Request("http://x/", { method: "POST", headers: { host: "x" }, body: JSON.stringify({ csv: csv(file), source: "generic", ...more }) }));
+      expect([r.status, (await r.json()).error]).toEqual([409, expect.stringMatching(/already taken off/)]);
+    }
+    expect([have("Charizard"), have("Mew")]).toEqual([3, 4]);
+    await load(file, { sales: "yes" });
+    expect([have("Charizard"), have("Mew")]).toEqual([4, 1]);
   });
   it("a sheet that was changed by hand counts, and one that was not changed takes the sale off without a question", async () => {
     await start({ Charizard: 3 }, 1);

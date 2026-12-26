@@ -20,6 +20,10 @@ describe("ticks waiting on the phone", () => {
     expect(all([tick("sold", 1), tick("unsold", 2)])).toHaveLength(1);
     const row = { card_id: 4, status: "available", copies: 3 } as PackRow, two = applyDo(applyDo(row, "sold"), "traded");
     expect(two).toMatchObject({ status: "available", copies: 1, went: { n: 2 } });
+    // Whoever it was aside for, or on hold for, has it: their line goes with it.
+    const kept = { ...row, promised: ["Ann"], aside: 1, put: 1, reasons: ["Held for Ann", "For: red cap. You, 2:05"] } as PackRow;
+    expect(applyDo(kept, "sold", "aside")).toMatchObject({ copies: 2, aside: 0, put: undefined });
+    expect(applyDo(kept, "sold", true)).toMatchObject({ copies: 2, put: 1, reasons: ["For: red cap. You, 2:05"] });
     expect(applyDo(two, "sold")).toMatchObject({ status: "sold" });
     expect(applyDo(applyDo(two, "sold"), "unsold")).toMatchObject({ status: "available", copies: 1, went: { n: 2 } });
     expect(applyDo(two, "unsold")).toMatchObject({ copies: 2, went: { n: 1 } });

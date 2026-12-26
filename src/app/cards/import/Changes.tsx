@@ -15,17 +15,19 @@ import type { ImportPreview, ImportSaved } from "./types";
 const FIRST = 20, LINK = "min-h-11 text-left font-bold underline decoration-2 underline-offset-4";
 const promisedWords = (n: number) => `${n} ${n === 1 ? "is" : "are"} promised to somebody`;
 
-export function Changes({ preview: { changes, sales, zero }, said, onSaid, zero: out, onZero }: { preview: ImportPreview; said: SalesSaid; onSaid: (s: SalesSaid) => void; zero: boolean; onZero: (on: boolean) => void }) {
+export function Changes({ preview: { changes, sales, zero }, said, onSaid, zero: out, onZero }: { preview: ImportPreview; /** Null: not answered for this file. */ said: SalesSaid | null; onSaid: (s: SalesSaid) => void; zero: boolean; onZero: (on: boolean) => void }) {
   const [all, setAll] = useState(false);
-  const rows = changes.rows.filter((r) => r.now[said] !== r.was), { n, inCase } = changes.total[said], shown = all ? rows : rows.slice(0, FIRST);
+  const by = said ?? "", waits = sales !== null && said === null;
+  const rows = waits ? [] : changes.rows.filter((r) => r.now[by] !== r.was), { n, inCase } = waits ? { n: 0, inCase: 0 } : changes.total[by], shown = all ? rows : rows.slice(0, FIRST);
   if (!n && !sales && !zero) return null;
   return (
     <section aria-labelledby="what-changes" className="space-y-3 rounded-xl border-2 border-line-strong bg-surface p-4">
       <h3 id="what-changes" className="type-title text-lg">What changes</h3>
       {sales && (
-        <fieldset className="min-w-0">
+        <fieldset id="sold-here" tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
           <legend className="font-bold">{sales.n === 1 ? "1 copy was sold at your table. Is it already taken off in this file?" : `${plural(sales.n, "copy", "copies")} were sold at your table. Are they already taken off in this file?`}</legend>
           <p className="text-sm text-muted wrap-anywhere">{sales.example}</p>
+          {sales.said && <p className="text-sm text-muted">Last time: {sales.said === "yes" ? "Yes" : "No"}.</p>}
           <div className="mt-2 flex flex-wrap gap-2">
             {([["yes", `Yes, I took ${sales.n === 1 ? "it" : "them"} off`], ["no", `No, the file does not know about ${sales.n === 1 ? "it" : "them"}`], ["", "I’m not sure"]] as const).map(([value, label]) => (
               <button
@@ -37,11 +39,11 @@ export function Changes({ preview: { changes, sales, zero }, said, onSaid, zero:
         </fieldset>
       )}
       <div aria-live="polite">
-        {n > 0 ? <p className="font-bold">{n === 1 ? "1 quantity changes" : `${n.toLocaleString("en-US")} quantities change`}{inCase > 0 && `, ${n === inCase ? (n === 1 ? "in your case" : "all of them in your case") : `${inCase.toLocaleString("en-US")} of them in your case`}`}.</p> : sales && <p className="font-bold">No quantity changes.</p>}
+        {n > 0 ? <p className="font-bold">{n === 1 ? "1 quantity changes" : `${n.toLocaleString("en-US")} quantities change`}{inCase > 0 && `, ${n === inCase ? (n === 1 ? "in your case" : "all of them in your case") : `${inCase.toLocaleString("en-US")} of them in your case`}`}.</p> : sales && !waits && <p className="font-bold">No quantity changes.</p>}
       </div>
       {n > 0 && (
         <ul className="space-y-1 text-sm wrap-anywhere">
-          {shown.map((r) => <li key={r.id}>{r.name}: <b className="whitespace-nowrap tabular-nums">{r.was} → {r.now[said]}</b>{r.promised > 0 && r.now[said] <= r.promised && ` (${promisedWords(r.promised)})`}</li>)}
+          {shown.map((r) => <li key={r.id}>{r.name}: <b className="whitespace-nowrap tabular-nums">{r.was} → {r.now[by]}</b>{r.promised > 0 && r.now[by] <= r.promised && ` (${promisedWords(r.promised)})`}</li>)}
           {all && n > rows.length && <li>And {plural(n - rows.length, "more card")}.</li>}
         </ul>
       )}

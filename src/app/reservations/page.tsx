@@ -58,7 +58,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const asides = tab === "requests" ? asideCards(user.id) : [], times = new Map([...new Set(asides.map((a) => a.show.id))].map((id) => { const s = getShow(id)!; return [id, showPhase(s) === "live" ? backTimes(s) : null]; }));
   const deals = tab === "mine" ? dealCards(user.id).filter((d) => d.kind === "reservation") : [];
   const values = marketValues(list.map((r) => r.card_id));
-  const marks = shopMarksOf(user.id, tab === "requests" ? list.map((r) => r.card_id) : []);
+  const marks = shopMarksOf(user.id, tab === "requests" ? [...list.map((r) => r.card_id), ...asides.map((a) => a.entry.id)] : []);
   const reported = tab === "requests" ? myOpenReports(user.id, "hold_note") : new Set<number>(), blocked = new Set(tab === "requests" ? listBlocked(user.id).map((b) => b.id) : []);
   // Whom I blocked is said on the first of their cards.
   const people = new Map(list.map((r) => [r.id, { reported: reported.has(r.id), blocked: blocked.delete(r.requester_id) }]));
@@ -117,6 +117,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
               {asides.map((a) => (
                 <li key={a.entry.show_card_id} className="px-4 py-3">
                   <p className="font-bold wrap-anywhere"><Link href={`/shows/${a.show.slug}/cards/${a.entry.show_card_id}`} className="underline decoration-line-strong underline-offset-4 hover:decoration-ink">{cardTitle(a.entry)}</Link></p>
+                  <p className="text-sm text-muted wrap-anywhere">{[a.entry.grader ? "" : a.entry.condition, marks.get(a.entry.id)?.sku].filter(Boolean).join(" · ")}</p>
                   {times.size > 1 && <p className="text-sm text-muted">{a.show.name}</p>}
                   <AsideFor card={a.entry.show_card_id} name={a.entry.name} notes={a.notes} rest={a.rest} backs={times.get(a.show.id) ?? null} free />
                 </li>
