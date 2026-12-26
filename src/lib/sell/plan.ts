@@ -58,8 +58,8 @@ export interface SellPlan {
   loose: { key: string; vendor: string; booth: string }[];
   /** Nobody here seems to buy these: they can stay in the bag. */
   bag: { key: string; why: string }[];
-  /** Nothing says what these are. `years`: Pokémon, but not from when. */
-  asks?: { key: string; years: boolean }[];
+  /** Nothing says what these are. `years`: Pokémon, but not from when. `sport`: old, and not of which sport. */
+  asks?: { key: string; years: boolean; sport?: boolean }[];
   /** On the list, and promised in an agreed trade: on no stop until it is called off. Left out: a copy on the phone from before this was said. */
   promised?: string[];
   sold: Sold[];

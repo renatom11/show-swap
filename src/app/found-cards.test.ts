@@ -22,6 +22,7 @@ import ThreadPage from "@/app/inbox/[threadId]/page";
 import SearchPage from "@/app/search/page";
 import CardPage from "@/app/shows/[slug]/cards/[showCardId]/page";
 import ShowPage from "@/app/shows/[slug]/page";
+import BoxPage from "@/app/shows/[slug]/sell/box/page";
 import { MarketValue } from "@/components/MarketValue";
 import { saveDigBox, addCardsToCase, createShow, getOrCreateThread, registerForShow, saveImport, setShowHours, setStatus } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
@@ -96,6 +97,14 @@ describe("the front page", () => {
     saveImport(fan.id, "collectr", [imported({ name: "Mew", category: "Pokemon", dedupe_key: "m" })]);
     expect(await html(HomePage, fan)).not.toContain(LINE);
   });
+});
+
+it("the first question has one line for whoever has a list, straight to its field, by way of an account for somebody new (GRACE-15)", async () => {
+  const list = (page: string) => /<a [^>]*href="([^"]+)"[^>]*>Put your list in/.exec(page)?.[1], field = `/cards/import?sell=${show.slug}`;
+  const page = await html(BoxPage, null);
+  expect(text(page)).toContain("Did you write your cards down, on paper or on your phone? With a free account you can put the whole list in. Put your list in");
+  expect(list(page)).toBe(`/signup?next=${encodeURIComponent(field)}`);
+  expect(list(await html(BoxPage, fan))).toBe(field);
 });
 
 describe("the way to say what is in a box", () => {

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { cx } from "@/components/cx";
 import Link from "@/components/Link";
+import { OwnList } from "@/components/sell/OwnList";
 import { Button, Notice } from "@/components/ui";
 import { choices, drawLot, nextStep, readPlace, stepsFor, toggled, writePlace, type FoundHall, type Place } from "@/lib/found/box";
 import { TICK_ONE, choiceWords, question } from "@/lib/found/words";
@@ -21,7 +22,7 @@ function onHash(f: () => void) {
 }
 const LINK = "inline-flex min-h-11 text-left items-center font-bold underline decoration-2 underline-offset-4";
 
-export function FoundBox({ hall }: { hall: FoundHall }) {
+export function FoundBox({ hall, signedIn }: { hall: FoundHall; signedIn: boolean }) {
   const hash = useSyncExternalStore(onHash, () => location.hash, () => ""), place = useMemo(() => readPlace(hash), [hash]);
   const { answers: a, draw, ticks = [] } = place, step = nextStep(a), kept = useKeptRound(hall.slug), at = `${step}${Object.keys(a).length}`;
   // The half with the tables is large and only for the phone, so it comes by itself while the questions are answered.
@@ -137,7 +138,7 @@ export function FoundBox({ hall }: { hall: FoundHall }) {
           );
         })}
       </ul>}
-      {first && <p className="mt-6 leading-snug">You know your cards? <Link href={`/shows/${hall.slug}/sell`} className={LINK}>Sell or trade my cards</Link></p>}
+      {first && <OwnList slug={hall.slug} signedIn={signedIn} />}
     </div>
   );
 }

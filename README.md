@@ -1257,7 +1257,8 @@ not say what it is, the page asks.
   refuse sums and shares too, by a narrower reading (`namesPrice`: "1999 to 2007", "100% authentic" and "Dollar box for kids" are fine). Messages are not read for it.
 - A vendor who said what they buy is taken at their word, and so is what they leave out: "vintage only", "no women's", "slabs", "everything but Pokemon" (`clauses.ts`, `limits.ts`). The quick table says after Save what it understood. Others are judged by their case, and the page says that they have not said.
 - One statement per table. "They want this" is only for what the vendor's own words name: the card, the player or the kind (`asksFor`), also a kind of card: "alt arts", "vintage holos", "Luka rookies", of a game they buy (`asked.ts`). Otherwise "They will have a look". Below it each card stands under "They asked for" or "They will only have a look".
-- "Vintage sports" on a line says no sport. A short list of players from before 1980, or else the cards of that name in the hall, say which it is (`withSport`), and a vendor who asks for the player by name is taken at their word. Otherwise the page asks to write the sport with it.
+- "Vintage sports" on a line says no sport. A short list of players from before 1980, or else the cards of that name in the hall, say which it is (`withSport`), and a vendor who asks for the player by name is taken at their word. Otherwise, and for an old card without a sport, the page asks which one, where a table here buys one sport or another. An answer about a card is written on the card when it has no sport or game yet (`sayWhatItIs`).
+- Cards for sale or trade that are not on the list are counted above it, and one tap adds them (`notOnSell`). What somebody took off the list is remembered with it (`off`) and is not counted.
 - "Fifties and sixties baseball" with "Vintage sports, before 1980" tapped: a card of 1972 is one they will look at. "Sixties only" leaves it out.
 - **What somebody carries is private.** Nobody else can read a list. A vendor sees cards only on the seller's own screen, or when the
   seller asks that table first (`askAhead`): then the ticked cards and a name, until taken back. Only what the table asked for is ticked before anybody touches it (`askedFor`), there and on "Show them the cards". Alerts name no cards. Vendors who opt in get
@@ -1294,6 +1295,7 @@ No advice, no price field, and nothing about who offered it. Rules: `src/lib/off
 `/shows/<slug>/sell/box`, the easy door into "Sell or trade my cards" for somebody with a box from an attic, no account and no word for any of it.
 Five or six questions, one on a screen, then three tables in walking order, why each and which part of the box it
 is for, a sentence to say there, and a page to turn round to the vendor. The first question is ticked: everything that is in the box. One line on the front page leads here. The way in is the "Sell or trade my cards" line and the top of its page. Somebody with a list there does not see it.
+Whoever has their cards written down finds one line at the foot of the first question, and on the page "Sell or trade my cards" before an account (`components/sell/OwnList.tsx`): it leads to the field for a list, for somebody new by way of an account.
 
 - `src/lib/found/box.ts` turns answers into what `src/lib/sell/match.ts` matches, and `words.ts` has every word. `found.test.ts` goes through
   all combinations of answers and refuses words about money and words of the trade. Add an answer there, and it is read too.

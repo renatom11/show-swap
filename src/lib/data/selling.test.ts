@@ -3,7 +3,7 @@ import { showToday } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
-  addCardsToCase, addCardsToList, bulkDeleteCards, deleteCard, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, deleteList, getMyCard, getShow, listMyCards, listNotifications, myBuying, peopleSelling,
+  addCardsToCase, addCardsToList, bulkDeleteCards, deleteCard, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, deleteList, getMyCard, getShow, listMyCards, listNotifications, myBuying, notOnSell, peopleSelling,
   registerForShow, saveBuying, sayWhatItIs, sellNote, sellOps, sellPlan, sellableIds, sellMine, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell, unsell,
 } from ".";
 import { ANEW, GOES, LINKS, STAYS } from "./card-goes";
@@ -68,6 +68,51 @@ describe("the list", () => {
     sayWhatItIs(fan.id, show, [[best, "football"]]);
     expect(plan().asks!.map((a) => name(a.key))).toEqual(["charizard"]);
     expect(plan().tables.find((t) => t.id === regLions)!.cards).toContain(best);
+  });
+  it("counts the cards for sale that are not on it, and forgets none that was taken off on purpose", () => {
+    const [a, b, c] = ["A", "B", "C"].map((n) => card(fan, n)), left = () => notOnSell(fan.id, s());
+    card(fan, "Kept", "Pokemon", "Jungle", { intent: "pc" });
+    addToSell(fan.id, show, [a]);
+    expect(left()).toEqual([b, c]);
+    addToSell(fan.id, show, left());
+    expect(left()).toEqual([]);
+    takeOffSell(fan.id, show, [`c${b}`]);
+    expect([left(), Object.keys(plan().cards)]).toEqual([[], [`c${a}`, `c${c}`]]);
+    // Chosen by hand it is back, and no longer one that was taken off.
+    addToSell(fan.id, show, [b]);
+    expect(plan().cards[`c${b}`]).toBeDefined();
+    takeOffSell(fan.id, show, null);
+    addSellLine(fan.id, show, "a binder of Sword and Shield holos");
+    const d = card(fan, "D"), gone = card(fan, "Gone", "Pokemon", "Jungle", { quantity: 0 }), cased = card(fan, "In my case");
+    registerForShow(fan.id, show, "C1");
+    addCardsToCase(fan.id, show, [cased]);
+    expect([left(), gone > 0]).toEqual([[d], true]);
+    deleteCard(fan.id, a);
+    expect(getDb().prepare("SELECT list FROM selling_lists WHERE user_id = ?").pluck().get(fan.id)).not.toMatch(new RegExp(`"off":\\[[^\\]]*\\b${a}\\b`));
+  });
+  it("asks of an old card only which sport it is, and writes that on the card", () => {
+    saveBuying(lions.id, { says: { kinds: ["football", "sport:old"], line: "Football of the seventies" } });
+    const swann = card(fan, "Lynn Swann", "", "1977 Topps");
+    addToSell(fan.id, show, [swann]);
+    expect(plan()).toMatchObject({ tables: [], bag: [], asks: [{ key: `c${swann}`, years: false, sport: true }] });
+    sayWhatItIs(fan.id, show, [[`c${swann}`, "football"]]);
+    expect(plan()).toMatchObject({ asks: [], bag: [], tables: [{ id: regLions, cards: [`c${swann}`] }] });
+    expect(getMyCard(fan.id, swann)!.category).toBe("Football");
+    // On a new list nobody asks again.
+    takeOffSell(fan.id, show, null);
+    addToSell(fan.id, show, [swann]);
+    expect(plan().asks).toEqual([]);
+  });
+  it("asks which sport where a table buys only one, takes the answer for a line too, and leaves what the card says", () => {
+    saveBuying(lions.id, { says: { kinds: ["football"], line: "" } });
+    addSellLine(fan.id, show, "1977 Topps Swann", "sport:old");
+    const own = card(fan, "Mystery", "", ""), said = card(fan, "Old Pikachu", "Pokemon", "");
+    expect(plan().asks).toEqual([{ key: "l1", years: false, sport: true }]);
+    sayWhatItIs(fan.id, show, [["l1", "football"]]);
+    expect(plan().tables.map((t) => t.cards)).toEqual([["l1"]]);
+    addToSell(fan.id, show, [own, said]);
+    sayWhatItIs(fan.id, show, [[`c${own}`, "sport:old"], [`c${said}`, "pokemon:old"]]);
+    expect([own, said].map((id) => getMyCard(fan.id, id)!.category)).toEqual(["", "Pokemon"]);
   });
   it("says so when no table asks for a card", () => {
     saveBuying(lions.id, { says: { kinds: ["football"], line: "Football before 2000." } });

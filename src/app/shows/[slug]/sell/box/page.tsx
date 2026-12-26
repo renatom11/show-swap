@@ -22,7 +22,7 @@ async function FoundPage({ params }: Props) {
   const user = await getCurrentUser(), hall = foundHall(user?.id ?? 0, show);
   return (
     <div className="page max-w-5xl!">
-      {hall ? <FoundBox hall={hall} /> : (
+      {hall ? <FoundBox hall={hall} signedIn={user !== null} /> : (
         <>
           <p className="mb-1"><Link href={`/shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
           <h1 className="type-display text-heading md:text-4xl">Found a box of cards?</h1>

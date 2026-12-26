@@ -162,8 +162,10 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
 }
 const ASK_AT_ONCE = 5;
 /** Cards that say too little to know who wants them. A few at a time, and never "leave it in the bag". */
+/** What an old card can be, when only its sport is missing. */
+const SPORTS = ["football", "basketball", "baseball", "hockey", "soccer", "racing", "wrestling", "non sport"];
 function What({ asks, cards, kinds, say }: { kinds: NonNullable<SellRoundProps["kinds"]>; asks: NonNullable<SellPlan["asks"]>; cards: SellPlan["cards"]; say?: Act }) {
-  const all = kinds.map(([value, label]) => ({ value, label })), years = all.filter((o) => o.value.startsWith("pokemon"));
+  const all = kinds.map(([value, label]) => ({ value, label })), years = all.filter((o) => o.value.startsWith("pokemon")), sports = all.filter((o) => SPORTS.includes(o.value));
   const now = [...asks].sort((a, b) => Number(a.years) - Number(b.years)).slice(0, ASK_AT_ONCE), more = asks.length - now.length;
   return (
     <section aria-labelledby="sell-what" className="max-w-2xl rounded-xl border border-line bg-surface p-4" data-sell-what>
@@ -171,7 +173,7 @@ function What({ asks, cards, kinds, say }: { kinds: NonNullable<SellRoundProps["
       <p className="mt-1 leading-snug">{asks.length === 1 ? "The name alone does not say who would want it." : "The names alone do not say who would want them."}</p>
       {say ? (
         <ActionForm key={now.map((a) => a.key).join()} action={say} className="mt-3 space-y-3">
-          {now.map((a) => <Select key={a.key} label={<span className="wrap-anywhere">{cards[a.key]?.name}</span>} name={`kind-${a.key}`} defaultValue="" options={[{ value: "", label: a.years ? "From which years?" : "Choose what it is" }, ...(a.years ? years : all)]} />)}
+          {now.map((a) => <Select key={a.key} label={<span className="wrap-anywhere">{cards[a.key]?.name}</span>} name={`kind-${a.key}`} defaultValue="" options={[{ value: "", label: a.years ? "From which years?" : a.sport ? "Sport?" : "Choose what it is" }, ...(a.years ? years : a.sport ? sports : all)]} />)}
           <SubmitButton block pendingLabel="Finding tables…">Find the tables</SubmitButton>
           {more > 0 && <p className="text-sm text-muted">Then {more} more.</p>}
         </ActionForm>
