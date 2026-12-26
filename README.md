@@ -428,13 +428,16 @@ another, and open Two binders at the Motor City show in both (`/binders`; its li
   before that, and the guest is not told whose code it was. A code works once, for 5 minutes; every refusal reads the same
 - **What is shown**: a card its owner marked for trade AND that is on the other's want list or missing from a set of theirs. The page never says
   that there is more, how many cards somebody has, or that something they look for is there but kept. The other's want is not quoted
-- **Against fishing**: at most 12 cards a side and 4 for one want or set, no vague wants, found once at the second yes (a want written later
-  brings nothing), 3 times in 3 hours for the same two people, 30 for one person
+- **Marked for sale only**, as a pasted list is by itself: its owner alone reads "2 cards that Jin looks for are marked for sale only. Show them
+  too?". One tap marks them "Sale or trade", with Undo. The other one reads the same words as if there were none ("None of the cards they show
+  for trade is one you look for"), and their phone does not even hear that something was found. A card in the personal collection is never brought up
+- **An open one follows** what the two change: a card marked for trade or taken out, a new card, a want (`lookAgain`), with the next question of the phones
+- **Against fishing**: at most 12 cards a side and 4 for one want or set, counted over all the time it is open, no vague wants, 3 times in 3 hours for the same two people, 30 for one person
 - **The suggestion** takes up to 4 cards a side, as much value as possible, and counts a difference three times. More than 25% apart is no
   suggestion. A card without a market value is shown and said not to be counted. There is no field for money
 - Any card tapped in or out takes back both "We swapped". The second "We swapped" checks every card again (sold, held, in a lot, at home, not for
   trade any more) and moves all of them or none, as ordinary handovers with their passports (`handAcross` in `handover.ts`, deal `b:<id>:<card>`)
-- Phones ask for a version every 4 seconds while it is open. The row is emptied when somebody closes it, blocks, is paused or leaves, and is
+- Phones ask for a version every 4 seconds while it is open. It is made from what is on that person's own page. The row is emptied when somebody closes it, blocks, is paused or leaves, and is
   deleted 3 hours after its last step
 
 ## Across the table

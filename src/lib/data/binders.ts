@@ -3,25 +3,28 @@
 //
 // WHAT EITHER SEES OF THE OTHER. A card is only ever shown when its owner marked it for trade AND it is on the other's want list or
 // missing from a set of theirs. At most MAX_SHOWN a side, and the page always says so: nobody is told that there are more, how many cards
-// somebody has, or that a card they look for is there but kept.
+// somebody has, or that a card they look for is there but kept. Only its OWNER reads that a card the other one looks for is marked for sale
+// only, which pasting a list does by itself, and can show it with one tap. A card in the personal collection is never brought up.
 //
 // WHO HAS TO SAY YES. The guest by using the code, then the host, who reads the guest's name and compares a number on both phones. Until
 // then nothing is looked up, so there is nothing to leak: the guest is not even told whose code it was. A photographed code works once,
 // for five minutes, and brings its thief a name-less waiting page and the host a question they can say no to.
 //
 // FISHING. A want list of everything finds little: a want that says nothing (isVagueWant) is not used, one want or set brings at most
-// MAX_PER_WISH cards, and what is found is fixed at the moment of the second yes. Changing a list afterwards needs a new code and two new
-// yeses, which the same two people get MOST_PER_PAIR times in three hours, and one person MOST_EACH_PERSON times.
+// MAX_PER_WISH cards. An open comparison follows what the two change in their cards and want lists (lookAgain), but MAX_SHOWN counts every
+// card that was ever on it, also one that has gone since: more needs a new code and two new yeses, which the same two people get
+// MOST_PER_PAIR times in three hours, and one person MOST_EACH_PERSON times.
 //
 // WHAT STAYS: a finished handover for each card (./handover), and nothing here. The row goes three hours after its last step, or with
 // either account, and is emptied at once when somebody closes it or by a block.
 import { randomInt } from "node:crypto";
-import { getDb, kept } from "@/lib/db";
+import { getDb, kept, keptHere, keptWork } from "@/lib/db";
 import { DEMO_EMAIL_DOMAIN } from "@/lib/demo/site";
 import { showPhase, type Clock } from "@/lib/format";
 import { suggestSwap } from "@/lib/binders/suggest";
 import { talkAmong, type BroughtCard, type Gets, type Guest, type NightWant } from "@/lib/trade-night/reasons";
 import type { Card } from "@/lib/types";
+import { bulkSetIntent } from "./cards";
 import { NotFoundError, ValidationError } from "./errors";
 import { MARKED_GONE } from "./handed";
 import { giveBack, handAcross } from "./handover";
@@ -62,7 +65,13 @@ interface Row {
   rev: number; host_ok: number; guest_ok: number; v: number; opened_at: number;
 }
 /** A card on both phones, as it was found. `of`: the owner. `wish`: the other's want or set, for the other's eyes only. */
-interface Kept { id: number; of: number; why: "want" | "set"; wish: string; value: MarketValue | null; in: boolean }
+interface Kept {
+  id: number; of: number; why: "want" | "set"; wish: string; value: MarketValue | null; in: boolean;
+  /** Marked for sale only, and never shown to the other one so far: for its owner's eyes. */
+  sale?: boolean;
+  /** Its owner marked it "Sale or trade" from here. */
+  marked?: boolean;
+}
 
 const ms = (at: Clock): number => (at instanceof Date ? at.getTime() : Date.parse(at));
 const load = (id: number) => getDb().prepare("SELECT * FROM binder_swaps WHERE id = ?").get(id) as Row | undefined;
@@ -170,18 +179,21 @@ export function answerBinders(userId: number, id: number, when: Clock = new Date
       throw new ValidationError(pair >= MOST_PER_PAIR ? `You two have looked ${MOST_PER_PAIR} times in the last three hours. Flip through the binders, or try again later` : "One of you has done this a lot today. Try again in a few hours");
     }
   }
-  const cards = findCards(r.show_id, userId, guest);
+  looked.delete(r.id);
+  const cards = lookAgain({ ...r, status: "open" });
   db.prepare("UPDATE binder_swaps SET status = 'open', cards = ?, until = ?, opened_at = ?, v = v + 1 WHERE id = ?").run(JSON.stringify(cards), now + OPEN_MS, now, r.id);
 }
 
 // ---------------------------------------------------------------- the cards that matter
 
 type Brought = BroughtCard & { owner_id: number };
-/** Cards that cannot change hands here and now: held, promised, sold, part of a lot, left at home, called missing by their owner, or not for trade any more. */
-function notFree(showId: number, toId: number, cards: readonly Pick<Card, "id" | "owner_id" | "quantity" | "intent">[], ownerId: number): Set<number> {
+/** The mark that a pasted list gives by itself. "Personal collection" is always on purpose. */
+const saleOnly = (intent: Card["intent"]) => intent === "for_sale";
+/** Cards that cannot change hands here and now: held, promised, sold, part of a lot, left at home, called missing by their owner, or not for trade (`marked`) any more. */
+function notFree(showId: number, toId: number, cards: readonly Pick<Card, "id" | "owner_id" | "quantity" | "intent">[], ownerId: number, marked: (intent: Card["intent"]) => boolean = openToTrade): Set<number> {
   const ids = cards.map((c) => c.id);
   const out = new Set(unavailableCollectionCards(ids, { receiverId: toId }).keys());
-  for (const c of cards) if (c.owner_id !== ownerId || c.quantity < 1 || !openToTrade(c.intent)) out.add(c.id);
+  for (const c of cards) if (c.owner_id !== ownerId || c.quantity < 1 || !marked(c.intent)) out.add(c.id);
   // CROSS JOIN: from the few cards, not from all of a table's.
   const listed = getDb()
     .prepare("SELECT sc.id AS id, sc.card_id AS card, sc.location AS location, sc.status AS status, EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.requester_id = ? AND r.status = 'confirmed') AS theirs FROM json_each(?) j CROSS JOIN show_cards sc ON sc.card_id = j.value JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?")
@@ -195,14 +207,14 @@ function notFree(showId: number, toId: number, cards: readonly Pick<Card, "id" |
 }
 
 type Owned = Brought & Pick<Card, "quantity" | "intent">;
-/** Everything somebody has, once: what of it is for trade, with its words, and which pockets of their sets are full. Never leaves this file. */
+/** Everything somebody has, once: what of it is for trade or for sale, with its words, and which pockets of their sets are full. Never leaves this file. */
 const ownedBy = (userId: number) => kept<Owned & Record<string, unknown>>(
   `SELECT c.id AS card_id, c.owner_id, c.name, c.set_name, c.category, c.variant, c.grader, c.grade, c.quantity, c.intent, COALESCE(sl.set_key, '') AS set_key, COALESCE(sl.slot, '') AS slot, sl.total AS total, COALESCE(t.text, '') AS text
    FROM cards c LEFT JOIN card_slots sl ON sl.card_id = c.id 
-     LEFT JOIN card_search t ON t.card_id = CASE WHEN c.intent IN ('for_trade','sale_or_trade') THEN c.id END WHERE c.owner_id = ? AND c.quantity > 0 ORDER BY c.id DESC`, userId,
+     LEFT JOIN card_search t ON t.card_id = CASE WHEN c.intent <> 'pc' THEN c.id END WHERE c.owner_id = ? AND c.quantity > 0 ORDER BY c.id DESC`, userId,
 ) as readonly Owned[];
-const forTrade = (cards: readonly Owned[]) => cards.filter((c) => openToTrade(c.intent));
 
+/** `others`: only sets that one of these is from are read. */
 function guestOf(userId: number, own: readonly Owned[], others: readonly Owned[], showId: number): Guest<Brought> {
   const db = getDb();
   const wants = db.prepare("SELECT id, query, form, min_grade FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id").all(userId, showId) as NightWant[];
@@ -214,7 +226,7 @@ function guestOf(userId: number, own: readonly Owned[], others: readonly Owned[]
   // builtSetsWith reads no more of a card than this. The oldest copy fills the pocket.
   const cards = full.filter((c) => c.quantity > 1 || !sold.has(c.card_id)).reverse() as unknown as SlotCard[];
   return {
-    id: userId, cards: forTrade(own),
+    id: userId, cards: own,
     // The one that says most comes first: a card goes to the first want that means it.
     wants: wants.filter((w) => !isVagueWant(w.query)).sort((a, b) => b.query.length - a.query.length),
     sets: builtSetsWith(chases, cards).filter((s) => s.missing.length).map((s) => ({ key: s.key, name: s.name, total: s.total, printing: s.printing, missing: new Set(s.missing) })),
@@ -234,20 +246,103 @@ function shown(gets: Gets<Brought> | undefined, free: (ids: readonly number[]) =
   return out.slice(0, MAX_SHOWN);
 }
 
-function findCards(showId: number, a: number, b: number): Kept[] {
-  const [ofA, ofB] = [ownedBy(a), ownedBy(b)];
-  const talk = talkAmong([guestOf(a, ofA, forTrade(ofB), showId), guestOf(b, ofB, forTrade(ofA), showId)]);
-  const side = (owner: number, looker: number) => shown(talk.gets(looker, owner), (ids) => {
-    const cards = cardsById(ids), gone = notFree(showId, looker, cards, owner);
-    return new Set(cards.filter((c) => !gone.has(c.id)).map((c) => c.id));
-  }).map((k) => ({ ...k, of: owner }));
-  const found = [...side(a, b), ...side(b, a)];
-  const values = ownValues(found.map((k) => k.id));
-  const out = found.map((k): Kept => ({ ...k, value: values[k.id] ?? null, in: false }));
-  const weigh = (owner: number) => out.filter((k) => k.of === owner).map((k) => ({ id: k.id, cents: k.value?.cents ?? null }));
-  const start = new Set(suggestSwap(weigh(a), weigh(b)));
-  // The ones to start from come first, and stay there whatever is tapped.
-  return out.map((k) => ({ ...k, in: start.has(k.id) })).sort((x, y) => Number(y.in) - Number(x.in));
+type Found = Omit<Kept, "value" | "in">;
+/** What each has that the other looks for: `marked` says which of their cards are looked at. */
+function findCards(showId: number, a: number, b: number): (marked: (intent: Card["intent"]) => boolean) => Found[] {
+  const [ofA, ofB] = [ownedBy(a), ownedBy(b)], guests = [guestOf(a, ofA, ofB, showId), guestOf(b, ofB, ofA, showId)];
+  return (marked) => {
+    const talk = talkAmong(guests.map((g) => ({ ...g, cards: (g.cards as readonly Owned[]).filter((c) => marked(c.intent)) })));
+    const side = (owner: number, looker: number) => shown(talk.gets(looker, owner), (ids) => {
+      const cards = cardsById(ids), gone = notFree(showId, looker, cards, owner, marked);
+      return new Set(cards.filter((c) => !gone.has(c.id)).map((c) => c.id));
+    }).map((k) => ({ ...k, of: owner }));
+    return [...side(a, b), ...side(b, a)];
+  };
+}
+
+/** Where somebody's cards and wishes stand. Asked with every question from a phone: their own rows, and only when one of theirs was written. */
+function stampOf(userId: number): string {
+  const read = () => Object.values(getDb().prepare("SELECT COUNT(*) AS n, COALESCE(SUM(quantity > 0), 0) AS here, COALESCE(MAX(updated_at), '') AS at, COALESCE(SUM(intent = 'for_sale'), 0) AS sale, COALESCE(SUM(intent = 'pc'), 0) AS pc FROM cards WHERE owner_id = ?").get(userId) as object).join();
+  const cards = keptWork(`binders ${userId}`, ["cards"], read, {
+    here: true, patch: (had, { cards: ids }) => (getDb().prepare("SELECT 1 FROM cards WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?)) LIMIT 1").get(userId, JSON.stringify(ids)) || ids.some((id) => !getDb().prepare("SELECT 1 FROM cards WHERE id = ?").get(id)) ? read() : had),
+  });
+  const wishes = [...keptHere("SELECT id, query, form, min_grade, paused, show_id FROM wants WHERE user_id = ? ORDER BY id", userId), ...keptHere("SELECT id, status, checklist FROM set_chases WHERE user_id = ? ORDER BY id", userId)];
+  return `${cards}|${JSON.stringify(wishes)}`;
+}
+/** Swap -> where both stood when their cards were last looked through. Forgotten with the server, and then it is done once more. */
+const looked = new Map<number, string>();
+
+/**
+ * The cards of an open one, with what either has changed since: a card marked for trade, a new card, a want. Nothing that was found ever goes
+ * from the list (what cannot be had is left out by whoever shows it), so MAX_SHOWN and MAX_PER_WISH hold for all of the three hours.
+ */
+function lookAgain(r: Row): Kept[] {
+  const had = JSON.parse(r.cards) as Kept[], [a, b] = [r.host_id, r.guest_id!], stamp = `${stampOf(a)}#${stampOf(b)}`;
+  if (looked.get(r.id) === stamp) return had;
+  const find = findCards(r.show_id, a, b), out = had.map((k) => ({ ...k })), fresh: Kept[] = [];
+  const room = (f: Found) => {
+    const own = out.filter((k) => k.of === f.of), alike = own.filter((k) => k.why === f.why && k.wish === f.wish);
+    return { full: own.length >= MAX_SHOWN || alike.length >= MAX_PER_WISH, offers: (alike.length >= MAX_PER_WISH ? alike : own).filter((k) => k.sale) };
+  };
+  const add = (f: Found, sale: boolean) => { const k: Kept = { ...f, value: null, in: false, ...(sale && { sale }) }; out.push(k); fresh.push(k); };
+  for (const f of find(openToTrade)) {
+    const k = out.find((x) => x.id === f.id), { full, offers } = room(f);
+    if (k) { delete k.sale; continue; }
+    // One that is for trade goes before one that its owner is only asked about.
+    if (full && !offers.length) continue;
+    if (full) out.splice(out.indexOf(offers.at(-1)!), 1);
+    add(f, false);
+  }
+  for (const f of find(saleOnly)) if (!out.some((k) => k.id === f.id) && !room(f).full) add(f, true);
+  const values = ownValues(fresh.map((k) => k.id));
+  for (const k of fresh) k.value = values[k.id] ?? null;
+  // A swap to start from, as long as nobody has tapped a card. Its cards come first, and stay there whatever is tapped.
+  if (r.rev === 1 && !out.some((k) => k.in)) {
+    const weigh = (owner: number, other: number) => freeOf(r.show_id, out.filter((k) => !k.sale), owner, other).map(({ k }) => ({ id: k.id, cents: k.value?.cents ?? null }));
+    const start = new Set(suggestSwap(weigh(a, b), weigh(b, a)));
+    for (const k of out) k.in = start.has(k.id);
+    out.sort((x, y) => Number(y.in) - Number(x.in));
+  }
+  if (looked.size > 500) looked.clear();
+  looked.set(r.id, stamp);
+  return out;
+}
+/** The open one as it is now. `v` stays: a phone hears of what is on its own page (binderNews), not that something else was looked at. */
+function current(r: Row): Row {
+  if (r.status !== "open") return r;
+  const cards = JSON.stringify(lookAgain(r));
+  if (cards !== r.cards) getDb().prepare("UPDATE binder_swaps SET cards = ? WHERE id = ? AND status = 'open'").run(cards, r.id);
+  return { ...r, cards };
+}
+/** Those of one owner that can be had now. Sold or kept after all a minute ago: it is off both phones, and weSwapped says so if somebody was quicker. */
+function freeOf(showId: number, all: readonly Kept[], owner: number, other: number, marked = openToTrade): { k: Kept; card: Card }[] {
+  const own = all.filter((k) => k.of === owner), cards = new Map(cardsById(own.map((k) => k.id)).map((c) => [c.id, c]));
+  const gone = notFree(showId, other, [...cards.values()], owner, marked);
+  return own.flatMap((k) => { const card = cards.get(k.id); return card && !gone.has(k.id) ? [{ k, card }] : []; });
+}
+
+/** Its owner: "show them too". Only cards they were asked about, and only those on their screen. */
+export function showSaleCards(userId: number, id: number, cardIds: readonly number[], when: Clock = new Date()): void {
+  tx(() => {
+    const r = at(userId, id, "open", ms(when)), all = JSON.parse(r.cards) as Kept[];
+    const now = freeOf(r.show_id, all, userId, otherOf(r, userId), saleOnly).map((x) => x.k).filter((k) => cardIds.includes(k.id));
+    bulkSetIntent(userId, now.map((k) => k.id), "sale_or_trade");
+    for (const k of now) { delete k.sale; k.marked = true; }
+    getDb().prepare("UPDATE binder_swaps SET cards = ? WHERE id = ?").run(JSON.stringify(all), id);
+  });
+}
+/** "Undo": for sale only again, and off the other phone. */
+export function hideSaleCards(userId: number, id: number, when: Clock = new Date()): void {
+  tx(() => {
+    const r = at(userId, id, "open", ms(when)), all = JSON.parse(r.cards) as Kept[], back = markedHere(all, userId), was = back.some((x) => x.k.in);
+    bulkSetIntent(userId, back.map((x) => x.k.id), "for_sale");
+    for (const { k } of back) { delete k.marked; k.in = false; }
+    if (was) change(r, all); else getDb().prepare("UPDATE binder_swaps SET cards = ? WHERE id = ?").run(JSON.stringify(all), id);
+  });
+}
+function markedHere(all: readonly Kept[], userId: number): { k: Kept; card: Card }[] {
+  const own = all.filter((k) => k.of === userId && k.marked), cards = new Map(cardsById(own.map((k) => k.id)).map((c) => [c.id, c]));
+  return own.flatMap((k) => { const card = cards.get(k.id); return card?.owner_id === userId && card.quantity > 0 && card.intent === "sale_or_trade" ? [{ k, card }] : []; });
 }
 const cardsById = (ids: readonly number[]) => getDb().prepare("SELECT * FROM cards WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(ids)) as Card[];
 
@@ -257,7 +352,8 @@ const cardsById = (ids: readonly number[]) => getDb().prepare("SELECT * FROM car
 export function swapPick(userId: number, id: number, cardId: number, on: boolean, when: Clock = new Date()): void {
   assertActive(userId);
   const r = at(userId, id, "open", ms(when)), cards = JSON.parse(r.cards) as Kept[], k = cards.find((c) => c.id === cardId);
-  if (!k) throw new ValidationError("That card is not part of this");
+  // The same words for one that its owner has not shown.
+  if (!k || k.sale) throw new ValidationError("That card is not part of this");
   // Both tapped the same one, or somebody tapped twice.
   if (k.in === on) return;
   k.in = on;
@@ -292,7 +388,7 @@ export function weSwapped(userId: number, id: number, rev: number, yes: boolean,
       for (const c of notFree(r.show_id, owner === userId ? other : userId, cards.filter((x) => ids.has(x.id)), owner)) gone.add(c);
     }
     if (gone.size) {
-      change(r, all.filter((k) => !gone.has(k.id)));
+      change(r, all.map((k) => (gone.has(k.id) ? { ...k, in: false } : k)));
       const names = cards.filter((c) => gone.has(c.id)).map((c) => c.name);
       return { ok: false, message: `${names.length ? names.join(" and ") : "A card"} ${names.length > 1 ? "are" : "is"} no longer free to swap, so nothing was swapped. Look again at what is left` };
     }
@@ -347,10 +443,12 @@ export type BinderView =
   | { state: "code"; id: number; code: string }
   /** `guest`: only for the host. */
   | { state: "asked"; id: number; pin: string; guest: string | null }
-  | { state: "open"; id: number; rev: number; other: string; mine: BinderCard[]; theirs: BinderCard[]; me: boolean; they: boolean }
+  | { state: "open"; id: number; rev: number; other: string; mine: BinderCard[]; theirs: BinderCard[]; me: boolean; they: boolean;
+    /** Their own, for sale only, that the other one looks for. The other one is told nothing of them. */ offer: { id: number; name: string }[];
+    /** Those they have just marked "Sale or trade" here. */ marked: { id: number; name: string }[] }
   | { state: "done"; id: number; other: string; got: { card_id: number | null; title: string }[]; gave: string[] };
 
-/** Their own, at this show. Reads only: safe for a page. */
+/** Their own, at this show. Safe for a page: it only writes down what has turned up. */
 export function getBinders(userId: number, showId: number, when: Clock = new Date()): BinderView {
   const r = mine(userId, ms(when));
   if (!r || r.show_id !== showId) return { state: "none", closed: false };
@@ -363,18 +461,16 @@ export function getBinders(userId: number, showId: number, when: Clock = new Dat
     const moves = movesOf(r.id);
     return { state: "done", id: r.id, other: name, got: moves.filter((m) => m.to_id === userId).map((m) => ({ card_id: m.new_card_id, title: m.title })), gave: moves.filter((m) => m.from_id === userId).map((m) => m.title) };
   }
-  const all = JSON.parse(r.cards) as Kept[], cards = new Map(cardsById(all.map((k) => k.id)).map((c) => [c.id, c]));
-  const side = (owner: number): BinderCard[] => {
-    const own = all.filter((k) => k.of === owner && cards.has(k.id));
-    // Sold or kept after all a minute ago: it is off both phones, and weSwapped says so if somebody was quicker.
-    const gone = notFree(showId, owner === userId ? other : userId, own.map((k) => cards.get(k.id)!), owner);
-    return own.filter((k) => !gone.has(k.id)).map((k) => ({ card: faceOf(cards.get(k.id)!), why: k.why, wish: owner === userId ? null : k.wish, value: k.value, in: k.in }));
-  };
-  return { state: "open", id: r.id, rev: r.rev, other: name, mine: side(userId), theirs: side(other), me: Boolean(r.host_id === userId ? r.host_ok : r.guest_ok), they: Boolean(r.host_id === userId ? r.guest_ok : r.host_ok) };
+  const all = JSON.parse(current(r).cards) as Kept[], shownNow = all.filter((k) => !k.sale), names = (l: { card: Card }[]) => l.map(({ card }) => ({ id: card.id, name: card.name }));
+  const side = (owner: number): BinderCard[] => freeOf(showId, shownNow, owner, owner === userId ? other : userId)
+    .map(({ k, card }) => ({ card: faceOf(card), why: k.why, wish: owner === userId ? null : k.wish, value: k.value, in: k.in }));
+  return { state: "open", id: r.id, rev: r.rev, other: name, mine: side(userId), theirs: side(other), offer: names(freeOf(showId, all, userId, other, saleOnly)), marked: names(markedHere(all, userId)), me: Boolean(r.host_id === userId ? r.host_ok : r.guest_ok), they: Boolean(r.host_id === userId ? r.guest_ok : r.host_ok) };
 }
 
-/** Moves whenever the other phone has done something, or the time is up. Asked for every four seconds: two rows. */
+/** Moves whenever the other phone has done something, what is on this phone's own page has changed, or the time is up. Asked for every four seconds. */
 export function binderNews(userId: number, when: Clock = new Date()): string {
   const r = mine(userId, ms(when));
-  return r ? `${r.id}.${r.v}` : "";
+  if (!r) return "";
+  const page = r.status === "open" ? getBinders(userId, r.show_id, when) : null;
+  return `${r.id}.${r.v}${page?.state === "open" ? `.${[page.mine, page.theirs].map((l) => l.map((c) => `${c.card.id}${c.in ? "+" : ""}`)).join("/")}/${[page.offer, page.marked].map((l) => l.map((c) => c.id)).join("/")}` : ""}`;
 }
