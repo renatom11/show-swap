@@ -15,6 +15,7 @@ import { ROUTES } from "@/components/routes";
 import { QrCode } from "@/components/signs/QrCode";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { HELP_CODE_OFF, NotAllowedError, NotFoundError, getRegistration, getShowBySlug, helpDesk, helpNews, helpingNow, isOwnHelpCode, myHelp, peekHelp, sentToMe, soldToday, tableNews, tablesAt, type HelpQuestion, type MyHelp } from "@/lib/data";
 import { cardTitle, showPhase } from "@/lib/format";
@@ -43,7 +44,7 @@ const CAN = "They can find a card in your case, put one aside, answer holds, cal
 const NEVER = "They never see what you paid, your messages, your want list or the rest of your collection.";
 
 /** Two pages at one address: ./Problem, and with something after the "?" the help at a table. That is one page for both sides: the helper's, and with ?mine=1 the vendor's. A vendor may help at somebody else's table. */
-export default async function HelpPage({ params, searchParams }: Props) {
+async function HelpPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser(), sp = await searchParams, live = showPhase(show) === "live";
@@ -212,3 +213,5 @@ function Code({ help, show, origin }: { help: MyHelp | null; show: Show; origin:
     </section>
   );
 }
+
+export default withWord(HelpPage);

@@ -89,6 +89,10 @@ nobody can put half of a swap back. `moveTables` keeps which card is on which ta
 its cards come last, and it is no booth to walk to.
 Nothing of it rings a phone.
 
+**A word to everybody at the show** (`src/lib/data/word.ts`, `src/components/word`): one line at the top of the show's pages until the time the organizer picked, four a day, only the newest, on the days of
+the show, never for a possible copy. It is not an alarm, and no page may say that everybody has read it. It adds no request: it comes with the page (`withWord` around every page visitors open, because layouts stay as they are after a tap),
+with the news a phone asks for anyway, and with the copy of the show. Today's words are kept in memory, so a page reads no row for it.
+
 They can also take a table off the show (`takeOff`, `letBack`): `show_vendors.removed_at` hides it from visitors and nothing is deleted. The vendor reads who did it,
 keeps cards, holds, messages and notes, and cannot join again until let back. If the number went to somebody else meanwhile, the organizer reads who has it and that this table needs a new one (`lost`). When the two do not agree about a number, the line about it goes once both have the same one, once the organizer's number is somebody else's, or with "D21 is right" (`disagree`); the vendor keeps the last word that day. The name and the booth number stay closed at that show for
 every other account until the organizer frees them (`table_stops`, `stops.ts`; gone 60 days after the show). A show where nobody else has a table can be deleted; one with tables can be called off

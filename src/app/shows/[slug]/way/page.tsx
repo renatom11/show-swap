@@ -6,6 +6,7 @@ import Link from "@/components/Link";
 import { Button, EmptyState, Input } from "@/components/ui";
 import { getShowBySlug, getShowMap, listVendors } from "@/lib/data";
 import { WayTo } from "@/components/floormap/WayTo";
+import { withWord } from "@/components/word/with-word";
 import { boothIndex, matchBooths } from "@/lib/floormap";
 import { readSpot, spotParam } from "@/lib/search/place";
 import { one } from "../../../_lib/form";
@@ -13,7 +14,7 @@ import { one } from "../../../_lib/form";
 export const metadata: Metadata = { title: "How to walk there", robots: { index: false } };
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
-export default async function WayPage({ params, searchParams }: PageProps<"/shows/[slug]/way">) {
+async function WayPage({ params, searchParams }: PageProps<"/shows/[slug]/way">) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`, sp = await searchParams, map = getShowMap(show.id), top = <p className="mb-3"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>;
@@ -42,3 +43,5 @@ export default async function WayPage({ params, searchParams }: PageProps<"/show
     </div>
   );
 }
+
+export default withWord(WayPage);

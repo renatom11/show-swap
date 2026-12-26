@@ -14,6 +14,7 @@ import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, Checkbox, EmptyState, Input, Notice, Panel, Select, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { andList } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, firstName, getHunt, getShowBySlug, huntSets, huntWants, isOwnHunt, meetingPlaces, peekHunt, type HuntSet, type HuntView } from "@/lib/data";
@@ -34,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const NUMBER = ["", "one", "two", "three", "four", "five"];
 
-export default async function TogetherPage({ params, searchParams }: Props) {
+async function TogetherPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser();
@@ -300,3 +301,5 @@ function Meeting({ showId, meeting }: { showId: number; meeting: HuntView["meeti
     </details>
   );
 }
+
+export default withWord(TogetherPage);

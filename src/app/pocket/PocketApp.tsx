@@ -17,6 +17,7 @@ import { Across } from "@/components/across/Across";
 import { PARTS } from "@/components/across/pocket";
 import { SAY_PARTS } from "@/components/say/pocket";
 import { Say } from "@/components/say/Say";
+import { WordLine } from "@/components/word/WordLine";
 import { showPhase } from "@/lib/format";
 import { sayCard } from "@/lib/say/card";
 import { BeforeRound } from "@/components/before/BeforeRound";
@@ -198,6 +199,7 @@ export function PocketApp() {
           {signal && <a href={live} data-live="1" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-bold text-on-primary">Open the live page</a>}
         </div>
       </div>
+      <WordLine of={loaded!.slug} first={copy.show.word && copy.show.word.until > now ? copy.show.word : null} saved />
       {kind === "map" ? <MapView {...props} />
         : kind === "way" ? <WayView {...props} />
         : kind === "kids" && props.query.get("tables") ? <div className="page max-w-2xl!"><KindPage slug={path![1]} tables={kindInPocket(copy.show)} /></div>

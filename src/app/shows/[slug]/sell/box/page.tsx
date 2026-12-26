@@ -4,6 +4,7 @@ import { FoundBox } from "@/components/found/FoundBox";
 import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { foundHall, getShowBySlug } from "@/lib/data";
 
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** The way into "Sell my cards" for somebody who does not know what they have (src/lib/found). */
-export default async function FoundPage({ params }: Props) {
+async function FoundPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser(), hall = foundHall(user?.id ?? 0, show);
@@ -31,3 +32,5 @@ export default async function FoundPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWord(FoundPage);

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Button, EmptyState } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getShowBySlug, knockKinds } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** What a visitor turns round and shows to somebody behind a table. It knows nothing of the visitor and of what they looked for. */
-export default async function KnockPage({ params }: Props) {
+async function KnockPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`, origin = siteOrigin(await headers());
@@ -44,3 +45,5 @@ export default async function KnockPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWord(KnockPage);

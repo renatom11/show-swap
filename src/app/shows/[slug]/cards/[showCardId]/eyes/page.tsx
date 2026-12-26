@@ -8,12 +8,13 @@ import { cardGradeLine, cardSetLine } from "@/components/format";
 import { Button, Notice } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { NoNew } from "@/components/FirstFrom";
+import { withWord } from "@/components/word/with-word";
 import { eyesOnCard, getCaseEntry, getShowBySlug, whyNoWords } from "@/lib/data";
 import { AskForm } from "./AskForm";
 
 export const metadata: Metadata = { title: "Ask for a second pair of eyes", robots: { index: false } };
 
-export default async function AskEyesPage({ params }: RouteProps<"slug" | "showCardId">) {
+async function AskEyesPage({ params }: RouteProps<"slug" | "showCardId">) {
   const { slug, showCardId } = await params;
   const show = getShowBySlug(slug);
   const card = getCaseEntry(toId(showCardId) ?? 0);
@@ -53,3 +54,5 @@ export default async function AskEyesPage({ params }: RouteProps<"slug" | "showC
     </div>
   );
 }
+
+export default withWord(AskEyesPage);

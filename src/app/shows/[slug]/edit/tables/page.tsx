@@ -5,15 +5,16 @@ import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { one } from "@/app/_lib/form";
 import { BoothTag } from "@/components/BoothTag";
 import { plural } from "@/components/format";
-import { Badge, Button, EmptyState, Input, PageHeader, Panel, SubmitButton, Textarea } from "@/components/ui";
+import { Badge, Button, EmptyState, Input, PageHeader, Panel, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { backWords } from "@/lib/away";
 import { NO_CARDS_LINE } from "@/lib/tables/none";
-import { MAX_NOTE, MAX_NOTES, getShowBySlug, listVendors, organizerDesk, tablesOff, type OrganizerTable } from "@/lib/data";
+import { getShowBySlug, listVendors, organizerDesk, tablesOff, type OrganizerTable } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { PaperList } from "./PaperList";
+import { Words } from "./Words";
 import { TakeOff } from "./TakeOff";
-import { fixBoothAction, freeTableAction, notHereAction, noteAction, offShowAction } from "./actions";
+import { fixBoothAction, freeTableAction, notHereAction, offShowAction } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const LINK = "inline-flex min-h-11 items-center font-bold underline underline-offset-4";
@@ -93,18 +94,7 @@ export default async function TablesPage({ params, searchParams }: Props) {
         </Panel>
       )}
 
-      {desk.tables.some((t) => !t.mine) && (
-        <Panel title="A word to all vendors" className="mt-6">
-          <p className="mb-3 text-muted">It goes to the alerts of every vendor here. No phone rings: they read it when they open ShowSwap. For something urgent, walk over or call them. {MAX_NOTES} a day at most.</p>
-          {desk.left > 0 ? (
-            <ActionForm action={noteAction.bind(null, show.id)} className="space-y-3">
-              <Textarea name="note" label="Your note" rows={2} maxLength={MAX_NOTE} placeholder="Doors open at 9 tomorrow. Load in from the back." />
-              <SubmitButton variant="secondary" pendingLabel="Sending…">Send to all vendors</SubmitButton>
-            </ActionForm>
-          ) : <p className="font-bold">You have sent {MAX_NOTES} today. The next one can go out tomorrow.</p>}
-          {desk.notes.length > 0 && <ul className="mt-4 space-y-1">{desk.notes.map((n) => <li key={n.at} className="wrap-anywhere text-muted">Sent: “{n.text}”</li>)}</ul>}
-        </Panel>
-      )}
+      <Words show={show} desk={desk} />
     </div>
   );
 }

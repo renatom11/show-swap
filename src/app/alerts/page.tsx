@@ -4,6 +4,7 @@ import { timeAgo } from "@/app/inbox/_lib/time";
 import { RingSwitch } from "@/components/ring/Ask";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { correctMyWorth, holdWaits, isDemoAccount, listNotifications, unreadNotificationCount } from "@/lib/data";
@@ -17,7 +18,7 @@ const PAGE = 50;
 /** What each notification kind is called here. An unknown kind reads "Update". */
 const KIND_LABEL: Record<string, string> = { want: "Want list", bring: "Bring it", loop: "Three-way trade", handover: "Hand it over", hold: "Hold", trade: "Trade", "last-call": "Last call", eyes: "Second pair of eyes", photo: "Photo of a case", lot: "Share a lot", away: "Back in ten", desk: "ShowSwap", worth: "Worth the drive", missing: "Missing slab", sent: "Sent to a booth", night: "Trade night", sell: "Cards to sell", "got-away": "Got away", invite: "Invitation", along: "Sent along", helper: "At your table", line: "Take a number", lent: "Your card in a case", account: "Your account", meet: "Hunt together", organizer: "From the organizer" };
 
-export default async function AlertsPage({ searchParams }: RouteProps) {
+async function AlertsPage({ searchParams }: RouteProps) {
   const user = await requireUser("/alerts");
   const before = toId(one((await searchParams).before));
   // "Worth the drive" stands here only as long as it is.
@@ -52,3 +53,5 @@ export default async function AlertsPage({ searchParams }: RouteProps) {
     </div>
   );
 }
+
+export default withWord(AlertsPage);

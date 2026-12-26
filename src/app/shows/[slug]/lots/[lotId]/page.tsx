@@ -14,6 +14,7 @@ import { MarketValue } from "@/components/MarketValue";
 import { Button, Notice, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { NoNew } from "@/components/FirstFrom";
+import { withWord } from "@/components/word/with-word";
 import { whyNoWords, getLotPage, getShowBySlug, marketValues, meetingChoices, myBoxes, pullAt, type LotCard, type LotPage, type MarketValues } from "@/lib/data";
 import { seekAction } from "../actions";
 import { ShareValue } from "./ShareValue";
@@ -34,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${page.lot.name}, a lot of ${page.lot.size} at ${page.show.name}`, description: `${page.lot.vendor_name}${page.lot.booth && `, booth ${page.lot.booth}`}. ${page.lot.note}`.trim() };
 }
 
-export default async function LotDetailPage({ params }: Props) {
+async function LotDetailPage({ params }: Props) {
   const { slug, lotId } = await params;
   const user = await getCurrentUser();
   const page = load(slug, lotId, user?.id ?? null);
@@ -149,3 +150,5 @@ function Seek({ page, values, signedIn, here }: { page: LotPage; values: MarketV
     </ActionForm>
   );
 }
+
+export default withWord(LotDetailPage);

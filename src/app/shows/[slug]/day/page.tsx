@@ -6,6 +6,7 @@ import { one } from "@/app/_lib/form";
 import type { RouteProps } from "@/app/cards/_lib/options";
 import { formatDateRange } from "@/components/format";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { getDay, getDayShare, getShowBySlug, type DayPage } from "@/lib/data";
 import { MAX_RINGS } from "@/lib/day-art/poster";
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   return { title: show ? `Your day at ${show.name}` : "Show not found", robots: { index: false } };
 }
 
-export default async function DayAtShowPage({ params, searchParams }: RouteProps<"slug">) {
+async function DayAtShowPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const show = getShowBySlug(slug);
   if (!show) notFound();
@@ -106,3 +107,5 @@ function ticks({ facts: f }: DayPage, name: string): TickGroup[] {
   more.ticks.push({ id: "me", label: `Your name, ${name}`, hint: "Off unless you tick it" });
   return [...groups, more];
 }
+
+export default withWord(DayAtShowPage);

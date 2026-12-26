@@ -15,6 +15,7 @@ import { notFor, type PriceSource, type Apart } from "@/lib/pricing/types";
 import type { FloorMap, LandmarkKind } from "@/lib/floormap";
 import { NO_CARDS, noCards } from "@/lib/tables/none";
 import type { Card, CardLocation, Intent, Show, ShowCardStatus } from "@/lib/types";
+import type { Word } from "@/lib/word";
 
 export const POCKET_VERSION = 1;
 const BUCKETS = 16;
@@ -51,6 +52,8 @@ export interface PocketShow {
   cards: PocketCard[];
   /** In the hall, as the organizer said. */
   tables?: number;
+  /** The organizer's word to everybody, with its time and its end (@/lib/word). */
+  word?: Word;
 }
 
 // ---- Tokens ----
@@ -168,6 +171,7 @@ type Hall = {
   lots?: number[][];
   /** Tables in the hall, and the vendors who list only part of what they have. Both missing when there is nothing to say, and in older copies. */
   tables?: number;
+  word?: Word;
   part?: number[];
   /** Tables that sell no cards, each with its line. */
   none?: [id: number, line: string][];
@@ -178,7 +182,7 @@ type Hall = {
   at?: Record<string, number[]>;
   boxes?: [id: number, kind: PocketBox["kind"], says: string[]][];
 };
-export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null, lots: readonly (readonly number[])[] = [], tables = 0, at: Readonly<Record<string, readonly number[]>> = {}): Hall {
+export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null, lots: readonly (readonly number[])[] = [], tables = 0, at: Readonly<Record<string, readonly number[]>> = {}, word: Word | null = null): Hall {
   const part = vendors.filter((v) => v.partial && !noCards(v)).map((v) => v.id), none = vendors.filter(noCards).map((v): [number, string] => [v.id, v.blurb ?? ""]);
   const away = vendors.flatMap((v): [number, string, number][] => (v.away ? [[v.id, v.away.about, v.away.until]] : [])), kids = vendors.flatMap((v): [number, string][] => (v.kids ? [[v.id, v.kids]] : []));
   const boxes = vendors.flatMap((v) => (v.boxes ?? []).map((b): [number, PocketBox["kind"], string[]] => [v.id, b.kind, b.says]));
@@ -191,7 +195,7 @@ export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[],
       booths: map.booths.map((b) => [b.label, b.x, b.y]),
       marks: map.landmarks.map((m) => [m.kind, m.x, m.y, m.w, m.h]),
     },
-    ...(lots.length && { lots: lots.map((l) => [...l]) }), ...(tables && { tables }), ...(part.length && { part }), ...(none.length && { none }), ...(away.length && { away }), ...(kids.length && { kids }), ...(boxes.length && { boxes }), ...(Object.keys(at).length && { at: at as Record<string, number[]> }),
+    ...(lots.length && { lots: lots.map((l) => [...l]) }), ...(tables && { tables }), ...(word && { word }), ...(part.length && { part }), ...(none.length && { none }), ...(away.length && { away }), ...(kids.length && { kids }), ...(boxes.length && { boxes }), ...(Object.keys(at).length && { at: at as Record<string, number[]> }),
   };
 }
 
@@ -235,7 +239,7 @@ export function unpack(parts: Parts): PocketShow {
     booths: hall.map.booths.map(([label, x, y]) => ({ label, x, y })),
     landmarks: hall.map.marks.map(([kind, x, y, w, h]) => ({ kind, x, y, w, h })),
   };
-  return { show: hall.show, vendors, map, cards, ...(hall.tables && { tables: hall.tables }) };
+  return { show: hall.show, vendors, map, cards, ...(hall.tables && { tables: hall.tables }), ...(hall.word && { word: hall.word }) };
 }
 
 // ---- One person's own part ----

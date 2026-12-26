@@ -7,6 +7,7 @@ import { cardGradeLine, cardSetLine, formatDateRange } from "@/components/format
 import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, PageHeader, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { closedForGood, getShowBySlug, gotAway, type Away } from "@/lib/data";
 import { askAwayAction, takeBackAwayAction, tellAwayAction } from "./actions";
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   return { title: show ? `The ones that got away at ${show.name}` : "Show not found", robots: { index: false } };
 }
 
-export default async function GotAwayPage({ params }: RouteProps<"slug">) {
+async function GotAwayPage({ params }: RouteProps<"slug">) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`;
@@ -70,3 +71,5 @@ function Row({ away: { card, text, step }, slug }: { away: Away; slug: string })
     </li>
   );
 }
+
+export default withWord(GotAwayPage);

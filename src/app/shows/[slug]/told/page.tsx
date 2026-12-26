@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { RouteProps } from "@/app/cards/_lib/options";
 import Link from "@/components/Link";
 import { NotebookHere } from "@/components/told/NotebookHere";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { behindTables, boughtAt, doorsNow, getShowBySlug, heldForMe, wantsLeft, wantsLeftAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -10,7 +11,7 @@ import { showPhase } from "@/lib/format";
 export const metadata: Metadata = { title: "What they told me", robots: { index: false } };
 
 /** The server says whose page it is, when the doors close, what they bought and what is left on their list. The numbers are on the phone, and are not sent here. */
-export default async function ToldPage({ params }: RouteProps<"slug">) {
+async function ToldPage({ params }: RouteProps<"slug">) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser(), phase = showPhase(show), bought = user ? boughtAt(user.id, show.id) : [];
@@ -24,3 +25,5 @@ export default async function ToldPage({ params }: RouteProps<"slug">) {
     </div>
   );
 }
+
+export default withWord(ToldPage);

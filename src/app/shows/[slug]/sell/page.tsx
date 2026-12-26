@@ -9,6 +9,7 @@ import { ROUTES } from "@/components/routes";
 import { ScanMine } from "@/components/sell/ScanMine";
 import { SellRound } from "@/components/sell/SellRound";
 import { Button, EmptyState, Input, Panel, Select, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { countMyCards, getShowBySlug, listMyCards, ownValues, mySlabs, promisedBy, sellPlan, sellableIds } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: show ? `Sell or trade your cards at ${show.name}` : "Show not found" };
 }
 
-export default async function SellPage({ params, searchParams }: Props) {
+async function SellPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser(), sp = await searchParams;
@@ -185,3 +186,5 @@ function YourList({ show, plan, here }: { show: Show; plan: SellPlan; here: stri
     </section>
   );
 }
+
+export default withWord(SellPage);

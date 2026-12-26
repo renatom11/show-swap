@@ -9,13 +9,14 @@ import { MIN_PASSWORD_LENGTH, atDesk, requireUser, sessionToken } from "@/lib/au
 import { canBeWrittenTo, channelOf, countWaiting, firstFrom, hasSpareKey, otherDevices, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
 import { setInvitesAction } from "../my-shows/invite-actions";
 import { SignOut } from "@/components/told/Forget";
+import { withWord } from "@/components/word/with-word";
 import { deleteAccountAction, signOutAction } from "./actions";
 import { GettingIn } from "./GettingIn";
 import { ProfileForm } from "./ProfileForm";
 
 export const metadata: Metadata = { title: "Account" };
 
-export default async function AccountPage() {
+async function AccountPage() {
   const user = await requireUser(ROUTES.account);
   const pause = pauseOf(user.id);
   const owner = isOwner(user.id), waiting = owner && (await atDesk()) ? countWaiting(user.id) : null, demo = isDemoAccount(user.email);
@@ -114,3 +115,5 @@ export default async function AccountPage() {
     </div>
   );
 }
+
+export default withWord(AccountPage);

@@ -37,6 +37,7 @@ import { OnTrail } from "@/components/trail/OnTrail";
 import { Passport } from "@/components/passport/Passport";
 import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { askedEnough, breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, myEndedHold, myHolds, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, outOfCaseNow, walkOverview, whereLent } from "@/lib/data";
@@ -112,7 +113,7 @@ function intentText({ intent, booth, show_card_id, lent }: CaseEntry, tradeable:
 }
 const INTENT_TONE: Record<Intent, BadgeTone> = { for_sale: "sale", for_trade: "trade", sale_or_trade: "both", pc: "pc" };
 
-export default async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards/[showCardId]">) {
+async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards/[showCardId]">) {
   const { slug, showCardId } = await params;
   const found = load(slug, showCardId);
   const user = await getCurrentUser();
@@ -407,3 +408,5 @@ function ToWalk({ entry, slug, userId }: { entry: CaseEntry; slug: string; userI
     </div>
   );
 }
+
+export default withWord(CardPage);

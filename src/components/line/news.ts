@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { HoldLine, News } from "@/lib/data";
 import { aloudNews } from "../aloud";
 import { ourAnswer } from "../answer";
+import { wordAlong } from "../word/heard";
 
 /** `came`: it arrived while the page with this address was open. */
 export type Hold = HoldLine & { came?: string };
@@ -34,6 +35,7 @@ export function hearNews(news: News | null | undefined): void {
   if (news === undefined || !now) return;
   at = Date.now();
   if (!news || older(news.v, now.v)) return;
+  wordAlong(news.word ?? null);
   const had = new Map(now.holds.map((h) => [h.key, h])), came = news.holds.filter((h) => !had.has(h.key)), wrote = news.wrote && news.wrote.id > (now.wrote?.id ?? 0) ? news.wrote : null;
   set({ ...news, wrote: news.wrote ?? now.wrote, who: now.who, holds: news.holds.map((h) => had.get(h.key) ?? { ...h, came: location.pathname }) });
   const say = [...came.map((h) => h.text).reverse(), wrote && location.pathname !== `/inbox/${wrote.thread}` ? `${wrote.who} wrote to you.` : ""].filter(Boolean).join(" ");

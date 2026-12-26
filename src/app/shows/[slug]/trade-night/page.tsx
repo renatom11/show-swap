@@ -8,6 +8,7 @@ import { plural } from "@/components/format";
 import { QrCode } from "@/components/signs/QrCode";
 import { NightClock } from "@/components/trade-night/NightClock";
 import { Button, Checkbox, EmptyState, Input, Notice, Panel, Select, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { getNight, getShowBySlug, listNightPeople, MAX_NIGHT_NAME, type MyNight, type NightView } from "@/lib/data";
 import { siteOrigin } from "@/lib/origin";
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
-export default async function TradeNightPage({ params, searchParams }: Props) {
+async function TradeNightPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser();
@@ -229,3 +230,5 @@ function Over({ me }: { me: MyNight | null }) {
     </>
   );
 }
+
+export default withWord(TradeNightPage);

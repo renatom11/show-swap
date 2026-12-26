@@ -8,6 +8,7 @@ import { LoopRing, LoopSentence, type RingPerson } from "@/components/loops/Loop
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { dealCards, getShowBySlug, loopBoard, sawMissing, type DealCard, type LoopBoard, type LoopView } from "@/lib/data";
 import type { Show } from "@/lib/types";
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: show ? `Three-way trades at ${show.name}` : "Show not found" };
 }
 
-export default async function LoopsPage({ params, searchParams }: Props) {
+async function LoopsPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`;
@@ -194,3 +195,5 @@ function Example() {
     </Panel>
   );
 }
+
+export default withWord(LoopsPage);

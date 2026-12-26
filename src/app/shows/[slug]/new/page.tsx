@@ -8,6 +8,7 @@ import { cardGradeLine, cardSetLine } from "@/components/format";
 import Link from "@/components/Link";
 import { More } from "@/components/More";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { cameIn, doorsNow, getCaseEntries, getShowBySlug, minuteAt, walkOverview } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   return { title: show ? `New on the tables at ${show.name}` : "Show not found", robots: { index: false } };
 }
 
-export default async function NewPage({ params }: RouteProps<"slug">) {
+async function NewPage({ params }: RouteProps<"slug">) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`, live = showPhase(show) === "live", user = await getCurrentUser();
@@ -96,3 +97,5 @@ function Rows({ cards, at, base, walk, clock, booth }: { cards: CaseEntry[]; at:
     </>
   );
 }
+
+export default withWord(NewPage);

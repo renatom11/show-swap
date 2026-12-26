@@ -5,12 +5,13 @@ import { cardGradeLine, formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { Stamp, postmark } from "@/components/trail/Stamp";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { seenInPerson, type Stamp as StampRow } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Seen in person" };
 
-export default async function SeenPage() {
+async function SeenPage() {
   const user = await requireUser(ROUTES.seen);
   const stamps = seenInPerson(user.id);
   const shows = new Map<string, StampRow[]>();
@@ -60,3 +61,5 @@ export default async function SeenPage() {
     </div>
   );
 }
+
+export default withWord(SeenPage);

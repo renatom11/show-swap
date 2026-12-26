@@ -11,6 +11,7 @@ import { CardRow } from "@/components/CardTile";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Notice, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import {
   MAX_TICKED, countMyCards, getCard, getShowBySlug, getShowMap, getTradeUp, listMyCards, ownValues, tradeUpDream, tradeUpDreams, unavailableCollectionCards,
@@ -35,7 +36,7 @@ const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2
 const LISTED = 40;
 const BOX = "divide-y divide-line rounded-xl border border-line bg-surface";
 
-export default async function TradeUpPage({ params, searchParams }: Props) {
+async function TradeUpPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser(), sp = await searchParams;
@@ -248,3 +249,5 @@ function Done({ show, view, here }: { show: Show; view: TradeUpView; here: strin
     </section>
   );
 }
+
+export default withWord(TradeUpPage);

@@ -10,6 +10,7 @@ import { NOT_TODAY, isNotToday, plainTime } from "@/lib/away";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { plainText } from "@/lib/plain-text";
+import { ALARM_FIRST, MAX_WORD, MAX_WORDS, WORD_FOR, isAlarm } from "@/lib/word";
 import { noCards } from "@/lib/tables/none";
 import type { Show } from "@/lib/types";
 import { breaksAt } from "./away";
@@ -20,17 +21,20 @@ import { doorsNow } from "./hours";
 import { lineAtNobody } from "./line";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
+import { stir } from "./news";
+import { assertForAll } from "./own-line";
 import { paperFollows } from "./paper-list";
 import { sameBooth } from "@/lib/paper-list";
 import { boothHolder, boothHolders } from "./quick";
 import { hideTable, type ReportKind, type Shown } from "./reports";
 import { openCases } from "./sheets";
-import { getShow } from "./shows";
+import { getShow, sameNamed } from "./shows";
 import { assertActive, assertOwnAccount, closedTo } from "./standing";
 import { leavingTables } from "./leaving";
 import { closeName, openName, stopsAt } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { minuteAt } from "./walk";
+import { peopleAt } from "./word";
 import { moveTables, settleTables } from "./which-table";
 
 /** The same table, on one day. More than that is a quarrel, not a correction. */
@@ -309,18 +313,66 @@ export function tablesOff(userId: number, showId: number): OffTable[] {
   ];
 }
 
-// ---------------------------------------------------------------- a word to everybody
+// ---------------------------------------------------------------- a word to the vendors, or to everybody
+
+function shortWords(text: string, most: number, whom = ""): string {
+  const words = plainText(String(text ?? "")).replace(/\s+/g, " ").trim();
+  if (!words) throw new ValidationError("Write a few words first");
+  if (words.length > most) throw new ValidationError(`Keep it under ${most} characters${whom}`);
+  if (/https?:|www\.|\w\.(com|net|org|io|co|me|ly|gg|app|shop|link)\b/i.test(words)) throw new ValidationError("No links, please. Say where to find it on ShowSwap");
+  return words;
+}
+const sentOn = (show: Show, day: string, all: boolean) => one<{ n: number }>(`SELECT COUNT(*) AS n FROM organizer_notes WHERE show_id = ? AND day = ? AND until ${all ? "<>" : "="} ''`, show.id, day)!.n;
+/** Why this show has no word to everybody now, or "". It is for the hall as it is today, and never for a copy of somebody else's show. */
+export function noWord(show: Show, at: Clock = new Date()): string {
+  if (show.called_off) return "Your show is called off. Its pages say so";
+  if (showPhase(show, at) !== "live") return "You can write to everybody on the days of your show";
+  return sameNamed(show) ? "Another organizer has a show by this name, so you cannot write to everybody here" : "";
+}
+const endOf = (show: Show, until: number) => clock(show, new Date(until).toISOString()).replace("12:00am", "midnight");
+/** It speaks of fire, a weapon or leaving now. Not a no: the same again with `sure` sends it. */
+export class AlarmError extends ValidationError {
+  constructor() { super(ALARM_FIRST); this.name = "AlarmError"; }
+}
+/**
+ * Organizer only: one line for everybody at the show, on its pages until the time they picked (./word). Nobody is alerted and nothing rings. Whose phone asks
+ * something anyway gets it with the answer. Returns until when, in words.
+ */
+export function wordToAll(userId: number, showId: number, text: string, how: string, sure = false, at: Clock = new Date()): string {
+  assertActive(userId);
+  return tx(() => {
+    const show = assertRuns(userId, showId, at), day = showToday(show.timezone, at), now = Date.parse(iso(at)), no = noWord(show, at);
+    if (no) throw new ValidationError(no);
+    if (!WORD_FOR.some(([k]) => k === how)) throw new ValidationError("Pick how long it stands");
+    const words = shortWords(text, MAX_WORD, " for everybody");
+    assertForAll(show, words);
+    if (sentOn(show, day, true) >= MAX_WORDS) throw new ValidationError(`${MAX_WORDS} a day to everybody is the most, and you have sent them`);
+    if (!sure && isAlarm(words)) throw new AlarmError();
+    // Never past midnight at the hall. On the two nights when the clocks change it can be an hour off, so the day is asked again.
+    let end = now - now % 60_000 + (1440 - minuteAt(show, at)) * 60_000;
+    while (showToday(show.timezone, new Date(end - 60_000)) !== day) end -= 3_600_000;
+    const until = how === "day" ? end : Math.min(end, now + Number(how) * 3_600_000);
+    getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at, until) VALUES (?, ?, ?, ?, ?)").run(show.id, day, words, iso(at), new Date(until).toISOString());
+    for (const id of peopleAt(show.id)) stir(id);
+    return endOf(show, until);
+  });
+}
+/** Organizer only: off every page. It still counts as one of the day. */
+export function takeWordBack(userId: number, noteId: number, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const show = assertRuns(userId, one<{ show_id: number }>("SELECT show_id FROM organizer_notes WHERE id = ? AND until <> ''", noteId)?.show_id ?? 0, at);
+    if (getDb().prepare("UPDATE organizer_notes SET off = ? WHERE id = ? AND off = ''").run(iso(at), noteId).changes) for (const id of peopleAt(show.id)) stir(id);
+  });
+}
 
 /** Organizer only: a short word to every vendor of the show, as an alert on the site. Returns how many it went to. */
 export function noteToVendors(userId: number, showId: number, text: string, at: Clock = new Date()): number {
   assertActive(userId);
   return tx(() => {
     const show = assertRuns(userId, showId, at), day = showToday(show.timezone, at);
-    const words = plainText(String(text ?? "")).replace(/\s+/g, " ").trim();
-    if (!words) throw new ValidationError("Write a few words first");
-    if (words.length > MAX_NOTE) throw new ValidationError(`Keep it under ${MAX_NOTE} characters`);
-    if (/https?:|www\.|\w\.(com|net|org|io|co|me|ly|gg|app|shop|link)\b/i.test(words)) throw new ValidationError("No links, please. Say where to find it on ShowSwap");
-    if (one<{ n: number }>("SELECT COUNT(*) AS n FROM organizer_notes WHERE show_id = ? AND day = ?", show.id, day)!.n >= MAX_NOTES) throw new ValidationError(`${MAX_NOTES} notes a day is the most, and you have sent them. Your vendors read them when they open ShowSwap`);
+    const words = shortWords(text, MAX_NOTE);
+    if (sentOn(show, day, false) >= MAX_NOTES) throw new ValidationError(`${MAX_NOTES} notes a day is the most, and you have sent them. Your vendors read them when they open ShowSwap`);
     const { lastInsertRowid } = getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at) VALUES (?, ?, ?, ?)").run(show.id, day, words, iso(at));
     // Who has blocked them or turned these notes off is not counted out loud: the number is of those it went to.
     const closed = closedTo(userId);
@@ -355,7 +407,7 @@ export interface OrganizerTable {
   lost: string;
 }
 export interface PassedOn { id: number; what: string; words: string; day: string }
-export interface OrganizerDesk { tables: OrganizerTable[]; reports: PassedOn[]; notes: { text: string; at: string }[]; left: number }
+export interface OrganizerDesk { tables: OrganizerTable[]; reports: PassedOn[]; /** `all`: to everybody at the show. `until`: it still stands on the pages, and how long. */ notes: { id: number; text: string; at: string; all: boolean; until?: string }[]; /** Notes to the vendors, and words to everybody, that are left today. */ left: number; left_all: number; /** Why none to everybody can go out now, or "". */ no_word: string }
 
 const LOST = (c: { name: string; booth: string; user_id: number }, fix: Fix | undefined, showId: number) => {
   const now = fix && !fix.now && isNoBooth(c.booth) ? boothHolder(showId, fix.was, c.user_id) : null;
@@ -379,8 +431,9 @@ export function organizerDesk(userId: number, showId: number, at: Clock = new Da
       away: b ? (b.about === NOT_TODAY ? "today" : "break") : "", about: b?.about ?? "", number: apart !== null, apart: APART(c, apart, gone.get(c.id), c.booth, show), lost: LOST(c, fixes.get(c.id), showId),
     };
   }).sort((a, b) => b.apart.length - a.apart.length || Number(b.lost !== "") - Number(a.lost !== "") || Number(b.off_map) - Number(a.off_map) || byNumber(a.booth, b.booth) || a.id - b.id);
-  const notes = all<{ text: string; at: string; day: string }>("SELECT text, at, day FROM organizer_notes WHERE show_id = ? ORDER BY id DESC LIMIT 6", showId);
-  return { tables, reports: passedOn(showId), notes: notes.map(({ text, at: t }) => ({ text, at: t })), left: Math.max(0, MAX_NOTES - notes.filter((n) => n.day === day).length) };
+  const notes = all<{ id: number; text: string; at: string; day: string; until: string; off: string }>("SELECT id, text, at, day, until, off FROM organizer_notes WHERE show_id = ? ORDER BY id DESC LIMIT 8", showId), left = (most: number, toAll: boolean) => Math.max(0, most - notes.filter((n) => n.day === day && (n.until !== "") === toAll).length), newest = notes.find((n) => n.until);
+  return { tables, reports: passedOn(showId), left: left(MAX_NOTES, false), left_all: left(MAX_WORDS, true), no_word: noWord(show, at),
+    notes: notes.map((n) => ({ id: n.id, text: n.text, at: n.at, all: n.until !== "", ...(n === newest && !n.off && Date.parse(n.until) > Date.parse(iso(at)) && { until: endOf(show, Date.parse(n.until)) }) })) };
 }
 const SAID_ABOUT: Partial<Record<ReportKind, string>> = { vendor: "The case", case_photo: "A photo of the case", photo: "The photo of a card", story: "The words about a card" };
 /** Complaints about a table that the person who sent them wanted the organizer to read too (./reports). */
@@ -412,6 +465,6 @@ export function fromOrganizer(reg: { id: number; user_id: number; booth: string;
   return {
     fix: fix && !fix.said && fix.now === reg.booth ? { was: named(fix.was), now: fix.now, when: clock(show, fix.at), back: mayPutBack(show.id, fix.was) } : null,
     gone: row ? clock(show, row.started_at) : null,
-    hush: Boolean(reg.hush), notes: show.organizer_id !== reg.user_id && one("SELECT 1 FROM organizer_notes WHERE show_id = ? LIMIT 1", show.id) !== undefined,
+    hush: Boolean(reg.hush), notes: show.organizer_id !== reg.user_id && one("SELECT 1 FROM organizer_notes WHERE show_id = ? AND until = '' LIMIT 1", show.id) !== undefined,
   };
 }

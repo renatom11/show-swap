@@ -62,6 +62,7 @@ import { whatNowView } from "../../_lib/whatNow";
 import { WaysIn, organizerWays, waysIn } from "./_components/WaysIn";
 import { VendorList } from "./_components/VendorList";
 import { ToldLink } from "@/components/told/Told";
+import { withWord } from "@/components/word/with-word";
 import { WhatNow } from "./_components/WhatNow";
 import { InviteVendors } from "./_components/InviteVendors";
 import { KeepTyped } from "./_components/KeepTyped";
@@ -111,7 +112,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   };
 }
 
-export default async function ShowPage({ params, searchParams }: Props) {
+async function ShowPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const show = getShowBySlug(slug);
   if (!show) notFound();
@@ -555,3 +556,5 @@ export default async function ShowPage({ params, searchParams }: Props) {
     </>
   );
 }
+
+export default withWord(ShowPage);

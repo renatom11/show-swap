@@ -2,7 +2,8 @@
 import Link from "@/components/Link";
 import { Button, Panel } from "@/components/ui";
 import { deskOnMap } from "@/components/desk";
-import { helpingAt } from "@/lib/data";
+import { Report } from "@/components/Report";
+import { helpingAt, myOpenReports, wordsToday } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { BOTHERED, SORRY, URGENT } from "@/lib/search/place";
 import type { ReactNode } from "react";
@@ -14,6 +15,7 @@ const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2
 export function Problem({ show, user }: { show: Show; user: User | null }) {
   const base = `/shows/${show.slug}`, runs = user?.id === show.organizer_id, past = showPhase(show) === "past";
   const desk = deskOnMap(show.id), where: ReactNode = show.help_desk ? <>the help desk: <b>{show.help_desk}</b></> : desk.drawn ? <>the <b>help desk</b>{desk.booth && <>, near booth <b>{desk.booth}</b></>}</> : <>the <b>entrance</b></>, helping = user && helpingAt(user.id, show.id);
+  const wrote = past ? [] : wordsToday(show), reported = user && wrote.length ? myOpenReports(user.id, "show_word") : null;
   return (
     <div className="page-narrow">
       <p className="mb-1"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
@@ -43,6 +45,19 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
                 <p>Blocking stops messages. It does not stop somebody in the hall.</p>
                 <p className="text-base text-muted">Nothing is sent to anybody when you open this page.</p>
               </div>
+            </Panel>
+          </div>
+        )}
+        {wrote.length > 0 && (
+          <div id="written" className="scroll-mt-20">
+            <Panel as="section">
+              <h2 className="type-title text-xl">What the organizer wrote today</h2>
+              <ul className="mt-2 space-y-3">
+                {wrote.map((w) => (
+                  <li key={w.id} className="wrap-anywhere"><b>{w.time}:</b> {w.text}{!runs && <Report kind="show_word" id={w.id} label="Report this" reported={reported?.has(w.id)} signInFrom={user ? undefined : `${base}/help`} />}</li>
+                ))}
+              </ul>
+              <p className="mt-3 text-base text-muted">Not everything is written here. ShowSwap is not an alarm.</p>
             </Panel>
           </div>
         )}

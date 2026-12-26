@@ -6,6 +6,7 @@ import { tasteFor } from "@/app/_lib/taste";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { getShowBySlug, warmUpDeck } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function WarmUpPage({ params, searchParams }: Props) {
+async function WarmUpPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`;
@@ -72,3 +73,5 @@ export default async function WarmUpPage({ params, searchParams }: Props) {
     </section>
   );
 }
+
+export default withWord(WarmUpPage);

@@ -48,6 +48,7 @@ import { cancelTheseAction } from "@/app/reservations/actions";
 import { KeptForYou } from "@/app/reservations/_components/KeptForYou";
 import { dismissGoneAction, restartWalkAction, walkHereAction, walkStopAction } from "./actions";
 import { WalkOn } from "@/components/walk/ticks";
+import { withWord } from "@/components/word/with-word";
 import { JustAdded, PutOnWalk } from "./JustAdded";
 import { RememberWalk, ScrollToStop } from "./RememberWalk";
 import { WalkMap } from "./WalkMap";
@@ -68,7 +69,7 @@ const link = "font-bold underline decoration-2 underline-offset-4";
 const WAITS = new Set(["asked", "yes", "call"]);
 const back = (s: WalkStop) => s.since && whyBack(s.since, forThem(s, s.since).map((c) => c.name));
 
-export default async function WalkPage({ params }: Props) {
+async function WalkPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`;
@@ -565,3 +566,5 @@ function Rest({ walk, show, live }: { walk: Walk; show: Show; live: boolean }) {
     </div>
   );
 }
+
+export default withWord(WalkPage);

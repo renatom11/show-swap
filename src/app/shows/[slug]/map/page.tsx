@@ -8,6 +8,7 @@ import { mapVendors } from "@/components/floormap/vendors";
 import { TurnWatch } from "@/components/line/TurnWatch";
 import { SearchForm } from "@/components/SearchForm";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { getCurrentUser } from "@/lib/auth";
 import { MIN_CROWD } from "@/lib/crowd";
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `Floor map of ${show.name}`, description: `The hall at ${show.name}, with the booths that have posted a case.` };
 }
 
-export default async function ShowMapPage({ params, searchParams }: Props) {
+async function ShowMapPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`;
@@ -149,3 +150,5 @@ function VendorLine({ href, booth, name, cards, partial, away }: { href: string;
     </li>
   );
 }
+
+export default withWord(ShowMapPage);
