@@ -1211,7 +1211,7 @@ No advice, no price field, and nothing about who offered it. Rules: `src/lib/off
 ### I found a box
 
 `/shows/<slug>/sell/box`, the easy door into "Sell or trade my cards" for somebody with a box from an attic, no account and no word for any of it.
-Five or six questions, one on a screen, then three tables in walking order (up to five with more kinds in the box), why each and which part of the box it
+Five or six questions, one on a screen, then three tables in walking order, why each and which part of the box it
 is for, a sentence to say there, and a page to turn round to the vendor. The first question is ticked: everything that is in the box. One line on the front page leads here. The way in is the "Sell or trade my cards" line and the top of its page. Somebody with a list there does not see it.
 
 - `src/lib/found/box.ts` turns answers into what `src/lib/sell/match.ts` matches, and `words.ts` has every word. `found.test.ts` goes through
@@ -1221,6 +1221,10 @@ is for, a sentence to say there, and a page to turn round to the vendor. The fir
   behind the `#` of the address, which browsers keep to themselves. No count is kept, and no vendor is told.
 - **No table can be bought or favoured.** Fits are counted in steps of a quarter, and between equals a number decides that the phone drew with
   the first answer (`lotOf`). The order on the page is the walk from the entrance.
+- **Two tables for every kind** that was ticked, where the show has two: one that takes several of them comes first, and there are never more than six stops (`roundFor`). With one table for a
+  kind the page says so there; when there was no room for the second, it names it below the round. One kind is three tables as before.
+- **A sentence can make a kind smaller**: "Women's basketball", "Lions only", "Football before 2000" (`src/lib/found/narrow.ts`, read on the server). Such a table is asked about a box of that kind
+  only where there are not two others, and then with its own words.
 - **"Ask them before you go"** opens a message that is written already. The phone keeps it in the memory of the tab (`src/lib/found/note.ts`), past a sign-up, and only Send
   sends it. A table that takes no first messages has no such link (`to` in `foundHall`).
 - **No figure of our own.** "If somebody names a sum" (`src/lib/say/sum.ts`) has four sentences and no verdict. `src/lib/search/worth.ts` says what a number on a card's page is

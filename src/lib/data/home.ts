@@ -111,3 +111,6 @@ export function homeShowFor(userId: number, at: Clock = new Date()): { show: Sho
   const show = live.find((s) => theirs.has(s.id)) ?? shows.find((s) => theirs.has(s.id)) ?? nearest(userId, live.filter((s) => !justListed(s))) ?? nearest(userId, shows) ?? shows[0];
   return { show, others: shows.filter((s) => s !== show) };
 }
+/** Somebody without a table at any show and without a card: perhaps here because of a box from an attic. */
+export const onlyVisits = (userId: number): boolean =>
+  getDb().prepare("SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM cards WHERE owner_id = @me) AND NOT EXISTS (SELECT 1 FROM show_vendors WHERE user_id = @me)").get({ me: userId }) !== undefined;

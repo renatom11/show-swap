@@ -41,6 +41,12 @@ describe("the hall for somebody with a box", () => {
     getDb().prepare("INSERT INTO accounts_off (user_id, why, at) VALUES (?, 'paused', '2026-01-01')").run(ann.id);
     expect(names()).toEqual([]);
   });
+  it("sends the sentence of a table along only where it makes smaller what they buy", () => {
+    const line = "Women’s basketball. Nobody else asks, so ask me.", of = (name: string) => foundHall(0, s())!.tables.find((t) => t.name === name)!;
+    expect([of("Ann").line, of("Ann").narrow]).toEqual([undefined, undefined]);
+    saveBuying(cy.id, { says: { kinds: ["basketball"], names: ["WNBA"], line } });
+    expect(of("Cy")).toMatchObject({ line, narrow: ["basketball", "basketball/old", "basketball/mid", "basketball/new"], says: { line: "" } });
+  });
   it("says whom to write to, and not at a table that takes no first messages from this person", () => {
     const to = (user = 0) => Object.fromEntries(foundHall(user, s())!.tables.map((t) => [t.name, t.to]));
     const all = { Ann: ann.id, Bo: bo.id, Cy: cy.id };

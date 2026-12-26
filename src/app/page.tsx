@@ -7,7 +7,7 @@ import { ROUTES } from "@/components/routes";
 import { FullFace } from "@/components/signs/Sign";
 import { Button } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { doorsNow, homeHall, homeShowFor, homeShows } from "@/lib/data";
+import { doorsNow, homeHall, homeShowFor, homeShows, onlyVisits } from "@/lib/data";
 import { isDemoSite } from "@/lib/demo/site";
 import { showPhase } from "@/lib/format";
 import { ask } from "@/lib/home/scene";
@@ -57,6 +57,14 @@ function Person({ title, yes, children, action, show, try: trial }: { title: str
   );
 }
 
+/** For somebody with an attic full of cards: the one show that is on, or else the choice of all of them. */
+function FoundLine() {
+  const shows = homeShows(), live = shows.filter((s) => showPhase(s) === "live"), doors = live.length === 1 ? doorsNow(live[0]) : null;
+  if (!shows.length) return null;
+  const box = live.length === 1 && !(doors?.state === "closed" && doors.day >= live[0].ends_on) ? `/shows/${live[0].slug}/sell/box` : `${ROUTES.search}?q=inherited`;
+  return <p className="mt-3 leading-snug"><Link href={box} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Found or inherited cards? See which tables to ask.</Link></p>;
+}
+
 export default async function Home({ searchParams }: Props) {
   const sp = await searchParams;
   const user = await getCurrentUser();
@@ -64,14 +72,11 @@ export default async function Home({ searchParams }: Props) {
   // Somebody with an account knows what this is. With ?about=1 they can still show it to others.
   if (user && !q && !one(sp.about)) {
     const mine = homeShowFor(user.id);
-    if (mine) return <><SpareLine userId={user.id} email={user.email} /><HomeShow user={user} show={mine.show} others={mine.others} />{isDemoSite() && <DemoDoors slug={mine.show.slug} user={user} />}</>;
+    if (mine) return <><SpareLine userId={user.id} email={user.email} /><HomeShow user={user} show={mine.show} others={mine.others} found={onlyVisits(user.id) && <FoundLine />} />{isDemoSite() && <DemoDoors slug={mine.show.slug} user={user} />}</>;
   }
 
   const scene = homeHall();
   const shows = homeShows();
-  const live = shows.filter((s) => showPhase(s) === "live"), doors = live.length === 1 ? doorsNow(live[0]) : null;
-  /** For somebody with an attic full of cards: the one show that is on, or else the choice of all of them. */
-  const box = !shows.length ? null : live.length === 1 && !(doors?.state === "closed" && doors.day >= live[0].ends_on) ? `/shows/${live[0].slug}/sell/box` : `${ROUTES.search}?q=inherited`;
   const origin = siteOrigin(await headers());
   const to = (path: string) => (user ? path : `${ROUTES.signUp}?next=${encodeURIComponent(path)}`);
   return (
@@ -85,7 +90,7 @@ export default async function Home({ searchParams }: Props) {
               Ask a whole card show at once, even for what is behind the case. Then go over and talk.
             </p>
           </AskTheHall>
-          {!user && box && <p className="mt-3 leading-snug"><Link href={box} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Found or inherited cards? See which tables to ask.</Link></p>}
+          {(!user || onlyVisits(user.id)) && <FoundLine />}
         </div>
       </section>
       {isDemoSite() && <DemoDoors slug={scene.show?.slug ?? null} user={user} />}

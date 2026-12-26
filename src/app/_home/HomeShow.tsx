@@ -1,4 +1,5 @@
 // The home page of somebody who is signed in: the show that matters to them, its search, and the next thing to do there.
+import type { ReactNode } from "react";
 import Link from "@/components/Link";
 import { tasteFor } from "@/app/_lib/taste";
 import { whatNowView } from "@/app/_lib/whatNow";
@@ -9,7 +10,7 @@ import { whatNow, type ShowWithStats } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { ShowList } from "./ShowList";
 
-export async function HomeShow({ user, show, others }: { user: { id: number }; show: ShowWithStats; others: readonly ShowWithStats[] }) {
+export async function HomeShow({ user, show, others, found }: { user: { id: number }; show: ShowWithStats; others: readonly ShowWithStats[]; /** The way for somebody who found cards. */ found?: ReactNode }) {
   const phase = showPhase(show);
   const base = `/shows/${show.slug}`;
   const hasTaste = (await tasteFor(user.id)).some((a) => a.liked);
@@ -35,6 +36,7 @@ export async function HomeShow({ user, show, others }: { user: { id: number }; s
           <p className="mt-3">
             <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Everything at this show</Link>
           </p>
+          {found}
         </div>
       </section>
       <div className="page">

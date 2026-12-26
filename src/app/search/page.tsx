@@ -9,7 +9,7 @@ import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { AtTable, BoxLines, EachAlone, TypeFirst } from "@/components/search/Beside";
 import { NamesASum } from "@/components/NamesASum";
-import { SoldLately } from "@/components/search/SoldLately";
+import { SoldCards, SoldLately } from "@/components/search/SoldLately";
 import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
@@ -109,6 +109,7 @@ export default async function SearchPage({ searchParams }: Props) {
               <p className="leading-snug"><b>{about1(spot)}</b> Which show?</p>
               {spot.worth && <NamesASum open={spot.sum} className="mt-1" />}
               <ul>{shows.slice(0, 6).map((s) => <li key={s.id}><Link href={`/shows/${s.slug}${spot.sell ? /\bsell/i.test(typed) ? "/sell" : "/sell/box" : `?q=${encodeURIComponent(typed)}`}`} className={LINK}><span className="min-w-0 wrap-anywhere">{s.name}</span></Link></li>)}</ul>
+              {spot.worth && <SoldCards className="mt-1" />}
             </div>
           )}
         </section>

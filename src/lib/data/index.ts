@@ -83,7 +83,7 @@ export { cameIn, type CameIn, type Fresh, type Since } from "./fresh";
 export * from "./day";
 export * from "./day-share";
 export * from "./scan";
-export { homeHall, homeShowFor, homeShows } from "./home";
+export { homeHall, homeShowFor, homeShows, onlyVisits } from "./home";
 export * from "./worth";
 export * from "./sightings";
 export { AWAY_DAYS, MAX_AWAY, askToBring, closeCalls, closedForGood, countAway, gotAway, sweepAway, tellOfAnother, type Away, type AwayStep } from "./got-away";
