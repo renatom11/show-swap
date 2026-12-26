@@ -16,9 +16,10 @@ import { QrCode } from "@/components/signs/QrCode";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { HELP_CODE_OFF, NotAllowedError, NotFoundError, getRegistration, getShowBySlug, helpDesk, helpNews, helpingNow, isOwnHelpCode, myHelp, peekHelp, sentToMe, tableNews, tablesAt, type HelpQuestion, type MyHelp } from "@/lib/data";
+import { HELP_CODE_OFF, NotAllowedError, NotFoundError, getRegistration, getShowBySlug, helpDesk, helpNews, helpingNow, isOwnHelpCode, myHelp, peekHelp, sentToMe, soldToday, tableNews, tablesAt, type HelpQuestion, type MyHelp } from "@/lib/data";
 import { cardTitle, showPhase } from "@/lib/format";
 import { ASKS, COMING, didWords, low, replyWords } from "@/lib/helping/words";
+import { SoldToday } from "@/app/my-shows/_components/SoldList";
 import { siteOrigin } from "@/lib/origin";
 import { packRows } from "@/lib/rows";
 import type { Show } from "@/lib/types";
@@ -131,7 +132,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
   }
 
   // ---- The vendor
-  const help = myHelp(user.id, show.id), origin = siteOrigin(await headers()) ?? "";
+  const help = myHelp(user.id, show.id), sold = soldToday(user.id, show), origin = siteOrigin(await headers()) ?? "";
   return frame("Help at your table", (
     <>
       {live && help && <TableWatch href={`${base}/live?of=table`} version={tableNews(tablesAt(user.id, show.id), sentToMe(user.id, show)) + helpNews(user.id, show.id)} />}
@@ -146,6 +147,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
           ))}
         </ul>
       )}
+      {sold && <p className="mt-4"><SoldToday slug={show.slug} n={sold} /></p>}
       {help && help.done.length > 0 && <Done help={help} showId={show.id} />}
       {live ? <Code help={help} show={show} origin={origin} /> : !help?.done.length && <p className="mt-3 text-lg">On the days of the show, somebody you trust can help with their own phone. You show them a code here.</p>}
     </>
@@ -174,7 +176,7 @@ const FEW = 6;
 function Done({ help, showId }: { help: MyHelp; showId: number }) {
   const line = (d: MyHelp["done"][number]) => (
     <li key={d.id} className="px-4 py-2.5 leading-snug wrap-anywhere">
-      <b>{d.who}</b> {didWords(d.did, d.title)}, {d.time}
+      <b>{d.who}</b> {didWords(d.did, d.about ? `${d.title} (${d.about})` : d.title)}, {d.time}
       {d.ask && d.reply && <span className="block">“{ASKS[d.ask].ask}” You said: {low(replyWords(d.ask, d.reply))}.</span>}
       {d.change && <ActionForm action={helpAction.bind(null, "answer", showId, d.id)}><button type="submit" name="reply" value="" className="min-h-11 underline decoration-2 underline-offset-4">Change</button></ActionForm>}
     </li>

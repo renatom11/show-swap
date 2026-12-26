@@ -371,8 +371,8 @@ describe("the other app does not know", () => {
     const went = D.setStatus(vendor.id, entries().find((e) => e.id === id)!.show_card_id, "sold");
     expect(D.marketValues([went.card_id])[went.card_id]).toMatchObject({ cents: 900, source: "import" });
   });
-  it("a file that has caught up is believed from then on, and new copies count", () => {
-    D.saveImport(vendor.id, "collectr", file(4));
+  it("a file that has caught up, as its owner says, is believed from then on, and new copies count", () => {
+    D.saveImport(vendor.id, "collectr", file(4), "", false, "yes");
     expect(mine()).toEqual([4]);
     D.saveImport(vendor.id, "collectr", file(5));
     expect(mine()).toEqual([5]);

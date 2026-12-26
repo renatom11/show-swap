@@ -1,7 +1,7 @@
 // Shared by the two import route handlers. Route handlers, not server actions, because a collection export can be
 // larger than the 1 MB server action body limit, and that limit can only be raised app-wide in next.config.ts.
 import { getCurrentUser } from "@/lib/auth";
-import { SOURCES, ValidationError } from "@/lib/data";
+import { SOURCES, ValidationError, asBefore, countsIn, matchImport, rowsByKey } from "@/lib/data";
 import { IMPORTERS, detectSource, importCsv, parseCsv, type Answers, type ImportResult } from "@/lib/importers";
 import { readCapped } from "@/lib/body";
 import type { CardSource, User } from "@/lib/types";
@@ -88,6 +88,14 @@ export function parse(csv: string, source: CardSource | undefined, answers: Answ
   } catch (e) {
     return importFailure(e);
   }
+}
+
+/** The cards of the file as saving will see them, and apart from them the rows that say 0. A list that somebody typed has none of those. */
+export function readCards(userId: number, result: ImportResult, typed: boolean) {
+  const owned = rowsByKey(userId, result.source), all = asBefore(userId, result.source, [...result.cards, ...(typed ? [] : result.zero ?? [])], typed), keyed = matchImport(owned, all, typed);
+  const none = keyed.filter((c) => !c.quantity), counts = none.length ? [...countsIn(userId, result.source, owned, none).values()].filter((c) => c.was) : [];
+  // Nobody knows whether 0 means sold out in a file that says it all the time.
+  return { owned, all, keyed, none, zeros: counts, often: none.length * 5 > keyed.length };
 }
 
 /** The app whose export these headings look like, or null when the file cannot be read that far. */

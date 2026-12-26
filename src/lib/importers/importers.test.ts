@@ -174,7 +174,8 @@ describe("generic", () => {
   it("merges repeated rows and skips nameless or zero-quantity ones", () => {
     expect(find(r, "Skenes").map((c) => c.quantity)).toEqual([3]);
     expect(r.cards).toHaveLength(3);
-    expect(r.warnings).toHaveLength(3);
+    expect(r.warnings).toHaveLength(2);
+    expect(r.zero).toMatchObject([{ quantity: 0 }]); // whether it is here already, only the import knows
   });
   it("matches headers that merely contain a synonym", () => {
     const { cards } = importCsv("Pokemon Card Name,Which Set,Grade (PSA),Current Market Value USD\nMew,Fossil,9,$12");

@@ -1,4 +1,4 @@
-import { copyHanded, countedOut, holdsFor, soldCopies, standAlone } from "./copies";
+import { copyHanded, countedOut, filed, holdsFor, soldCopies, standAlone } from "./copies";
 import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
@@ -9,6 +9,7 @@ import { asNumber } from "@/lib/search/match";
 import { isOnly, surnameIn } from "@/lib/search/surname";
 import { matchImport, rowsByKey } from "./import-match";
 import { fileListsOf, type FileList } from "./file-lists";
+import { countsIn, noneLeft, soldWords, type SalesSaid, type Uncounted } from "./import-counts";
 import { cardsByNote, noteKeeper } from "./file-notes";
 import { NO_PRICES, namesPrice } from "@/lib/sell/kinds";
 import { cardsByPlace, cardsBySku, markKeeper } from "./shop-marks";
@@ -325,6 +326,8 @@ export interface SaveImportResult {
   leftOut: LeftOut[];
   /** The cards that a cell of the file nobody could read is about, by id (./file-lists.ts). */
   doubts: Map<number, string>;
+  /** Those of them that are about sales at the table: they were not sure (./import-counts.ts). */
+  sales: Map<number, Uncounted>;
 }
 
 /**
@@ -337,8 +340,8 @@ export interface SaveImportResult {
  * A card they handed over on ShowSwap (./handover.ts) is left out: the other app does not know it is gone.
  * There is no asking price: ShowSwap never stores one, whatever the file holds (the price is set at the booth).
  */
-/** `marketFrom`: whose the market values are, when the file is known to be that app's own. `typed`: lines of a list, matched as such (./import-match.ts). */
-export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[], marketFrom = "", typed = false): SaveImportResult {
+/** `marketFrom`: whose the market values are, when the file is known to be that app's own. `typed`: lines of a list, matched as such (./import-match.ts). `said`: whether the file knows what was sold at the table (./import-counts.ts). */
+export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[], marketFrom = "", typed = false, said: SalesSaid = ""): SaveImportResult {
   assertActive(userId);
   assertOneOf(source, SOURCES, "source");
   const db = getDb();
@@ -382,10 +385,11 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
     let updated = 0;
     const cardIds: number[] = [];
     const seen = new Set<number>();
-    const leftOut: LeftOut[] = [], doubts = new Map<number, string>();
+    const leftOut: LeftOut[] = [], doubts = new Map<number, string>(), sales = new Map<number, Uncounted>();
     const relabelled: number[] = [];
     const keyed = importedCards.map((c) => ({ ...c, dedupe_key: (c.dedupe_key ?? "").trim() || fallbackKey(c) }));
-    for (const c of matchImport(owned, keyed, typed)) {
+    const matched = matchImport(owned, keyed, typed), counts = countsIn(userId, source, owned, matched), caught: number[] = [], none: { id: number; left: number }[] = [];
+    for (const c of matched) {
       const name = (c.name ?? "").trim();
       if (!name) continue;
       const row = {
@@ -414,15 +418,18 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       // Their sheet still says "Bradshaw football", and they have said yes to "Bradshaw".
       if (left && sportIn(name)?.name.toLowerCase() === left.name.toLowerCase()) row.name = left.name;
       // "lot" says nothing about how many, and nor does an old file about a line that went as a whole.
-      const stays = left && (c.unsure && left.quantity || (left.gone && left.gone_qty)), sold = existing && !stays && copies.get(existing.id);
+      const stays = left && (c.unsure && left.quantity || (left.gone && left.gone_qty)), count = existing && counts.get(row.dedupe_key), sold = existing && !stays && copies.get(existing.id);
       if (stays) row.quantity = left.quantity!;
       row.category ||= existing?.category || categoryOf(row);
       if (sold) {
         const inFile = row.quantity;
-        row.quantity = countedOut(existing.id, existing.handed ? 1 : existing.quantity!, sold, inFile);
+        row.quantity = count ? count.now[said] : countedOut(existing.handed ? 1 : existing.quantity!, sold, inFile);
+        // Only a yes settles them. After a no they are taken off the next file too.
+        if (count?.named || (count?.asks && said === "yes")) caught.push(existing.id);
         const theirs = inFile > row.quantity && copyHanded(existing.id);
         if (theirs) leftOut.push({ ...theirs, copies: Math.min(theirs.copies, inFile - row.quantity) });
-      }
+      } else if (count) row.quantity = count.now[said];
+      if (count && count.was && !row.quantity) none.push({ id: count.id, left: 0 });
       const still = !stays && gone.has(row.dedupe_key) ? stillTheirs(userId, source, row.dedupe_key, row.quantity) : { copies: row.quantity, left: null };
       if (still.left) {
         leftOut.push(still.left);
@@ -457,12 +464,17 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       const note = (c.file_note ?? "").trim();
       if ((c.sku || c.place) && keepMark(id, { sku: c.sku ?? "", place: c.place ?? "" })) moved.push(id);
       if (note && note !== (existing ? existing.notes : row.notes)) keepNote(id, note);
-      if (c.doubt) doubts.set(id, c.doubt);
+      const open = count?.asks && !said && !typed ? soldWords(count.file, count.sold, row.quantity) : "";
+      if (open) sales.set(id, { name, about: [row.set_name, row.card_number && `#${row.card_number.replace(/^#/, "")}`, `${row.grader} ${row.grade}`.trim() || row.condition, c.sku].filter(Boolean).join(" · "), quantity: row.quantity, words: open });
+      if (c.doubt || open) doubts.set(id, `${open} ${c.doubt ?? ""}`.trim());
       if (!seen.has(id)) { seen.add(id); cardIds.push(id); }
     }
+    filed(caught);
+    // None left after a no: a visitor would find a card that is not there.
+    noneLeft(userId, none, false);
     dropPhotos(userId);
     settleMissing(relabelled);
     followPlaces(userId, moved);
-    return { created, updated, cardIds, leftOut, doubts };
+    return { created, updated, cardIds, leftOut, doubts, sales };
   });
 }

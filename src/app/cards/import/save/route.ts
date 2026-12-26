@@ -1,16 +1,17 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SOURCES, addCardsToList, asBefore, noteFile, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, matchImport, noTableYet, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing, settled } from "@/lib/data";
+import { INTENTS, SALES_SAID, SOURCES, addCardsToList, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteSeen, noticesForCards, sameCards, saveImport, sawMissing, settled } from "@/lib/data";
 import { addUnlessMissing } from "@/app/_lib/missing";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { showPhase } from "@/lib/format";
 import { namesPrice } from "@/lib/sell/kinds";
 import { oneOf, toId } from "../../_lib/options";
 import { failure } from "../../_lib/server";
-import { importerLabel, json, parse, readImportRequest } from "../importing";
+import { importerLabel, json, parse, readCards, readImportRequest } from "../importing";
 import type { ImportSaved } from "../types";
 
 /** More than anybody types. */
 const MOST_IDS = 300;
+const MOST_COUNTED = 30;
 /** Step 3 of the import: parse the same file again and save it. */
 export async function POST(request: Request): Promise<Response> {
   const req = await readImportRequest(request);
@@ -18,7 +19,7 @@ export async function POST(request: Request): Promise<Response> {
   // The preview told the browser which format it read; saving must use the same one.
   const source = oneOf(req.body.source, SOURCES);
   if (!source || source === "manual") return json({ error: "Start the import again: we lost track of the file format." }, 400);
-  const defaultIntent = oneOf(req.body.defaultIntent, INTENTS) ?? "for_sale";
+  const sales = oneOf(req.body.sales, SALES_SAID) ?? undefined, defaultIntent = oneOf(req.body.defaultIntent, INTENTS) ?? "for_sale";
 
   const result = parse(req.csv, source, req.answers);
   if (result instanceof Response) return result;
@@ -26,12 +27,12 @@ export async function POST(request: Request): Promise<Response> {
 
   // The show they come from, when they have a table there: the same tap puts the cards in its case.
   const show = getShow(toId(req.body.show) ?? 0), reg = show && getRegistration(req.user.id, show.id), typed = req.body.typed === true;
-  let saved, filled = 0, notHere = { count: 0, part: false }, look = 0, mine: number[] = [];
+  let saved, filled = 0, notHere = { count: 0, part: false }, look = 0, count: ImportSaved["count"] = { n: 0, cards: [] }, mine: number[] = [];
   try {
     // A note in a file can be meant for nobody else ("at PSA, back jan"). Buyers read it when the vendor says so.
-    let cards = asBefore(req.user.id, result.source, result.cards, req.typed).map((c) => (!c.notes || req.body.showNotes === true && !namesPrice(c.notes) ? c : { ...c, notes: "", file_note: c.notes }));
-    const owned = rowsByKey(req.user.id, result.source), before = new Set([...owned.values()].map((r) => r.id)), here: number[] = [];
-    const keyed = matchImport(owned, cards, req.typed);
+    const { owned, all, keyed: whole, zeros } = readCards(req.user.id, result, req.typed), some = all.map((c) => c.quantity > 0), keyed = whole.filter((_, i) => some[i]);
+    let cards = all.filter((_, i) => some[i]).map((c) => (!c.notes || req.body.showNotes === true && !namesPrice(c.notes) ? c : { ...c, notes: "", file_note: c.notes }));
+    const before = new Set([...owned.values()].map((r) => r.id)), here: number[] = [];
     const { rows: twins, waits } = settled(sameCards(req.user.id, result.source, owned, keyed, req.typed), req.answers.same);
     // A card of theirs changed, or one more came in, since they looked: the page asks, and so does this.
     if (waits) return json({ error: "Some of these may be cards that you have here already. Go back, read it again, and say whether they are." }, 409);
@@ -39,10 +40,15 @@ export async function POST(request: Request): Promise<Response> {
     filled = fillSame(req.user.id, keyed, twins);
     cards = cards.filter((_, i) => !twins.has(keyed[i].dedupe_key));
     noteSeen(req.user.id);
-    saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom, req.typed);
+    saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom, req.typed, sales ?? "");
+    if (sales !== undefined && !req.typed) noteSalesSaid(req.user.id, sales);
+    if (req.body.zero === true) noneLeft(req.user.id, zeros.map((z) => ({ id: z.id, left: z.promised })), true);
     // Only noted down for whoever asks for it: nothing is marked, deleted or taken off a show here.
-    const { rows, part } = notInFile(owned, keyed, here);
+    const { rows, part } = notInFile(owned, whole, here);
     look = noteFile(req.user.id, result.source, [...saved.cardIds, ...here], typed ? [] : rows.map((r) => r.id), saved.doubts);
+    const words = fileListsOf(req.user.id).look, ask = [...saved.sales].filter(([id]) => words.has(id));
+    look -= ask.length;
+    count = { n: ask.length, cards: ask.slice(0, MOST_COUNTED).map(([id, c]) => ({ id, ...c })) };
     if (!typed) notHere = { count: rows.length, part };
     // Every card on a line that was typed. Of a file only what is new: the rest was in My cards, where they left it.
     if (reg) mine = meantForCase(req.user.id, typed ? [...saved.cardIds, ...here] : saved.cardIds.filter((id) => !before.has(id)));
@@ -65,7 +71,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const missing = [...noticesForCards(req.user.id, saved.cardIds).values()];
   sawMissing(req.user.id, missing.map((n) => n.id));
-  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, notInFile: notHere, look, ...(mine.length <= MOST_IDS && { ids: mine }), put, putError, sourceLabel: result.app ?? importerLabel(result.source), list: null,
+  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, notInFile: notHere, look, count, ...(mine.length <= MOST_IDS && { ids: mine }), put, putError, sourceLabel: result.app ?? importerLabel(result.source), list: null,
     noTable: listMyShows(req.user.id).flatMap((s) => { const cards = showPhase(s) === "past" ? 0 : noTableYet(req.user.id, s.show_vendor_id); return cards ? [{ slug: s.slug, name: s.name, cards }] : []; }),
     leftOut: saved.leftOut.map((l) => ({ id: l.handover_id, title: l.title, where: l.show_name, copies: l.copies })) };
   const listId = toId(req.body.listId);

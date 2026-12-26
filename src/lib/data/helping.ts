@@ -73,6 +73,8 @@ const msOf = (at: Clock) => (at instanceof Date ? at.getTime() : Date.parse(at))
 const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
 /** "Lugia #9 PSA 9": enough to tell two of them apart. */
 const shortTitle = (c: Pick<CaseEntry, "name" | "card_number" | "grader" | "grade">) => [c.name, shortNumber(c.card_number).replace(/^(?=\d)/, "#"), c.grader, c.grade].filter(Boolean).join(" ");
+/** Which of several like it: the grade of a slab is in its title. */
+const whichOne = (c: Pick<CaseEntry, "condition" | "grader" | "grade">, sku = "") => [!c.grader && !c.grade && c.condition, sku].filter(Boolean).join(", ");
 const helpersOf = (reg: number) => all<HelperRow>("SELECT * FROM table_helpers WHERE show_vendor_id = ? ORDER BY id", reg);
 /** A show that has moved to other days since takes nobody along. */
 const counts = (h: HelperRow, show: Show, at: Clock) => h.helper_id !== null && h.last_day !== "" && showPhase(show, at) === "live" && showToday(show.timezone, at) <= h.last_day;
@@ -295,7 +297,7 @@ export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_nam
 }
 export interface HelpHold { id: number; card: number; title: string; name: string; /** Their own table here: ReservationView.requester_booth. */ booth: string | null; /** Not the organizer, though the name could be read so (notWho). */ not?: string; note: string; eta: string; /** More than one, or fewer than they ask for: how many (stockFor). */ many?: { asks: number; list: number; offer: number; free: number } }
 export interface HelpAsked { id: number; card: number; title: string; ask: HelpAsk; reply: "" | HelpReply; time: string }
-export interface HelpLine { id: number; card: number; title: string; did: HelpDid; time: string; /** It can be taken back, and handed over. */ mine: boolean; /** The buyer has it. */ given: boolean }
+export interface HelpLine { id: number; card: number; title: string; /** Its condition and SKU. */ about: string; did: HelpDid; time: string; /** It can be taken back, and handed over. */ mine: boolean; /** The buyer has it. */ given: boolean }
 export interface HelpDesk {
   id: number; vendor: string; booth: string; cards: HelpCard[]; holds: HelpHold[];
   /** Requests only the vendor can answer. */
@@ -369,7 +371,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
     const card = byId.get(r.show_card_id ?? 0), first = card !== undefined && r.did !== "yes" && r.did !== "no" && !said.has(card.id);
     if (first) said.add(card.id);
     const sale = first && (r.did === "sold" || r.did === "traded"), given = sale && one("SELECT 1 FROM handovers WHERE show_card_id = ? AND status = 'done' AND done_at >= ? LIMIT 1", card.id, r.at) !== undefined;
-    done.push({ id: r.id, card: r.show_card_id ?? 0, title: r.title, did: r.did, time: timeOf(t.show, r.at), given, mine: sale && !given && theirs(lastOn(t.reg.id, card.id), t.helper, card.status, changedAt(card.id)) });
+    done.push({ id: r.id, card: r.show_card_id ?? 0, title: r.title, about: card ? whichOne(card, card.sku) : "", did: r.did, time: timeOf(t.show, r.at), given, mine: sale && !given && theirs(lastOn(t.reg.id, card.id), t.helper, card.status, changedAt(card.id)) });
   }
   // Whoever scrolled past the list above still finds the card. What is offered is checked again when it is tapped.
   const newest = new Map<number, DidRow>();
@@ -474,7 +476,7 @@ export interface MyHelp {
   room: boolean;
   asked: HelpQuestion[];
   /** Today, the latest first. */
-  done: { id: number; who: string; did: HelpDid; title: string; time: string; ask: "" | HelpAsk; reply: "" | HelpReply; /** Still time to answer differently. */ change: boolean }[];
+  done: { id: number; who: string; did: HelpDid; title: string; about: string; time: string; ask: "" | HelpAsk; reply: "" | HelpReply; /** Still time to answer differently. */ change: boolean }[];
 }
 const namesOf = (ids: number[]) => new Map([...new Set(ids)].map((id) => [id, calledBy(id)]));
 /** The vendor's side. Null, after one look into an index, for a table nobody helps at. */
@@ -487,10 +489,12 @@ export function myHelp(userId: number, showId: number, at: Clock = new Date()): 
     const card = r.show_card_id === null ? null : getCaseEntry(r.show_card_id);
     return card && !isGone(card.status) ? [{ id: r.id, who: names.get(r.by_id)!, ask: r.ask as HelpAsk, time: timeOf(show, r.at), title: r.title, card }] : [];
   });
+  const cards = all<{ id: number; card: number; condition: string; grader: string; grade: string }>("SELECT sc.id, c.id AS card, c.condition, c.grader, c.grade FROM json_each(?) j CROSS JOIN show_cards sc ON sc.id = j.value JOIN cards c ON c.id = sc.card_id WHERE c.owner_id = ?", JSON.stringify([...new Set(log.map((r) => r.show_card_id).filter(Boolean))]), userId);
+  const marks = shopMarksOf(userId, cards.map((c) => c.card)), about = new Map(cards.map((c) => [c.id, whichOne(c, marks.get(c.card)?.sku)]));
   return {
     helpers: on.map((h) => ({ id: h.id, name: names.get(h.helper_id!)!, time: timeOf(show, h.since) })), asked, room: on.length < MAX_HELPERS,
     code: code ? { id: code.id, code: code.code, until: timeOf(show, code.code_until) } : null,
-    done: log.filter((r) => r.did !== "ask" || r.reply).map((r) => ({ id: r.id, who: names.get(r.by_id)!, did: r.did, title: r.title, time: timeOf(show, r.at), ask: r.ask, reply: r.reply, change: r.did === "ask" && r.at > since })),
+    done: log.filter((r) => r.did !== "ask" || r.reply).map((r) => ({ id: r.id, who: names.get(r.by_id)!, did: r.did, title: r.title, about: about.get(r.show_card_id ?? 0) ?? "", time: timeOf(show, r.at), ask: r.ask, reply: r.reply, change: r.did === "ask" && r.at > since })),
   };
 }
 /** Goes with the version of the vendor's own pages (tableNews). "" for a table nobody helps at. */

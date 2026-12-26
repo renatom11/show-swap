@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   answerReadAgain, assertBoothFree, backIntoCase, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
-  lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, sayPlaces, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
+  lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, sayPlaces, shelfLetter, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { NO_CARDS } from "@/lib/tables/none";
@@ -91,7 +91,13 @@ export async function sayPlacesAction(showVendorId: number, _prev: FormState, fo
   let target: string;
   try {
     const reg = updateRegistration(user.id, toId(showVendorId) ?? 0, {});
-    const places = form.getAll("place").map(String), n = sayPlaces(user.id, reg.id, places.map((place, i) => ({ place, table: str(form.get(`table-${i}`), 20) })), str(form.get("rest"), 20));
+    // What was said for a single code counts before what was said for its letter.
+    const said = (name: string) => { const v = form.get(name); return v === null ? null : str(v, 20); };
+    const places = form.getAll("place").map((p, i) => {
+      const place = String(p), one = said(`table-${i}`) ?? "", was = said(`was-${i}`) ?? one;
+      return { place, table: one !== was ? one : said(`letter-${shelfLetter(place)}`) ?? one };
+    });
+    const n = sayPlaces(user.id, reg.id, places, str(form.get("rest"), 20));
     target = `/my-shows/${getShow(reg.show_id)!.slug}?moved=${n}`;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };

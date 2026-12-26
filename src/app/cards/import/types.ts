@@ -1,4 +1,5 @@
 import type { MissingNotice } from "@/lib/scan/missing";
+import type { SalesSaid, Uncounted } from "@/lib/data";
 import type { Question } from "@/lib/importers";
 import type { CardSource, Intent } from "@/lib/types";
 
@@ -40,6 +41,12 @@ export interface ImportPreview {
   notInFile: { count: number; part: boolean; cards: { id: number; name: string; about: string }[] };
   /** Cards with a cell that nobody could read: "Needs a look" in My cards. */
   look: number;
+  /** Cards whose quantity will be another one, those in a case first, and how many there are in all. By what they say about the sales. */
+  changes: { rows: { id: number; name: string; was: number; now: Record<SalesSaid, number>; inCase: boolean; promised: number }[]; total: Record<SalesSaid, { n: number; inCase: number }> };
+  /** Copies sold at their table that this file may count or not, with an example, and what they said the last time. */
+  sales: { n: number; example: string; said: SalesSaid } | null;
+  /** Cards of theirs of which the file says 0. `often`: so many that 0 may mean something else. */
+  zero: { n: number; inCase: number; often: boolean; names: string[]; promised: { name: string; n: number }[] } | null;
   withNotes: number;
   /** The notes of the new cards, for whoever wants buyers to read them. */
   notes: { name: string; note: string }[];
@@ -70,6 +77,8 @@ export interface ImportSaved {
   updated: number;
   /** What there is to look at in My cards now: not in this file, and cells that nobody could read. */
   notInFile: { count: number; part: boolean }; look: number;
+  /** They were not sure whether the file knows what was sold: these are to be counted at the table, the first of them here. */
+  count: { n: number; cards: ({ id: number } & Uncounted)[] };
   /** Cards that were here from somewhere else, and lacked something that the file knows. */
   filled: number;
   sourceLabel: string;

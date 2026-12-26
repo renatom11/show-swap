@@ -263,7 +263,7 @@ export function importCsv(text: string, source?: CardSource, answers: Answers = 
   const ask = [question, result.question].find((q) => q && (q.id in answers || !Object.keys(answers).length));
   const from = marketFrom(headers);
   return {
-    source: importer.source, ...(app ? { app } : {}), ...(from ? { marketFrom: from } : {}), cards: result.cards, warnings: [...warnings, ...result.warnings],
+    source: importer.source, ...(app ? { app } : {}), ...(from ? { marketFrom: from } : {}), cards: result.cards, ...(result.zero ? { zero: result.zero } : {}), warnings: [...warnings, ...result.warnings],
     flagged: warnings.length + result.flagged, ...(result.unused ? { unused: result.unused } : {}), ...(result.marks ? { marks: result.marks } : {}), ...(ask && result.cards.length ? { question: ask } : {}),
   };
 }

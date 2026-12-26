@@ -104,7 +104,7 @@ may("the site itself tells an owner and an organizer about a name, once; nobody 
 may("called by ./organizer after its own check: a name and a number are closed at a show, or free again", "stops:closeName", "stops:openName");
 
 may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",
-  "copies:sellCopy", "copies:takeCopy", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone", "copies:countedOut");
+  "copies:filed", "copies:sellCopy", "copies:takeCopy", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone");
 may("called by a finished trade after its own check: what somebody gave is marked traded, or is theirs again", "gave-away:gaveAway", "gave-away:saidYes", "gave-away:tookFromTrade", "handover:copyDenied", "handover:copyStands", "passport:disputeMove");
 
 // secrets: the site's own random keys.

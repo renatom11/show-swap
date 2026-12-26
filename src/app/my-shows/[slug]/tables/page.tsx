@@ -8,7 +8,7 @@ import { plural } from "@/components/format";
 import { Notice, PageHeader, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { tablesOf } from "@/lib/booths";
-import { casePlaces, getRegistration, getShowBySlug, noPlaceNoTable } from "@/lib/data";
+import { byShelf, casePlaces, getRegistration, getShowBySlug, noPlaceNoTable, type CasePlace } from "@/lib/data";
 import { ActionForm } from "../../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../../cards/_lib/options";
 import { sayPlacesAction } from "../../actions";
@@ -23,13 +23,26 @@ export default async function PlacesPage({ params, searchParams }: RouteProps<"s
   const reg = getRegistration(user.id, show.id), tables = reg ? tablesOf(reg.booth) : [], places = reg && tables.length ? casePlaces(user.id, reg.id) : [], rest = reg && tables.length ? noPlaceNoTable(user.id, reg.id) : 0;
   if (!reg || (!places.length && !rest)) redirect(`/my-shows/${show.slug}`);
   const said = (await searchParams).added, added = toId(Array.isArray(said) ? said[0] : said);
+  const { shelves, others } = byShelf(places), nth = new Map([...shelves.flatMap((s) => s.places), ...others].map((p, i) => [p.place, i])); // in the order of the form
+  const one = (p: CasePlace) => (
+    <Which key={p.place} name={`table-${nth.get(p.place)}`} tables={tables} table={p.table} title={p.place} cards={p.cards}><input type="hidden" name="place" value={p.place} /><input type="hidden" name={`was-${nth.get(p.place)}`} value={p.table} /></Which>
+  );
   return (
     <div className="page-narrow">
       <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <PageHeader title="Which table is what on?" subtitle={places.length ? "As your file names the places. We remember it for your next file." : "One tap for all of them. Move single cards later in your case."} />
       {added && <Notice tone="success" className="mb-4">{plural(added, "card")} added to your case.</Notice>}
       <ActionForm action={sayPlacesAction.bind(null, reg.id)} className="space-y-5">
-        {places.map((p, i) => <Which key={p.place} name={`table-${i}`} tables={tables} table={p.table} title={p.place} cards={p.cards}><input type="hidden" name="place" value={p.place} /></Which>)}
+        {shelves.map((s) => (
+          <div key={s.letter}>
+            <Which name={`letter-${s.letter}`} tables={tables} table={s.table} title={`${s.letter} shelves`} cards={s.cards} />
+            <details>
+              <summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">One by one<span className="sr-only">: {s.letter} shelves</span>{s.table === null && ", on several tables now"}</summary>
+              <div className="space-y-5 border-l-4 border-line pl-3"><p className="text-sm">Tap only the ones that are on another table than the rest of the {s.letter} shelves.</p>{s.places.map(one)}</div>
+            </details>
+          </div>
+        ))}
+        {others.map(one)}
         {rest > 0 && <Which name="rest" tables={tables} table="" title={places.length ? "All others without a table" : "Cards without a table"} cards={rest} />}
         <SubmitButton size="lg" block pendingLabel="Saving…">Save</SubmitButton>
       </ActionForm>
@@ -38,7 +51,7 @@ export default async function PlacesPage({ params, searchParams }: RouteProps<"s
 }
 
 /** One pick: these cards are on this table. */
-function Which({ name, tables, table, title, cards, children }: { name: string; tables: readonly string[]; table: string; title: string; cards: number; children?: ReactNode }) {
+function Which({ name, tables, table, title, cards, children }: { name: string; tables: readonly string[]; table: string | null; title: string; cards: number; children?: ReactNode }) {
   return (
     <fieldset>
       <legend className="mb-1.5 wrap-anywhere"><b className="text-lg">{title}</b>, {plural(cards, "card")}</legend>

@@ -8,6 +8,7 @@ export { asBefore, matchImport, rowsByKey } from "./import-match";
 export { FILE_LISTS, doubtsIn, fileListsOf, lookAgain, looksRight, noteFile, type FileList } from "./file-lists";
 export { aboutGone, casesOf, markGone, putBack, type GoneAsk } from "./gone";
 export { cardsByNote, fileNotesOf, noteSeen, notesFromFiles, ownNotes, settleNotes } from "./file-notes";
+export { SALES_SAID, counted, countsIn, oneFewer, oneMore, noneLeft, noteSalesSaid, salesSaid, type Count, type SalesSaid, type Uncounted } from "./import-counts";
 export { fillSame, notInFile, sameCards, settled } from "./import-same";
 export * from "./lists";
 export * from "./vendors";
@@ -47,7 +48,7 @@ export { copiesSay, copiesShown, setShowCopies, type CopiesShown } from "./copie
 export { notSold, outOfCase } from "./kept-sales";
 export { openEntry, sellMine, unsell } from "./sold-home";
 export { answerReadAgain, readAgainFor, type ReadAgain } from "./read-again";
-export { salesKept, soldCsv } from "./sold-list";
+export { salesKept, soldCount, soldCsv, soldLines, soldToday, type SoldLine } from "./sold-list";
 export { answersForNote, putInNote } from "./answer-note";
 export { addFromLine, cameFor, takeIn, tradeBack, type Came } from "./took-in";
 export * from "./trail";
@@ -159,5 +160,5 @@ export {
 export { besideAt, besideKind, besidePicks, besideSubject, hasSlabs, subjectWords, type Beside, type BesideTable, type Pick, type Subject } from "./beside";
 export { FRESH_MINUTES, boardAnswer, boardOf } from "./board";
 export { cardsBySku, hasShopMarks, shopMarksOf, waysToPlaces, type ShopMark } from "./shop-marks";
-export { casePlaces, followPlaces, moveToTable, noPlaceNoTable, noTableYet, sayPlaces, type CasePlace } from "./which-table";
+export { byShelf, casePlaces, followPlaces, moveToTable, noPlaceNoTable, noTableYet, sayPlaces, shelfLetter, type CasePlace } from "./which-table";
 export { firstHeard, heardTap, once, tapState, type TapState } from "./once";

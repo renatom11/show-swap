@@ -6,7 +6,7 @@ import { one } from "@/app/_lib/form";
 import type { RouteProps } from "@/app/cards/_lib/options";
 import { Button, EmptyState, Notice, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getRegistration, getShowBySlug, lastKnown, noticesForCards, packList, scanDesk, notMine } from "@/lib/data";
+import { getRegistration, getShowBySlug, lastKnown, noticesForCards, packList, scanDesk, soldToday, notMine } from "@/lib/data";
 import { formatDateRange } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { notYours } from "@/lib/lent/words";
@@ -75,7 +75,7 @@ export default async function PackPage({ params, searchParams }: RouteProps<"slu
         <PackList
           key={home ? "home" : "show"} way={home ? "home" : "show"} rows={packRows(rows)} slug={show.slug} showVendorId={list.show_vendor_id}
           readAt={list.read_at} gone={list.gone}
-          desk={packDesk(desk)} phase={list.phase} offline={offlineEnabled()} boxes={boxDesk(user.id, list.show_vendor_id)}
+          desk={packDesk(desk)} phase={list.phase} sold={home ? soldToday(user.id, show) : ""} offline={offlineEnabled()} boxes={boxDesk(user.id, list.show_vendor_id)}
           last={Object.fromEntries(lastKnown(list))} notices={Object.fromEntries(noticesForCards(user.id, [...new Set([...rows, ...desk.cards].map((c) => c.card_id))]))}
         />
       )}

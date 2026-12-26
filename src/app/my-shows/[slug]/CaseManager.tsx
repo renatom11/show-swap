@@ -24,7 +24,7 @@ import { cardSearchText } from "@/lib/db/text";
 import { unpackRows, type PackedRows } from "@/lib/rows";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
 import { RefreshValuesButton } from "../../cards/_components/RefreshValuesButton";
-import { bulkIntent } from "../../cards/actions";
+import { bulkIntent, oneFewerAction } from "../../cards/actions";
 import { INTENT_OPTIONS, LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
 import { MakeLot } from "../_components/MakeLot";
 import { NO_HOLDS, askedToo, holdEffect, holdLabels, keptFor, type CardHolds } from "../_lib/holdWords";
@@ -284,8 +284,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
     if (to === "have" && bought.current) { bought.current = false; router.refresh(); }
   }), [router]);
   const [hideGone, setHideGone] = useState(false);
-  /** Tapped above the cards: just those that were sold, or traded. */
-  const [kind, setKind] = useState<"sold" | "traded" | null>(null);
+  /** Tapped above the cards: just those that were traded. Those that were sold have their own page (./sold). */
+  const [kind, setKind] = useState<"traded" | null>(null);
   /** The traded card they want to say something about after all, and the one they skipped. */
   const [tell, setTell] = useState<number | null>(null), [skipped, setSkipped] = useState<number | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -329,6 +329,14 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       if (r.ok && change.remove) sayTaken(change.ids, r.message);
       if (r.ok && bulk) { setPicked(new Set()); setSorting(false); setMore(false); }
     });
+
+  /** It went in the shop, or it was a slip: in no list of sales. */
+  const [fewer, setFewer] = useState<CaseItem | null>(null);
+  const oneLess = (card: CaseItem, undo = false) => startTransition(async () => {
+    const r = await oneFewerAction(card.card_id, card.quantity, undo).catch(() => OFFLINE);
+    setError(r.ok ? "" : r.message);
+    setFewer(r.ok && !undo ? card : null);
+  });
 
   /** What was sold is in the show's list, and is put back from there. */
   const sayTaken = (ids: number[], message: string) => {
@@ -504,8 +512,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
             const n = o.value === "reserved" ? items.reduce((sum, i) => sum + heldOf(i), 0) : count((i) => i.status === o.value), says = <><span className={kind === o.value ? undefined : "text-muted"}>{o.label}</span><span className="type-number text-base">{n}</span></>, look = "flex min-h-11 items-center gap-1.5";
             return (
               <li key={o.value}>
-                {n > 0 && (o.value === "sold" || o.value === "traded") ? (
-                  <button type="button" aria-pressed={kind === o.value} className={cx(look, "-mx-1.5 rounded px-1.5 underline decoration-2 underline-offset-4", kind === o.value && "bg-ink text-bg")} onClick={() => { setKind(kind === o.value ? null : (o.value as "sold" | "traded")); setQuery(""); setAsk(null); }}>{says}</button>
+                {n > 0 && o.value === "sold" ? <Link href={`/my-shows/${showSlug}/sold`} className={cx(look, "-mx-1.5 rounded px-1.5 underline decoration-2 underline-offset-4")}>{says}</Link> : n > 0 && o.value === "traded" ? (
+                  <button type="button" aria-pressed={kind === o.value} className={cx(look, "-mx-1.5 rounded px-1.5 underline decoration-2 underline-offset-4", kind === o.value && "bg-ink text-bg")} onClick={() => { setKind(kind ? null : "traded"); setQuery(""); setAsk(null); }}>{says}</button>
                 ) : <span className={look}>{says}</span>}
               </li>
             );
@@ -548,7 +556,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       )}
 
       {kind && <div className="mt-3"><SoldList slug={showSlug} past={!boxes} /></div>}
-      {(kind ? [{ value: kind, label: kind === "sold" ? "Sold" : "Traded", hint: "" }] : LOCATION_OPTIONS).map((group) => {
+      {(kind ? [{ value: kind, label: "Traded", hint: "" }] : LOCATION_OPTIONS).map((group) => {
         const cards = visible
           .filter((i) => kind || i.location === group.value)
           .sort((a, b) => Number(numbered.has(b)) - Number(numbered.has(a)) || byName.compare(a.name, b.name) || a.show_card_id - b.show_card_id);
@@ -562,7 +570,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
             <div className="flex items-end justify-between gap-3 border-b-2 border-ink pb-1.5">
               <div className="min-w-0">
                 <h2 id={`loc-${group.value}`} className="type-title flex flex-wrap items-center gap-x-2 text-xl">
-                  {group.value !== "sold" && group.value !== "traded" && <LocationDot location={group.value} className="size-4" />}
+                  {group.value !== "traded" && <LocationDot location={group.value} className="size-4" />}
                   {group.label}
                   <span className="type-number rounded bg-sunken px-1.5 text-base">{here}</span>
                   {cards.length > here && <span className="text-sm font-normal text-muted">{(cards.length - here).toLocaleString("en-US")} sold or traded</span>}
@@ -702,6 +710,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                         Edit card
                       </Link>
                     )}
+                    {several(card) && !card.of && !card.lot && !isGone(card) && <button type="button" disabled={pending} className="flex min-h-11 items-center text-left font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink" onClick={() => oneLess(card)}>One fewer, not sold here</button>}
+                    {fewer?.show_card_id === card.show_card_id && fewer.quantity === card.quantity + 1 && !pending && <span role="status" className="flex min-h-11 items-center gap-2 font-bold">{card.quantity} now. <button type="button" className="min-h-11 underline decoration-2 underline-offset-4" onClick={() => oneLess(card, true)}>Undo</button></span>}
                     {card.of ? <Link href={`/shows/${showSlug}/lent`} aria-label={`Give it back: ${card.name}`} className="ml-auto flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Give it back</Link> : <button
                       type="button" className="ml-auto flex min-h-11 items-center font-bold text-danger-text underline decoration-2 underline-offset-4"
                       aria-label={`Take out ${card.name}`}

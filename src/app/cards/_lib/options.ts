@@ -7,6 +7,8 @@ export interface ActionResult {
   message: string;
   /** "Sold it" in My cards: what Undo takes back. */
   sold?: { id: number; n: number };
+  /** "One fewer, not sold here": the card, and how many it has now. */
+  fewer?: { id: number; n: number };
   /** "Sold or gone" for several: the cards that "Put all back" is about. */
   gone?: number[];
   /** "Looks right": the cards that Undo puts back on the list. */

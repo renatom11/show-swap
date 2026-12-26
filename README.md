@@ -168,7 +168,7 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - "Sold 2" and "Traded 1" above the cards list exactly those by name. "Pack up" names them too, My cards says Sold or Traded, or "1 sold, 3 left" (`wentOf` in `src/lib/data/copies.ts`), and "Add cards" leaves out what is gone. The number by a vendor's name is what is still there, on every page (`casesSay` in `src/lib/data/vendors.ts`); after the show it is what was in the case. All of it is read from the entries, so Undo needs nothing more
 - A sale outlives its row: when the vendor leaves, takes the card out or deletes the show, `sales_kept` says that it was sold (`src/lib/data/kept-sales.ts`). Whoever asks "was this sold?" uses `MARKED_GONE` in `src/lib/data/handed.ts`, not `show_cards` alone. Joining again brings the sold rows back
 - "Sold it" inside "Change" in My cards is for a sale between two shows (`src/lib/data/sold-home.ts`): the same mark, with no show. A card that is in a case is asked about first, and is sold there. No buyer and no amount is kept
-- "Download today's list" (`/my-shows/<slug>/sold.csv`, `src/lib/data/sold-list.ts`): the vendor's own sales, copies and who marked them, and no price. `tableOf` and `skuOf` are the one place for a card's table and SKU
+- "Download today's list" (`/my-shows/<slug>/sold.csv`, `src/lib/data/sold-list.ts`): the vendor's own sales, copies and who marked them, and no price. `tableOf` and `skuOf` are the one place for a card's table and SKU. `/my-shows/<slug>/sold` is the same list as a page, with Undo: "Sold" on My case, the packing list and the helpers' page lead there
 - After "Traded" one optional line asks "What did you get?" (`src/lib/data/took-in.ts`). The answer is an ordinary card in the case and in My cards; `took_in` keeps only which card it came for, for "Clemente out, Koufax in". Undo asks if it goes too. Money is never asked
 - **Bring over my last case** is offered while nothing in a case is available or on hold and an earlier one has cards that can come, each where it was (`src/lib/data/last-case.ts`). Sold rows that came back with the vendor do not count: `countCase` says what is there and what is gone, and `caseCount` puts it in the same words everywhere
 - "Add cards" stays open after adding. "Graded" and "Highest value first" are there from 31 cards in a collection on
@@ -495,7 +495,7 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
 - **Several tables, one booth field** (`src/lib/booths.ts`, `src/lib/data/which-table.ts`). Only when it names two or more ("E01, E02, E03"),
   `show_cards.at_table` says which one a card is on; empty is "not said" and reads "E01, E02 or E03, ask there". Read a card's booth with
   `CARD_BOOTH`, never `sv.booth`; whoever writes `show_vendors.booth` calls `settleTables`. A walk has a stop for each table: its number is `stop.id`
-  (`stopAt`), and `shopOf` leads back to the vendor. `case_places` remembers "Case A is at E01" for the next file.
+  (`stopAt`), and `shopOf` leads back to the vendor. `case_places` remembers "Case A is at E01" for the next file. Codes that begin with a letter ("A6-3") are asked by letter first (`byShelf`).
   The place itself (`shop_marks.place`, "Bin 12") needs no second table: its vendor and whoever helps read it on every card, and "bin 12" or "bins 10 to 13"
   (`askedPlace`, `src/lib/search/sku.ts`) brings what lies there and nothing else, in My cards, at the table and on the page that fills the case.
   "griffey bin 12" (`placeIn`) is the cards of that name in that bin. Nobody else finds anything by a bin, and the organizer is never told of such a search.
@@ -1251,6 +1251,11 @@ The browser reads the file (`file.ts`: old alphabets, UTF-16, .xlsx) and blanks 
 When something in a file is unclear the preview asks **one** question, with an example from that file, and works without an answer (but for the one below, about a card that would be changed):
 which column is the name, are these the cards you already have from another app (`data/import-same.ts`), are these dates card numbers,
 who graded these. Everything else is a sentence under the counts. `nasty.testkit.ts` makes the broken files the tests use.
+
+**A new file while the table sells** (`data/import-counts.ts`; the preview and the save both ask `countsIn`). The check page lists the quantities that change, and asks whether the sales
+at the table are taken off in this file, only when yes and no give different numbers. Yes: the file counts, and the sales are settled (`cards.copy_filed`). No: they come off the file's number and
+**stay open for the next file**. Not sure: the smaller number, and "Count these at the table". A file with exactly the old number is taken as the old one, without a question. `users.sales_said`
+is the last answer. Never fewer than what is promised to somebody. Quantity 0 in a row means none is left, unless more than one row in five says it.
 
 **A cert is one slab.** Two certs are two cards, also when nothing else differs, and the same cert twice is one card. Collectr has no
 column for it, so for a graded card it is read out of the note (`certInNote`). A slab that was saved before under another key, or as one
