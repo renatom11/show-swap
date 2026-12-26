@@ -23,6 +23,8 @@ import { isRinger, ringAsked, ringClosing, ringHold } from "./ring";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { showPhase } from "@/lib/format";
+import { partOf, shownSql } from "./part";
+import { heldAway } from "./same-day";
 
 /**
  * A reservation joined with its card, show and both parties.
@@ -85,7 +87,7 @@ function setReservationStatus(id: number, status: ReservationStatus): void {
 }
 
 /** SQL, for a row of show_cards: how many there are to hold, and how many are held, by hand too where there are several. */
-const COPIES = "(CASE WHEN lent > 0 THEN 1 ELSE (SELECT MAX(1, quantity) FROM cards WHERE id = card_id) END)";
+const COPIES = "(CASE WHEN lent > 0 THEN 1 ELSE (SELECT MAX(1, CASE WHEN part > 0 THEN MIN(part, quantity) ELSE quantity END) FROM cards WHERE id = card_id) END)";
 const HELD_NOW = `((SELECT COALESCE(SUM(copies), 0) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed') + (CASE WHEN ${COPIES} > 1 THEN held ELSE 0 END))`;
 /**
  * Put a 'reserved' show card back to 'available' unless other confirmed reservations still hold every copy of it.
@@ -256,7 +258,7 @@ export function answerTogether(userId: number, asked: readonly number[], yes: re
 export interface Stock { list: number; free: number; offer: number; /** One card, whatever the list says: a slab with its number, or somebody else's. */ one?: true }
 /** Vendor only, and never on a visitor's page. */
 export function stockFor(r: Pick<ReservationView, "id" | "show_card_id" | "asks">): Stock {
-  const c = getDb().prepare(`SELECT MAX(1, c.quantity) AS list, sc.held AS aside, sc.lent > 0 OR c.cert_number <> '' AS one, (SELECT COALESCE(SUM(copies), 0) FROM reservations WHERE show_card_id = sc.id AND status = 'confirmed' AND id <> ?) AS asked
+  const c = getDb().prepare(`SELECT MAX(1, ${shownSql()}) AS list, sc.held AS aside, sc.lent > 0 OR c.cert_number <> '' AS one, (SELECT COALESCE(SUM(copies), 0) FROM reservations WHERE show_card_id = sc.id AND status = 'confirmed' AND id <> ?) AS asked
     FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?`).get(r.id, r.show_card_id) as { list: number; aside: number; one: number; asked: number };
   if (c.one) return { list: 1, free: 1, offer: 1, one: true };
   const free = Math.max(0, c.list - c.asked - (c.list > 1 ? c.aside : 0));
@@ -279,7 +281,11 @@ export function confirmReservation(userId: number, reservationId: number, quiet:
     }
     assertLoose([r.show_card_id], true);
     const stock = stockFor(r), n = quiet === true || stock.one ? 1 : copies === undefined ? stock.offer : cleanCopies(copies), over = n > 1 ? n + heldFor(r.show_card_id) - stock.list : 0;
-    if (over > 0) {
+    const away = heldAway(r.show_card_id);
+    if (away) throw new ValidationError(`You are holding it ${away}. Let go of it there first`);
+    // More of them are here than were said to be: how many there are in all is another number then.
+    if (over > 0 && partOf(r.show_card_id)) getDb().prepare("UPDATE show_cards SET part = part + ? WHERE id = ?").run(over, r.show_card_id);
+    if (over > 0 && stock.list + over > (getDb().prepare("SELECT quantity FROM cards WHERE id = ?").get(r.card_id) as { quantity: number }).quantity) {
       getDb().prepare("UPDATE cards SET quantity = ?, mine_at = ?, updated_at = ? WHERE id = ?").run(stock.list + over, nowIso(), nowIso(), r.card_id);
       holdsFor(r.card_id, stock.list, stock.list + over);
     }

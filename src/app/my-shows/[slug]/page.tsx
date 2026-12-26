@@ -137,7 +137,7 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
   const boothLabels = getShowMap(show.id)?.booths.map((b) => b.label);
   const offMap = boothLabels !== undefined && !isNoBooth(reg.booth) && matchBooths(reg.booth, boothIndex(boothLabels)).length === 0;
   const inCase = getCase(reg.id), tables = tablesOf(reg.booth), marks = shopMarksOf(user.id, inCase.map((e) => e.id)), notes = ownNotes(user.id, inCase.map((e) => e.id));
-  const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity, held: e.held })));
+  const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity, held: e.held, part: e.part, away: e.away })));
   const lots = phase === "past" ? [] : caseLots(reg.id);
   const lotOf = lotTags(lots.length ? inCase.map((e) => e.show_card_id) : []);
   const values = caseValues(reg.id, inCase.map((e) => ({ card_id: e.id })));
@@ -174,7 +174,7 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
   sawMissing(user.id, noticed.map((n) => n.id));
   const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
   const skipped = toId(first(sp.skipped)) ?? 0, tickOff = first(sp.tick) === "off" && !none;
-  const soldElsewhere = toId(first(sp.sold)) ?? 0;
+  const stay = toId(first(sp.stay)) ?? 0, soldElsewhere = toId(first(sp.sold)) ?? 0;
 
   /** In one tap, for whoever sells out of boxes: at the count of the cards that are listed, and where there are none yet. */
   const dig = phase === "past" || none ? null : myDigBoxes(user.id), boxLine = dig && (
@@ -194,7 +194,8 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
       {first(sp.doors) && early?.state === "open" && <Notice className="mb-4">The doors are open, so the round before them is over. This is your table as usual.</Notice>}
       {added !== undefined && (
         <Notice tone={added > 0 ? "success" : "info"} className="mb-4">
-          {added > 0 ? `${plural(added, "card")} added to your case.${phase === "past" ? "" : ` Visitors find them now${reg.booth ? `, at booth ${reg.booth}` : ""}.`}` : "No new cards were added."}
+          {added > 0 ? `${plural(added, "card")} added to your case.${phase === "past" ? "" : ` Visitors find them now${reg.booth ? `, at booth ${reg.booth}` : ""}.`}` : stay ? "" : "No new cards were added."}
+          {stay > 0 && ` ${plural(stay, "card")} ${stay === 1 ? "stays" : "stay"} at your other show.`}
           {tickOff && ` ${TICK_OFF}`}
           {skipped > 0 && ` ${plural(skipped, "card")} ${skipped === 1 ? "was" : "were"} already in it and ${skipped === 1 ? "was" : "were"} left alone.`}
           {soldElsewhere > 0 && ` ${plural(soldElsewhere, "card")} ${soldElsewhere === 1 ? "was" : "were"} left out because you already sold or traded ${soldElsewhere === 1 ? "it" : "them"} at another show.`}
@@ -242,7 +243,7 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
       )}
 
       {Boolean(added) && <SpareLine userId={user.id} email={user.email} boxed />}
-      {lastOne && <LastCase showId={show.id} last={lastOne} className="mb-4" />}
+      {lastOne && <LastCase showId={show.id} slug={show.slug} last={lastOne} className="mb-4" />}
       {entries.length === 0 && <JustTaken showId={show.id} className="mb-4" />}
       {entries.length === 0 ? !none && (
         <EmptyState

@@ -11,6 +11,7 @@ import { closedTo } from "./standing";
 import { stir } from "./news";
 import { knowsItIsThere } from "./told-gone";
 import { nowIso, sameCardKey } from "./util";
+import { shownSql } from "./part";
 
 type Stored = Omit<Reservation, "id" | "show_card_id" | "requester_id"> & Record<string, string | number>;
 interface Had { row: Stored; news: OldNews; /** A trade, a loop or a lot had made it, and that has its own end. */ deal: boolean }
@@ -84,7 +85,7 @@ export function holdsAgain(links: readonly Link[], vendorId: number, regId: numb
   const nameOf = (id: number) => (db.prepare("SELECT name FROM users WHERE id = ?").get(id) as { name: string }).name;
   for (const [entry, all] of by) {
     const line = db.prepare(
-      `SELECT c.id AS card, c.name, CASE WHEN sc.lent > 0 THEN 1 ELSE MAX(1, c.quantity) END AS copies, s.starts_on, s.ends_on, s.timezone FROM show_cards sc JOIN cards c ON c.id = sc.card_id
+      `SELECT c.id AS card, c.name, CASE WHEN sc.lent > 0 THEN 1 ELSE MAX(1, ${shownSql()}) END AS copies, s.starts_on, s.ends_on, s.timezone FROM show_cards sc JOIN cards c ON c.id = sc.card_id
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE sc.id = ?`).get(entry) as (Pick<Show, "starts_on" | "ends_on" | "timezone"> & { card: number; name: string; copies: number }) | undefined;
     const card = line?.name ?? (db.prepare("SELECT c.name FROM case_out o CROSS JOIN json_each(o.cards) j JOIN cards c ON c.id = json_extract(j.value, '$[0]') WHERE o.show_vendor_id = ? AND json_extract(j.value, '$[4]') = ?").get(regId, entry) as { name: string } | undefined)?.name ?? "that card";
     const holds = all.filter((l) => l.what === "hold").map((l) => ({ l, h: JSON.parse(l.had) as Had })), lose = (person: number) => {

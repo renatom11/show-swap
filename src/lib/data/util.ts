@@ -25,6 +25,8 @@ import { cardSearchText, normalizeText, type SearchableCard } from "@/lib/db/tex
 import { slotWriter } from "@/lib/db/setup";
 import "@/lib/search/all";
 import { searchNeedles, tokenize } from "@/lib/search/match";
+import { shownOf } from "./part";
+import { heldAway } from "./same-day";
 
 export { normalizeText, tokenize };
 /** The same card, whatever its grade. */
@@ -197,10 +199,12 @@ export function applyShowCardStatus(
   const db = getDb();
   const now = nowIso();
   const cur = db
-    .prepare("SELECT sc.status AS status, sc.updated_at AS since, sc.card_id AS card_id, sc.lent AS lent, c.quantity AS quantity, c.copy_of AS copy_of FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?")
-    .get(showCardId) as { status: ShowCardStatus; since: string; card_id: number; lent: number; quantity: number; copy_of: number | null } | undefined;
+    .prepare("SELECT sc.status AS status, sc.updated_at AS since, sc.card_id AS card_id, sc.lent AS lent, sc.away AS away, sc.part AS part, c.quantity AS quantity, c.copy_of AS copy_of FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?")
+    .get(showCardId) as { status: ShowCardStatus; since: string; card_id: number; lent: number; away: number; part: number; quantity: number; copy_of: number | null } | undefined;
   if (!cur) return showCardId;
   const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
+  // The one copy that is left is promised at another show on the same day (./same-day.ts).
+  if (cur.away && status === "available" && cur.status === "reserved") throw new ValidationError(`You are holding it ${heldAway(showCardId) ?? "at another show"}. Let go of it there first`);
   lentAllows({ id: showCardId, ...cur }, status, cur.status);
   if (cur.quantity > 1 && !cur.lent) {
     if (isGone(status) && !isGone(cur.status)) {
@@ -212,11 +216,11 @@ export function applyShowCardStatus(
     // It is on sale already. The holds on some of its copies stand.
     if (status === "available" && status === cur.status) return showCardId;
     if (status === "reserved" && !isGone(cur.status)) {
-      putOneAside(showCardId, { id: cur.card_id, quantity: cur.quantity });
+      putOneAside(showCardId, { id: cur.card_id, quantity: shownOf(cur.quantity, cur.part) });
       settleLoops([cur.card_id]);
       return showCardId;
     }
-    db.prepare("UPDATE show_cards SET held = ? WHERE id = ?").run(status === "reserved" ? cur.quantity : 0, showCardId);
+    db.prepare("UPDATE show_cards SET held = ? WHERE id = ?").run(status === "reserved" ? shownOf(cur.quantity, cur.part) : 0, showCardId);
   }
   if (cur.copy_of !== null && cur.quantity < 1 && !isGone(status)) {
     saleUndone(showCardId, cur.card_id, true);

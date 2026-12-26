@@ -14,6 +14,7 @@ import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
 import { cardsAfterAll } from "./no-cards";
 import { assertStill, putAside } from "./copies";
+import { shownSql } from "./part";
 import { undoSale } from "./playset";
 import { completeReservation } from "./reservations";
 import { asShown, assertOwnEntries, closeSaid, lentNow } from "./lent-settle";
@@ -28,12 +29,13 @@ import {
   nowIso, placeholders, showTodaySql, shownClauses, tx,
 } from "./util";
 import { assertActive } from "./standing";
+import { onTheWay, saying } from "./same-day";
 import { placeNew } from "./which-table";
 
 /** SELECT producing CaseEntry rows. Aliases: sc show_cards, sv show_vendors, c cards, u users (vendor). */
 export const CASE_SELECT = `
   SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
-         sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, ${CARD_BOOTH} AS booth, sc.at_table AS at_table
+         sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, ${CARD_BOOTH} AS booth, sc.at_table AS at_table, sc.part AS part, sc.away AS away
   FROM show_cards sc
   JOIN show_vendors sv ON sv.id = sc.show_vendor_id
   JOIN cards c ON c.id = sc.card_id
@@ -46,6 +48,8 @@ export interface AddToCaseResult {
   skippedSold: number;
   /** The table said "We have no cards here", and does not any more (./no-cards.ts). */
   tickOff?: true;
+  /** They are in another case on the same day, and the vendor said that they stay there (./same-day.ts). */
+  stay?: number;
 }
 
 function registration(userId: number, showId: number): ShowVendor {
@@ -76,6 +80,7 @@ function ownShowCard(userId: number, showCardId: number): ShowCard {
  * Cards already in the case are left untouched (their location/status do not change).
  * A quantity-1 card that is already sold or traded in another of your cases is skipped and counted in `skippedSold`,
  * so a card sold at one show is not offered again at the next.
+ * Some are in another of your cases on the same day: SameDayError has the question, and nothing was put in. saying() has the answer (./same-day.ts).
  * People whose want list matches a newly added card get an alert (alertWants never throws, so it cannot undo the add).
  */
 export function addCardsToCase(
@@ -103,12 +108,16 @@ export function addCardsToCase(
   const fresh: number[] = [], back: number[] = [];
   const now = nowIso(), before = wasIn(reg.id, ids);
   const handed = handedOverIds(ids), lent = lentNow(ids);
+  const gone = (id: number) => handed.has(id) || lent.get(id)?.show_id === showId || goneElsewhere.get(id, reg.id, id) !== undefined;
+  // At home is at no show.
+  const twice = location === "off_site" ? null : onTheWay(userId, showId, ids, (id) => !inCase.get(reg.id, id) && !gone(id));
   const done = tx(() => {
     const result: AddToCaseResult = { added: 0, alreadyInCase: 0, skippedSold: 0 };
     let next = nextEntry();
     for (const id of ids) {
       if (inCase.get(reg.id, id)) result.alreadyInCase++;
-      else if (handed.has(id) || lent.get(id)?.show_id === showId || goneElsewhere.get(id, reg.id, id)) result.skippedSold++;
+      else if (gone(id)) result.skippedSold++;
+      else if (twice?.stay.has(id)) result.stay = (result.stay ?? 0) + 1;
       else {
         const was = before.get(id);
         if (!insert.run(was?.entry ?? next++, reg.id, id, location, was?.at ?? now).changes) continue;
@@ -119,6 +128,7 @@ export function addCardsToCase(
       }
     }
     linksBack(back);
+    twice?.settle();
     placeNew(userId, reg.id, fresh, table);
     if (fresh.length && cardsAfterAll(reg.id)) result.tickOff = true;
     return result;
@@ -188,7 +198,7 @@ export function setStatus(userId: number, showCardId: number, status: ShowCardSt
   const now = tx(() => {
     const sc = ownShowCard(userId, showCardId);
     assertLoose([showCardId], true);
-    if (saw && saw > 1 && (status === "sold" || status === "traded")) assertStill(sc.card_id, saw);
+    if (saw && saw > 1 && (status === "sold" || status === "traded")) assertStill(sc.card_id, saw, showCardId);
     return ownShowCard(userId, undoSale(showCardId, status, whole, { at: tappedAt, elsewhere, aside, holdsToo: true, ...(other && { confirmedTo: "declined" as const }) }));
   });
   closeSaid();
@@ -200,7 +210,7 @@ export function setStatus(userId: number, showCardId: number, status: ShowCardSt
 export function setAside(userId: number, showCardId: number, copies: number): ShowCard {
   assertActive(userId);
   return tx(() => {
-    const sc = ownShowCard(userId, showCardId), card = getDb().prepare("SELECT id, quantity FROM cards WHERE id = ?").get(sc.card_id) as { id: number; quantity: number };
+    const sc = ownShowCard(userId, showCardId), card = getDb().prepare(`SELECT c.id AS id, ${shownSql()} AS quantity FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?`).get(showCardId) as { id: number; quantity: number };
     if (!Number.isInteger(copies) || copies < 0) throw new ValidationError("Nothing to change");
     if (sc.lent || card.quantity < 2) throw new ValidationError("There is only one copy left. Look at the card again");
     if (sc.status === "sold" || sc.status === "traded") throw new ValidationError(`That card is marked ${sc.status}`);
@@ -313,7 +323,8 @@ export function backIntoCase(userId: number, showId: number, cardIds: readonly n
   return tx(() => {
     const was = wasIn(reg.id, own), holds = takeHolds([...was.values()].flatMap((w) => w.entry ?? []));
     holdsWaiting(holds, showId, was);
-    const n = [...at.values()].reduce((n, g) => n + addCardsToCase(userId, showId, g.ids, g.location, false, g.table).added, 0);
+    // It was in this case a moment ago. Is it in another one by now, both say so.
+    const n = saying({ do: "later" }, () => [...at.values()].reduce((n, g) => n + addCardsToCase(userId, showId, g.ids, g.location, false, g.table).added, 0));
     const got = holdsAgain(holds, userId, reg.id);
     if (said) Object.assign(said, got);
     return n;
@@ -326,7 +337,7 @@ export function getCase(showVendorId: number): CaseEntry[] {
     "SELECT sv.show_id AS show_id, sv.id AS show_vendor_id, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", showVendorId);
   if (!of) return [];
   const print = cardsIn(showVendorId);
-  return inOrder(listedIn(showVendorId, of.vendor_id)).map((l) => asShown({ ...print.get(l.card_id)!, ...of, show_card_id: l.id, location: l.location, status: l.status, lent: l.lent, held: l.held, at_table: l.table, booth: l.table || of.booth }));
+  return inOrder(listedIn(showVendorId, of.vendor_id)).map((l) => asShown({ ...print.get(l.card_id)!, ...of, show_card_id: l.id, location: l.location, status: l.status, lent: l.lent, held: l.held, part: l.part, away: l.away, at_table: l.table, booth: l.table || of.booth }));
 }
 
 /** One case entry by show card id (public). Null when missing, or when the site's owner took the case down. */
@@ -477,7 +488,7 @@ export type GlobalCaseEntry = CaseEntry &
   Pick<Show, "starts_on" | "ends_on" | "city" | "region" | "venue" | "timezone"> & { show_slug: string; show_name: string };
 
 const EVERY_SHOW = `SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
-              sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, ${CARD_BOOTH} AS booth, sc.at_table AS at_table,
+              sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, ${CARD_BOOTH} AS booth, sc.at_table AS at_table, sc.part AS part, sc.away AS away,
               s.slug AS show_slug, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on,
               s.city AS city, s.region AS region, s.venue AS venue, s.timezone AS timezone
        FROM show_cards sc

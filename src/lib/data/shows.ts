@@ -6,6 +6,7 @@ import { DEFAULT_TIMEZONE, formatDateRange, isValidTimeZone, showPhase, showToda
 import { daysText } from "@/lib/post/words";
 import { showTodaySql, todayIso } from "./util";
 import { notify } from "./notifications";
+import { daysChanged } from "./same-day";
 import { leftOut, showsAhead, titleAsk, titleWords, type ShowWords } from "./old-names";
 import { listedCases, openCases } from "./sheets";
 import { assertActive } from "./standing";
@@ -271,7 +272,7 @@ export function updateShow(userId: number, showId: number, patch: Partial<ShowIn
       `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ?, address = ?, entry = ?, entry_child = ?, help_desk = ?, parking = ? WHERE id = ?`,
     )
     .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, next.timezone, next.table_count, next.address, next.entry, next.entry_child, next.help_desk, next.parking, showId);
-  if (next.starts_on !== show.starts_on || next.ends_on !== show.ends_on) tellNewDates(show, next);
+  if (next.starts_on !== show.starts_on || next.ends_on !== show.ends_on) { tellNewDates(show, next); daysChanged(showId); }
   const now = getShow(showId)!;
   if ((["name", "starts_on", "ends_on", "city", "region"] as const).some((k) => now[k] !== show[k])) tellTwins(now);
   return now;

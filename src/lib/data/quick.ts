@@ -1,6 +1,9 @@
 // "Your table in three minutes": a booth number and ten cards, for somebody behind a table with people waiting. The phone keeps every line
 // it was given and sends it until it is here (src/app/my-shows/[slug]/quick), so everything in this file can happen twice: a line has a key
 // made on the phone, and a key is one card.
+import { sameAnswer } from "@/lib/same-day";
+import { SameDayError, askFirst, saying } from "./same-day";
+import type { SameAnswer, SameAsk } from "@/lib/same-day";
 import { plainText } from "@/lib/plain-text";
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
@@ -128,11 +131,13 @@ export interface QuickLine {
   behind?: boolean;
   /** Tapped below the line: one of the answers to "What kind?". */
   kind?: string;
+  /** The answer to `asks`. */
+  where?: SameAnswer;
 }
 export interface LineRead { name: string; about: string }
 export interface QuickResult {
   /** By key. `error`: this line cannot be a card as it is, and why. Everything else has arrived. */
-  lines: Record<string, { error?: string; /** With an error: there is no card for this line. Without it the card is there as it was. */ out?: true; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead; /** Nothing says what kind of card it is: what it can be, the best guess first. */ kinds?: string[]; /** Taken out: the card, which is in My cards still. */ card?: number }>;
+  lines: Record<string, { error?: string; /** With an error: not put in, because this is asked first (./same-day.ts). */ asks?: SameAsk; /** With an error: there is no card for this line. Without it the card is there as it was. */ out?: true; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead; /** Nothing says what kind of card it is: what it can be, the best guess first. */ kinds?: string[]; /** Taken out: the card, which is in My cards still. */ card?: number }>;
   /** Cards of the case that can be seen. */
   shown: number;
   /** How many of the cards from here MIN_ASKERS people or more looked for at this show today. 0 also for fewer people. */
@@ -155,7 +160,7 @@ function cleanLines(v: unknown): QuickLine[] {
     const l = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, key = flat(l.key, 40);
     // A plain object keeps them.
     if (!/^[a-z0-9-]{4,40}$/.test(key)) continue;
-    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, back: l.back === true, same: l.same === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }), ...(CHOICES.has(flat(l.kind, 20)) && { kind: flat(l.kind, 20) }) });
+    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, back: l.back === true, same: l.same === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }), ...(l.where !== undefined && { where: sameAnswer(l.where) }), ...(CHOICES.has(flat(l.kind, 20)) && { kind: flat(l.kind, 20) }) });
   }
   return [...out.values()];
 }
@@ -274,7 +279,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
           if (card && l.back) {
             if (!db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(reg.id, card.id)) {
               const { location, table } = whereWas(reg.id, card.id);
-              if (!addCardsToCase(userId, showId, [card.id], location, false, table).added) throw new ValidationError("It was sold or lent somewhere else. Look at it in My cards.");
+              if (!saying({ do: "later" }, () => addCardsToCase(userId, showId, [card.id], location, false, table)).added) throw new ValidationError("It was sold or lent somewhere else. Look at it in My cards.");
               made[sort]++;
             }
             if (!l.text) { out.lines[l.key] = { read: readOf(card) }; continue; }
@@ -300,6 +305,8 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
             }
             const [was, as] = (had && Object.entries(kept).find(([, id]) => Math.abs(id) === had.id)) || [];
             if (was && as && listedIn(reg.id, userId).some((c) => c.card_id === had!.id)) throw new ValidationError("This slab is on your list already.");
+            // It lies in another case on the same day: which one is it for?
+            if (had) saying(l.where, () => { askFirst(userId, showId, [had!.id]); addCardsToCase(userId, showId, [had!.id], sort === "bought" && l.behind ? "behind_case" : "on_floor"); });
             // Taken out, and typed again: one line for one card.
             if (was) kept[was] = 0;
             const id = had?.id ?? createCard(userId, f).id;
@@ -315,7 +322,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
         out.lines[l.key] = {};
       } catch (e) {
         if (!(e instanceof ValidationError || e instanceof NotAllowedError)) throw e;
-        out.lines[l.key] = { error: e.message, ...(!kept[l.key] && { out: true }) };
+        out.lines[l.key] = { error: e.message, ...(e instanceof SameDayError && { asks: e.ask }), ...(!kept[l.key] && { out: true }) };
       }
     }
     // All at once: the want lists of the show are read for every call.

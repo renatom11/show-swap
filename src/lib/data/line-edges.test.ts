@@ -90,7 +90,7 @@ describe("the table", () => {
     takeNumber(casey.id, vault.at);
     deleteAccount(vault.user.id, "password12");
     const [alert] = listNotifications(casey.id).filter((x) => x.kind === "line");
-    expect(alert).toMatchObject({ href: `/shows/${show.slug}`, text: "Vault (booth A3) is not at this show any more, so the numbers there have ended." });
+    expect(alert).toMatchObject({ href: `/shows/${show.slug}`, text: "Somebody who left (booth A3) is not at this show any more, so the numbers there have ended." });
     expect(getDb().prepare("SELECT COUNT(*) AS n FROM line_places WHERE state IN ('waiting','called')").get()).toEqual({ n: 0 });
   });
   it("is left alone by midnight: a new day begins with number one, also without door times", () => {

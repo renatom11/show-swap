@@ -10,6 +10,10 @@ export interface CardHolds {
   heldFor: string;
   /** Open requests for the same single-copy card in the vendor's other shows. Selling or trading it declines them. */
   elsewhere: number;
+  /** Single copy: who has it on hold at which other show. That is a promise, so it is said by name. */
+  there?: { name: string; show: string }[];
+  /** On hold here only because of that (src/lib/data/same-day.ts). */
+  away?: boolean;
   /** Who has it on hold. "Sold" does not say that they are the one who took it, so it is asked. */
   holders?: { id: number; name: string; /** More than one is kept for them. */ n?: number }[];
   /** Several copies: how many there are. */
@@ -32,6 +36,7 @@ function total(holds: readonly CardHolds[]): CardHolds {
     confirmed,
     pending: holds.reduce((n, h) => n + h.pending, 0),
     elsewhere: holds.reduce((n, h) => n + h.elsewhere, 0),
+    there: holds.flatMap((h) => h.there ?? []),
     heldFor: confirmed === 1 ? (holds.find((h) => h.confirmed)?.heldFor ?? "") : "",
   };
 }
@@ -64,7 +69,9 @@ export function holdEffect(holds: readonly CardHolds[], change: ShowCardStatus |
   } else if (change === "available") {
     if (t.confirmed) parts.push(`${holdsPhrase(t)} will be released (${t.confirmed === 1 ? "they see" : "those buyers see"} it as declined)`);
   }
-  return parts.length ? `${parts.join(" and ")}.` : "";
+  // Whoever was promised it comes before what is only a number.
+  const [p, ...more] = change === "sold" || change === "traded" ? t.there ?? [] : [], said = p ? `You are holding ${more.length ? `${more.length + 1} of these for people at your other shows` : `${holds.length === 1 ? "it" : "one of them"} for ${p.name} at ${p.show}`}.` : "";
+  return [said, parts.length ? `${parts.join(" and ")}.` : ""].filter(Boolean).join(" ");
 }
 
 /** What else a sale does, once somebody has said who took it: `others` are those who only asked. */
@@ -77,7 +84,7 @@ export function holdLabels(h: CardHolds): { held: string; waiting: string } {
   const aside = h.copies ? h.aside ?? 0 : 0, n = h.copies ? keptFor(h) : h.confirmed, all = n + aside, one = h.heldFor && h.confirmed === 1 ? ` for ${h.heldFor}` : "";
   const several = !all ? "" : `${all >= h.copies! ? "All" : all} on hold${one && (aside ? `, ${n > 1 ? n : "one"}${one}` : one)}`;
   return {
-    held: h.copies ? several : h.confirmed ? (one ? `Held${one}` : count(h.confirmed, "hold")) : "",
+    held: h.away && h.there?.length ? `Held for ${h.there[0].name} at ${h.there[0].show}` : h.copies ? several : h.confirmed ? (one ? `Held${one}` : count(h.confirmed, "hold")) : "",
     waiting: h.pending ? `${count(h.pending, "request")} waiting` : "",
   };
 }

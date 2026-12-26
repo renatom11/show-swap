@@ -118,11 +118,13 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "show_looks", column: "back", ddl: "ALTER TABLE show_looks ADD COLUMN back INTEGER NOT NULL DEFAULT 0" },
   { table: "show_looks", column: "gone", ddl: "ALTER TABLE show_looks ADD COLUMN gone TEXT NOT NULL DEFAULT ''" },
   { table: "wants", column: "game", ddl: "ALTER TABLE wants ADD COLUMN game TEXT NOT NULL DEFAULT ''" },
+  { table: "show_cards", column: "part", ddl: "ALTER TABLE show_cards ADD COLUMN part INTEGER NOT NULL DEFAULT 0" },
+  { table: "show_cards", column: "away", ddl: "ALTER TABLE show_cards ADD COLUMN away INTEGER NOT NULL DEFAULT 0" },
   { table: "line_places", column: "unheard", ddl: "ALTER TABLE line_places ADD COLUMN unheard INTEGER NOT NULL DEFAULT 0" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */
-export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS line_places_unheard ON line_places(day) WHERE unheard = 1; CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top); CREATE INDEX IF NOT EXISTS organizer_notes_all ON organizer_notes(until) WHERE until <> ''";
+export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS show_cards_away ON show_cards(card_id) WHERE away = 1; CREATE INDEX IF NOT EXISTS line_places_unheard ON line_places(day) WHERE unheard = 1; CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top); CREATE INDEX IF NOT EXISTS organizer_notes_all ON organizer_notes(until) WHERE until <> ''";
 
 function migrate(db: Db): void {
   for (const m of MIGRATIONS) {

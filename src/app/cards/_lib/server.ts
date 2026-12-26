@@ -1,6 +1,6 @@
 // Server-only helpers for the vendor pages' actions (src/app/cards and src/app/my-shows). Imports the data layer: never import from a client component.
 import { plainText } from "@/lib/plain-text";
-import { AuthError, BoothTakenError, ClosedHereError, NameTakenError, NotAllowedError, NotFoundError, OtherTableError, ValidationError } from "@/lib/data";
+import { AuthError, BoothTakenError, ClosedHereError, NameTakenError, NotAllowedError, NotFoundError, OtherTableError, SameDayError, ValidationError } from "@/lib/data";
 import type { ActionResult, FormState } from "./options";
 
 export type { ActionResult } from "./options";
@@ -8,11 +8,14 @@ export type { ActionResult } from "./options";
 /** Turns a thrown data-layer error into a message. Anything unexpected is logged and hidden. */
 export function failure(e: unknown): ActionResult {
   if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError || e instanceof AuthError) {
-    return { ok: false, message: e.message };
+    return { ok: false, message: e.message, ...(e instanceof SameDayError && { same: e.ask }) };
   }
   console.error(e);
   return { ok: false, message: "Something went wrong on our side. Try again." };
 }
+
+/** For a form that puts cards into a case: the error, or the question that comes before it (src/lib/data/same-day.ts). */
+export const refused = (e: unknown): FormState => { const { message, same } = failure(e); return { error: message, ...(same && { same }) }; };
 
 /** Refused for a number or a name at a show: who can help is its organizer, unless that is them. */
 export const canHelp = (e: unknown, show: { id: number; organizer_id: number } | null, userId: number | undefined): number | undefined =>

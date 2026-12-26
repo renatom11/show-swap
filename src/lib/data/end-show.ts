@@ -1,6 +1,7 @@
 // The organizer takes a show back. Nobody else has a table there: it can be deleted, for good. Others have: it can only be called off. Then its
 // pages say so, it is not among the shows to go to any more, and nobody new can join or ask for a hold. Tables, cards, holds, messages and notes
 // stay as they are, and one tap puts it back on.
+import { daysChanged } from "./same-day";
 import { getDb } from "@/lib/db";
 import { formatDateRange, showPhase, type Clock } from "@/lib/format";
 import type { Show } from "@/lib/types";
@@ -75,6 +76,7 @@ export function callOffShow(userId: number, showId: number, at: Clock = new Date
     if (showPhase(show, at) === "past") throw new ValidationError("This show is over");
     const now = at instanceof Date ? at.toISOString() : new Date(at).toISOString();
     getDb().prepare("UPDATE shows SET called_off = ?, back_on = '' WHERE id = ?").run(now, show.id);
+    daysChanged(show.id);
     for (const t of ids("SELECT id FROM show_vendors WHERE show_id = ?", show.id)) leavingLine(t, "off");
     tell(show, `off:${now}`, `${show.name} (${when(show)}) is called off. The organizer said so on ShowSwap.`, "Your cards, holds and messages are still there.", "Holds you have there are still open: write to the vendor if you want to see the card somewhere else.");
   });
@@ -87,6 +89,7 @@ export function putShowOn(userId: number, showId: number, at: Clock = new Date()
     if (!show.called_off) return;
     if (showPhase(show, at) === "past") throw new ValidationError("This show is over");
     getDb().prepare("UPDATE shows SET called_off = '', back_on = ? WHERE id = ?").run(nowIso(), show.id);
+    daysChanged(show.id);
     tell(show, `on:${show.called_off}`, `${show.name} (${when(show)}) takes place after all. The organizer put it back on.`, "Your table is as you left it.", "Everything there is as it was.");
   });
 }

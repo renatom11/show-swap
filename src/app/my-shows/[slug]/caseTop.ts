@@ -9,7 +9,7 @@ import { plural } from "@/components/format";
 import { senderTag } from "@/components/sender";
 import type { Way } from "@/components/WayList";
 import {
-  cameToAdd, asidesIn, type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unansweredAtTable, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
+  undecided, cameToAdd, asidesIn, type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unansweredAtTable, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
 import { PICTURES } from "./CasePictures";
@@ -17,6 +17,7 @@ import { FEW_OUT } from "./scan/out";
 import { clockAt } from "@/lib/clock";
 import { spanText } from "@/lib/hours";
 import { saysWords } from "@/lib/dig/boxes";
+import { undecidedSays } from "@/lib/same-day";
 import { ASKS } from "@/lib/helping/words";
 import { LOST, hallHelp } from "@/app/shows/[slug]/help/words";
 import { wasDue } from "@/lib/aside-words";
@@ -115,6 +116,8 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   // Saved for this show, and whoever was called away then thinks that visitors find them.
   const typed = phase === "past" || reg.removed_at ? 0 : waitingCards(reg, userId).length;
   if (typed) now.push({ key: "typed", puts: show.id, href: `${base}/add`, text: `${plural(typed, "card")} you typed ${typed === 1 ? "is" : "are"} not in your case yet` });
+  // Nobody is asked twice: they said "Decide later".
+  if (phase !== "past" && !reg.removed_at) for (const u of undecided(userId, show.id)) now.push({ key: `both-${u.show_id}`, href: `${base}/both`, text: `${undecidedSays(u.cards.length, u)} Decide` });
   if (opts.noTable && phase !== "past") now.push({ key: "tables", href: `${base}/tables`, text: `${plural(opts.noTable, "card")} ${opts.noTable === 1 ? "has" : "have"} no table yet. Say which one` });
   if (said.length) now.push({ key: "lent-back", count: said.length, href: lent, text: said.length === 1 ? `${said[0].owner} says that ${said[0].title} is back with them. Is it?` : "Cards that went back, as their owners say. Did they?" });
   else if (wanted.length) now.push({ key: "lent-asked", count: wanted.length, href: lent, text: wanted.length === 1 ? `${wanted[0].owner} would like ${wanted[0].title} back` : "People would like their cards back" });

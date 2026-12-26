@@ -1,5 +1,7 @@
 "use server";
 
+import { saying } from "@/lib/data";
+import { sameAnswer } from "@/lib/same-day";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -114,7 +116,7 @@ export async function bulkAddToList(cardIds: number[], list: { id?: number; newN
   return { ok: true, message };
 }
 
-export async function bulkAddToShow(cardIds: number[], showId: number, location: string): Promise<ActionResult> {
+export async function bulkAddToShow(cardIds: number[], showId: number, location: string, /** To the question that came first. */ same?: unknown): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let message: string;
@@ -125,11 +127,12 @@ export async function bulkAddToShow(cardIds: number[], showId: number, location:
     if (!ids.length) throw new ValidationError("Select some cards first");
     if (!id || !where) throw new ValidationError("Pick a show and where the cards will be");
     const show = getShow(id);
-    const r = addUnlessMissing(user.id, id, ids, where);
+    const r = saying(sameAnswer(same), () => addUnlessMissing(user.id, id, ids, where));
     refreshPricesLater(ids);
     message = `Added ${plural(r.added, "card")} to your case${show ? ` for ${show.name}` : ""}`;
     if (r.alreadyInCase) message += `. ${plural(r.alreadyInCase, "card")} already in it.`;
     if (r.skippedSold) message += `${message.endsWith(".") ? "" : "."} ${plural(r.skippedSold, "card")} left out: sold, traded or with somebody else.`;
+    if (r.stay) message += `${message.endsWith(".") ? "" : "."} ${plural(r.stay, "card")} ${r.stay === 1 ? "stays" : "stay"} at your other show.`;
     if (r.tickOff) message += `${message.endsWith(".") ? "" : "."} ${TICK_OFF}`;
     if (r.notices.length) message += `. ${plural(r.notices.length, "slab")} left out: there is a notice about ${r.notices.length === 1 ? "it. Open the card" : "them. Open each card"} to read it.`;
   } catch (e) {

@@ -8,6 +8,9 @@ export interface HoldTarget {
   quantity: number;
   /** Put aside by hand. */
   held?: number;
+  /** Not 0: this case has some of several copies, and the rest is elsewhere. */
+  part?: number;
+  away?: number;
 }
 
 /**
@@ -31,11 +34,13 @@ export function holdsFor(userId: number, entries: readonly HoldTarget[]): Map<nu
         } else {
           h.pending++;
         }
-      } else if (r.card_id === e.card_id && e.quantity <= 1) {
-        h.elsewhere++;
+      } else if (r.card_id === e.card_id && e.quantity <= 1 && !e.part) {
+        if (r.status === "confirmed") (h.there ??= []).push({ name: r.requester_name, show: r.show_name });
+        else h.elsewhere++;
       }
     }
-    if (h.confirmed || h.pending || h.elsewhere || h.aside) out.set(e.show_card_id, h);
+    if (e.away && h.there) h.away = true;
+    if (h.confirmed || h.pending || h.elsewhere || h.there || h.aside) out.set(e.show_card_id, h);
   }
   return out;
 }
@@ -46,7 +51,7 @@ export function holdsForIds(userId: number, showCardIds: readonly number[]): Car
   const targets: HoldTarget[] = [];
   for (const id of showCardIds) {
     const e = getCaseEntry(id);
-    if (e) targets.push({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity, held: asideOf(e.show_card_id) });
+    if (e) targets.push({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity, held: asideOf(e.show_card_id), part: e.part, away: e.away });
   }
   return [...holdsFor(userId, targets).values()];
 }

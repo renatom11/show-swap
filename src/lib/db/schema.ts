@@ -298,6 +298,8 @@ CREATE TABLE IF NOT EXISTS show_cards (
   gone_at        TEXT NOT NULL DEFAULT '',   -- when it was marked sold or traded in this case. '' = it is there, it was marked in another case, or before this was written down
   gone_by        INTEGER REFERENCES users(id) ON DELETE SET NULL, -- the helper who marked it. NULL = the vendor
   gone_with      INTEGER NOT NULL DEFAULT 0, -- several copies in one sale: the entry that stands for all of them (src/lib/data/playset.ts). 0 = it went alone, or it is that entry
+  part           INTEGER NOT NULL DEFAULT 0, -- several copies: how many of them are in this case, the rest being at another show that day (src/lib/data/same-day.ts). 0 = all. Of one that went: 1 = it was one of so many
+  away           INTEGER NOT NULL DEFAULT 0, -- 1 = 'reserved' because the last free copy is held at another show that day. Goes with that hold
   UNIQUE (show_vendor_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);

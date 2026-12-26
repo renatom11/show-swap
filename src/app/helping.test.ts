@@ -58,6 +58,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
   "app/my-shows/[slug]/post/actions.ts": "postLinkAction",
   "app/my-shows/[slug]/quick/actions.ts": "startAction",
   "app/my-shows/[slug]/sport/actions.ts": "saySportsAction",
+  "app/my-shows/[slug]/both/actions.ts": "decideAction",
   "app/my-shows/[slug]/quick/cards/route.ts": "POST",
   "app/my-shows/[slug]/guess/actions.ts": "coverAction uncoverAction",
   "app/my-shows/[slug]/organizer-actions.ts": "organizerAction nameAction newNameAction",

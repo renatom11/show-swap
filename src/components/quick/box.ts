@@ -89,7 +89,7 @@ export class Box {
     return key;
   };
   change = (key: string, patch: Partial<QuickLine> & Pick<KeptLine, "who" | "kinds">): void => {
-    this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...(patch.text !== undefined && { who: undefined, kinds: undefined, kind: undefined }), ...patch, error: undefined } : l)) });
+    this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...(patch.text !== undefined && { who: undefined, kinds: undefined, kind: undefined, where: undefined }), ...patch, error: undefined, asks: undefined } : l)) });
     // Somebody may be on their way for it.
     this.soon(isBought({ key }) || patch.gone ? BOUGHT_MS : SETTLE_MS);
   };
@@ -114,7 +114,7 @@ export class Box {
     try {
       const res = await fetch(`/my-shows/${this.slug}/quick/cards`, {
         method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true,
-        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, sent, grader, grade, condition, cert, gone, back, of, behind, kind }) => back && isSent({ key, text, sent, grader, grade, condition, cert, kind }) ? { key, text: "", back } : ({ key, text, back, ...(textOf(sent) === text && { same: true }), grader, grade, condition, cert, gone, of, behind, ...(kind !== kindOf(sent) && { kind }) })) }),
+        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, sent, grader, grade, condition, cert, gone, back, of, behind, kind, where }) => back && isSent({ key, text, sent, grader, grade, condition, cert, kind }) ? { key, text: "", back } : ({ key, text, back, ...(textOf(sent) === text && { same: true }), grader, grade, condition, cert, gone, of, behind, ...(where && { where }), ...(kind !== kindOf(sent) && { kind }) })) }),
       });
       const ours = await ourAnswer<typeof told>(res, "lines");
       if (ours) { status = res.status; told = ours; }
@@ -133,7 +133,7 @@ export class Box {
           // Back in the case: from here on a line like any other.
           if (l.back && sent === sign(l)) { const { back: _, ...line } = l; void _; return [{ ...line, sent: sign(line), error: r.error, out: r.out, ...(r.read && { read: r.read }) }]; }
           const { who, kinds, ...line } = l, now = who?.length === 0 ? who : sent === sign(l) ? r.who : undefined, kind = kinds?.length === 0 ? kinds : sent === sign(l) ? r.kinds ?? (textOf(l.sent) === l.text && !l.kind ? kinds : undefined) : undefined;
-          return [{ ...line, ...(r.read && textOf(sent) === l.text && { read: r.read }), sent, error: sent === sign(l) ? r.error : undefined, out: sent === sign(l) ? r.out : undefined, ...(now && { who: now }), ...(kind && { kinds: kind }) }];
+          return [{ ...line, ...(r.read && textOf(sent) === l.text && { read: r.read }), sent, error: sent === sign(l) ? r.error : undefined, out: sent === sign(l) ? r.out : undefined, asks: sent === sign(l) ? r.asks : undefined, ...(now && { who: now }), ...(kind && { kinds: kind }) }];
         }),
       });
       // Typed while that was on its way.

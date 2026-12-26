@@ -1,3 +1,4 @@
+import { saying } from "./same-day";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Card, Show, User } from "@/lib/types";
@@ -141,7 +142,7 @@ describe("the code", () => {
   it("covers a card listed at two shows once", () => {
     const next = live("Next");
     registerForShow(vendor.id, next.id);
-    const sc2 = put(vendor, next, card);
+    const sc2 = saying({ do: "later" }, () => put(vendor, next, card));
     setStatus(vendor.id, sc, "sold");
     const [a, b] = [code(sc), code(sc2)];
     expect(takeByCode(buyer.id, a, NOW)).toMatchObject({ ok: true });

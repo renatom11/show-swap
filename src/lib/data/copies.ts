@@ -19,8 +19,9 @@ import { linksBack, nextEntry, wasIn } from "./case-out";
 import { HANDED, MARKED_GONE, WENT, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
 import { tellHold } from "./hold-news";
 import { backOnWant } from "./hold-want";
+import { partOf, shownOf } from "./part";
 import { anyRinger, ringHold } from "./ring";
-import { indexCard, nowIso } from "./util";
+import { closeOpenReservations, indexCard, nowIso } from "./util";
 
 /** What the last hold on a copy that is not there any more becomes. */
 type Ended = "completed" | "declined";
@@ -81,19 +82,27 @@ export function takeCopy(cardId: number): number {
  * copy is held, it is one of those too, before somebody who asked loses theirs. Returns the entry of the copy that went. Run it inside a transaction.
  */
 export function sellCopy(entryId: number, card: { id: number; quantity: number }, status: "sold" | "traded", { hold, ended, aside, at }: { hold?: number; ended: Ended; aside?: boolean; at: string }): number {
-  const db = getDb(), now = nowIso(), held = heldOf(entryId);
+  const db = getDb(), now = nowIso(), held = heldOf(entryId), part = partOf(entryId);
   if (aside && !held.aside) throw new ValidationError("No copy is put aside any more. Look at the card again");
-  const wasAside = held.aside > 0 && !hold && (aside || held.aside + held.asked >= card.quantity);
+  const wasAside = held.aside > 0 && !hold && (aside || held.aside + held.asked >= shownOf(card.quantity, part));
   const copy = takeCopy(card.id);
+  // The last one that is here, and the rest is at another show (./same-day.ts): the line itself is the copy that went, with everybody who asked for it.
+  if (part === 1) {
+    db.prepare("UPDATE show_cards SET card_id = ?, status = ?, held = ?, away = 0, gone_at = ?, updated_at = ? WHERE id = ?").run(copy, status, Number(wasAside), at, now, entryId);
+    closeOpenReservations([entryId], { exceptReservationId: hold, confirmedTo: ended, gone: status });
+    for (const t of WITH_CARD) if (hold && (t === "trade_cards" || t === "loop_legs")) db.prepare(`UPDATE ${t} SET card_id = ? WHERE reservation_id = ?`).run(copy, hold);
+    holdsFor(card.id, card.quantity, card.quantity - 1, ended, status);
+    return entryId;
+  }
   const gone = Number(db.prepare(
-    `INSERT INTO show_cards (id, show_vendor_id, card_id, location, status, updated_at, added_at, moved_at, at_table, held, gone_at) SELECT ?, show_vendor_id, ?, location, ?, ?, added_at, moved_at, at_table, ?, ? FROM show_cards WHERE id = ?`,
+    `INSERT INTO show_cards (id, show_vendor_id, card_id, location, status, updated_at, added_at, moved_at, at_table, held, gone_at, part) SELECT ?, show_vendor_id, ?, location, ?, ?, added_at, moved_at, at_table, ?, ?, MIN(part, 1) FROM show_cards WHERE id = ?`,
   ).run(nextEntry(), copy, status, now, Number(wasAside), at, entryId).lastInsertRowid);
   if (hold) {
     db.prepare("UPDATE reservations SET show_card_id = ? WHERE id = ?").run(gone, hold);
     for (const t of ["trade_cards", "loop_legs"]) db.prepare(`UPDATE ${t} SET show_card_id = ?, card_id = ? WHERE reservation_id = ?`).run(gone, copy, hold);
   }
   // Whoever has the case open on another phone sees that something happened to the line.
-  db.prepare("UPDATE show_cards SET updated_at = ?, held = held - ? WHERE id = ?").run(now, Number(wasAside), entryId);
+  db.prepare("UPDATE show_cards SET updated_at = ?, held = held - ?, part = MAX(0, part - 1) WHERE id = ?").run(now, Number(wasAside), entryId);
   holdsFor(card.id, card.quantity, card.quantity - 1, ended, status);
   return gone;
 }
@@ -138,12 +147,12 @@ export function copyBack(entryId: number | null, copyId: number, from: number): 
     aside = heldOf(entryId).aside;
     // Somebody took the line out of the case meanwhile: it is on show again.
     const { reg } = db.prepare("SELECT show_vendor_id AS reg FROM show_cards WHERE id = ?").get(entryId) as { reg: number }, was = wasIn(reg, [from]).get(from)?.entry;
-    db.prepare(
-      `INSERT OR IGNORE INTO show_cards (id, show_vendor_id, card_id, location, updated_at, added_at, moved_at, at_table) SELECT ?, show_vendor_id, ?, location, ?, added_at, moved_at, at_table FROM show_cards WHERE id = ?`,
+    const put = db.prepare(
+      `INSERT OR IGNORE INTO show_cards (id, show_vendor_id, card_id, location, updated_at, added_at, moved_at, at_table, part) SELECT ?, show_vendor_id, ?, location, ?, added_at, moved_at, at_table, part FROM show_cards WHERE id = ?`,
     ).run(was ?? nextEntry(), from, now, entryId);
     if (was) linksBack([was]);
     to = (db.prepare("SELECT o.id AS id FROM show_cards o JOIN show_cards e ON e.show_vendor_id = o.show_vendor_id WHERE e.id = ? AND o.card_id = ?").get(entryId, from) as { id: number }).id;
-    db.prepare("UPDATE show_cards SET updated_at = ? WHERE id = ?").run(now, to);
+    db.prepare("UPDATE show_cards SET updated_at = ?, part = part + ? WHERE id = ?").run(now, Number(!put.changes && partOf(to) > 0), to);
     for (const r of db.prepare("SELECT id FROM reservations WHERE show_card_id = ? AND (want_took > 0 OR want_also <> '')").all(entryId) as { id: number }[]) backOnWant(r.id);
     db.prepare("UPDATE reservations SET show_card_id = ?, outcome = CASE WHEN outcome IN ('sold','traded') THEN 'available' ELSE outcome END WHERE show_card_id = ?").run(to, entryId);
     for (const t of ABOUT) db.prepare(`UPDATE OR IGNORE ${t} SET show_card_id = ? WHERE show_card_id = ?`).run(to, entryId);
@@ -164,9 +173,10 @@ export function holdsFor(cardId: number, before: number, after: number, ended?: 
   if (after < 1) return;
   const db = getDb(), now = nowIso();
   const lines = db.prepare(
-    `SELECT sc.id AS id, sc.status AS status, sc.held AS aside, (SELECT COALESCE(SUM(r.copies), 0) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS asked
-     FROM show_cards sc WHERE sc.card_id = ? AND sc.lent = 0 AND sc.status IN ('available','reserved')`).all(cardId) as { id: number; status: ShowCardStatus; aside: number; asked: number }[];
+    `SELECT sc.id AS id, sc.status AS status, sc.held AS aside, sc.part AS part, sc.away AS away, (SELECT COALESCE(SUM(r.copies), 0) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS asked
+     FROM show_cards sc WHERE sc.card_id = ? AND sc.lent = 0 AND sc.status IN ('available','reserved')`).all(cardId) as { id: number; status: ShowCardStatus; aside: number; asked: number; part: number; away: number }[], all = after;
   for (const l of lines) {
+    const after = shownOf(all, l.part);
     if (ended && l.asked > after) {
       const newest = db.prepare("SELECT id, requester_id, copies FROM reservations WHERE show_card_id = ? AND status = 'confirmed' ORDER BY updated_at DESC, id DESC").all(l.id) as { id: number; requester_id: number; copies: number }[];
       let over = l.asked - after;
@@ -188,7 +198,7 @@ export function holdsFor(cardId: number, before: number, after: number, ended?: 
       l.asked = after;
     }
     // A single card that is on hold, and nobody asked: that was by hand.
-    const had = before > 1 ? l.aside : Number(l.status === "reserved" && !l.asked), aside = Math.min(had, Math.max(0, after - l.asked));
+    const had = shownOf(before, l.part) > 1 ? l.aside : Math.max(l.aside, Number(l.status === "reserved" && !l.asked && !l.away)), aside = Math.min(had, Math.max(0, after - l.asked));
     const as = l.asked + aside >= after ? "reserved" : "available";
     if (as !== l.status || aside !== l.aside) db.prepare("UPDATE show_cards SET status = ?, held = ?, updated_at = ? WHERE id = ?").run(as, aside, now, l.id);
   }
@@ -221,8 +231,9 @@ export const lastCopy = (showVendorId: number, cardId: number): number | undefin
   (getDb().prepare("SELECT sc.id AS id FROM cards c JOIN show_cards sc ON sc.card_id = c.id WHERE c.copy_of = ? AND c.quantity < 1 AND sc.show_vendor_id = ? AND sc.status IN ('sold','traded') ORDER BY sc.id DESC LIMIT 1").get(cardId, showVendorId) as { id: number } | undefined)?.id;
 
 /** The tap was made on a phone that still showed another number of copies, so it may be about a copy that is marked already. */
-export function assertStill(cardId: number, saw: number): void {
+export function assertStill(cardId: number, saw: number, entryId = 0): void {
   const c = getDb().prepare("SELECT name, quantity FROM cards WHERE id = ?").get(cardId) as { name: string; quantity: number };
+  c.quantity = shownOf(c.quantity, partOf(entryId));
   if (c.quantity !== saw) throw new ValidationError(`The copies of ${c.name} were changed on another phone just now: there ${c.quantity === 1 ? "is 1" : `are ${c.quantity}`} left. If this is one more, tap again`);
 }
 

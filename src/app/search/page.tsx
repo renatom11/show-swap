@@ -1,3 +1,4 @@
+import { alsoSays } from "@/lib/same-day";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { SayAloud } from "@/components/aloud";
@@ -18,7 +19,7 @@ import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
-import { copiesSay, copiesShown, askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, marketValues, myHolds, sightingsOf, watchedAsk } from "@/lib/data";
+import { copiesSay, copiesShown, askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, alsoListed, marketValues, myHolds, sightingsOf, watchedAsk } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
@@ -82,7 +83,7 @@ async function SearchPage({ searchParams }: Props) {
   const values = marketValues(results.map((r) => r.id));
   const lots = lotTags(results.map((r) => r.show_card_id)), several = copiesShown(results);
 
-  const away = breaksFor(results);
+  const away = breaksFor(results), also = alsoListed(results);
   const user = q && (results.length || !noCard) ? await getCurrentUser() : null, holds = myHolds(user?.id ?? null);
   const want = q && !results.length && !noCard ? { user_id: user?.id ?? 0, query: q, form: "any" as const, min_grade: null, id: user ? watchedAsk(user.id, q, null)?.id : undefined } : null;
   const seen = want && sightingsOf(user?.id ?? null, [want], today).get(want);
@@ -167,6 +168,7 @@ async function SearchPage({ searchParams }: Props) {
                           lot={lots.get(e.show_card_id)}
                           copies={copiesSay(several.get(e.show_card_id))}
                           away={away.get(e.show_vendor_id)}
+                          also={also.has(e.show_card_id) ? alsoSays(also.get(e.show_card_id)!) : undefined}
                           className="flex-1"
                         />
                       </li>

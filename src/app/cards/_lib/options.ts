@@ -1,8 +1,11 @@
 // Labels and small pure helpers for the vendor pages. Safe to import from client components.
+import type { SameAsk } from "@/lib/same-day";
 import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
 
 /** What a client-called server action returns. `message` is safe to show. */
 export interface ActionResult {
+  /** Not done: some of the cards are in another case on the same day, and this is asked first (src/components/SameDay.tsx). */
+  same?: SameAsk;
   ok: boolean;
   message: string;
   /** "Sold it" in My cards: what Undo takes back. */
@@ -83,6 +86,8 @@ export interface FormState {
   organizer?: number;
   /** With an error: what was typed, so the form can put it back. */
   values?: Record<string, string>;
+  /** With an error: nothing was put in, because this is asked first. The form is sent again with the answer (sameOf). */
+  same?: SameAsk;
   /** With an error: one tap that sends the form again with op=`op`, and what it does then. `or`: a second one. */
   way?: Way & { or?: Way };
 }

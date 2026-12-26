@@ -1,6 +1,8 @@
 // The packing list: what goes in the car for one show, and afterwards what goes back home.
 // Ranked by what people are waiting for, not by name or value. show_cards.location stays the one truth about where a card
 // is, so a tick here goes through setLocation / setStatus / addCardsToCase and the public case follows.
+import { SameDayError, saying } from "./same-day";
+import type { SameAnswer, SameAsk } from "@/lib/same-day";
 import { copiesGone, lastCopy } from "./copies";
 import { getDb } from "@/lib/db";
 import { nowIso, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
@@ -151,7 +153,7 @@ function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly Brin
     kept += h.copies;
     reasons.push(h.loop ? `Three-way trade: it goes to ${h.name}` : h.trade ? `Agreed trade with ${h.name}` : `${h.copies > 1 ? `${h.copies} held` : "Held"} for ${h.name}${said(h.eta)}`);
   }
-  const aside = e.quantity > 1 ? e.held ?? 0 : 0, reservedByHand = aside > 0 || (e.status === "reserved" && !promised.length);
+  const aside = e.quantity > 1 ? e.held ?? 0 : 0, reservedByHand = aside > 0 || (e.status === "reserved" && !promised.length && !e.away);
   const rest = reservedByHand ? Math.max(0, (aside || 1) - notes.length) : 0;
   const put = reservedByHand ? [...notes.map(asideLine), ...(rest ? [aside ? `You put ${rest === 1 ? "one" : rest}${notes.length ? " more" : ""} aside` : "You marked it on hold"] : [])] : [];
   reasons.push(...put);
@@ -302,9 +304,11 @@ export interface PackTick {
   held?: boolean | "aside" | "other";
   /** With `held`: how many they took. */
   took?: number;
+  /** The answer to `asks` of the first try. */
+  where?: SameAnswer;
 }
 /** stale: somebody ticked it later on another device, and that stands. */
-export interface PackResult { cardId: number; outcome: "saved" | "stale" | "failed"; message: string }
+export interface PackResult { cardId: number; outcome: "saved" | "stale" | "failed"; message: string; /** Not put in: this is asked first (./same-day.ts). */ asks?: SameAsk }
 
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -326,7 +330,8 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
     // The tap being undone may never have arrived.
     if (tick.do === "undo") return done("saved");
     if (tick.do !== "floor" && tick.do !== "behind") throw new NotFoundError("That card is not in your case any more");
-    const r = addCardsToCase(userId, show.id, [tick.cardId], to);
+    const r = saying(tick.where, () => addCardsToCase(userId, show.id, [tick.cardId], to));
+    if (r.stay) return done("stale", "It stays at your other show.");
     if (r.skippedSold) throw new ValidationError("You already sold or traded that card at another show");
     sc = find()!;
   }
@@ -431,7 +436,7 @@ export function applyPackTicks(userId: number, showId: number, ticks: readonly P
       return tx(() => applyTick(userId, show, reg.id, tick, at));
     } catch (err) {
       if (err instanceof ValidationError || err instanceof NotAllowedError || err instanceof NotFoundError) {
-        return { cardId: tick.cardId, outcome: "failed", message: err.message };
+        return { cardId: tick.cardId, outcome: "failed", message: err.message, ...(err instanceof SameDayError && { asks: err.ask }) };
       }
       throw err;
     }

@@ -1,5 +1,7 @@
 "use client";
 
+import { SameDay } from "@/components/SameDay";
+import { together } from "@/lib/same-day";
 import { SoldList, SoldToday } from "../../_components/SoldList";
 import Link from "@/components/Link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -95,7 +97,7 @@ export interface PackListProps {
 }
 
 export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, desk, phase, sold, offline, last, notices, boxes }: PackListProps) {
-  const { state: box, tick, clearError, retry } = useOutbox(showVendorId, slug);
+  const { state: box, tick, clearError, answer, retry } = useOutbox(showVendorId, slug);
   const rows = useMemo(() => unpackRows(packed), [packed]);
   // Rows keep the place they had when the page opened. If a ticked row jumped away, the second half of a double tap would
   // land on the next card.
@@ -237,6 +239,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
       )}
 
       <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-8 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
+        {box.asks.length > 0 && <SameDay ask={together(box.asks.map((a) => a.ask))!} onAnswer={answer} className="mb-2 max-h-[60dvh] overflow-y-auto" />}
         {box.error && (
           <p role="alert" className="mb-2 flex items-center justify-between gap-3 rounded-lg bg-sold-bg px-3 py-1 text-sm font-semibold text-sold-fg">
             <span>{box.error}</span>

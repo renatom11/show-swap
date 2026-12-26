@@ -1,5 +1,6 @@
 "use client";
 
+import { SameDay } from "@/components/SameDay";
 import { useActionState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { CardRow, type CardTileData } from "@/components/CardTile";
 import type { MarketValueData } from "@/components/MarketValue";
@@ -22,6 +23,8 @@ export interface AddPickerProps {
   /** The search, sent along so "all of them" means the same to the server. */
   q: string;
   listId?: number;
+  /** Only from their case at this show. */
+  from?: number;
   /** Which cards, and in which order: for "all of them", and for the page after adding. */
   graded: boolean;
   byValue: boolean;
@@ -32,11 +35,11 @@ export interface AddPickerProps {
 
 /** For "Which table?". */
 export const tableOptions = (tables: readonly string[]) => [{ value: "", label: "Which table? Not said" }, ...tables.map((t) => ({ value: t, label: `Table ${t}` }))];
-export function AddPicker({ showId, who, cards, total, q, listId, graded, byValue, locations, tables }: AddPickerProps) {
+export function AddPicker({ showId, who, cards, total, q, listId, from, graded, byValue, locations, tables }: AddPickerProps) {
   const [state, action] = useActionState<FormState, FormData>(addCardsAction.bind(null, showId), {});
   // With `all` on, every matching card goes in except the ones in `picked`: a big collection does not fit on one page.
   // The ticks stay on this phone until they are saved: somebody was called away, or the phone locked.
-  const view = `${q}|${listId ?? ""}|${graded}`, [text, setText] = useTyped(`${who}:${showId}:picked`);
+  const view = `${q}|${listId ?? ""}|${graded}${from ? `|${from}` : ""}`, [text, setText] = useTyped(`${who}:${showId}:picked`);
   const { all, picked, others } = useMemo(() => picksIn(readPicks(text), view, total, cards.map((c) => c.id)), [text, view, total, cards]);
   // And where they go: "Behind the case" is not "On the floor" again after a look at another page.
   const [where, setWhere] = useTyped(`${who}:${showId}:where`);
@@ -52,7 +55,7 @@ export function AddPicker({ showId, who, cards, total, q, listId, graded, byValu
     if (gone) setTimeout(() => { if (/[?&]added=[1-9]/.test(window.location.search)) { setText((was) => picksText(without(readPicks(was), gone))); setWhere(""); } }, 300);
   }, [setText, setWhere]);
   // Everything there is stands here: what does not was sold, taken out or put in the case another way.
-  useEffect(() => { if (!q && !listId && !graded && cards.length === total) setText((was) => { const p = readPicks(was), on = p.on.filter((id) => cards.some((c) => c.id === id)); return on.length === p.on.length ? was : picksText({ ...p, on }); }); }, [q, listId, graded, cards, total, setText]);
+  useEffect(() => { if (!q && !listId && !from && !graded && cards.length === total) setText((was) => { const p = readPicks(was), on = p.on.filter((id) => cards.some((c) => c.id === id)); return on.length === p.on.length ? was : picksText({ ...p, on }); }); }, [q, listId, from, graded, cards, total, setText]);
   useEffect(() => { if (state.error) sent.current = null; }, [state]);
   const isOn = (id: number) => picked.has(id) !== all;
   const here = all ? total - picked.size : picked.size, count = here + others.length;
@@ -78,6 +81,7 @@ export function AddPicker({ showId, who, cards, total, q, listId, graded, byValu
   return (
     <form ref={form} action={action} className="@container" onSubmit={() => { sent.current = all ? "all" : [...picked, ...others]; }}>
       {listId && <input type="hidden" name="list" value={listId} />}
+      {from && <input type="hidden" name="from" value={from} />}
       {graded && <input type="hidden" name="graded" value="1" />}
       {others.map((id) => <input key={id} type="hidden" name="also" value={id} />)}
       {byValue && <input type="hidden" name="sort" value="value" />}
@@ -128,8 +132,9 @@ export function AddPicker({ showId, who, cards, total, q, listId, graded, byValu
         )}
       </Panel>
 
-      <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4 @max-[17rem]:static">
-        {state.error && <Notice tone="error" className="shadow-case">{state.error}</Notice>}
+      <div className={cx("z-30 mt-4 space-y-2", !state.same && "sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] md:bottom-4 @max-[17rem]:static")}>
+        {state.same && <SameDay ask={state.same} />}
+        {state.error && !state.same && <Notice tone="error" className="shadow-case">{state.error}</Notice>}
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @max-[17rem]:grid-cols-1 rounded-xl border-2 border-ink bg-surface p-2.5 shadow-case md:gap-3 md:p-3">
           {others.length > 0 && <p role="status" className="col-span-full px-1 leading-snug font-bold" data-others>{plural(count, "card")} ticked<span className="font-normal">, {others.length < count && `${others.length} of them `}not {q ? "in this search" : "on this page"}</span></p>}
           <Select aria-label="Where will these cards be?" name="location" options={locations} value={location} onChange={(e) => setWhere(`${e.target.value}|${table}`)} />

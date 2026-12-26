@@ -1,4 +1,5 @@
 // What a tick does to a row, and the order ticks are kept in. Pure: shared by the page, the outbox and the tests.
+import type { SameAnswer } from "@/lib/same-day";
 import type { SavedTick } from "./outbox";
 import type { PackCard, PackDo, PackItem, PackResult, PackTick } from "@/lib/data";
 
@@ -8,7 +9,7 @@ export interface TicksAnswer { results?: PackResult[]; saved_at?: string; error?
 
 /** A tick waiting on this phone. `clock` is this phone's time at the tap and never repeats. */
 /** `n`: of several copies, how many there were at the tap, and then each tap is about one of them. `held`: it is the one that was on hold, or put aside, or somebody had a hold and somebody else took it (src/lib/data/pack.ts). */
-export interface QueuedTick { cardId: number; do: PackDo; clock: number; n?: number; held?: Held; /** How many whoever had them on hold took. */ took?: number }
+export interface QueuedTick { cardId: number; do: PackDo; clock: number; n?: number; held?: Held; /** How many whoever had them on hold took. */ took?: number; /** To the question whether it is at this show or at another one on the same day. */ where?: SameAnswer }
 export type Held = PackTick["held"];
 
 /** Ticks of one family replace each other: only the last answer to "does it come?" matters. Not of several copies: two sold is two sales. */

@@ -4,17 +4,18 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  answerReadAgain, keepOne, leaveTwice, twoAgain, assertBoothFree, backIntoCase, getOrCreateThread, lostHold, type LostHold, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
+  askFirst, saying, answerReadAgain, keepOne, leaveTwice, twoAgain, assertBoothFree, backIntoCase, getOrCreateThread, lostHold, type LostHold, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
   lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, letAsideGo, sayAside, sellAside, sayPlaces, shelfLetter, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
+import { sameOf } from "@/lib/same-day";
 import { NO_CARDS } from "@/lib/tables/none";
 import { sweepWorthLater } from "../_lib/worth";
 import { addUnlessMissing, noticeParam } from "../_lib/missing";
 import { refreshPricesLater } from "../_lib/prices";
 import type { Show, ShowCardStatus } from "@/lib/types";
 import { oneOf, toId, toIds, type ActionResult, type FormState } from "../cards/_lib/options";
-import { SIGNED_OUT, failure, notJoined, str, typedValues } from "../cards/_lib/server";
+import { SIGNED_OUT, failure, notJoined, refused, str, typedValues } from "../cards/_lib/server";
 import { holdEffect } from "./_lib/holdWords";
 import { holdsForIds } from "./_lib/holds";
 
@@ -125,20 +126,20 @@ export async function addCardsAction(showId: number, _prev: FormState, form: For
     const also = new Set(toIds(form.getAll("also")));
     const others = also.size && show ? listMyCardIds(user.id, { notAtShow: show.id }).filter((id) => also.has(id)) : [];
     const picked = form.get("all") && show
-      ? listMyCardIds(user.id, { q: str(form.get("q"), 200), listId: toId(form.get("list")), graded: form.get("graded") === "1", notAtShow: show.id }).filter((id) => !except.has(id))
+      ? listMyCardIds(user.id, { q: str(form.get("q"), 200), listId: toId(form.get("list")), graded: form.get("graded") === "1", inShow: toId(form.get("from")), notAtShow: show.id }).filter((id) => !except.has(id))
       : toIds(form.getAll("card"));
     const ids = [...new Set([...picked, ...others])];
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location) throw new ValidationError("Pick where the cards will be");
     if (!ids.length) throw new ValidationError("Tick at least one card to add");
-    const r = addUnlessMissing(user.id, show.id, ids, location, str(form.get("table"), 20));
+    const r = saying(sameOf(form), () => addUnlessMissing(user.id, show.id, ids, location, str(form.get("table"), 20)));
     refreshPricesLater(ids);
     // Back to picking, with the same choice of cards, while there is something left to pick. A notice about a slab is read on the case page.
     const keep = new URLSearchParams([["list", str(form.get("list"), 12)], ["graded", form.get("graded") === "1" ? "1" : ""], ["sort", form.get("sort") === "value" ? "value" : ""]].filter(([, v]) => v));
     const more = r.added > 0 && !r.notices.length && countMyCards(user.id, { notAtShow: show.id }) > 0;
     target = `/my-shows/${show.slug}${!r.notices.length && asksPlaces(user.id, show.id, r.added) ? "/tables" : more ? "/add" : ""}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}${more && keep.size ? `&${keep}` : ""}`;
   } catch (e) {
-    return { error: failure(e).message, values: typedValues(form) };
+    return { ...refused(e), values: typedValues(form) };
   }
   refresh();
   redirect(target);
@@ -153,13 +154,13 @@ export async function waitingAction(showId: number, _prev: FormState, form: Form
     const show = getShow(toId(showId) ?? 0), reg = show && getRegistration(user.id, show.id), ids = reg ? waitingCards(reg, user.id) : [];
     if (!show) throw new ValidationError("That show is no longer listed");
     if (form.get("op") === "in" && ids.length) {
-      const r = addUnlessMissing(user.id, show.id, ids, "on_floor");
+      const r = saying(sameOf(form), () => addUnlessMissing(user.id, show.id, ids, "on_floor"));
       refreshPricesLater(ids);
       target = `/my-shows/${show.slug}${!r.notices.length && asksPlaces(user.id, show.id, r.added) ? "/tables" : ""}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}`;
     }
     endWaiting(user.id, show.id);
   } catch (e) {
-    return { error: failure(e).message };
+    return refused(e);
   }
   refresh();
   if (target) redirect(target);
@@ -205,25 +206,28 @@ export async function twiceAction(_prev: FormState, form: FormData): Promise<For
 }
 
 /** "Bring over my last case": what it holds is read here again, not taken from the page. */
-export async function lastCaseAction(showId: number): Promise<FormState> {
+export async function lastCaseAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message };
   let target: string;
   try {
     const show = getShow(toId(showId) ?? 0), last = show && lastCase(user.id, show.id);
     if (!show) throw new ValidationError("That show is no longer listed");
-    if (!last) throw new ValidationError("Everything from your last case is here already");
-    const sum: { added: number; skipped: number; sold: number; notices: number[]; tickOff?: true } = { added: 0, skipped: 0, sold: 0, notices: [] };
+    if (!last || last.pick) throw new ValidationError("Everything from your last case is here already");
+    // One question, and not one for each place in the case.
+    const answer = sameOf(form);
+    saying(answer, () => askFirst(user.id, show.id, last.cards.filter((c) => c.location !== "off_site").map((c) => c.card_id)));
+    const sum: { added: number; skipped: number; sold: number; notices: number[]; tickOff?: true; stay: number } = { stay: 0, added: 0, skipped: 0, sold: 0, notices: [] };
     for (const location of LOCATIONS) {
       const ids = last.cards.filter((c) => c.location === location).map((c) => c.card_id);
       if (!ids.length) continue;
-      const r = addUnlessMissing(user.id, show.id, ids, location);
-      sum.added += r.added; sum.skipped += r.alreadyInCase; sum.sold += r.skippedSold; sum.notices.push(...r.notices); sum.tickOff ??= r.tickOff;
+      const r = saying(answer, () => addUnlessMissing(user.id, show.id, ids, location));
+      sum.added += r.added; sum.skipped += r.alreadyInCase; sum.sold += r.skippedSold; sum.notices.push(...r.notices); sum.tickOff ??= r.tickOff; sum.stay += r.stay ?? 0;
     }
     refreshPricesLater(last.cards.map((c) => c.card_id));
     target = `/my-shows/${show.slug}?added=${sum.added}&skipped=${sum.skipped}&sold=${sum.sold}${noticeParam(sum)}`;
   } catch (e) {
-    return { error: failure(e).message };
+    return refused(e);
   }
   refresh();
   redirect(target);
@@ -240,11 +244,11 @@ export async function applyListAction(showId: number, _prev: FormState, form: Fo
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location || !listId) throw new ValidationError("Pick a list and where the cards will be");
     const ids = getList(user.id, listId).cards.map((c) => c.id);
-    const r = addUnlessMissing(user.id, show.id, ids, location, str(form.get("table"), 20));
+    const r = saying(sameOf(form), () => addUnlessMissing(user.id, show.id, ids, location, str(form.get("table"), 20)));
     refreshPricesLater(ids);
     target = `/my-shows/${show.slug}${!r.notices.length && asksPlaces(user.id, show.id, r.added) ? "/tables" : ""}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}`;
   } catch (e) {
-    return { error: failure(e).message, values: typedValues(form) };
+    return { ...refused(e), values: typedValues(form) };
   }
   refresh();
   redirect(target);
