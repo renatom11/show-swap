@@ -27,6 +27,7 @@ export * from "./notifications";
 export * from "./news";
 export { copiesLeft } from "./hold-news";
 export { lostHold, type LostHold } from "./hold-back";
+export { asideCards, asidesIn, backTimes, letAsideGo, sayAside, sellAside, sweepAside, type AsideCard } from "./aside";
 export { groupSize } from "./playset";
 export * from "./note";
 export * from "./wants";

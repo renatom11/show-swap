@@ -13,7 +13,7 @@ import { nowIso } from "./util";
 
 type Stored = Omit<Reservation, "id" | "show_card_id" | "requester_id"> & Record<string, string | number>;
 interface Had { row: Stored; news: OldNews; /** A trade, a loop or a lot had made it, and that has its own end. */ deal: boolean }
-type Link = { show_card_id: number; user_id: number; ref: number; what: "hold" | "aside"; had: string };
+type Link = { show_card_id: number; user_id: number; ref: number; what: "hold" | "aside" | "word"; had: string };
 /** Somebody whose hold can't come back, for the vendor alone. */
 export interface LostHold { name: string; card: string; entry: number; person: number }
 const isOpen = (h: Had) => h.row.status === "pending" || h.row.status === "confirmed";
@@ -35,11 +35,13 @@ export function noteHolds(showCardIds: readonly number[]): void {
     `SELECT sc.id, sv.user_id, sc.held FROM json_each(?) j CROSS JOIN show_cards sc ON sc.id = j.value JOIN show_vendors sv ON sv.id = sc.show_vendor_id
      WHERE sc.held > 0 OR (sc.status = 'reserved' AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed'))`,
   ).all(ids) as { id: number; user_id: number; held: number }[]) put({ what: "aside", show_card_id: c.id, user_id: c.user_id, ref: 0, had: JSON.stringify(Math.max(1, c.held)) });
+  // And for whom, until the doors close (./aside.ts).
+  for (const { id, show_card_id, owner, ...w } of db.prepare("SELECT w.*, sv.user_id AS owner FROM json_each(?) j CROSS JOIN aside_words w ON w.show_card_id = j.value JOIN show_cards sc ON sc.id = w.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id").all(ids) as { id: number; show_card_id: number; owner: number }[]) put({ what: "word", show_card_id, user_id: owner, ref: id, had: JSON.stringify(w) });
 }
 
 /** What waits for these, out of out_links. */
 export function takeHolds(showCardIds: readonly number[]): Link[] {
-  const where = "WHERE what IN ('hold','aside') AND show_card_id IN (SELECT value FROM json_each(?))", ids = JSON.stringify(showCardIds), db = getDb();
+  const where = "WHERE what IN ('hold','aside','word') AND show_card_id IN (SELECT value FROM json_each(?))", ids = JSON.stringify(showCardIds), db = getDb();
   const links = db.prepare(`SELECT show_card_id, user_id, ref, what, had FROM out_links ${where} ORDER BY ref`).all(ids) as Link[];
   if (links.length) db.prepare(`DELETE FROM out_links ${where}`).run(ids);
   return links;
@@ -102,6 +104,7 @@ export function holdsAgain(links: readonly Link[], vendorId: number, regId: numb
     }
     const aside = Math.min(all.filter((l) => l.what === "aside").reduce((n, l) => n + Number(l.had), 0), room);
     db.prepare("UPDATE show_cards SET held = ?, status = CASE WHEN ? THEN 'reserved' ELSE status END, updated_at = ? WHERE id = ?").run(line.copies > 1 ? aside : 0, Number(room - aside < 1), nowIso(), entry);
+    for (const l of aside ? all.filter((l) => l.what === "word").slice(0, aside) : []) db.prepare(`INSERT INTO aside_words (show_card_id, word, back, by_id, at, until, tap) SELECT ?, j ->> 'word', j ->> 'back', j ->> 'by_id', j ->> 'at', j ->> 'until', j ->> 'tap' FROM (SELECT ? AS j) WHERE j ->> 'until' > ?`).run(entry, l.had, nowIso());
     settleLoops([line.card]);
   }
   return out;

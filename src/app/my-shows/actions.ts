@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   answerReadAgain, assertBoothFree, backIntoCase, getOrCreateThread, lostHold, type LostHold, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
-  lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, sayPlaces, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
+  lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, letAsideGo, sayAside, sellAside, sayPlaces, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { NO_CARDS } from "@/lib/tables/none";
@@ -234,12 +234,13 @@ function unseenHolds(userId: number, ids: number[], status: ShowCardStatus | und
  * One tap on a card's location or status switch. `sure`: the vendor confirmed what happens to open reservations. Several copies: `saw` is how
  * many the phone showed, `hold` the hold whose copy goes, "aside" for one put aside by hand, or "other" for somebody who had none, `took` how many they took, `patch.aside` how many are to be put aside, and `went` in the answer the row of the copy that went, for Undo, which says `whole`: all that went in that sale.
  */
-export async function setCardAction(showCardId: number, patch: { location?: string; status?: string; aside?: number }, sure = false, copies?: { saw: number; hold?: number | "aside" | "other"; took?: number }, whole = false): Promise<ActionResult & { went?: number }> {
+export async function setCardAction(showCardId: number, patch: { location?: string; status?: string; aside?: number }, sure = false, copies?: { saw: number; hold?: number | "aside" | "other" | `note ${number}`; took?: number }, whole = false): Promise<ActionResult & { went?: number }> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let went: number | undefined;
   try {
     const id = toId(showCardId) ?? 0, hold = typeof copies?.hold === "string" ? undefined : toId(copies?.hold), saw = toId(copies?.saw);
+    const note = Number(/^note (\d{1,15})$/.exec(String(copies?.hold ?? ""))?.[1]) || 0;
     const location = oneOf(patch?.location, LOCATIONS);
     const status = oneOf(patch?.status, SHOW_CARD_STATUSES);
     if (typeof patch?.aside === "number") setAside(user.id, id, patch.aside);
@@ -248,6 +249,8 @@ export async function setCardAction(showCardId: number, patch: { location?: stri
     if (stop) return stop;
     if (location) setLocation(user.id, id, location);
     if (hold && (status === "sold" || status === "traded")) went = completeReservation(user.id, hold, status, false, toId(copies?.took)).show_card_id;
+    // The one that was aside for "red cap".
+    else if (note && (status === "sold" || status === "traded")) went = sellAside(user.id, id, note, status, saw);
     else if (status) went = setStatus(user.id, id, status, undefined, false, saw, copies?.hold === "aside", copies?.hold === "other", whole === true).id;
   } catch (e) {
     // Another phone was first: this one shows how it is now.
@@ -256,6 +259,20 @@ export async function setCardAction(showCardId: number, patch: { location?: stri
   }
   refresh();
   return { ok: true, message: "Saved", went };
+}
+
+/** For whom a card is put aside ("say"), and "Let it go" ("go"). `id`: which of several, 0 for one without a word. */
+export async function asideAction(showCardId: number, what: "say" | "go", id: number, _prev: FormState, form: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
+  try {
+    if (what === "go") letAsideGo(user.id, toId(showCardId) ?? 0, toId(id) ?? 0);
+    else sayAside(user.id, toId(showCardId) ?? 0, { word: str(form.get("word"), 80), back: str(form.get("back"), 10), id: toId(id) ?? 0 });
+  } catch (e) {
+    return { error: failure(e).message, values: typedValues(form) };
+  }
+  refresh();
+  return { said: what === "go" ? "Back on sale." : "Saved." };
 }
 
 /** "What did you get?", after a card was marked traded. */

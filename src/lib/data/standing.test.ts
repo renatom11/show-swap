@@ -107,6 +107,7 @@ may("called by ./organizer after its own check: a name and a number are closed a
 may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",
   "copies:sellCopy", "copies:takeCopy", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone", "copies:countedOut");
 may("called by a finished trade after its own check: what somebody gave is marked traded, or is theirs again", "gave-away:gaveAway", "gave-away:saidYes", "gave-away:tookFromTrade", "handover:copyDenied", "handover:copyStands", "passport:disputeMove");
+may("only takes away a word that nobody but the table read: called by ./aside and ./helping after their own check, or when the doors have closed", "aside:endWord", "aside:sweepAside");
 
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);

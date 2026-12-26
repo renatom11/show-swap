@@ -23,7 +23,7 @@ import { getCurrentUser, sessionToken } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { addBought, lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, giveNumber, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeBackNumber, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
-import type { HelpAct } from "@/lib/helping/words";
+import { MAX_SAY, type HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
 import { readJson } from "@/lib/body";
 import { readAsk } from "@/lib/offered/ask";
@@ -120,7 +120,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     else if (b.dig) tickSlot(user.id, count(b.dig), String(b.slot ?? "").slice(0, 20), b.on === true);
     else if (b.help) {
-      const show = showOf(request), n = helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });
+      const show = showOf(request), n = helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, MAX_SAY), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });
       if (n && show) return answer({ ok: true, n, line: helpingNow(user.id, show.id).line });
     }
     else tellAlong(user.id, { list: count(b.list), row: count(b.row), card: count(b.card), says: String(b.says) as AlongSays });

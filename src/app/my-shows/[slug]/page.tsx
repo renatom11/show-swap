@@ -18,7 +18,7 @@ import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
-import { cameFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
+import { asidesIn, backTimes, cameFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
 import { NoNumber } from "../_components/NoNumber";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
@@ -250,7 +250,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet." + (phase !== "past" ? " No app? Type a few cards and say what is in your boxes." : "")}
         </EmptyState>
       ) : (
-        <CaseManager dealing={dealing} tables={tables} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />
+        <CaseManager asides={Object.fromEntries(asidesIn(reg.id, show, user.id))} backs={phase === "live" ? backTimes(show) : null} dealing={dealing} tables={tables} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />
       )}
 
       {open && !entries.length && !none && <OfferAlone slug={show.slug} who={user.id} table={reg.id} skip={skip} first={first(sp.offer).slice(0, 120)} />}

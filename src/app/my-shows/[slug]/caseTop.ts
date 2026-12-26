@@ -9,7 +9,7 @@ import { plural } from "@/components/format";
 import { senderTag } from "@/components/sender";
 import type { Way } from "@/components/WayList";
 import {
-  type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unansweredAtTable, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
+  asidesIn, type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unansweredAtTable, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
 import { PICTURES } from "./CasePictures";
@@ -19,6 +19,7 @@ import { spanText } from "@/lib/hours";
 import { saysWords } from "@/lib/dig/boxes";
 import { ASKS } from "@/lib/helping/words";
 import { LOST, hallHelp } from "@/app/shows/[slug]/help/words";
+import { wasDue } from "@/lib/aside-words";
 import { notYours } from "@/lib/lent/words";
 import type { Show } from "@/lib/types";
 
@@ -81,6 +82,9 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       text: people > 1 ? `${last.requester_name} and ${people - 1} more ask you to hold cards` : `${last.requester_name} (${senderTag(last.requester_booth)}) asks you to hold ${holds.length === 1 ? last.name : `${holds.length} cards`}`,
     });
   }
+  // Nothing ends by itself: whoever was late may still come.
+  const due = phase === "live" && !reg.removed_at ? [...asidesIn(reg.id, show, userId).values()].flat().filter((n) => n.due) : [];
+  if (due.length) now.push({ key: "aside", count: due.length, href: "/reservations?tab=requests#aside", text: due.length === 1 ? `${wasDue(due[0])} Let it go?` : `${due.length} people are late for cards you put aside. Let them go?` });
   if (at.length) {
     const cards = at.reduce((n, t) => n + t.case_cards.length + t.bag_cards.length, 0);
     now.push({

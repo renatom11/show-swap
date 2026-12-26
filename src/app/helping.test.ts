@@ -64,7 +64,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
   "app/my-shows/[slug]/stamp/[showCardId]/code/route.ts": "GET",
   "app/my-shows/[slug]/who/actions.ts": "theyCameAction",
   "app/my-shows/[slug]/who/route.ts": "GET POST",
-  "app/my-shows/actions.ts": "joinShowAction updateBoothAction leaveShowAction sayPlacesAction addCardsAction waitingAction readAgainAction lastCaseAction applyListAction setCardAction tookInAction tradeBackAction bulkCaseAction removeFromCaseAction backIntoCaseAction writeToLostAction",
+  "app/my-shows/actions.ts": "joinShowAction updateBoothAction leaveShowAction sayPlacesAction addCardsAction waitingAction readAgainAction lastCaseAction applyListAction setCardAction asideAction tookInAction tradeBackAction bulkCaseAction removeFromCaseAction backIntoCaseAction writeToLostAction",
   "app/my-shows/invite-actions.ts": "acceptInviteAction declineInviteAction setInvitesAction",
   "app/shows/[slug]/loops/actions.ts": "loopAction saveOffersAction pauseLoopsAction",
   "app/shows/[slug]/lots/actions.ts": "makeLotAction seekAction splitAction lotAction",

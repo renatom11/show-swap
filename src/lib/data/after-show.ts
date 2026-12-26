@@ -4,6 +4,7 @@
 // And whose name or title from before the rules needs another, is told once (./old-names.ts).
 import type { Clock } from "@/lib/format";
 import { sweepAlong } from "./along";
+import { sweepAside } from "./aside";
 import { sweepBinders } from "./binders";
 import { sweepCasePhotos } from "./case-photo";
 import { sweepAway } from "./got-away";
@@ -22,6 +23,7 @@ import { sweepStops } from "./stops";
 import { sweepTradeUps } from "./trade-up";
 
 export function sweepPastShows(at: Clock = new Date()): void {
+  sweepAside(at);
   sweepBinders(at);
   sweepHunts(at);
   sweepAlong(at);

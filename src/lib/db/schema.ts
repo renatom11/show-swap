@@ -240,6 +240,7 @@ CREATE TABLE IF NOT EXISTS out_links (
   PRIMARY KEY (show_card_id, what, user_id, ref)
 );
 CREATE INDEX IF NOT EXISTS out_links_user ON out_links(user_id);
+CREATE INDEX IF NOT EXISTS out_links_word ON out_links(what) WHERE what = 'word';
 
 -- Cards typed for this show and saved, but not put in the case yet, until the vendor says so or that they stay out (src/lib/data/waiting.ts).
 CREATE TABLE IF NOT EXISTS case_waiting (
@@ -1675,6 +1676,21 @@ CREATE TABLE IF NOT EXISTS table_helped (
 CREATE INDEX IF NOT EXISTS table_helped_table ON table_helped(show_vendor_id);
 CREATE INDEX IF NOT EXISTS table_helped_card ON table_helped(show_card_id);
 
+-- "For whom?", beside a card that is put aside by hand (src/lib/data/aside.ts): for the vendor and whoever helps that day, and for nobody else. A row goes with
+-- its card (the trigger aside_over) and when the doors close (until). What is aside stands in show_cards.
+CREATE TABLE IF NOT EXISTS aside_words (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_card_id INTEGER NOT NULL REFERENCES show_cards(id) ON DELETE CASCADE,
+  word         TEXT NOT NULL,                  -- '': a helper put it aside and said nothing
+  back         TEXT NOT NULL DEFAULT '',       -- a minute of that day, or 'close'
+  by_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at           TEXT NOT NULL,
+  until        TEXT NOT NULL,
+  tap          TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS aside_words_card ON aside_words(show_card_id);
+CREATE INDEX IF NOT EXISTS aside_words_by ON aside_words(by_id);
+
 -- "Boxes nobody lists" (src/lib/data/dig.ts): what a vendor says is on the dividers of boxes whose cards they do not list. Public, kept from
 -- show to show, one row for each vendor. box_plans, about the same boxes, is private and stays so.
 CREATE TABLE IF NOT EXISTS dig_boxes (
@@ -1880,6 +1896,12 @@ const TRIGGERS = [
   // What people ask for in a case, and its vendor's own ticks (src/lib/data/case-desk.ts). When a card leaves the case, the mark of the case moves.
   ...[["asks", "reservations"], ["asks", "bring_requests"], ["ticks", "pack_marks"], ["ticks", "last_calls"]].flatMap(([mark, t]) => [["in", "INSERT", "NEW"], ["out", "DELETE", "OLD"], ["on", "UPDATE", "NEW"]].map(([n, when, row]) =>
     trigger(`${t}_case_${n}`, `${when} ON ${t}`, `SELECT '${mark} ' || sc.show_vendor_id FROM show_cards sc WHERE sc.id = ${row}.show_card_id`))),
+  // Sold or let go, by whatever way: the words for whom it was go too (src/lib/data/aside.ts).
+  `
+CREATE TRIGGER IF NOT EXISTS aside_over AFTER UPDATE OF status, held ON show_cards BEGIN
+  DELETE FROM aside_words WHERE show_card_id = NEW.id AND id NOT IN (SELECT id FROM aside_words WHERE show_card_id = NEW.id ORDER BY word <> '' DESC, id DESC
+    LIMIT CASE WHEN NEW.status IN ('sold','traded') THEN 0 WHEN NEW.status = 'reserved' THEN MAX(NEW.held, 1) ELSE NEW.held END);
+END;`,
   trigger("users_print", "UPDATE OF name, bio ON users", "'users~'"),
 ].join("");
 
