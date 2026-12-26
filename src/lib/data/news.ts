@@ -10,6 +10,7 @@ import { unreadCount } from "./messages";
 import { unreadNotificationCount } from "./notifications";
 import { getShow, getShowOnly } from "./shows";
 import { closedTo } from "./standing";
+import { CLAIM_DAYS, WRONG_DAYS } from "./still-out";
 import type { Word } from "@/lib/word";
 import { wordFor } from "./word";
 
@@ -57,9 +58,9 @@ export function stirLinks(): void {
 
 /** The answers that wait: about a hold, and yes or no to a trade. And one question, which comes first: whether a trade that the vendor calls done took place. */
 const ANSWER = "(substr(dedupe_key, 1, 4) = 'hold' OR substr(dedupe_key, 1, 6) = 'trade-')", ASKS = "substr(dedupe_key, 1, 11) = 'trade-done:'", APART = "substr(dedupe_key, 1, 10) = 'trade-not:'";
-/** "You did not swap", or "you have my card": it can only be settled while people are still there. Before everything else, gone once it was opened or is settled, and until two days after the show. `of`: the trade (rowKey), or `loop:` and that. */
+/** "You did not swap", or "you have my card": it can only be settled while people are still there. Before everything else, gone once it was opened or is settled, and until two days after the show; `wrong:…` ("this is not the card we agreed on") as long as that can be said. `of`: the trade (rowKey), or `loop:` and that. */
 export const notKey = (of: string, showId: number | null, what: string): string => `trade-not:${of}:show:${showId}:${what}`;
-const LATE_DAYS = 2;
+const lateDays = (key: string): number => (!key.startsWith("trade-not:") ? 0 : key.includes(":wrong:") ? WRONG_DAYS : CLAIM_DAYS);
 /** It is settled, or somebody has taken it back: nobody has to hurry any more. It stays under Alerts, as read. */
 export function notApart(people: readonly number[], of: string): void {
   const start = `trade-not:${of}:`;
@@ -74,7 +75,7 @@ export function apartAt(userId: number, showId: number): { of: string; text: str
 export function holdWaits(n: { href: string; dedupe_key: string | null }, now: number = Date.now()): boolean {
   if (!/^(?:hold|trade-(?:no|ok|done|not):)/.test(n.dedupe_key ?? "")) return false;
   const id = Number(/:show:(\d+):/.exec(n.dedupe_key!)?.[1] ?? 0), show = id ? getShow(id) : getShowOnly(/^\/shows\/([^/?#]+)/.exec(n.href)?.[1] ?? "");
-  return show !== null && showPhase(show, new Date(now - (n.dedupe_key!.startsWith("trade-not:") ? LATE_DAYS * DAY_MS : 0))) !== "past";
+  return show !== null && showPhase(show, new Date(now - lateDays(n.dedupe_key!) * DAY_MS)) !== "past";
 }
 
 function own(userId: number, s: Seen, alerts: number, now: number): NonNullable<Seen["own"]> {

@@ -12,12 +12,12 @@ export const THEY_HAVE = { ask: "Do they have your card already?", askMany: "Do 
 export const NOT_COUNTED = "ShowSwap counts no trade as long as you do not agree.";
 
 /** They have said it, and the other one has not. */
-export const waitsForYes = (t: TradeView): boolean => (t.i_am_vendor ? t.status === "completed" && !t.says && !t.added : t.status === "accepted" && t.says === "yes");
+export const waitsForYes = (t: TradeView): boolean => !t.left && (t.i_am_vendor ? t.status === "completed" && !t.says && !t.added : t.status === "accepted" && t.says === "yes");
 
 /** What a trade means right now, in words, for the person looking at it. */
 export function tradeState(t: TradeView): TradeState {
   const place = t.booth ? `booth ${t.booth}` : t.i_am_vendor ? "your table" : `${t.vendor_name}’s table`;
-  const theirs = `${t.other_name} has not answered yet.`;
+  const theirs = t.left ? "This person has left ShowSwap and cannot answer any more." : `${t.other_name} has not answered yet.`;
   // They said it first, and the vendor said no.
   if (t.split && t.says !== "no") return { tone: "neutral", label: "Not counted", detail: `${t.i_am_vendor ? `${t.other_name} says you swapped the cards. You said you did not.` : `You said you swapped the cards. ${t.vendor_name} says you did not.`} ${NOT_COUNTED}` };
   switch (t.status) {
@@ -65,6 +65,10 @@ const EVENT_TEXT: Record<string, string> = {
   has_it: "said that they have it",
   has_not: "said that they do not have it",
   got_back: "said that they have their card back",
+  wrong: "said that they got another card than agreed",
+  wrong_yes: "said that it was another card",
+  wrong_no: "said that it was the right card",
+  settled: "said that it is settled",
 };
 export function tradeEventText(event: string, who: string): string {
   return `${who} ${EVENT_TEXT[event] ?? "changed the trade"}.`;

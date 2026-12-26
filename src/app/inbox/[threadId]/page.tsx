@@ -84,7 +84,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
   const trade = Object.values(steps).map((s) => s.trade).sort((a, b) => b.id - a.id)[0];
-  const disputed = Object.values(steps).find((s) => s.trade.split || s.trade.out.standing)?.trade;
+  const disputed = Object.values(steps).find((s) => s.trade.split || s.trade.out.standing || s.trade.wrong.standing)?.trade;
   const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
   const kept = query.ask === "late" && entry && !thread.i_am_vendor ? getMyOpenReservation(user.id, entry.show_card_id) : null;
   // "Ask about corners…" on a raw card, or "I’ll be late": the question is in the field every time, also in a conversation that has messages.

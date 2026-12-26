@@ -21,9 +21,10 @@ async function TradesPage() {
     ["Waiting for your answer", trades.filter(mine)],
     ["You do not agree", trades.filter((t) => t.split)],
     ["A card is not back yet", trades.filter((t) => t.out.standing)],
-    ["Agreed", trades.filter((t) => t.status === "accepted" && !mine(t) && !t.split)],
+    ["Not the card you agreed on?", trades.filter((t) => t.wrong.standing && !mine(t))],
+    ["Agreed", trades.filter((t) => t.status === "accepted" && !mine(t) && !t.split && !t.wrong.standing)],
     ["Waiting for the other side", trades.filter((t) => t.status === "pending" && t.i_proposed)],
-    ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted" && !mine(t) && !t.split && !t.out.standing)],
+    ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted" && !mine(t) && !t.split && !t.out.standing && !t.wrong.standing)],
   ];
   return (
     <div className="page">
@@ -34,7 +35,7 @@ async function TradesPage() {
       />
       {loopShows(user.id).map((s) => (
         <Notice key={s.slug} className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <span>Three-way trades at {s.name}: {[s.waiting && `${s.waiting} to answer`, s.agreed && `${s.agreed} agreed`, s.disagree && `${s.disagree} where you do not agree`, s.out && `${s.out} where a card is not back yet`].filter(Boolean).join(", ")}.</span>
+          <span>Three-way trades at {s.name}: {[s.waiting && `${s.waiting} to answer`, s.agreed && `${s.agreed} agreed`, s.disagree && `${s.disagree} where you do not agree`, s.out && `${s.out} where a card is not back yet`, s.wrong && `${s.wrong} where a card may not be the one you agreed on`].filter(Boolean).join(", ")}.</span>
           <Link href={`/shows/${s.slug}/loops`} className="inline-flex min-h-11 items-center underline underline-offset-4">See them</Link>
         </Notice>
       ))}

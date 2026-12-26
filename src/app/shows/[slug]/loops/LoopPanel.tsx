@@ -6,6 +6,7 @@ import { MissingNote } from "@/components/missing/MissingNote";
 import { SubmitButton } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import { Cert } from "@/components/Cert";
+import { Compare, SETTLED, WRONG_NO, WRONG_YES, notAgreed, wrongAsk } from "@/components/Compare";
 import { Disagree } from "@/components/Disagree";
 import type { DealCard, LoopView } from "@/lib/data";
 import type { Show } from "@/lib/types";
@@ -24,12 +25,13 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
   const others = size - 1;
   const notice = l.people[others].gives.missing;
   const act = loopAction.bind(null, show.id, { id: l.id, key: l.key });
+  const get = [{ name: l.people[others].gives.name, cert: l.certs[others]?.cert ?? null }];
   const table = l.meet && (l.meet.me ? "your table" : `${l.meet.booth ? `booth ${l.meet.booth}, ` : ""}${l.meet.vendor_name}`);
   const mine = l.people[0], cases = mine.booth !== null;
   const band =
     r ? { tone: BAND.waiting, title: r.split ? "Not counted" : r.answers.some((a) => a.said === "yes") ? "Not counted yet" : "Not swapped", text: r.split ? NOT_COUNTED : "" } :
     off ? { tone: BAND.waiting, title: "Stopped", text: l.ended_text } :
-    said ? { tone: BAND.asked, title: "You say you swapped", text: askThem(...l.left) }
+    said ? { tone: BAND.asked, title: "You say you swapped", text: l.left.length ? askThem(...l.left) : "" }
     : asked ? { tone: BAND.asked, title: `${l.says} says you swapped the cards`, text: "Is that right? You can answer below." }
     : l.status === "agreed" ? { tone: BAND.agreed, title: `Everyone is in${l.meet?.when ? `: ${l.meet.when}` : ""}`, text: table ? `Meet at ${table}.` : "" }
     : l.status === "open" && l.mine ? { tone: BAND.waiting, title: `${l.yes} of ${size} have said yes`, text: `The rest can answer until ${l.answer_by}. Nothing is held yet.` }
@@ -46,7 +48,7 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
       <div className="p-4">
         {r && (
           <div className="mb-5">
-            <Disagree people={size} show={show} me={me} answers={r.answers} split={r.split} asked={!r.mine} graded={l.certs.some((c) => c.cert !== null)}
+            <Disagree people={size} show={show} me={me} answers={r.answers} left={l.gone} split={r.split} asked={!r.mine} graded={l.certs.some((c) => c.cert !== null)}
               still={r.still && { label: STILL, does: cases ? "your card is on sale again in your case." : "your card counts as yours again in My cards." }}>
               <Change loop={l} act={act} />
             </Disagree>
@@ -55,8 +57,15 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
         )}
         {l.out.standing && (
           <div className="mb-5">
-            <Disagree people={size} show={show} me={me} answers={l.outAnswers} split out={l.out} graded={l.certs.some((c) => c.cert !== null)}>
+            <Disagree people={size} show={show} me={me} answers={l.outAnswers} split out={l.out} left={l.gone} graded={l.certs.some((c) => c.cert !== null)}>
               <Whose loop={l} act={act} />
+            </Disagree>
+          </div>
+        )}
+        {l.wrong.standing && (
+          <div className="mb-5">
+            <Disagree people={size} show={show} me={me} answers={l.wrongAnswers} split wrong={l.wrong} left={l.gone} graded={l.certs.some((c) => c.cert !== null)}>
+              <Wrong loop={l} get={get} act={act} />
             </Disagree>
           </div>
         )}
@@ -89,6 +98,7 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
         {asked && <p className="mt-3 text-sm">Your {l.people[0].gives.name} counts as yours until you say yes.</p>}
         {off && !l.out.standing && <div className="mt-4"><Disagree people={size} show={show} me={me} answers={l.outAnswers} split={false} graded={false} /></div>}
         {off && !l.out.standing && l.out.ask && <Whose loop={l} act={act} />}
+        {l.can_finish && <Compare get={get} className="mt-3 text-sm" />}
         {!said && !r && !off && <ActionForm action={act} className="mt-4">
           <div className="flex flex-wrap gap-2">
             {l.can_finish && <SubmitButton name="op" value="done" className="flex-1" pendingLabel="Marking…">{asked ? YES_SWAPPED : "Cards swapped"}</SubmitButton>}
@@ -100,6 +110,7 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
           </div>
           {l.can_finish && !asked && <p className="mt-2 text-sm text-muted">Tap “Cards swapped” once everything has gone round. Your card is marked traded then, and the others are asked too.</p>}
         </ActionForm>}
+        {!l.wrong.standing && l.wrong.ask && <Wrong loop={l} get={get} act={act} />}
       </div>
     </article>
   );
@@ -148,13 +159,34 @@ function Whose({ loop: { out, people }, act }: { loop: LoopView; act: Parameters
   );
 }
 
+/** After a yes: each speaks of the card they got, and answers for the one they gave. */
+function Wrong({ loop: { wrong, people }, get, act }: { loop: LoopView; get: { name: string; cert: string | null }[]; act: Parameters<typeof ActionForm>[0]["action"] }) {
+  if (!wrong.mine && wrong.asked === null && !wrong.ask) return null;
+  const sure = wrongAsk(get, people.slice(1).map((p) => p.name).join(" and "));
+  return (
+    <ActionForm action={act} className="space-y-3">
+      {wrong.mine && <SubmitButton name="op" value="settled" variant="secondary">{SETTLED}</SubmitButton>}
+      {wrong.asked !== null && (
+        <div>
+          {(wrong.mine || people.length > 2) && <p className="mb-1 text-sm">{`Did you give ${people[1].name} another card?`}</p>}
+          <div className="flex flex-wrap gap-2">
+            {wrong.asked !== "yes" && <SubmitButton name="op" value="wrong_yes" variant="secondary">{WRONG_YES}</SubmitButton>}
+            {wrong.asked !== "no" && <SubmitButton name="op" value="wrong_no" variant="ghost">{WRONG_NO}</SubmitButton>}
+          </div>
+        </div>
+      )}
+      {wrong.ask && <Sure label={notAgreed(get)} text={people.length > 2 ? sure.text.replace("hears it and can answer", "hear it and can answer") : sure.text} yes={sure.yes} op="wrong" />}
+    </ActionForm>
+  );
+}
+
 /** It ends something for everybody, and one tap can be a slip: opened first, also without a script. */
-function Sure({ label, text, yes }: { label: string; text: string; yes: string }) {
+function Sure({ label, text, yes, op = "no" }: { label: string; text: string; yes: string; op?: string }) {
   return (
     <details className="w-full">
       <summary className="min-h-11 w-fit cursor-pointer py-2.5 font-bold underline decoration-2 underline-offset-4">{label}</summary>
       <p className="mb-3 mt-1 font-bold wrap-anywhere">{text}</p>
-      <SubmitButton name="op" value="no" variant="secondary">{yes}</SubmitButton>
+      <SubmitButton name="op" value={op} variant="secondary">{yes}</SubmitButton>
     </details>
   );
 }

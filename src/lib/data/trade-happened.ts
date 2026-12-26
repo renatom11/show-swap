@@ -24,8 +24,8 @@ import { notSold } from "./kept-sales";
 import { notify, rowKey } from "./notifications";
 import { assertActive } from "./standing";
 import { settleLoops } from "./loop-settle";
-import { offSale, onSaleAgain } from "./still-out";
-import { answersOf, cardRows, completeTrade, getTrade, loadTrade, sayTrade, setTradeStatus, stillTraded, toView, tookIt, type TradeRow, type TradeView, nameList } from "./trades";
+import { WRONG_DAYS, offSale, onSaleAgain } from "./still-out";
+import { answersOf, cardRows, completeTrade, getTrade, loadTrade, sayTrade, setTradeStatus, stillTraded, toView, tookIt, wrongWhat, type TradeRow, type TradeView, nameList } from "./trades";
 import { nowIso, tx } from "./util";
 
 const swappedYes = "UPDATE trades SET says = ?, updated_at = ? WHERE id = ?";
@@ -189,6 +189,42 @@ export function gotBack(userId: number, tradeId: number): TradeView {
     getDb().prepare("UPDATE trades SET has_by = 0 WHERE id = ?").run(t.id);
     onSaleAgain(userId, ownCards(t, userId));
     sayTrade(userId, t, "got_back", "I have my card back.");
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+const gotBy = (t: TradeRow, userId: number) => cardRows(t).filter((r) => (r.side === "vendor") === (userId === t.attendee_id)).map((r) => r.name);
+/** After a yes, also with the card in My cards: "This is not the card we agreed on". Nothing else changes, and only the two of them read it. */
+export function notTheCard(userId: number, tradeId: number): TradeView {
+  assertActive(userId);
+  return tx(() => {
+    const t = loadTrade(userId, tradeId), { wrong } = answersOf(t, userId), other = t.attendee_id + t.vendor_id - userId;
+    if (wrong.mine) return toView(t, userId);
+    if (!wrong.ask) throw new ValidationError(`You can say that of a card you got in a trade, until ${WRONG_DAYS} days after the show`);
+    sayTrade(userId, t, "wrong", "This is not the card we agreed on.");
+    const dedupeKey = notKey(rowKey(t), t.show_id, `wrong:${userId}`);
+    forgetKey(other, dedupeKey);
+    notify(other, { kind: "trade", dedupeKey, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says about your trade: ${wrongWhat(gotBy(t, userId))}. See what to do now.` });
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+/** The other one's answer to that: `yes`, it was another one. It can be changed as long as the question stands. */
+export function answerWrong(userId: number, tradeId: number, yes: boolean): TradeView {
+  assertActive(userId);
+  return tx(() => {
+    const t = loadTrade(userId, tradeId), { wrong } = answersOf(t, userId), other = t.attendee_id + t.vendor_id - userId;
+    if (wrong.asked === null) throw new ValidationError("Nobody says that you gave another card. Look at the trade again");
+    if (wrong.asked === (yes ? "yes" : "no")) return toView(t, userId);
+    sayTrade(userId, t, yes ? "wrong_yes" : "wrong_no", yes ? "That is right, it was another card." : "It was the card we agreed on.");
+    notify(other, { kind: "trade", dedupeKey: notKey(rowKey(t), t.show_id, `wrong:${other}:${yes}`), href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that ${yes ? "it was another card" : "you got the card you agreed on"}: ${nameList(gotBy(t, other))}. See what to do now.` });
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+/** Whoever said it takes it back, at any time. Also a paused person, because it only ends something. */
+export function wrongSettled(userId: number, tradeId: number): TradeView {
+  return tx(() => {
+    const t = loadTrade(userId, tradeId);
+    if (!answersOf(t, userId).wrong.mine) throw new ValidationError("There is nothing to take back here. Look at the trade again");
+    sayTrade(userId, t, "settled", "It is settled.");
     return toView(loadTrade(userId, tradeId), userId);
   });
 }

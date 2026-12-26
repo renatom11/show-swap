@@ -690,6 +690,9 @@ CREATE TABLE IF NOT EXISTS loop_legs (
   said_at        TEXT NOT NULL DEFAULT '',    -- when they said that, or that you did not swap
   grader         TEXT NOT NULL DEFAULT '',    -- with the number: as they were when everybody was in. Before that nobody is shown one
   cert_number    TEXT NOT NULL DEFAULT '',
+  wrong_at       TEXT NOT NULL DEFAULT '',    -- since when the receiver says that it is not the card you agreed on. '': they do not say so, or it is settled
+  wrong_says     TEXT NOT NULL DEFAULT '',    -- what the giver answers to that: 'yes' or 'no'
+  wrong_says_at  TEXT NOT NULL DEFAULT '',
   got            TEXT NOT NULL DEFAULT '',    -- what the receiver answers to 'has': 'yes' or 'no'
   got_at         TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (loop_id, pos)

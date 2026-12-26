@@ -3,7 +3,7 @@ import Link from "@/components/Link";
 import { Button, Panel } from "@/components/ui";
 import { deskOnMap } from "@/components/desk";
 import { Report } from "@/components/Report";
-import { helpingAt, myOpenReports, wordsToday } from "@/lib/data";
+import { WRONG_DAYS, helpingAt, myOpenReports, wordsToday } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { BOTHERED, LEAVE, LEAVING, SORRY, URGENT } from "@/lib/search/place";
 import type { ReactNode } from "react";
@@ -116,6 +116,7 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
             <li>Speak to the vendor first. Have the booth number, the card and the time you bought it ready.</li>
             <li>{past ? "No answer? Write to the organizer." : `Still not settled? Speak to the show’s staff${show.help_desk || desk.drawn ? " at the help desk" : " at the entrance"}.`}</li>
           </ol>
+          <p className="mt-3"><b>You got a wrong or a false slab in a trade?</b> <Link href="/trades" className={LINK}>Open the trade</Link> and tap “This is not the slab we agreed on”, until {WRONG_DAYS} days after the show. Then it says what to do now.</p>
           <p className="mt-3 text-base text-muted">You paid the vendor, not ShowSwap. ShowSwap takes no payments, so it cannot give money back.</p>
         </Panel>
         <div id={SORRY} className="scroll-mt-20">

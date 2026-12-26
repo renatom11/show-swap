@@ -87,6 +87,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "loop_legs", column: "said_at", ddl: "ALTER TABLE loop_legs ADD COLUMN said_at TEXT NOT NULL DEFAULT ''" },
   { table: "loop_legs", column: "grader", ddl: "ALTER TABLE loop_legs ADD COLUMN grader TEXT NOT NULL DEFAULT ''" },
   { table: "loop_legs", column: "cert_number", ddl: "ALTER TABLE loop_legs ADD COLUMN cert_number TEXT NOT NULL DEFAULT ''" },
+  ...["wrong_at", "wrong_says", "wrong_says_at"].map((column) => ({ table: "loop_legs", column, ddl: `ALTER TABLE loop_legs ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''` })),
   { table: "loop_legs", column: "got", ddl: "ALTER TABLE loop_legs ADD COLUMN got TEXT NOT NULL DEFAULT ''" },
   { table: "loop_legs", column: "got_at", ddl: "ALTER TABLE loop_legs ADD COLUMN got_at TEXT NOT NULL DEFAULT ''" },
   { table: "trades", column: "has_by", ddl: "ALTER TABLE trades ADD COLUMN has_by INTEGER NOT NULL DEFAULT 0" },
