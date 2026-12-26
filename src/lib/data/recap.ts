@@ -98,7 +98,7 @@ export function showRecap(userId: number, showId: number, at: Clock = new Date()
   const find = wantMatcher(entries.map((e) => ({ card_id: e.id, owner_id: e.owner_id, grader: e.grader, grade: e.grade, text: extra.get(e.show_card_id)!.text })));
   const searched = new Map<number, Set<string>>();
   for (const q of questions) {
-    for (const c of find({ user_id: 0, query: q.key, form: "any", min_grade: null })) {
+    for (const c of find({ user_id: 0, query: q.key, form: "any", min_grade: null, asked: true })) {
       const all = searched.get(c.card_id) ?? new Set<string>();
       searched.set(c.card_id, all);
       for (const a of q.askers) all.add(a);

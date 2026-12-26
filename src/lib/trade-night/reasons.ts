@@ -61,7 +61,7 @@ export function talkAmong<C extends BroughtCard>(guests: readonly Guest<C>[]): T
     if (!g) all.set(key, (g = { want: [], hole: [], near: [] }));
     return g;
   };
-  const pool = guests.flatMap((g) => g.cards.map((card) => ({ owner_id: g.id, text: card.text, grader: card.grader, grade: card.grade, card })));
+  const pool = guests.flatMap((g) => g.cards.map((card) => ({ owner_id: g.id, text: card.text, grader: card.grader, grade: card.grade, card_id: card.card_id, name: card.name, category: card.category, set_name: card.set_name, year: null, card })));
 
   // ---- What they want, word for word
   const matches = wantMatcher(pool);

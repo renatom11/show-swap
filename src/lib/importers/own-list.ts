@@ -38,6 +38,7 @@ const HOLDER = "(?:(?:hard|plastic|clear|acrylic|sealed|thick|screw[- ]?down)\\s
 const LABELED = new RegExp(`[\\s,;(–-]*\\b(?:in\\s+(?:an?\\s+)?)?(?:(?:hard|plastic|clear|acrylic|sealed|thick|screw[- ]?down)\\s+(?:plastic\\s+)?(?:case|holder|slab)|slab(?:bed)?|graded?)\\b[\\s,:;–-]*(?:(?:it\\s+)?says\\s+|with\\s+an?\\s+|grade[d:]?\\s+|an?\\s+)*(10|[1-9](?:\\.5)?)\\)?(?=\\s*(?:,|$))`, "i");
 const HELD = new RegExp(`[\\s,;(–-]*\\bin\\s+(?:an?\\s+)?${HOLDER}\\)?(?=\\s*(?:,|$))`, "i");
 
+const DOUBT = /(?<=^|[\s,(])((?:(?:18|19|20)\d\d|['’]?(?:0|[4-9])\d)(?:-\d\d)?)\s?(?:\(\?+\)|\?+)(?=[\s,)]|$)/, NOT_SURE = "not sure of the year";
 /** What only a list of their own says: read out of the line, and the rest is read as ever. */
 function heard(line: ListLine): { row: string[]; words: string; lot: boolean; grade?: string } {
   let s = line.bare, n = 0, grade: string | undefined, note = "";
@@ -52,7 +53,10 @@ function heard(line: ListLine): { row: string[]; words: string; lot: boolean; gr
   }
   const count = SEALED.test(s) || BOX.test(s) || /\b(?:sets?|lot|pack|bag)\b/i.test(s) ? undefined : COPIES.map((re) => re.exec(s)).find((m) => m && /\p{L}{2}/u.test(s.replace(m[0], "")));
   if (count) { n = Number(count[1]) || FEW.indexOf(count[1].toLowerCase()) + 1; s = s.replace(count[0], "").trim(); }
-  const words = howMany(s, true)[1], label = COMPANY.test(s) ? null : LABELED.exec(s), held = label ?? HELD.exec(s);
+  const words = howMany(s, true)[1], doubt = DOUBT.exec(s);
+  // "1973?" is the year, as far as they know.
+  if (doubt) s = s.slice(0, doubt.index) + doubt[1] + s.slice(doubt.index + doubt[0].length);
+  const label = COMPANY.test(s) ? null : LABELED.exec(s), held = label ?? HELD.exec(s);
   if (held && /\p{L}{2}/u.test(s.slice(0, held.index))) {
     grade = label?.[1];
     note = held[0].replace(/^[\s,;(–-]+|\)$/g, "");
@@ -63,7 +67,7 @@ function heard(line: ListLine): { row: string[]; words: string; lot: boolean; gr
   // "George Brett 1975 Topps, corner bent": what stands behind the comma is not who made it.
   const maker = cardOf(s.split(/\s*[,;|\t]\s*/)[0])?.row[SET] ?? "";
   if (row[SET] && row[SET] !== maker && MAKERS.test(maker) && !MAKERS.test(row[SET])) { row[VARIANT] = [row[VARIANT], row[SET]].filter(Boolean).join(" "); row[SET] = maker; }
-  row[NOTE] = note;
+  row[NOTE] = [doubt && NOT_SURE, !label && note].filter(Boolean).join(", ");
   return { row, words, lot: false, ...(grade && !row[GRADE] && { grade }) };
 }
 
@@ -104,7 +108,9 @@ export function withFixes(own: OwnList, fixes: Fixes): { text: string; lines: Fi
     const row = [...l.row], edit = fixes.edits[l.said];
     if (l.ask && fixes.years[l.said]) [row[NAME], row[YEAR]] = [l.ask.name, String(l.ask.year)];
     // On the label there is a number, and nobody knows whose: it stays a note until they say.
-    if (l.grade) { const by = fixes.graders[l.said]; if (by) [row[GRADE], row[SHAPE], row[NOTE]] = [`${by} ${l.grade}`, "", ""]; else row[NOTE] = `Graded ${l.grade}, no company said`; }
+    if (l.grade) { const by = fixes.graders[l.said]; if (by) [row[GRADE], row[SHAPE]] = [`${by} ${l.grade}`, ""]; else row[NOTE] = [`Graded ${l.grade}, no company said`, row[NOTE]].filter(Boolean).join(", "); }
+    // Whoever writes another year is sure of it.
+    if (edit && edit.year !== row[YEAR]) row[NOTE] = row[NOTE].replace(new RegExp(`(?:, )?${NOT_SURE}`), "");
     if (edit) [row[NAME], row[YEAR], row[SET], row[SHAPE]] = [edit.name, edit.year, edit.set, edit.condition];
     if (edit?.category !== undefined) row[KIND] = edit.category;
     const line = (): FixedLine => ({ at: l.at, said: l.said, name: row[NAME], year: row[YEAR], set: row[SET], condition: row[SHAPE], pack: l.kind === "pack", hard: l.kind !== "pack" && !row[YEAR] && !row[SET] && !row[NUMBER] });

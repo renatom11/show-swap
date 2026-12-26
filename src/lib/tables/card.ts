@@ -4,6 +4,7 @@ import { set151 } from "@/lib/importers/normalize";
 import { norm } from "@/lib/pricing/cardtext";
 import { thingOfLine } from "@/lib/sell/kinds";
 import { isNonSport } from "./nonsport";
+import { speaks } from "@/lib/wants/deck";
 import { readCard, type CardLine, type TypedCard } from "./line";
 
 /** The set, where the name ends or begins with one: "Lugia Neo Genesis". */
@@ -25,6 +26,8 @@ export function readWhole(text: string, max?: number, category = ""): TypedCard 
   let card = readCard(text, max, Boolean(category) && GAMES.test(category));
   // "Pikachu soccer" is a Pikachu.
   if (card.sport && !category && !card.set_name && isPokemon(card.name)) card = readCard(text, max, true);
+  // "Sceptile 2004 leaf" is no card of the company.
+  if (/^leaf\b/i.test(card.set_name) && (category ? GAMES.test(category) : speaks(card.name))) card = readCard(text, max, true);
   const other = !category && isNonSport(text), rest = !other && !card.set_name && (!category || category === "Pokemon") ? set151(card.name, card.card_number) : null;
   if (rest) return { ...card, name: rest, set_name: "151", category: "Pokemon" };
   const pokemon = category ? category === "Pokemon" : !other && !card.sport && !card.set_name && isPokemon(card.name);

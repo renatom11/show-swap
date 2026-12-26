@@ -40,7 +40,9 @@ describe("what counts as had", () => {
   });
   it("a name that only begins like it, or goes on", () => {
     for (const n of ["Mewtwo", "Mew ex", "Karplusan Forest", "Charizard VMAX"]) card(n, 4);
-    expect(have("4 Mew\n4 Forest\n4 Charizard")).toEqual([[4, 0], [4, 0], [4, 0]]);
+    expect(have("4 Mew\n4 Charizard")).toEqual([[4, 0], [4, 0]]);
+    // Alone: in a list with others it is left out.
+    expect(have("4 Forest")).toEqual([[4, 0]]);
   });
   it("slabs and no slabs", () => {
     card("Abra", 1, { grader: "PSA", grade: "9" }); card("Abra", 1);
@@ -109,4 +111,30 @@ it("only what is missing is saved, and what was bought and is in My cards by now
   expect(id).toBeTruthy();
   save();
   expect(need(), "the same 2, in My cards").toEqual([2]);
+});
+
+describe("the new number (THEO-11)", () => {
+  const on = () => Object.fromEntries(plainWants(theo.id).map((w) => [w.query + (w.note && ` for ${w.note}`), w.copies]));
+  const paste = (text: string, rule: "higher" | "new" = "new") => createWants(theo.id, lines(text).map((l) => ({ query: l.query, note: l.whom, copies: l.copies - l.have, missing: true })), rule);
+  beforeEach(() => {
+    for (const [query, copies, note] of [["Path to Exile", 4, ""], ["Swords to Plowshares", 2, ""], ["Swords to Plowshares", 2, "Dana"], ["Duress", 3, ""]] as const) createWants(theo.id, [{ query, copies, note }]);
+    card("Path to Exile", 3); card("Swords to Plowshares", 4);
+  });
+  it("Path to Exile 1, Swords to Plowshares gone, and nothing else is touched", () => {
+    const done = paste("4 Path to Exile\n4 Swords to Plowshares");
+    expect(done).toEqual([{ id: expect.any(Number), now: 1 }, { id: expect.any(Number), now: 0 }]);
+    expect(on()).toEqual({ "Path to Exile": 1, "Swords to Plowshares for Dana": 2, Duress: 3 });
+  });
+  it("two lines that are one want are added, and one that is gone by now is not made anew", () => {
+    const { id } = plainWants(theo.id).find((w) => w.query === "Duress")!;
+    expect(createWants(theo.id, [{ query: "Duress (UMA)", copies: 1, with: id }, { query: "Duress (USG)", copies: 1, with: id }, { query: "Opt", copies: 0 }], "new").map((d) => ("now" in d ? d.now : d))).toEqual([1, 2, { why: "It is not on your list any more" }]);
+    expect(on().Duress).toBe(2);
+  });
+  it("what was bought for it stays under Bought", () => {
+    const w = plainWants(theo.id).find((x) => x.query === "Duress")!, at = caseOf(dex, [card("Duress", 4, { intent: "for_sale" }, dex)]);
+    buyIt(theo.id, at, { tap: "abcdefgh1234", wantId: w.id, n: 2 });
+    createWants(theo.id, [{ query: "Duress", copies: 2 }], "new");
+    expect(on().Duress).toBeUndefined();
+    expect(getDb().prepare("SELECT paused FROM wants WHERE id = ?").get(w.id)).toEqual({ paused: 2 });
+  });
 });

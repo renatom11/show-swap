@@ -179,7 +179,7 @@ function count(show: Show, at: Clock): Counted {
   const here = listedById(show.id).filter((l) => l.location !== "off_site" && l.intent !== "pc" && (past || l.status === "available" || l.status === "reserved"));
   const lists = wanted(show, here, kindOf), asked = searched(show, reader, at, kindOf);
   const prior = past ? null : showBefore(show, at);
-  const match = caseMatcher(here), listed = (query: string) => match({ user_id: 0, query, form: "any", min_grade: null }).length > 0;
+  const match = caseMatcher(here), listed = (query: string) => match({ user_id: 0, query, form: "any", min_grade: null, asked: true }).length > 0;
   const before = prior ? searched(prior, reader, at, kindOf, listed) : new Crowd<string>();
   const kinds = [...new Set([...lists.crowd.kinds(), ...asked.kinds(), ...before.kinds()])];
   const big = kinds.map((kind) => {
