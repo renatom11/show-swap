@@ -12,6 +12,8 @@ export interface PastedWant {
   form?: WantForm;
   /** The line as it was, for what stays in the field. */
   raw: string;
+  /** One number of a row below the name of a set. */
+  ofSet?: true;
 }
 /** From this many wants on, the list has one line for each. */
 export const LONG_LIST = 12;

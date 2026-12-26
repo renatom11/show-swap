@@ -4,14 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
-import { MAX_ADDRESS, MAX_ENTRY, MAX_HELP_DESK, MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, SameNameError, ValidationError, callOffShow, createShow, deleteShow, getShow, movedEnd, once, putShowOn, repeatShow, setShowHours, updateShow, usualPicture, type ShowInput, type Twin } from "@/lib/data";
+import { MAX_ADDRESS, MAX_ENTRY, MAX_HELP_DESK, MAX_PARKING, MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, SameNameError, ValidationError, callOffShow, createShow, deleteShow, getShow, movedEnd, once, putShowOn, repeatShow, setShowHours, updateShow, usualPicture, type ShowInput, type Twin } from "@/lib/data";
 import { formatDateRange, isValidTimeZone } from "@/lib/format";
 import { readHoursField, type DayHours } from "@/lib/hours";
 import type { Show } from "@/lib/types";
 import type { FormState as Said } from "../cards/_lib/options";
 import { text, type FormState } from "../_lib/form";
 
-export type ShowField = "name" | "starts_on" | "ends_on" | "timezone" | "venue" | "city" | "region" | "description" | "tables" | "hours" | "address" | "entry" | "entry_child" | "help_desk";
+export type ShowField = "name" | "starts_on" | "ends_on" | "timezone" | "venue" | "city" | "region" | "description" | "tables" | "hours" | "address" | "entry" | "entry_child" | "parking" | "help_desk";
 /** `asked`: shows of others with this name. op=mine sends the form again, and it is none of them. */
 export type ShowFormState = FormState<ShowField> & { asked?: Twin[] };
 
@@ -38,6 +38,7 @@ function read(form: FormData): { values: Record<ShowField, string>; errors: Show
     address: text(form, "address"),
     entry: text(form, "entry"),
     entry_child: text(form, "entry_child"),
+    parking: text(form, "parking"),
     help_desk: text(form, "help_desk"),
   };
   const hours = readHoursField(values.hours);
@@ -58,6 +59,7 @@ function read(form: FormData): { values: Record<ShowField, string>; errors: Show
   if (values.address.length > MAX_ADDRESS) errors.address = `Keep the address under ${MAX_ADDRESS} characters`;
   if (values.entry.length > MAX_ENTRY) errors.entry = `Keep this under ${MAX_ENTRY} characters`;
   if (values.entry_child.length > MAX_ENTRY) errors.entry_child = `Keep this under ${MAX_ENTRY} characters`;
+  if (values.parking.length > MAX_PARKING) errors.parking = `Keep this under ${MAX_PARKING} characters`;
   if (values.help_desk.length > MAX_HELP_DESK) errors.help_desk = `Keep this under ${MAX_HELP_DESK} characters`;
   return {
     values, errors, input: { ...values, ends_on: values.ends_on || values.starts_on, timezone: values.timezone || undefined, table_count: Number(values.tables) || 0 },

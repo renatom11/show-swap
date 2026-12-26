@@ -6,7 +6,7 @@ import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { offlineEnabled } from "@/lib/pocket/worker";
-import { holdWaits, isDemoAccount, listNotifications, unreadNotificationCount } from "@/lib/data";
+import { correctMyWorth, holdWaits, isDemoAccount, listNotifications, unreadNotificationCount } from "@/lib/data";
 import { one } from "../_lib/form";
 import { toId, type RouteProps } from "../cards/_lib/options";
 import { AlertList } from "./AlertList";
@@ -20,6 +20,8 @@ const KIND_LABEL: Record<string, string> = { want: "Want list", bring: "Bring it
 export default async function AlertsPage({ searchParams }: RouteProps) {
   const user = await requireUser("/alerts");
   const before = toId(one((await searchParams).before));
+  // "Worth the drive" stands here only as long as it is.
+  correctMyWorth(user.id);
   const found = listNotifications(user.id, { limit: PAGE + 1, before });
   const items = found.slice(0, PAGE);
 

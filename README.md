@@ -111,6 +111,9 @@ The people on the list were never asked, so only the organizer can read it and n
 Phone numbers and emails pasted along are left out. It can be deleted at any time, and goes 60 days after the show. For a show made with "Same show, next date" the page offers the lines of
 the last one: one tap saves them here, "No thanks" is kept, and nothing is saved by itself. Deleting one of the two lists leaves the other. Tables on it without a name are counted apart from who has not joined.
 
+How large the hall is comes from the organizer (`shows.table_count`), else from the floor map (`hallOf`). While fewer than nine in ten tables have listed a card, every page
+says "12 of about 200 tables" and "Not listed so far", never "Not here" (`isPartial` in `src/lib/tables/hall.ts`). `shows.parking` is one optional line.
+
 "Lost something, or a problem?" (`/shows/<slug>/help`) says where to go: the organizer's own line ("Where is your help desk?", `shows.help_desk`), else the "Help desk" on the floor map, else the entrance.
 Unhappy with a purchase: first the vendor, then the show's staff. It keeps no list of lost things. With `?table=1`, `?mine=1`, `?code=` or `?give=` the same address is "Two behind the table".
 
@@ -629,7 +632,10 @@ cases there, how many are at no other show, and which cards missing from their s
 cases, or under a quarter of the vendors, it says that it is too early to say. "I'm going" counts towards who is coming (`comingTo`
 in `set-room.ts`); "Too far" leaves the show out of everything. The best show is set against the one that adds the most to it. When a
 show becomes clearly worth it (`WORTH_IT` in `src/lib/worth/words.ts`), one alert says why, looked at when somebody opens a page of the
-show (`sweepWorth`). The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
+show (`sweepWorth`). `show_looks` keeps what each person had at a show to come. When more than half of it goes, or it is no longer
+worth it, one alert says how many are left and leads to "Gone since you last looked" on the want list (`lookAtShows`); after that one a week at most,
+and one on the day before if there is less than they know of. Earlier alerts are put right, never repeated. No alert at night, on the day itself, for a card that is
+only on hold, or for wants they took off themselves. Nothing here runs by the clock: it happens when somebody opens a page of the show, or they their alerts. The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
 
 When nobody has a card on the want list, or a search finds nothing, a sighting says where one turned up in the last 400 days and with whom
 (`src/lib/data/sightings.ts`). It is worked out from open cases each time and never stored, so what is taken down is gone from it. One
@@ -932,6 +938,8 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **How it is kept, in a slab or not** (`KEPT_AS` in `words.ts`): "mint griffey", "raw", "off center". A card's search text ends with marks that nobody can type (`markers` in `src/lib/db/text.ts`). "Mint" in the name of a set still counts, and a vendor's private notes are never in that text.
 - **A word that is on no card** (`without` in `correct.ts`) is left out and named, "No card here with “sparkly”. Showing Griffey.", when the rest names somebody who is here. The organizer reads nothing of it (`askedAtTable`). A whole sport or game (`kindAsked`) is never "nobody has it": many lists do not say it. `everyday.test.ts` asks 79 everyday questions in five places: add to it what somebody asked in vain.
 - **A missing child** (`src/lib/search/missing.ts`) is read before anything else a search can mean: "Missing a child? Go to the nearest staff at once", and no kids' tables or cards above it. So are a child found alone, somebody hurt and "somebody is bothering me" (`BOTHERED`): that one leads to `/shows/<slug>/help#bothered`, which `hallHelp()` also gives to Report and Block, and to My case. What was stolen, lost or damaged leads to the help page (`sentence.ts`).
+- **A set from a notebook** ("65 Topps FB", "71 Topps baseball: 5, 100, 250") is read by `src/lib/sets/said.ts`, for the paste page and My sets:
+  one want for each number, kept as "1971 Topps baseball #5", where the number is the card's and never a grade.
 - **A line of a want list** is read as a search is: "2x" and "x2" are no words of a card. `want-match.ts` decides which cards a want means, everywhere, with two differences (`line.ts`): "PSA 10" is the grade and never the number,
   and "rookie" need not be on the card when the line names a maker or a number. Then only cards of the rookie year match: the year of the cards here that say rookie, or else the first year of that card here. The page and the alert say that the card does not say so.
   A want without a match gets one of three answers (`want-answer.ts`): a slip, "Listed, but not as “LP”" with the cards, or "Not listed at any show right now" with the word that is on no card. Such cards send no alert and are on no walk.

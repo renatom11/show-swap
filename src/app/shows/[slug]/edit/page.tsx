@@ -46,7 +46,7 @@ export default async function EditShowPage({ params }: Props) {
           action={updateShowAction.bind(null, show.id)}
           initial={{
             name: show.name, starts_on: show.starts_on, ends_on: show.ends_on, timezone: show.timezone, venue: show.venue,
-            city: show.city, region: show.region, description: show.description, tables: show.table_count ? String(show.table_count) : "", hours: hoursField(getShowHours(show)), address: show.address ?? "", entry: show.entry ?? "", entry_child: show.entry_child ?? "", help_desk: show.help_desk ?? "",
+            city: show.city, region: show.region, description: show.description, tables: show.table_count ? String(show.table_count) : "", hours: hoursField(getShowHours(show)), address: show.address ?? "", entry: show.entry ?? "", entry_child: show.entry_child ?? "", parking: show.parking ?? "", help_desk: show.help_desk ?? "",
           }}
           submitLabel="Save changes"
           pendingLabel="Saving…"

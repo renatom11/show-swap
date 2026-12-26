@@ -108,6 +108,11 @@ export const INITIALS = "aj bj cc cj dj dk jj jk jt kj lj oj pj pk rj tj";
 /** Brands that come after a year: "86 fleer" is 1986 Fleer, "03 topps chrome" is 2003. */
 export const BRANDS = "bowman donruss fleer finest goudey hoops leaf panini parkhurst prizm score select skybox sp stadium star topps ud upper";
 
+/** Sports as a notebook has them. Only in a line with one of those makers: "65 Topps FB". On its own "BB-8" is a droid. */
+export const SPORTS_SAID: Record<string, string> = {
+  fb: "football", ftbl: "football", bsb: "baseball", bk: "basketball", bkb: "basketball", bball: "basketball", hky: "hockey", bb: "baseball | basketball",
+};
+
 /** In front of a Pokemon's Japanese name, without a space. */
 export const JAPANESE_FORMS: Record<string, string> = {
   "メガ": "mega", "わるい": "dark", "ひかる": "shining", "かがやく": "radiant", "ロケット団の": "rockets", "アローラ": "alolan", "ガラル": "galarian", "ヒスイ": "hisuian",

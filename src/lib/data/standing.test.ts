@@ -39,7 +39,7 @@ may("finishes what two people had agreed before", "reservations:completeReservat
 may("puts a card somebody bought where it belongs",
   "handover:readHandover", "handover:takeByCode", "handover:holdByCode", "handover:redeemHolds", "handover:claimDeal", "handover:offerCards", "handover:takeBack", "handover:giveBack", "lots:claimShare");
 may("a page that is read, and tidies up on the way",
-  "eyes:eyesOnCard", "eyes:getEyes", "eyes:myEyes", "eyes:vendorEyes", "eyes:eyesWaiting", "eyes:tidyEyes", "handshake:tablesAt", "loops:loopBoard", "loops:getLoop", "lots:getLotPage", "messages:getThread", "scan:scanDesk");
+  "eyes:eyesOnCard", "sets:listMySets", "worth:lookAtShows", "eyes:getEyes", "eyes:myEyes", "eyes:vendorEyes", "eyes:eyesWaiting", "eyes:tidyEyes", "handshake:tablesAt", "loops:loopBoard", "loops:getLoop", "lots:getLotPage", "messages:getThread", "scan:scanDesk");
 may("signing in and out, leaving, and keeping somebody away",
   "accounts:createUser", "accounts:createSession", "accounts:userFromToken", "accounts:deleteSession", "accounts:vouchForSession", "sign-in-limit:signInFrom", "sign-in-limit:signUpFrom", "sign-in-limit:spareKeyFrom",
   "leave-account:deleteAccount", "blocking:blockPerson", "standing:unblockPerson", "strangers:setFirstFrom", "standing:writeBlock");
@@ -60,7 +60,7 @@ may("called by other functions of the data layer, after their own check",
 may("housekeeping by the site itself",
   "case-photo:sweepCasePhotos", "guess:sweepGuesses",
   "selling:sweepSelling", "got-away:sweepAway", "after-show:sweepPastShows",
-  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "missing:sweepMissing", "preview:linkPicture");
+  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "worth:correctMyWorth", "missing:sweepMissing", "preview:linkPicture");
 may("leaves a trade night quietly, or keeps somebody from there away", "trade-night:leaveNight", "trade-night:blockTablemate");
 may("a page that is read, and seats the round that is due on the way",
   "trade-night:listNightPeople", "trade-night:getNightRoom", "trade-night:getNightBinder", "trade-night:getNight", "trade-night:nightPulse", "trade-night:getNightSetup");

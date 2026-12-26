@@ -112,7 +112,7 @@ describe("a site with nothing on it", () => {
     expect(await read(`/shows/${show.slug}`, dana)).not.toMatch(/Jordan|[Tt]wo people/);
     asked(3);
     const mine = await read(`/shows/${show.slug}`, dana), theirs = await read(`/shows/${show.slug}`);
-    for (const p of [mine, theirs]) { honest(p); expect(p).toContain("3 of about 30 tables are on ShowSwap so far · 6 cards"); expect(p).not.toMatch(/Hunt together|Cards you may like|Trade up/); expect(p).toContain("My walk"); }
+    for (const p of [mine, theirs]) { honest(p); expect(p).toContain("3 of about 30 tables are on ShowSwap · 6 cards"); expect(p).not.toMatch(/Hunt together|Cards you may like|Trade up/); expect(p).toContain("My walk"); }
     expect(mine).toContain("Bring the next vendor");
     expect(mine).toMatch(/Three people looked for .+ at this show already, and no table on ShowSwap has listed what they want\./);
     // What people look for is not told to visitors.

@@ -84,9 +84,9 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
                 {why.left.length === 1 ? "This is" : "These are"} still in the field below:
                 <ul className="mt-1 list-disc space-y-1 pl-5">{why.left.slice(0, 40).map((l, i) => <li key={i} className="wrap-anywhere"><b>{l.raw}</b>: {l.why}</li>)}{why.left.length > 40 && <li>{why.left.length - 40} more</li>}</ul>
               </Notice>
-            ) : <p className="mt-1">One card on a line. For whom can stand at the end (“Lugia 9/111 - Dana”) or above (“Dana:”). A want list holds {limit}, and {room < limit ? `you have room for ${room} more` : "yours is empty"}.</p>}
-            <Textarea aria-label="Your list" value={text} onChange={(e) => { setText(e.target.value); setNone(false); }} rows={8} autoComplete="off" spellCheck={false} className="mt-3" placeholder={"2x Pikachu 58/102\nLugia 9/111 Neo Genesis - Dana"} />
-            {none && <p role="alert" className="mt-2 font-bold text-danger-text">We could not read a card in that. Write one card on a line.</p>}
+            ) : <p className="mt-1">One card on a line, or a set with the numbers you need under it. For whom can stand at the end (“Lugia 9/111 - Dana”) or above (“Dana:”). A want list holds {limit}, and {room < limit ? `you have room for ${room} more` : "yours is empty"}.</p>}
+            <Textarea aria-label="Your list" value={text} onChange={(e) => { setText(e.target.value); setNone(false); }} rows={8} autoComplete="off" spellCheck={false} className="mt-3" placeholder={"2x Pikachu 58/102\nLugia 9/111 Neo Genesis - Dana\n71 Topps baseball: 5, 100, 250"} />
+            {none && <p role="alert" className="mt-2 font-bold text-danger-text">We could not read a card in that. Write one card on a line, or a set with its numbers under it.</p>}
             <div className="mt-3 flex flex-wrap gap-3"><Button onClick={() => read(text)} disabled={!text.trim()}>See what we read</Button><Button variant="secondary" onClick={onClose}>{why ? "Done" : "Back"}</Button></div>
           </>
         )}
@@ -97,6 +97,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     <div data-paste-list-open>
       <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{rows.length} of {lines} read</h3>
       <p className="mt-1">Nothing is saved yet. {names.some(([, n]) => n) ? `Only you ever see a name.${unnamed ? ` ${plural(unnamed, "line")} without one.` : ""}` : "For somebody else? Tick their lines and write a name."}</p>
+      {rows.some((r) => r.ofSet) && <p className="mt-1" data-of-set>Building the whole set? <a href="/sets" target="_blank" className="font-bold underline decoration-2 underline-offset-4">My sets</a> takes the same numbers, and says which tables have the most of them.</p>}
       {rows.length > room && <Notice tone="error" className="mt-2">A want list holds {limit}, and you have room for {room}. The last {rows.length - room} will stay in the field.</Notice>}
       {tooLong > 0 && <Notice tone="error" className="mt-2">{tooLong === 1 ? "One line is" : `${tooLong} lines are`} longer than {longest} characters. Nothing is cut: tap “Change” and make it shorter, or it stays in the field.</Notice>}
       {skipped.length > 0 && (

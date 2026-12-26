@@ -79,7 +79,7 @@ function expected(key: string): boolean {
   if (alert) return [...demoUsers().values()].includes(count("SELECT user_id FROM notifications WHERE id = ?", Number(alert[1])));
   const covers = /^show_vendors:(\d+)\.covers$/.exec(key);
   if (covers) return [...demoUsers().values()].includes(count("SELECT user_id FROM show_vendors WHERE id = ?", Number(covers[1])));
-  const door = /^shows:(\d+)\.(address|entry|entry_child)$/.exec(key);
+  const door = /^shows:(\d+)\.(address|entry|entry_child|table_count|parking|description)$/.exec(key);
   if (door) return count("SELECT COUNT(*) FROM shows WHERE id = ? AND slug IN ('motor-city-card-show', 'great-lakes-collectors-expo')", Number(door[1])) === 1;
   // The help desk, in words and on the map, of the live demo show only.
   const desk = /^(shows:(\d+)\.help_desk|show_maps:(\d+)\.\w+)$/.exec(key);

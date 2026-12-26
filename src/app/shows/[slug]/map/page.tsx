@@ -90,7 +90,7 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
       {back}
       <PageHeader
         title="Floor map"
-        subtitle={initial ? undefined : `${tablesLine(map.booths.length, listed)}${filled.length ? ` Tap a filled${away.size ? " or a dashed" : ""} booth to see who is there.` : ""}`}
+        subtitle={initial ? undefined : `${tablesLine(show.table_count || map.booths.length, listed)}${filled.length ? ` Tap a filled${away.size ? " or a dashed" : ""} booth to see who is there.` : ""}`}
         actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
       />
       {!initial && tools}

@@ -455,12 +455,12 @@ function core(d: Demo): void {
   const live = createShow(organizer, {
     name: LIVE_SHOW.name, venue: "Suburban Collection Showplace", city: "Novi", region: "MI",
     starts_on: day(LIVE_SHOW.start), ends_on: day(LIVE_SHOW.end), timezone: SHOW_TIMEZONE,
-    description: "350 tables of sports, Pokemon and TCG. ShowSwap is on: search every vendor's case, including what is behind the table.",
+    description: "Sports, Pokemon and TCG. ShowSwap is on: search every vendor's case, including what is behind the table.",
   });
   const upcoming = createShow(organizer, {
     name: UPCOMING_SHOW.name, venue: "DeVos Place", city: "Grand Rapids", region: "MI",
     starts_on: day(UPCOMING_SHOW.start), ends_on: day(UPCOMING_SHOW.end), timezone: SHOW_TIMEZONE,
-    description: "Two days, 200 vendors. Vendors are posting their cases early, so reserve what you want to see before you arrive.",
+    description: "Vendors are posting their cases early, so reserve what you want to see before you arrive.",
   });
 
   VENDORS.forEach((v, vi) => {
@@ -1135,6 +1135,7 @@ const PIECES: Piece[] = [
   { key: "lent", add: shownForCasey },
   { key: "at-the-door", add: atTheDoor },
   { key: "help-desk", add: helpDesk },
+  { key: "hall-size", add: hallSize },
   { key: "grading-table", add: gradingTable },
 ];
 
@@ -1142,6 +1143,15 @@ const PIECES: Piece[] = [
 function atTheDoor(d: Demo): void {
   for (const [show, address, entry, child] of [[d.live, "46100 Grand River Ave", "$10", "free under 12"], [d.upcoming, "303 Monroe Ave NW", "$8", "$4"]] as const) {
     d.db.prepare("UPDATE shows SET address = ?, entry = ?, entry_child = ? WHERE id = ? AND address = '' AND entry = ''").run(address, entry, child, show.id);
+  }
+}
+
+/** How large the halls are, said once and not again in other words, and where to park. 2 written rows. */
+function hallSize(d: Demo): void {
+  // The live show has as many as its floor map draws.
+  for (const [show, tables, said, parking] of [[d.live, getShowMap(d.live.id)?.booths.length ?? 192, "350 tables of sports, Pokemon and TCG. ", "Free, enter from Taft Road"], [d.upcoming, 200, "Two days, 200 vendors. ", "$10 in the garage next door"]] as const) {
+    d.db.prepare("UPDATE shows SET table_count = CASE table_count WHEN 0 THEN ? ELSE table_count END, parking = CASE parking WHEN '' THEN ? ELSE parking END, description = CASE WHEN instr(description, ?) = 1 THEN ? || substr(description, ?) ELSE description END WHERE id = ?")
+      .run(tables, parking, said, said.startsWith("350") ? "Sports, Pokemon and TCG. " : "", said.length + 1, show.id);
   }
 }
 

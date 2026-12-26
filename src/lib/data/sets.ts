@@ -8,6 +8,7 @@ import { baseName } from "@/lib/pricing/cardtext";
 import { kindLabel, thingOfLine } from "@/lib/sell/kinds";
 import { placeOfSet } from "@/lib/boxes/sets";
 import { PRINTINGS, fitsPrinting, identify, printingOf, setLabel, splitKey, type Printing } from "@/lib/sets/identify";
+import { saidSet } from "@/lib/sets/said";
 import { canLookUp, fetchSetList, type SetList } from "@/lib/sets/tcgdex";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { MARKED_GONE } from "./handed";
@@ -171,7 +172,7 @@ const working = (s: FoundSet) => s.have >= 3 && (s.total ? s.have / s.total >= 0
 
 export function listMySets(userId: number): MySets {
   const owned = ownedCards(userId);
-  const chases = getDb().prepare("SELECT * FROM set_chases WHERE user_id = ? ORDER BY id").all(userId) as SetChase[];
+  const chases = (getDb().prepare("SELECT * FROM set_chases WHERE user_id = ? ORDER BY id").all(userId) as SetChase[]).map((c) => readAgain(userId, c));
   const status = new Map(chases.map((c) => [c.set_key, c.status]));
   const groups = groupBy(owned.filter((c) => status.get(c.set_key) !== "on"), (c) => c.set_key);
   const lists = storedLists([...groups.keys()]);
@@ -185,6 +186,14 @@ export function listMySets(userId: number): MySets {
   const suggested = found.filter((s) => working(s) && status.get(s.key) !== "off").slice(0, 6);
   const on = chases.filter((c) => c.status === "on");
   return { chasing: withNotes(on, buildAll(on, owned)), suggested, others: found.filter((s) => !suggested.includes(s)) };
+}
+/** Saved as "65 Topps FB" before such a name was understood: it found nothing. */
+function readAgain(userId: number, c: SetChase): SetChase {
+  if (!/^(?:other:|[a-z ]+::)/.test(c.set_key) || !saidSet(c.name).sport) return c;
+  const { key, name } = readSet(userId, c.name), db = getDb();
+  if (!key || key === c.set_key || db.prepare("SELECT 1 FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key)) return c;
+  db.prepare("UPDATE set_chases SET set_key = ?, name = ? WHERE id = ?").run(key, name, c.id);
+  return { ...c, set_key: key, name };
 }
 const nameFrom = (key: string, cards: readonly Pick<Card, "set_name" | "year">[]) =>
   (mostCommon(cards.map((c) => setLabel(key, c.set_name, c.year))) ?? key).slice(0, 80);
@@ -236,29 +245,44 @@ export function stopSet(userId: number, chaseId: number): void {
   getDb().prepare("UPDATE hunt_people SET sets = json_remove(sets, ?) WHERE user_id = ? AND sets <> '{}'").run(`$."${id}"`, userId);
 }
 
+export interface ReadSet { /** "" when the name says nothing. */ key: string; name: string; /** Some card of it is theirs or in a case, or its list is known. */ known: boolean; /** Said before it is saved. "" when we know which set that is. */ ask: string }
+const SPORT_KEYS = ["football", "baseball", "basketball", "hockey"];
+/** Which set somebody means who writes "65 Topps FB". */
+export function readSet(userId: number, typed: string, slot = "1"): ReadSet {
+  const said = saidSet(typed), name = said.name.slice(0, 80);
+  const thing = thingOfLine("", name), listed = !said.sports && placeOfSet({ category: "Pokemon", set_name: name, year: null }).at > 0;
+  const keyIn = (category: string, set_name: string) => identify({ name: "", category, set_name, card_number: slot, year: said.year, variant: "", condition: "", grader: "", grade: "", cert_number: "" })?.set_key ?? "";
+  const seen = (key: string) => key !== "" && (publicCards(key).length > 0 || ownedInSets([userId], [key]).length > 0 || storedLists([key]).size > 0);
+  if (said.sports && !said.sport) {
+    // "71 Topps": the one sport there are cards of.
+    const bare = name.replace(/\bbb\b/i, "").replace(/\s+/g, " ").trim(), are = SPORT_KEYS.filter((sport) => seen(keyIn(sport, bare)));
+    if (are.length === 1) return { key: keyIn(are[0], bare), name: `${bare} ${are[0]}`, known: true, ask: "" };
+    return { key: keyIn(kindLabel(thing.kinds.find((k) => !k.includes(":")) ?? ""), name), name, known: false, ask: `Write the sport too, like “${bare} baseball”: without it we can’t find the cards.` };
+  }
+  const key = keyIn(listed || thing.kinds.some((k) => k.startsWith("pokemon")) ? "Pokemon" : kindLabel(said.sport || (thing.kinds.find((k) => !k.includes(":")) ?? "")), name), known = listed || seen(key);
+  return { key, name, known, ask: known || (said.sports && said.only) ? "" : `We know no set or card called “${name}”: look at how a card spells it, or save it as it is.` };
+}
+
 /**
  * A list of missing numbers for a set they may own nothing of: the numbers are the whole set as far as ShowSwap knows, and nothing is said
  * about the others. `text` may be what "Copy my missing list" gives: then its line of numbers is taken.
  */
 export function addMissingList(userId: number, input: { name: string; numbers: string; note?: string }): SetChase {
   const note = cleanNote(input.note ?? "");
-  const name = input.name.normalize("NFKC").replace(/\s+/g, " ").trim().slice(0, 80);
-  if (!name) throw new ValidationError("Which set is it? Write its name, like Evolving Skies");
+  const typed = saidSet(input.name).name.slice(0, 80);
+  if (!typed) throw new ValidationError("Which set is it? Write its name, like Evolving Skies");
   let slots: string[] | undefined, error = "";
-  for (const line of [oneNumber(input.numbers), ...input.numbers.split("\n").map(oneNumber)]) {
+  for (const line of [input.numbers, justNumbers(input.numbers), ...input.numbers.split("\n")].map(oneNumber)) {
     const read = parseChecklist(line);
     if (read.slots) { slots = read.slots; break; }
     error ||= read.error;
   }
   if (!slots) throw new ValidationError(input.numbers.trim() ? error : "Which numbers are you missing? Write them like 4, 17, 23-30");
-  const thing = thingOfLine("", name), known = placeOfSet({ category: "Pokemon", set_name: name, year: null }).at > 0;
-  const category = known || thing.kinds.some((k) => k.startsWith("pokemon")) ? "Pokemon" : kindLabel(thing.kinds.find((k) => !k.includes(":")) ?? "");
-  const card = { name: "", category, set_name: name, card_number: slots[0], year: null, variant: "", condition: "", grader: "", grade: "", cert_number: "", notes: "" };
-  const key = identify(card)?.set_key;
+  const { key, name } = readSet(userId, typed, slots[0]), db = getDb();
   if (!key) throw new ValidationError("Write the name of the set as it stands on its cards");
   // "45" alone would be read as 1 to 45.
   const checklist = slots.length === 1 && plainNumber(slots[0]) !== null ? `${slots[0]}-${slots[0]}` : shortList(slots);
-  const db = getDb(), had = db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase | undefined;
+  const had = db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase | undefined;
   if (had?.status === "on") throw new ValidationError(`${had.name} is on your list already. Open it under My sets to change its numbers.`);
   const { n } = db.prepare("SELECT COUNT(*) AS n FROM set_chases WHERE user_id = ? AND status = 'on'").get(userId) as { n: number };
   if (n >= MAX_CHASES) throw new ValidationError(`You can build ${MAX_CHASES} sets at a time. Stop one to make room`);
@@ -269,6 +293,12 @@ export function addMissingList(userId: number, input: { name: string; numbers: s
       .run(userId, key, setLabel(key, name, null), checklist, note, nowIso());
   });
   return db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase;
+}
+/** "122 Namath, 69 Jim Brown": the numbers. Only where every piece has one, and not in what "Copy my missing list" gives. */
+function justNumbers(text: string): string {
+  const pieces = text.split(/[,;\n]/).filter((p) => p.trim());
+  if (text.includes(":") || !pieces.every((p) => /\d/.test(p))) return "";
+  return pieces.map((p) => p.replace(/(?<![\p{L}\d])(?!(?:to|through|thru|and|not|except|excluding|without|minus|no|nos|missing|plus|also|or|for)\b)\p{L}[\p{L}.'’-]*(?![\p{L}\d])/giu, " ").trim()).join("\n");
 }
 const oneNumber = (text: string) => text.trim().replace(/^#?(\d+)$/, "$1-$1");
 
