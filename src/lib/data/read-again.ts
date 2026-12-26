@@ -1,7 +1,7 @@
 // "6 older cards can be read better": what src/lib/db/read-again.ts found among the cards a vendor once typed as lines. The kinds it moved are
 // told once; a name, a year or a set changes only with the vendor's yes, and to exactly what they were shown. One row per vendor, gone with the answers.
 import { getDb } from "@/lib/db";
-import { aboutOf, betterOf, type Better } from "@/lib/tables/better";
+import { aboutOf, betterOwn, type Better } from "@/lib/tables/better";
 import type { Card } from "@/lib/types";
 import { updateCard } from "./cards";
 import { NotAllowedError, ValidationError } from "./errors";
@@ -20,7 +20,7 @@ function rowOf(userId: number): Row | null {
 const cardsOf = (userId: number, ids: readonly number[]) =>
   getDb().prepare(`SELECT c.* FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value WHERE c.owner_id = ? AND c.quantity > 0 AND NOT ${MARKED_GONE("c")} ORDER BY c.id`).all(JSON.stringify(ids), userId) as Card[];
 const offered = (userId: number, ids: readonly number[]): (Offer & { better: Better })[] => cardsOf(userId, ids).flatMap((c) => {
-  const better = betterOf(c);
+  const better = betterOwn(c);
   if (!better || isHandedOver(c.id)) return [];
   const is = { name: better.name, about: aboutOf(c, better) };
   return [{ id: c.id, was: { name: c.name, about: aboutOf(c) }, is, key: `${c.id} ${is.name} | ${is.about}`, better }];

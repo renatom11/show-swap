@@ -2,8 +2,9 @@
 // site itself got wrong is put right here, so that customers find it before the vendor looks: a series that is neither a sport nor a game goes
 // to Non-sport, and a condition that stands only in the name is one. The vendor's own words are not touched: for those a row of read_again is
 // left, and My case offers it (src/lib/data/read-again.ts).
-import { betterOf, isMisfiled, shapeOf } from "@/lib/tables/better";
-import { sportIn } from "@/lib/tables/line";
+import { betterOf, betterOwn, isMisfiled, shapeOf } from "@/lib/tables/better";
+import { MAKERS, sportIn } from "@/lib/tables/line";
+import { isGame } from "@/lib/tables/year";
 import type { Card } from "@/lib/types";
 import { slotWriter, type Db } from "./setup";
 import { cardSearchText } from "./text";
@@ -11,6 +12,7 @@ import { cardSearchText } from "./text";
 export function readAgain(db: Db): void {
   fromLines(db);
   sportsInNames(db);
+  yearsInNames(db);
   markAll(db);
 }
 /** "Mint griffey", "graded griffey": what a search text says of a slab and of how a card is kept, for the cards from before it did. Every card, once. */
@@ -54,11 +56,28 @@ function sportsInNames(db: Db): void {
   if (db.prepare("SELECT 1 FROM db_state WHERE key = 'read_again_sport'").get()) return;
   db.transaction(() => {
     const cards = db.prepare("SELECT c.* FROM cards c WHERE c.source IN ('generic', 'manual') AND c.quantity > 0 AND (c.name LIKE '%ball%' OR c.name LIKE '%hockey%' OR c.name LIKE '%soccer%') ORDER BY c.id").all() as Card[];
-    const had = db.prepare("SELECT moved, cards FROM read_again WHERE user_id = ?"), put = db.prepare("INSERT OR REPLACE INTO read_again (user_id, moved, cards) VALUES (?, ?, ?)");
-    for (const [id, list] of Map.groupBy(cards.filter((c) => sportIn(c.name) && betterOf(c)), (c) => c.owner_id)) {
-      const row = had.get(id) as { moved: string; cards: string } | undefined;
-      put.run(id, row?.moved ?? "[]", JSON.stringify([...new Set([...(JSON.parse(row?.cards ?? "[]") as number[]), ...list.map((c) => c.id)])]));
-    }
+    offer(db, cards.filter((c) => sportIn(c.name) && betterOf(c)));
     db.prepare("INSERT INTO db_state (key, value) VALUES ('read_again_sport', '1')").run();
   })();
+}
+/** And once more: "Yaz 67", "83 Boggs", "Robinson G". Only for whoever has more old sports cards than cards of a game: there 66 is a year. */
+function yearsInNames(db: Db): void {
+  if (db.prepare("SELECT 1 FROM db_state WHERE key = 'read_again_year'").get()) return;
+  db.transaction(() => {
+    const cards = db.prepare(`SELECT c.* FROM cards c WHERE c.source IN ('generic', 'manual') AND c.quantity > 0
+      AND ((c.year IS NULL AND (c.name GLOB '[0-9][0-9][ -]*' OR c.name GLOB '*[ ''’][0-9][0-9]*')) OR c.name GLOB '* [A-Za-z]' OR c.name GLOB '* [A-Za-z][A-Za-z]') ORDER BY c.id`).all() as Card[];
+    const all = db.prepare("SELECT category, set_name, year FROM cards WHERE owner_id = ? AND quantity > 0");
+    for (const [id, list] of Map.groupBy(cards.filter((c) => betterOwn(c)), (c) => c.owner_id)) {
+      const own = all.all(id) as Pick<Card, "category" | "set_name" | "year">[];
+      if (own.filter((c) => MAKERS.test(c.set_name) && (c.year ?? 0) < 1996).length > own.filter((c) => isGame(c.category)).length) offer(db, list);
+    }
+    db.prepare("INSERT INTO db_state (key, value) VALUES ('read_again_year', '1')").run();
+  })();
+}
+function offer(db: Db, cards: readonly Card[]): void {
+  const had = db.prepare("SELECT moved, cards FROM read_again WHERE user_id = ?"), put = db.prepare("INSERT OR REPLACE INTO read_again (user_id, moved, cards) VALUES (?, ?, ?)");
+  for (const [id, list] of Map.groupBy(cards, (c) => c.owner_id)) {
+    const row = had.get(id) as { moved: string; cards: string } | undefined;
+    put.run(id, row?.moved ?? "[]", JSON.stringify([...new Set([...(JSON.parse(row?.cards ?? "[]") as number[]), ...list.map((c) => c.id)])]));
+  }
 }

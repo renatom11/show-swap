@@ -1338,7 +1338,13 @@ Visitors and helpers find nothing by a private note.
 **A pasted list** needs no headings: `plain-list.ts` turns "2x greninja ex 214/167 nm" lines into a CSV on the device. A line that is no
 card is shown word for word, and a price in a line is not sent.
 
-**The check page** shows 25 lines, and one tap the rest: 500 at a time (`ROWS_STEP`), which the same address reads again with `from`.
+**A sheet of their own** (`src/lib/importers/own-list.ts`, `src/lib/tables/year.ts`, only on the import page, never for a want list): "75 Yount RC", "Yaz 67" and "Dryden 72-73"
+have their year read from the front or the end of the name. Where it could be a number as well ("99 Wayne Gretzky", "Topps 75", any number in a list with no old sports cards) the
+page asks and leaves it until somebody says. "67 Topps G" is GD. No brand is made up: one question covers all lines without one. "4 monster boxes $1 each card" goes with the boxes
+people dig through, without the price. Each line has "Change" for name, year, brand and condition. Answers hang on the words of the line, so they hold after "Back". Lines with neither
+year nor brand are named before saving and after. Older cards of that kind are offered once in My case (`read_again_year`).
+
+**The check page** shows 25 lines of a file (a pasted list all of them, up to 500), and one tap the rest: 500 at a time (`ROWS_STEP`), which the same address reads again with `from`.
 
 **From the page of a show the save button does both**: "Save 9 cards and put them in my case", with "Only save" beside it. Of a list that is every line,
 of a file only what is new, and never what is marked personal collection. A typed list that was only saved is remembered for that table (`case_waiting`,

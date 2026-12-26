@@ -1,9 +1,14 @@
 import type { MissingNotice } from "@/lib/scan/missing";
 import type { SalesSaid, Uncounted } from "@/lib/data";
 import type { Question } from "@/lib/importers";
+import type { Fixes } from "@/lib/importers/own-list";
 import type { CardSource, Intent } from "@/lib/types";
 
+export const NO_FIXES: Fixes = { years: {}, boxes: {}, says: {}, brand: null, edits: {} };
+
 export interface PreviewRow {
+  /** The line of a pasted list it is from, counted from 0. */
+  at?: number;
   name: string; category: string; set_name: string; card_number: string; year: number | null; variant: string;
   condition: string; grader: string; grade: string; cert_number: string; quantity: number;
   market_cents: number | null; notes: string;
@@ -93,6 +98,8 @@ export interface ImportSaved {
   /** They are in it already, with the same tap. Or why not. */
   put?: { added: number; alreadyInCase: number; skippedSold: number; notices: number[]; tickOff?: true };
   putError?: string;
+  /** Lines that were boxes to dig through: what they are called on their table now, or why not. */
+  boxes?: string[]; boxError?: string;
   /** Set when the cards were saved but the list step failed. */
   listError?: string;
 }

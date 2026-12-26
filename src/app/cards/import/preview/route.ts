@@ -1,6 +1,7 @@
 import { detectedSource, importerLabel, json, parse, readCards, readImportRequest } from "../importing";
 import { SALES_SAID, casesOf, countsIn, doubtsIn, handedOverKeys, salesSaid, shopMarksOf, noticesFor, notInFile, sameCards, sawMissing, settled, type Count } from "@/lib/data";
 import { placeWays } from "@/lib/search/sku";
+import { rowOfCard } from "@/lib/importers/engine";
 import type { ImportedCard } from "@/lib/importers/types";
 import { ROWS_STEP, type ImportPreview, type MoreRows } from "../types";
 
@@ -38,7 +39,10 @@ export async function POST(request: Request): Promise<Response> {
     if (added) fresh++;
     if (c.intent !== "pc" && !handed.has(c.dedupe_key)) { forCase.typed++; if (added) forCase.fresh++; }
   }
+  // A list has no row that says 0, so its cards stand as they were read.
+  const at = req.typed ? new Map(keyed.map((c, i) => [c, rowOfCard(result.cards[i])])) : null;
   const line = (c: (typeof cards)[number]) => ({
+    ...(at?.get(c) && { at: at.get(c)! - 2 }),
     name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant,
     condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
     market_cents: c.market_cents, notes: c.notes, intent: c.intent ?? null, isNew: isNew(c.dedupe_key), handedOver: handed.has(c.dedupe_key), same: twins.has(c.dedupe_key), asked: waits && keys.has(c.dedupe_key),
@@ -108,7 +112,7 @@ export async function POST(request: Request): Promise<Response> {
     warnings: warnings.slice(0, MAX_WARNINGS),
     warningCount: warnings.length,
     flagged: result.flagged + unknown.length,
-    rows: inOrder.slice(0, PREVIEW_ROWS).map(line), lines: cards.length,
+    rows: inOrder.slice(0, req.body.all === true ? ROWS_STEP : PREVIEW_ROWS).map(line), lines: cards.length,
   };
   sawMissing(req.user.id, preview.missing.map((n) => n.id));
   return json(preview);
