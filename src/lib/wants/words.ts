@@ -1,5 +1,6 @@
 // What the paste page and the reader of a list (./paste.ts) both know. Pure.
 import type { WantForm } from "@/lib/types";
+import type { DeckGame } from "./deck";
 
 export interface PastedWant {
   /** Their own words for the card, without marks, price, how many and for whom. */
@@ -14,6 +15,8 @@ export interface PastedWant {
   raw: string;
   /** How many each of the lines asks for that are one card here: "2 Thoughtseize", and 1 in the sideboard. `raw` has all of them. */
   parts?: number[];
+  /** Of a deck of one game: only its cards are looked for (./deck.ts). */
+  game?: DeckGame;
   /** One number of a row below the name of a set. */
   ofSet?: true;
 }

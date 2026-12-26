@@ -636,7 +636,7 @@ describe("loop-find", () => {
       card_id: i + 1, show_card_id: i + 1, owner_id: 1 + (i % 150), grader: "", grade: "", text: ` ${names[(i * 7) % 200]} set${i % 40} ${i % 100} `,
     }));
     const wants = Array.from({ length: 6000 }, (_, i) => ({
-      id: i, user_id: 1 + (i % 300), query: names[(i * 13) % 200], form: "any" as const, min_grade: null, show_id: null, paused: 0, note: "", copies: 1, created_at: "", updated_at: "",
+      id: i, user_id: 1 + (i % 300), query: names[(i * 13) % 200], form: "any" as const, min_grade: null, show_id: null, paused: 0, note: "", copies: 1, game: "", created_at: "", updated_at: "",
     }));
     const t = performance.now();
     const found = findLoops({

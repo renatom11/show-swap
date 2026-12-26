@@ -217,7 +217,7 @@ const ownedBy = (userId: number) => kept<Owned & Record<string, unknown>>(
 /** `others`: only sets that one of these is from are read. */
 function guestOf(userId: number, own: readonly Owned[], others: readonly Owned[], showId: number): Guest<Brought> {
   const db = getDb();
-  const wants = db.prepare("SELECT id, query, form, min_grade FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id").all(userId, showId) as NightWant[];
+  const wants = db.prepare("SELECT id, query, form, min_grade, game FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id").all(userId, showId) as NightWant[];
   // Only sets the other one has a card from.
   const keys = new Set(others.map((c) => c.set_key));
   const chases = (db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND status = 'on' ORDER BY id").all(userId) as SetChase[]).filter((c) => keys.has(c.set_key));
@@ -266,7 +266,7 @@ function stampOf(userId: number): string {
   const cards = keptWork(`binders ${userId}`, ["cards"], read, {
     here: true, patch: (had, { cards: ids }) => (getDb().prepare("SELECT 1 FROM cards WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?)) LIMIT 1").get(userId, JSON.stringify(ids)) || ids.some((id) => !getDb().prepare("SELECT 1 FROM cards WHERE id = ?").get(id)) ? read() : had),
   });
-  const wishes = [...keptHere("SELECT id, query, form, min_grade, paused, show_id FROM wants WHERE user_id = ? ORDER BY id", userId), ...keptHere("SELECT id, status, checklist FROM set_chases WHERE user_id = ? ORDER BY id", userId)];
+  const wishes = [...keptHere("SELECT id, query, form, min_grade, game, paused, show_id FROM wants WHERE user_id = ? ORDER BY id", userId), ...keptHere("SELECT id, status, checklist FROM set_chases WHERE user_id = ? ORDER BY id", userId)];
   return `${cards}|${JSON.stringify(wishes)}`;
 }
 /** Swap -> where both stood when their cards were last looked through. Forgotten with the server, and then it is done once more. */

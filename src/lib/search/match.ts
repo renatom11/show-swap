@@ -82,6 +82,7 @@ export function asNumber(q: string): string | null {
  * Null: nothing was asked, everything matches. Empty: only punctuation was typed, nothing matches.
  */
 export function searchNeedles(q: string | null | undefined): Needle[] | null {
+  if (q?.startsWith(WHOLE)) return searchNeedles(q.slice(1))?.map((n) => (typeof n === "string" ? wholeWord(n) : n.map((way, i) => (i ? way : way.map(wholeWord))))) ?? null;
   if (q?.includes(EITHER)) return [eitherOf(partsOf(q))];
   const tokens = uncounted(tokenize(q));
   if (!tokens.length) return (q ?? "").trim() ? [] : null;
@@ -100,6 +101,12 @@ export function searchNeedles(q: string | null | undefined): Needle[] | null {
     return [[typed, ...s.ways]];
   });
 }
+
+/** In front of a search whose words are written out, as an export of a game does: "Swamp" does not begin "Swampert". Nobody can type it into a box. */
+export const WHOLE = "\r";
+/** "Holo" is on a card that says "Holofoil", and so on: words that no name is told by. */
+const LOOSE = /^ (?:holo|foil|rev|reverse|full|alt|art|promo|1st)$/;
+const wholeWord = (n: string): string => (n.endsWith(" ") || LOOSE.test(n) ? n : `${n} `);
 
 /** Between two searches that are one: the cards of any of them. Nobody can type it into a box. Made in ./either.ts. */
 export const EITHER = "\n";

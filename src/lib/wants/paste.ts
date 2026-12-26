@@ -11,6 +11,7 @@ import { codeIn, withoutOne } from "@/lib/search/deck";
 import { saidSet, setRows, type SetRow } from "@/lib/sets/said";
 import { gradeIn } from "@/lib/search/line";
 import type { WantForm } from "@/lib/types";
+import { basicOf, counted, deckOf, speaks, type Basic, type DeckGame } from "./deck";
 import { MOST_COPIES, besideOf, fuller } from "./same";
 import type { PastedWant } from "./words";
 
@@ -57,12 +58,10 @@ const bare = (l: string) => l.replace(/^[\s=\-*_~]+|[\s=\-*_~]+$/g, "");
 const NOTE = /^(?:\/\/|#+\s*(?!(?:[a-z]{0,4}-?\d))(?!.*\d\s*\/\s*[a-z]{0,4}\d)\p{L}|!(?:side|extra|main)$)/iu;
 /** "Leader: 1 OP01-001 Roronoa Zoro", "Commander: Atraxa": what stands in front is no part of the name. */
 const IN_FRONT = /^(?:leader|commander|companion|main ?deck|side ?board|side ?deck|sb)\s*:\s*(?=\S)/i;
-/** More than nine of one card: its basic lands and energies. */
-const BASIC = /^(?:(?:snow[- ]covered )?(?:plains|islands?|swamps?|mountains?|forests?|wastes)|(?:basic )?(?:grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy) energy|don!!(?: cards?)?)(?=$|\s*[([]|\s+[A-Z\d]{3}\s)/i;
 /** `deck`: something says that this is one. "71 Topps" is a year all the same. */
 const plainLine = (l: string, deck: boolean) => {
   const s = l.replace(IN_FRONT, "").replace(/^(\d{1,2})[x×](?=[a-z]{2,4}\d)/i, "$1x "), m = /^([1-9]\d)\s+(?=\p{L})(.+)$/u.exec(s);
-  return m && (BASIC.test(m[2]) || (deck && !saidSet(s).sports)) ? `${m[1]}x ${m[2]}` : s;
+  return m && (basicOf(m[2]) !== null || (deck && !saidSet(s).sports)) ? `${m[1]}x ${m[2]}` : s;
 };
 const RAW = /[\s,(]+(?:raw(?: only)?|only raw|no slabs?|ungraded)\)?$/i, SLABS = /[\s,(]+(?:slabs only|only slabs|slabbed|graded(?: only)?|only graded)\)?$/i;
 /** On a wrestling card it is the show: "Monday Night Raw", "Smackdown vs. Raw". */
@@ -87,8 +86,11 @@ function joined(wants: readonly PastedWant[]): PastedWant[] {
   return out;
 }
 
+const GAME_OF: Record<Basic, DeckGame> = { land: "magic", energy: "pokemon", don: "one piece" };
+const otherGame = (line: string, game: DeckGame): boolean => { if (speaks(line)) return game !== "pokemon"; const [k] = thingOfLine("", line).kinds; return k !== undefined && k.split(":")[0] !== game; };
+
 /** The text as lines, and every line as a want or as what it was. */
-export function readWants(text: string): { wants: PastedWant[]; skipped: string[]; /** Headings of a deck and notes: no cards, and nothing that could not be read. */ left: string[]; /** Lines with something on them, without headings that are names. */ lines: number } {
+export function readWants(text: string): { wants: PastedWant[]; skipped: string[]; /** Headings of a deck and notes: no cards, and nothing that could not be read. */ left: string[]; /** The basic lands and energies of a deck, which are not looked for unless they say so. */ basics: PastedWant[]; basic: Basic | null; /** The game that this deck is of. */ game: DeckGame | ""; /** Lines with something on them, without headings that are names. */ lines: number } {
   const left: string[] = [], whole = text.slice(0, 200_000).replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").split(/\r\n?|\n/).map((l) => l.replace(/^"(.*)"$/, "$1").replace(/^ +| +$/g, "")).filter((l) => l.trim());
   const gone = whole.map((l, i) => NOTE.test(l.trim()) || DECK.test(bare(l)) || PART.test(bare(l)) || (/^about$/i.test(whole[i - 1] ?? "") && /^name /i.test(l))), deck = gone.some((g, i) => g && !NOTE.test(whole[i].trim()));
   const read = setRows(whole.flatMap((l, i) => { if (gone[i]) left.push(l); return gone[i] ? [] : [plainLine(l, deck)]; }));
@@ -123,5 +125,13 @@ export function readWants(text: string): { wants: PastedWant[]; skipped: string[
     if (!row?.[0] || !query) { skipped.push(l.raw); return; }
     wants.push({ query, whom: l.whom, copies: Math.min(99, Math.max(1, Number(row[9]) || 1)), shape: row[7] || row[6], raw: l.raw, ...(form && { form }) });
   });
-  return { wants: joined(wants), skipped, left, lines: lines.length + skipped.filter((s) => TITLES.test(s)).length };
+  const kind = deckOf(lines.filter((l) => !l.set).map((l) => l.raw), left.filter((l) => !NOTE.test(l.trim()))), is = (w: PastedWant) => (kind.deck && !w.ofSet && counted(w.raw) !== null ? basicOf(counted(w.raw)!) : null);
+  // A deck of nothing but lands is what they want.
+  // Without a heading, a list with cards of another game is no deck: "4 Mew, 4 Forest".
+  const first = wants.map(is).find((k) => k), mixed = first && kind.game !== GAME_OF[first] && !left.some((l) => !NOTE.test(l.trim())) && wants.some((w) => !is(w) && otherGame(w.query, GAME_OF[first]));
+  const basics = !mixed && wants.some((w) => !is(w)) ? wants.filter((w) => is(w)) : [], out = basics.length ? wants.filter((w) => !is(w)) : wants;
+  // A line that speaks of another game stays open to any.
+  if (kind.game) for (const w of wants) if (!w.ofSet && !otherGame(w.query, kind.game)) w.game = kind.game;
+  for (const w of basics) w.game = GAME_OF[is(w)!];
+  return { wants: joined(out), basics: joined(basics), basic: basics.length ? basicOf(counted(basics[0].raw)!) : null, game: out.some((w) => w.game) ? kind.game : "", skipped, left, lines: -basics.length + lines.length + skipped.filter((s) => TITLES.test(s)).length };
 }
