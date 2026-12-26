@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { asksForBoxes, cleanDigBoxes, fitOf, inBoxOrder, publicBox, readSays, saysFor, saysPrice, saysWords, sortWords, withoutPrice } from "./boxes";
+import { boxNameRefused } from "./dollar-box";
+import { namesPrice, saysMoney } from "@/lib/sell/kinds";
+import { NO_PRICE, asksForBoxes, cleanDigBoxes, fitOf, inBoxOrder, publicBox, readSays, saysFor, saysPrice, saysWords, sortWords, withoutPrice } from "./boxes";
 
 const es = { key: "pokemon:evolving skies", name: "Evolving Skies" }, base = { key: "pokemon:base set", name: "Base Set" };
 const score = { key: "football:1989:score", name: "1989 Score" }, prizm = { key: "basketball:2018:prizm", name: "2018 Prizm" };
@@ -17,6 +19,22 @@ describe("what is typed", () => {
   it("may not say what a card costs, and a dollar box does", () => {
     for (const t of ["Dollar box", "$1 box", "five dollar cards", "quarter bin", "Dime box", "3 for 5", "50 cents", "1 each", "5 bucks", "99¢"]) expect(saysPrice(t), t).toBe(true);
     for (const t of ["White box", "90s basketball", "Milwaukee Bucks", "1990 Bucks", "Base Set to 2003", "151", "1 to 100", "Buckeyes"]) expect(saysPrice(t), t).toBe(false);
+  });
+});
+
+describe("a line with a price in it", () => {
+  it("is offered back in whole phrases only", () => {
+    for (const t of ["4 long white boxes, a dollar a card", "4 long white boxes a dollar a card", "4 long white boxes, a dollar a", "4 long white boxes for a dollar each", "4 long white boxes, all at 50 cents", "4 long white boxes, $1 per card", "4 long white boxes, everything a dollar", "4 long white boxes, $2 and up", "4 long white boxes, 10 for a dollar", "a buck a card, 4 long white boxes", "4 long white boxes, cards are $1 each"]) expect(withoutPrice(t), t).toBe("4 long white boxes");
+    for (const t of ["a dollar a card", "everything $1", "10 for a dollar", "all cards one dollar"]) expect(withoutPrice(t), t).toBe("");
+    for (const t of ["4 long white boxes", "In the Clear, For Honor"]) expect(withoutPrice(t), t).toBe(t);
+  });
+  it("is told so in one sentence, without a scolding", () => {
+    expect(NO_PRICE).toMatch(/^Not saved yet: [^.]+\.$/);
+  });
+  it("treats “dollar box” as each page did, from the one switch", () => {
+    for (const t of ["Dollar boxes.", "Dollar box for kids", "quarter bins", "penny box"]) expect([saysPrice(t), namesPrice(t), saysMoney(t)], t).toEqual([true, false, false]);
+    for (const t of ["$1 box", "5 dollar box", "50¢ box"]) expect([saysPrice(t), namesPrice(t)], t).toEqual([true, true]);
+    expect([boxNameRefused("Dollar box", "boxes"), boxNameRefused("Dollar box", "lines"), boxNameRefused("5 dollar box", "boxes")]).toEqual([true, false, false]);
   });
 });
 

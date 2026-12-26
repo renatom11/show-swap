@@ -15,6 +15,7 @@ vi.mock("@/lib/auth", async (whole) => ({
   ...(await whole<object>()), getCurrentUser: async () => asks.who, requireUser: async (next: string) => { if (!asks.who) throw new Error(`sign in, then ${next}`); return asks.who; },
 }));
 
+import CasePage from "@/app/my-shows/[slug]/page";
 import HomePage from "@/app/page";
 import NewThreadPage from "@/app/inbox/new/page";
 import ThreadPage from "@/app/inbox/[threadId]/page";
@@ -22,7 +23,7 @@ import SearchPage from "@/app/search/page";
 import CardPage from "@/app/shows/[slug]/cards/[showCardId]/page";
 import ShowPage from "@/app/shows/[slug]/page";
 import { MarketValue } from "@/components/MarketValue";
-import { addCardsToCase, createShow, getOrCreateThread, registerForShow, saveImport, setShowHours, setStatus } from "@/lib/data";
+import { saveDigBox, addCardsToCase, createShow, getOrCreateThread, registerForShow, saveImport, setShowHours, setStatus } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import { SUM } from "@/lib/say/sum";
@@ -94,6 +95,29 @@ describe("the front page", () => {
     }
     saveImport(fan.id, "collectr", [imported({ name: "Mew", category: "Pokemon", dedupe_key: "m" })]);
     expect(await html(HomePage, fan)).not.toContain(LINE);
+  });
+});
+
+describe("the way to say what is in a box", () => {
+  const link = (page: string) => { const shut = page.replace(/<details(?! open)[^>]*>[^]*?<\/details>/g, " "), a = /<a [^>]*data-boxes[^>]*>[^]*?<\/a>/.exec(shut)?.[0] ?? ""; return [/href="([^"]+)"/.exec(a)?.[1], text(a).trim()]; };
+  it("is on the table’s own page without a fold, before and after, with cards and without", async () => {
+    const boxes = `/my-shows/${show.slug}/boxes#nobody-lists`;
+    registerForShow(fan.id, show.id, "F08");
+    for (const who of [zoe, fan]) {
+      expect(link(await html(CasePage, who))).toEqual([boxes, "Say what is in your boxes"]);
+      saveDigBox(who.id, { key: "a", says: "4 long white boxes", sort: "" });
+      expect(link(await html(CasePage, who))).toEqual([boxes, "Your box: 4 long white boxes"]);
+      saveDigBox(who.id, { key: "b", says: "Jungle", sort: "" });
+      expect(link(await html(CasePage, who))).toEqual([boxes, "Your boxes: 2 on your page"]);
+    }
+    vi.setSystemTime(new Date("2031-02-19T17:00:00Z"));
+    expect(link(await html(CasePage, zoe))).toEqual([undefined, ""]);
+  });
+  it("starts at the sentence on the front page", async () => {
+    const to = (page: string) => /<a [^>]*href="([^"]+)"[^>]*>say what is in your boxes/.exec(page)?.[1];
+    expect(to(await html(HomePage, null))).toBe("/signup?next=%2Fmy-shows");
+    expect(to(await html(HomePage, fan, { about: "1" }))).toBe("/my-shows");
+    expect(to(await html(HomePage, zoe, { about: "1" }))).toBe(`/my-shows/${show.slug}/boxes#nobody-lists`);
   });
 });
 

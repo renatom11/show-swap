@@ -10,6 +10,7 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 import { createShow, getCase, getRegistration, myDigBoxes, registerForShow, saveDigBox, saveImport, todayIso } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import type { Show, User } from "@/lib/types";
+import { NO_PRICE, SAY_WHAT } from "@/lib/dig/boxes";
 import { digBoxAction } from "./[slug]/boxes/actions";
 import { addCardsAction } from "./actions";
 
@@ -47,6 +48,16 @@ describe("a box taken off the page", () => {
     expect(await back()).toEqual({ message: "It is on your page again." });
     await back();
     expect(myDigBoxes(bree.id)).toEqual(was);
+  });
+  it("with a price in it is offered back without, plainly and in one tap", async () => {
+    const typed: [string, string][] = [["says", "4 long white boxes, a dollar a card"], ["name", "White, a dollar a"]], no = await digBoxAction("n", {}, form(...typed));
+    expect(no).toMatchObject({ plain: true, error: NO_PRICE, way: { op: "plain", note: "Then it says: 4 long white boxes. And its name is “White”" } });
+    expect(myDigBoxes(bree.id)).toEqual([]);
+    expect((await digBoxAction("n", {}, form(...typed, ["op", "plain"]))).error).toBeUndefined();
+    expect(myDigBoxes(bree.id)).toMatchObject([{ says: ["4 long white boxes"], name: "White" }]);
+    const none = await digBoxAction("m", {}, form(["says", "Dollar box"]));
+    expect([none.plain, none.way, none.error]).toEqual([true, undefined, `${NO_PRICE}${SAY_WHAT}`]);
+    expect((await digBoxAction("m", {}, form(["says", ""]))).plain).toBeUndefined();
   });
   it("is still read like any other: no price gets in that way", async () => {
     expect((await digBoxAction("b", {}, form(["op", "back"], ["box", JSON.stringify({ key: "b", says: ["Jungle, $1 each"] })]))).error).toBeTruthy();

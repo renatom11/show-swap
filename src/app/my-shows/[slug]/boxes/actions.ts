@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { toId, type FormState } from "@/app/cards/_lib/options";
 import { getCurrentUser } from "@/lib/auth";
-import { MAX_DIG_BOXES, NO_PRICE, cleanDigBox, saveWithout, withoutPrice } from "@/lib/dig/boxes";
+import { MAX_DIG_BOXES, NO_PRICE, SAY_WHAT, cleanDigBox, saveWithout, withoutPrice } from "@/lib/dig/boxes";
 import { ValidationError, dropDigBox, saveDigBox, sayBox, once } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 
@@ -33,8 +33,10 @@ export async function digBoxAction(key: string, _prev: FormState, form: FormData
     const box = saveDigBox(userId, { key: String(key).slice(0, 20), name: words("name", 60), kind: form.get("binder") === "1" ? "binder" : "box", says: words("says", 2_000), sort: str(form.get("sort"), 10) });
     return `Saved. People missing cards from ${box.says[0]}${box.says.length > 1 ? " and the others" : ""} are sent to your table.`;
   }, form);
-  const says = str(form.get("says"), 2_000), name = str(form.get("name"), 60), left = withoutPrice(name), rest = state.error === NO_PRICE ? withoutPrice(says) : "";
-  return rest ? { ...state, way: { op: "plain", label: saveWithout(`${says} ${name}`), note: `Then it says: ${rest}${left === name ? "" : left ? `. And its name is “${left}”` : ". And it has no name"}` } } : state;
+  if (state.error !== NO_PRICE) return state;
+  const says = str(form.get("says"), 2_000), name = str(form.get("name"), 60), left = withoutPrice(name), rest = withoutPrice(says);
+  if (!rest) return { ...state, plain: true, error: `${NO_PRICE}${SAY_WHAT}` };
+  return { ...state, plain: true, way: { op: "plain", label: saveWithout(`${says} ${name}`), note: `Then it says: ${rest}${left === name ? "" : left ? `. And its name is “${left}”` : ". And it has no name"}` } };
 }
 /** One of their private boxes, said to everybody. */
 export async function sayBoxAction(showId: number, from: string): Promise<FormState> {

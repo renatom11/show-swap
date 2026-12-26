@@ -69,6 +69,8 @@ interface Way { op: string; label: string; note: string }
 /** What a form server action returns through useActionState. */
 export interface FormState {
   error?: string;
+  /** With an error: nobody did anything wrong, so it is said without the red. */
+  plain?: boolean;
   message?: string;
   /** Only heard: what was done, where the page shows it by itself. And the id of what to go on from (src/components/aloud.tsx). */
   said?: string;

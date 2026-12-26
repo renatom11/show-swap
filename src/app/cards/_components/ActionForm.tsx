@@ -48,7 +48,7 @@ export function ActionForm({ action, className, children }: ActionFormProps) {
   }, [state]);
   return (
     <form ref={ref} action={formAction} className={className} onInput={() => { if (state.message) setChanged(state); }}>
-      {state.error && <Notice tone="error" className="mb-3 [grid-column:1/-1]">{state.error}</Notice>}
+      {state.error && (state.plain ? <div role="alert" className="mb-3 [grid-column:1/-1]"><Notice quiet>{state.error}</Notice></div> : <Notice tone="error" className="mb-3 [grid-column:1/-1]">{state.error}</Notice>)}
       {state.error && [state.way, state.way?.or].map((w) => w && <div key={w.op} className="mb-3 [grid-column:1/-1]"><SubmitButton name="op" value={w.op} variant="secondary" pendingLabel="Saving…">{w.label}</SubmitButton>{w.note && <p className="mt-1 text-sm wrap-anywhere">{w.note}</p>}</div>)}
       {state.error && state.organizer && <Button href={`/inbox/new?organizer=${state.organizer}`} variant="secondary" className="mb-3 [grid-column:1/-1]">Write to the organizer</Button>}
       {state.rename !== undefined && <Input label="Your name or your shop’s" name="name" defaultValue={state.rename} required maxLength={80} autoComplete="off" hint="This becomes your name on ShowSwap. You can change it under Account." />}

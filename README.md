@@ -279,7 +279,7 @@ says that nobody has listed what is in the box.
 
 - `src/lib/dig/boxes.ts` is pure: it reads the dividers, decides whether a box fits a set and puts missing numbers in the order of the box. A set by name makes a stop. A sport with its years only makes the table worth asking, on the set's page.
 - `dig_boxes` has one row for each vendor and stays from show to show. A box from "Find it in the box" is offered to be said with one tap; nothing of it is public before that.
-- "Dollar box" is a price and is refused, with one tap that saves the rest (`withoutPrice()`); a search for it lists the tables with boxes (`asksForBoxes()`). How a box is sorted may be left open.
+- "Dollar box" is a price and is refused, in one plain sentence, with one tap that saves the rest in whole phrases (`withoutPrice()`). The table's line and the kids' line take it: whether it may be said as a name is one switch, `src/lib/dig/dollar-box.ts`; a search for it lists the tables with boxes (`asksForBoxes()`). How a box is sorted may be left open.
 - What was typed and not saved stays on the phone, for that account only, and "Not saved yet" stands beside it (`src/components/typed.tsx`). A box taken off the page stays there too, for "Put it back" (`TakenOff.tsx`).
 - No price anywhere. "Dollar box" is one, so it is refused as a name, and left out when a private box is said with one tap.
 - Missing numbers come from a set on `/sets`, or are typed ("4, 17, 23-30") or pasted. A typed list is the whole set as far as ShowSwap knows: it claims no checklist.

@@ -8,7 +8,7 @@ import { FullFace } from "@/components/signs/Sign";
 import { Button } from "@/components/ui";
 import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
-import { doorsNow, homeHall, homeShowFor, homeShows, onlyVisits } from "@/lib/data";
+import { doorsNow, homeHall, homeShowFor, homeShows, listMyShows, onlyVisits } from "@/lib/data";
 import { isDemoSite } from "@/lib/demo/site";
 import { showPhase } from "@/lib/format";
 import { ask } from "@/lib/home/scene";
@@ -80,6 +80,8 @@ async function Home({ searchParams }: Props) {
   const shows = homeShows();
   const origin = siteOrigin(await headers());
   const to = (path: string) => (user ? path : `${ROUTES.signUp}?next=${encodeURIComponent(path)}`);
+  // Boxes stand at a table: whoever has none yet takes one first, and finds the way to them there.
+  const table = user && listMyShows(user.id).find((s) => showPhase(s) !== "past"), boxes = table ? `/my-shows/${table.slug}/boxes#nobody-lists` : to("/my-shows");
   return (
     <>
       {user && !q && !one(sp.about) && <SpareLine userId={user.id} email={user.email} />}
@@ -108,7 +110,7 @@ async function Home({ searchParams }: Props) {
           show={<TryFile signUp={to("/cards/import")} />}
         >
           <p><b>Your cards are in an app?</b> Bring them in once, as a file from that app, such as Collectr.</p>
-          <p><b>No app?</b> Type a few cards and say what is in your boxes.</p>
+          <p><b>No app?</b> Type a few cards and <Link href={boxes} prefetch={false} className="font-bold underline decoration-2 underline-offset-4">say what is in your boxes</Link>.</p>
           <p>For each show, pick what comes along and give your booth number.</p>
           <p className="text-sm text-muted">ShowSwap only reads the file. It is not connected to any of those apps.</p>
         </Person>

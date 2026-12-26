@@ -12,7 +12,7 @@ import { SlabScan } from "@/components/quick/SlabScan";
 import { Button, Input } from "@/components/ui";
 import { useTyped } from "@/components/typed";
 import { NoNumber } from "../../_components/NoNumber";
-import { NO_PRICE, SORTS, readSays, saveWithout, saysPrice, sortWords, withoutPrice, type DigSort } from "@/lib/dig/boxes";
+import { NO_PRICE, SAY_WHAT, SORTS, readSays, saveWithout, saysPrice, sortWords, withoutPrice, type DigSort } from "@/lib/dig/boxes";
 import { normalizeText } from "@/lib/db/text";
 import { normCert } from "@/lib/scan/cert";
 import { cardsShown, lookedForLine } from "@/lib/tables/hall";
@@ -259,7 +259,7 @@ function Boxes({ slug, who }: { slug: string; who: number }) {
   const save = async (dig: string) => {
     if (busy) return;
     if (!dig.trim()) return setError("Write what stands on the dividers, for example: Evolving Skies, 90s basketball");
-    if (readSays(dig).some(saysPrice)) return setError(`${NO_PRICE}${withoutPrice(dig) ? "" : " Write what is in it, for example: 1950s Topps, 90s basketball."}`);
+    if (readSays(dig).some(saysPrice)) return setError(`${NO_PRICE}${withoutPrice(dig) ? "" : SAY_WHAT}`);
     setBusy(true);
     const why = await sendLine(slug, who, { dig, sort: sort as DigSort });
     setBusy(false); setError(why);
@@ -270,7 +270,8 @@ function Boxes({ slug, who }: { slug: string; who: number }) {
     <details className="mb-6" open={open || typed !== ""} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">Boxes nobody lists?</summary>
       <form onSubmit={(e) => { e.preventDefault(); void save(text); }}>
-        <Input label="What is on the dividers?" value={text} onChange={(e) => { setText(e.target.value); setError(""); }} maxLength={400} placeholder="Evolving Skies, 90s basketball" autoComplete="off" enterKeyHint="send" className="mt-1" error={error || undefined} hint="People missing cards from those sets come and dig. No prices." />
+        <Input label="What is on the dividers?" value={text} onChange={(e) => { setText(e.target.value); setError(""); }} maxLength={400} placeholder="Evolving Skies, 90s basketball" autoComplete="off" enterKeyHint="send" className="mt-1" error={(!price && error) || undefined} hint="People missing cards from those sets come and dig. No prices." />
+        {price && error && <p role="alert" className="mt-2 leading-snug font-semibold" data-no-price>{error}</p>}
         {rest && (
           <div className="mt-2" data-without>
             <Button type="button" variant="secondary" className="h-auto! py-2 whitespace-normal!" disabled={busy} onClick={() => void save(rest)}>{saveWithout(text)}</Button>

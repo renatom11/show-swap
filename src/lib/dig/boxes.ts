@@ -2,6 +2,7 @@
 // something for. The dividers and the order, never the cards, and never what they cost. Pure: the server, the pages and a phone without
 // signal use the same words.
 import { ERAS, placeOfSet } from "@/lib/boxes/sets";
+import { boxNameRefused, pastBoxName } from "./dollar-box";
 import type { Box, BoxCard } from "@/lib/boxes/types";
 import { norm } from "@/lib/pricing/cardtext";
 import { splitKey } from "@/lib/sets/identify";
@@ -58,12 +59,25 @@ export function readSays(text: string): string[] {
 const YEAR_BUCKS = /\b((?:18|19|20)\d\d)\s+(?=bucks\b)|\b(?:up to|max)\s+(?=(?:18|19|20)\d\d\b)/gi;
 const PRICED = /\b(?:dollars?|penny|a buck|bucks? (?:box|bin|binder|cards?|each|a)|quarter|dime|nickel|cents?|99c|cheap(?:ies)?)\b|¢|\b\d+\s+for\s+\$?\d+\b|\b\d+\s*(?:each|ea|apiece)\b/i;
 /** A "dollar box" says what every card in it costs. */
-export const saysPrice = (text: string) => saysMoney(text.replace(YEAR_BUCKS, " ")) || PRICED.test(text);
+export const saysPrice = (words: string): boolean => {
+  const text = pastBoxName(words);
+  return boxNameRefused(words, "boxes") || saysMoney(text.replace(YEAR_BUCKS, " ")) || PRICED.test(text);
+};
 
-const PRICE_WORDS = /(?:\b(?:an?|one|two|three|five|ten|\d+)[\s-]+)?(?:\$\s?\d+(?:\.\d+)?|\b(?:dollars?|penny|quarter|dime|nickel|\d*\s?cents?|99c|bucks?|cheap(?:ies)?)\b|\d+\s?¢)(?:\s*(?:each|ea|apiece)\b)?(?:\s+(?:box(?:es)?|bins?|binders?|cards?)\b)?\s*:?/gi;
-/** What is left of a line without the words that are a price: "Dollar boxes: 1950s Topps" is "1950s Topps". "": nothing is. */
-export const withoutPrice = (text: string) => readSays(text).map((s) => (saysPrice(s) ? s.replace(PRICE_WORDS, " ").replace(/\s+/g, " ").replace(/^[\s:,-]+|[\s:,-]+$/g, "") : s)).filter((s) => norm(s) && !saysPrice(s) && !/^(?:of|with|full of)?\s*(?:box(?:es)?|bins?|binders?|cards?)?$/i.test(s)).map((s) => s.replace(/^(?:full of|of|with)\s+/i, "")).join(", ");
-export const NO_PRICE = "Not saved. Leave the price out: it is yours to say at the table. A “dollar box” is a price too.";
+const PRICE_WORDS = /(?:\b(?:\d+|two|three|four|five|ten)\s+(?:cards?\s+)?for\s+)?(?:\b(?:an?|one|two|three|five|ten|\d+)[\s-]+)?(?:\$\s?\d+(?:\.\d+)?|\b(?:dollars?|penny|quarter|dime|nickel|\d*\s?cents?|99c|bucks?|cheap(?:ies)?)\b|\d+\s?¢)(?:\s*(?:each|ea|apiece)\b)?(?:\s+(?:(?:an?|per)\s+)?(?:box(?:es)?|bins?|binders?|cards?|piece)\b)?\s*:?/gi;
+/** Nothing without the price that stood beside them: "all at", "everything", "a card". */
+const EMPTY = /^(?:(?:all|just|only|everything|every|each|ea|apiece|are|is|for|at|from|of|with|in|full|an?|the|per|and|up|or|cards?|box(?:es)?|bins?|binders?|\d+|two|three|five|ten)\b[\s:,/-]*)*$/i;
+const LOOSE_END = /[\s:,/-]+(?:all|just|only|each|ea|apiece|are|is|for|at|from|of|with|in|an?|the|per|or)$/i;
+/** What is left of a line without the words that are a price, in whole phrases: "Dollar boxes: 1950s Topps" is "1950s Topps", "4 long white boxes, a dollar a card" is "4 long white boxes". "": nothing is. */
+export const withoutPrice = (text: string) => readSays(text.replace(/\s+(?:and|&)\s+up\b/gi, "")).map((s) => {
+  if (!saysPrice(s)) return s;
+  let left = s.replace(PRICE_WORDS, " ").replace(/\s+/g, " ").replace(/^[\s:,/-]+|[\s:,/-]+$/g, "");
+  while (LOOSE_END.test(left)) left = left.replace(LOOSE_END, "");
+  return EMPTY.test(left) || saysPrice(left) ? "" : left.replace(/^(?:full of|of|with)\s+/i, "");
+}).filter((s) => norm(s)).join(", ");
+export const NO_PRICE = "Not saved yet: you say what it costs at the table, so no price stands here.";
+/** When nothing is left without the price. */
+export const SAY_WHAT = " Write what is in it, for example: 1950s Topps, 90s basketball.";
 /** What the button says that saves the rest. */
 export const saveWithout = (text: string) => (/dollar/i.test(text) ? "Save it without the word “dollar”" : "Save it without the price");
 /** "dollar box": they want to dig, and any box here will do. */

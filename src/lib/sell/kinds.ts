@@ -1,6 +1,7 @@
 // What kind of card something is, in the few words people at a show use for it, and what a vendor says they buy. Pure: the server matches
 // with it, and the editor on the page uses the same words.
 import { ERAS, gameKey, isSport, placeOfSet } from "@/lib/boxes/sets";
+import { boxNameRefused } from "@/lib/dig/dollar-box";
 import { isGraded, isSealed, languageOf, norm, tokens } from "@/lib/pricing/cardtext";
 import type { PriceableCard } from "@/lib/pricing/types";
 import { townsOf } from "@/lib/taste/towns";
@@ -153,14 +154,14 @@ const SOLD = /\b(?:cards?|commons?|slabs?|rookies|raws?|packs?|box(?:es)?|bins?|
 /** In its own sentence, or in the line when nothing else is in that sentence. "2 for 1: my brother shares the table" is none. */
 const isOffer = (text: string): boolean => HALF.test(text) || FOR.test(text) && text.split(/[.:;!?\n]+/).some((s) => FOR.test(s) && (SOLD.test(s) || !/[\p{L}\p{N}]/u.test(s.replace(FOR, "")) && (SOLD.test(text) || !/[\p{L}\p{N}]/u.test(text.replace(FOR, "")))));
 /** ShowSwap carries no prices: not a sum, not a share of one, not a budget. */
-export const saysMoney = (text: string) =>
+export const saysMoney = (text: string) => boxNameRefused(text, "lines") ||
   /[$€£¥%]|\b\d+(?:[.,]\d+)?\s*(?:k\b|dollars?|bucks|usd|cents?|percent|pct|per ?cent|(?:of\s+|on\s+)?(?:comps?|market|tcg ?(?:player|low|mid)?|ebay|value)\b)|\b(?:pay|pays|paying|offer|offers|offering|budget|spend|up to|max)\s+(?:of\s+|is\s+)?\d+(?!\d|\s*(?:cards?|slabs?|boxes)\b)|\b(?:percent|per cent|budget)\b/i.test(text) || isOffer(text);
 
 /**
  * The same for a line about a whole table or a card, or for a profile, where more is said that only looks like a price: "1999 to 2007", "up to 40 cards", "100% authentic",
  * "90% vintage", "the 2021 Bucks", a "$" in somebody's name. So a sum needs its sign or its word, and a share something it is a share of.
  */
-export const namesPrice = (text: string): boolean => isOffer(text) ||
+export const namesPrice = (text: string): boolean => boxNameRefused(text, "lines") || isOffer(text) ||
   /(?<![\p{L}$€£¥])[$€£¥]\s?\.?\d|\b(?:us|ca)\$\s?\d|\d\s?[$€£¥](?![$\p{L}])|\d\s?¢|(?<!\b(?:booth|table)\s)\b(?!(?:18|19|20)\d\d\s+bucks)\d+\s*(?:dollars?|bucks|usd|euros?|cents|obo|cent (?:box|bin|cards?))\b|\b(?:two|three|four|five|ten|fifteen|twenty|fifty|hundred|thousand) (?:dollars|bucks)\b/iu.test(text)
   || /\bpay(?:s|ing)?\s+(?:(?:up to|about|around|only|of)\s+)?\d+(?=\s*(?:$|[^\p{L}\p{N}\s]|k\b|(?:for|of|on|cash|a|per|and|or|to|each)\b))|\basking\s+\d|\d\s+(?:of|on) (?:the )?(?:comps?|market(?! day))\b/iu.test(text)
   || [...text.matchAll(/\b(\d+)\s?(?:%|(?:percent|pct|per cent)\b)/gi)].some((m) => {

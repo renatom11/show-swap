@@ -1,4 +1,5 @@
 // "Kids' hunt": what a phone gets and keeps. A hunt knows nothing of a child: not an age, not a name.
+import { boxNameRefused } from "@/lib/dig/dollar-box";
 import type { FloorMap } from "@/lib/floormap";
 import type { Cell } from "@/lib/route";
 import type { Card } from "@/lib/types";
@@ -55,7 +56,7 @@ export interface KindTable { id: number; name: string; booth: string; line: stri
 
 // ---- What a table can say ----
 
-export const KIDS_LINES = ["A free card for every kid", "Dollar box for kids", "Ask me about my first card", "Show me your favorite card", "Kids’ questions are welcome"] as const;
+export const KIDS_LINES: readonly string[] = ["A free card for every kid", "Dollar box for kids", "Ask me about my first card", "Show me your favorite card", "Kids’ questions are welcome"].filter((l) => !boxNameRefused(l, "lines"));
 export const MAX_KIDS_LINE = 60;
 /** Stored in place of a line: this table wants to be left out. */
 export const NO_KIDS = "-";
