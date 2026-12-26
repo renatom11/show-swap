@@ -35,10 +35,14 @@ function sizeFor(text: string, steps: readonly [maxLength: number, size: number]
   return `${size}cqw`;
 }
 
-export function Rail({ children }: { children: ReactNode }) {
+/** The show's name, whole: on two lines and smaller before it is cut. `slip`: on half the width. */
+export function Rail({ text, slip }: { text: string; slip?: boolean }) {
   return (
-    <p className="type-title shrink-0 truncate bg-[#12503b] px-[7cqw] py-[1.8cqw] text-center text-[3.2cqw] text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
-      {children}
+    <p
+      className={`type-title shrink-0 bg-[#12503b] text-center leading-tight text-balance wrap-anywhere text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact] ${slip ? "px-[1.6cqw] py-[1cqw]" : "px-[7cqw] py-[1.8cqw]"}`}
+      style={{ fontSize: sizeFor(text, slip ? [[30, 2.6], [64, 2.2], [400, 1.7]] : [[46, 3.2], [96, 2.8], [400, 2.3]]) }}
+    >
+      {text}
     </p>
   );
 }
@@ -54,7 +58,7 @@ function Foot({ url }: { url: string }) {
 export function FullFace({ rail, title, booth, invite, url }: SignContent) {
   return (
     <div className="flex h-full flex-col">
-      <Rail>{rail}</Rail>
+      <Rail text={rail} />
       <div className="flex min-h-0 flex-1 flex-col items-center justify-evenly px-[7cqw] py-[2cqw] text-center">
         {booth && (
           <p className="max-w-full">
@@ -74,7 +78,7 @@ export function FullFace({ rail, title, booth, invite, url }: SignContent) {
 function HalfFace({ rail, title, booth, invite, url }: SignContent) {
   return (
     <div className="flex h-full flex-col">
-      <Rail>{rail}</Rail>
+      <Rail text={rail} />
       <div className="flex min-h-0 flex-1 items-center gap-[3cqw] pr-[4cqw] pl-[6cqw]">
         <div className="min-w-0 flex-1">
           {booth && (

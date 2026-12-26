@@ -51,7 +51,7 @@ import { CAME_MS, tick, toldCame } from "@/components/walk/ticks";
 import { stopNumber, type PocketCard, type PocketMine, type PocketShow } from "@/lib/pocket/format";
 import { keptOf } from "@/lib/several";
 import { askAt } from "@/lib/booths";
-import { cardsShown, hallLine, isShopName, notHereLine } from "@/lib/tables/hall";
+import { cardsShown, hallLine, isShopName, notHereLine, standingLine } from "@/lib/tables/hall";
 import { NO_CARDS_TABLE, noCards } from "@/lib/tables/none";
 import { INTENT_LABEL, LOCATION_LABEL, type CardLocation, type Intent } from "@/lib/types";
 
@@ -189,7 +189,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
           <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
           <h1 className="type-display mt-2 text-heading wrap-break-word md:text-5xl">{show.name}</h1>
           {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}
-          <p className="type-number mt-1 text-lg text-on-felt-muted">{plural(vendors.length, "vendor")} · {plural(copy.cards.length, "card")} on this phone</p>
+          <p className="type-number mt-1 text-lg text-on-felt-muted">{standingLine({ tables: copy.tables ?? 0, vendors: vendors.length, cards: copy.cards.length, phase })} on this phone</p>
           <form role="search" onSubmit={(e) => { e.preventDefault(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }} className="mt-5 max-w-2xl">
             <label htmlFor="pocket-q" className="type-title mb-1.5 block text-xl">{phase === "live" ? "Is this card at the show?" : "Will this card be at the show?"}</label>
             <span className="relative block">
@@ -241,10 +241,10 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
               {found.some((c) => c.value) && <NotThePrice at={phase === "past" ? "the vendor" : undefined} />}
               {found.length > 0
                 ? <CardList key={q} cards={found} base={base} mine={mine} vendor />
-                : named ? null : isShopName(q) ? <EmptyState title={`“${q}” is not in the saved copy`}>{notHereLine({ joined: vendors.filter((v) => v.listed).length, tables: copy.tables || map?.booths.length || 0 }, phase)}</EmptyState>
+                : named ? null : isShopName(q) ? <EmptyState title={`“${q}” is not in the saved copy`}>{notHereLine({ joined: vendors.filter((v) => v.listed).length, here: vendors.length, tables: copy.tables || map?.booths.length || 0 }, phase)}</EmptyState>
                 : lost ? <EmptyState title={`Nothing here for “${q}”`}>This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name.</EmptyState>
                 : language ? <EmptyState title={noLanguage} action={language.rest && <a href={`${base}?q=${encodeURIComponent(language.rest)}`} className={buttonClass()}>Search “{language.rest}”</a>}>A vendor may have one all the same: few of them write down the language. Ask at the table.</EmptyState>
-                : beside?.boxes.length || beside?.only ? null : <EmptyState title={wish ? "Nothing in the saved copy fits all of that" : q ? `“${q}” is not in the saved copy` : "No cards match"} action={asked.maybe && <>{asked.maybe.map((n) => <a key={n} href={`${base}?q=${encodeURIComponent(n)}`} className={buttonClass()}>Show {properLabel(n)}</a>)}</>}>{hallLine({ joined: vendors.filter((v) => v.listed).length, tables: copy.tables || map?.booths.length || 0 }, phase)} Or try fewer words, just the name.</EmptyState>}
+                : beside?.boxes.length || beside?.only ? null : <EmptyState title={wish ? "Nothing in the saved copy fits all of that" : q ? `“${q}” is not in the saved copy` : "No cards match"} action={asked.maybe && <>{asked.maybe.map((n) => <a key={n} href={`${base}?q=${encodeURIComponent(n)}`} className={buttonClass()}>Show {properLabel(n)}</a>)}</>}>{hallLine({ joined: vendors.filter((v) => v.listed).length, here: vendors.length, tables: copy.tables || map?.booths.length || 0 }, phase)} Or try fewer words, just the name.</EmptyState>}
               {beside && beside.boxes.length > 0 && <div className="mt-4 max-w-2xl">{beside.boxes.slice(0, 4).map((b, i) => <BoxLine key={i} vendor={b.v.name} booth={b.v.booth} say={b.say} kind={b.kind} href={`${base}/vendors/${b.v.id}`} />)}</div>}
               {!onlyFirst && surnames}
             </div>

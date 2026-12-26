@@ -11,15 +11,16 @@ import { buyingAt } from "./buying";
 import { NotAllowedError } from "./errors";
 import { getShowMap } from "./maps";
 import { wantsKnownAt } from "./selling";
-import { isAtTable, openCases } from "./sheets";
+import { isAtTable, listedCases, openCases } from "./sheets";
 import { openToTrade } from "./trades";
 
 /** A sheet of paper and a phone have room for this many kinds. */
 const MOST_KINDS = 5;
 
-/** Tables with at least one card in their case, out of how many: the organizer's number, or else the booths on the map. */
+/** Tables with at least one card in their case, and all that are on ShowSwap, out of how many: the organizer's number, or else the booths on the map. */
 export function hallOf(show: Pick<Show, "id" | "table_count">): Hall {
-  return { joined: openCases(show.id).filter((c) => c.cards.length > 0).length, tables: show.table_count || getShowMap(show.id)?.booths.length || 0 };
+  const cases = listedCases(show.id);
+  return { joined: cases.filter((c) => c.cards.length > 0).length, here: cases.length, tables: show.table_count || getShowMap(show.id)?.booths.length || 0 };
 }
 
 /** Counted with the rules of the ask log. Empty after the show. */

@@ -23,11 +23,14 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 import SetsPage from "@/app/sets/page";
 import { ShowList } from "@/app/_home/ShowList";
 import ShowsPage from "@/app/shows/page";
-import ShowPage from "@/app/shows/[slug]/page";
+import ShowPage, { generateMetadata as showMetadata } from "@/app/shows/[slug]/page";
 import MapPage from "@/app/shows/[slug]/map/page";
+import PostPage from "@/app/shows/[slug]/post/page";
+import SlipsPage from "@/app/shows/[slug]/slips/page";
 import WantsPage from "@/app/wants/page";
 import { createShowAction } from "@/app/shows/actions";
-import { addCardsToCase, addMissingList, createCard, createShow, createWants, getShow, listShows, registerForShow, saveShowMap, setShowHours, sweepWorth, updateShow } from "@/lib/data";
+import { addCardsToCase, addMissingList, createCard, createShow, createWants, getShow, getShowBySlug, listShows, registerForShow, saveShowMap, setShowHours, sweepWorth, updateShow } from "@/lib/data";
+import { boardOf } from "@/lib/data/board";
 import { freshDb, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import { EMPTY_MAP } from "@/lib/floormap";
@@ -61,20 +64,35 @@ describe("how much of the hall is listed", () => {
     createWants(walt.id, ["gengar", ...Array.from({ length: 13 }, (_, i) => `nothing ${i}`)].map((query) => ({ query })));
     addMissingList(walt.id, { name: "Skyridge", numbers: "1-9" });
     const top = await read(ShowPage, walt), search = await read(ShowPage, walt, { q: "mickey mantle" }), list = await read(WantsPage, walt), sets = await read(SetsPage, walt, { show: show.slug }), map = await read(MapPage, walt);
-    expect(top).toContain("1 of about 200 tables is on ShowSwap · 2 cards");
+    expect(top).toContain("About 200 tables · 1 on ShowSwap so far · 2 cards");
     for (const page of [search, list, sets]) expect(page).toContain("1 of about 200 tables is on ShowSwap so far, so it may well turn up.");
-    expect(map).toContain("200 tables, 1 has put its cards here.");
+    expect(map).toContain("About 200 tables · 1 on ShowSwap so far · 2 cards.");
     expect(list).toContain("Not listed so far: 13");
     for (const page of [top, search, list, sets]) expect(page).not.toMatch(/Not here|of about 3 /);
   });
   it("is said on the cards of the front page and of the list of shows as on the page of the show", async () => {
     for (const i of [1, 2]) put(makeUser(`Table ${i}`), "Gengar");
-    const said = "2 of about 200 tables are on ShowSwap · 2 cards";
+    const said = "About 200 tables · 2 on ShowSwap so far · 2 cards";
     expect(await read(ShowPage, walt)).toContain(said);
     expect(await read(ShowsPage, null)).toContain(said);
     expect(await read(async () => ShowList({ title: "Shows", shows: listShows({ upcoming: true }) }), null)).toContain(said);
   });
-  it("is not said where nine in ten are listed, and then what is not there is not here", async () => {
+  it("is counted the same way by the page, the map, the board, the slips and what goes out, a table without cards too", async () => {
+    updateShow(boss.id, show.id, { table_count: 35, parking: "Free behind the hall." });
+    put(vendor, "Gengar", "Lugia", "Mew");
+    registerForShow(makeUser("Dot").id, show.id, "17");
+    const said = "About 35 tables · 2 on ShowSwap so far · 3 cards", at = { params: Promise.resolve({ slug: show.slug }), searchParams: Promise.resolve({}) };
+    for (const page of [ShowPage, ShowsPage, MapPage]) expect(await read(page, walt)).toContain(said);
+    expect(boardOf(getShowBySlug(show.slug)!).count).toBe(said);
+    expect((await showMetadata(at)).description).toContain("About 35 tables. 2 are on ShowSwap so far, with 3 cards.");
+    expect(await read(SlipsPage, boss)).toContain("About 35 tables. 2 are on ShowSwap so far, with 3 cards.");
+    const post = await read(PostPage, boss);
+    expect(post).toContain("About 35 tables. 2 are on ShowSwap so far, with 3 cards you can look up.");
+    expect(post).toContain("Parking: Free behind the hall.");
+    expect(post).not.toMatch(/2 vendors|\.\.|where to park/);
+    expect(await read(ShowPage, walt, { q: "mickey mantle" })).toContain("2 of about 35 tables are on ShowSwap so far");
+  });
+  it("is not said where all have joined, and then what is not there is not here", async () => {
     updateShow(boss.id, show.id, { table_count: 1 });
     put(vendor, "Gengar");
     createWants(walt.id, ["gengar", ...Array.from({ length: 13 }, (_, i) => `nothing ${i}`)].map((query) => ({ query })));

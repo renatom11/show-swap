@@ -70,8 +70,8 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
    is put back. Nothing of it moves over either, so your own account has to be made again. `DEMO_PASSWORD` is no longer read. Do not change the
    name again after this, or the site starts empty once more.
 2. Set `SHOWSWAP_OWNERS`, sign up with that email and type the key at `/desk/key` ([DEPLOY.md](DEPLOY.md), "Become the owner").
-3. Send the organizer to `/shows/new`. Name and first day are enough. Ask for the number of tables too: with it every page says "3 of about 30
-   tables are on ShowSwap so far".
+3. Send the organizer to `/shows/new`. Name and first day are enough. Ask for the number of tables too: with it every page, picture and text says
+   "About 30 tables" before it says how many are on ShowSwap.
 4. What the organizer hands out that evening is on their show page, under "Invite your vendors": a message to copy, with a link to the short way in,
    and the same as printed slips. Once three people have looked for something that no table has, the message says so with the number.
 5. Before the show: the sign for the entrance, and the picture and text to post, which are there from the start: first the day, the hall and the doors, then
@@ -113,6 +113,8 @@ the last one: one tap saves them here, "No thanks" is kept, and nothing is saved
 
 How large the hall is comes from the organizer (`shows.table_count`), else from the floor map (`hallOf`). While fewer than nine in ten tables have listed a card, every page
 says "12 of about 200 tables" and "Not listed so far", never "Not here" (`isPartial` in `src/lib/tables/hall.ts`). `shows.parking` is one optional line.
+How large a show is comes from `counted` there for the pages, the map, the big board, the picture and text to post, link previews and the saved copy: the organizer's number first ("About 35 tables · 2 on
+ShowSwap so far · 3 cards"), and a table without cards is on ShowSwap too. Fewer than ten vendors are never the large number of a picture.
 
 "Lost something, or a problem?" (`/shows/<slug>/help`) says where to go: the organizer's own line ("Where is your help desk?", `shows.help_desk`), else the "Help desk" on the floor map, else the entrance.
 Unhappy with a purchase: first the vendor, then the show's staff. It keeps no list of lost things. With `?table=1`, `?mine=1`, `?code=` or `?give=` the same address is "Two behind the table".

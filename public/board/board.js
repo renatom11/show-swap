@@ -327,10 +327,10 @@
     var hours = !b ? "" : b.state === "open" && b.closes !== null && !b.lost ? "Open until " + clock(b.day + b.closes - b.now).join(" ") : b.state === "before" || b.state === "soon" ? b.when : "";
     if ($("hours").textContent !== hours) $("hours").textContent = hours;
     if (b && b.cards > 0 && b.state !== "over") {
-      var say = count(b.cards) + "|" + b.tables;
+      var say = b.count;
       if ($("say").getAttribute("data-n") !== say) {
         $("say").setAttribute("data-n", say);
-        fill($("say"), [h("span", "num", count(b.cards)), " cards on ", h("span", "num", count(b.tables)), b.tables === 1 ? " table. Ask the hall." : " tables. Ask the hall."]);
+        fill($("say"), say.split(/(\d[\d,]*)/).map(function (t, k) { return k % 2 ? h("span", "num", t) : t; }).concat(". Ask the hall."));
       }
     }
     if (b && b.off) { if ($("ask").textContent !== "Read it here") { $("ask").textContent = "Read it here"; $("say").textContent = "Its organizer has called it off."; } }

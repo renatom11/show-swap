@@ -1,7 +1,7 @@
 import Link from "@/components/Link";
 import { ShowCard } from "@/components/ShowCard";
 import { ROUTES } from "@/components/routes";
-import { hallOf, type ShowWithStats } from "@/lib/data";
+import type { ShowWithStats } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
 const MOST = 4;
@@ -16,7 +16,7 @@ export function ShowList({ title, shows }: { title: string; shows: readonly Show
       <ul className="panel-grid">
         {shows.slice(0, MOST).map((s) => (
           <li key={s.id} className="flex">
-            <ShowCard show={s} phase={showPhase(s)} vendor_count={s.vendor_count} card_count={s.card_count} joined={s.table_count ? hallOf(s).joined : 0} href={`/shows/${s.slug}`} className="flex-1" />
+            <ShowCard show={s} phase={showPhase(s)} vendor_count={s.vendor_count} card_count={s.card_count} href={`/shows/${s.slug}`} className="flex-1" />
           </li>
         ))}
       </ul>

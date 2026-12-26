@@ -17,7 +17,7 @@ import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { copiesSay, copiesShown, askEveryShow, breaksFor, countType, hallOf, listShows, listShowsOnly, lotTags, marketValues, myHolds, sightingsOf, watchedAsk } from "@/lib/data";
+import { copiesSay, copiesShown, askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, marketValues, myHolds, sightingsOf, watchedAsk } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
@@ -217,7 +217,7 @@ export default async function SearchPage({ searchParams }: Props) {
           <ul className="panel-grid">
             {shows.slice(0, 6).map((s) => (
               <li key={s.id} className="flex">
-                <ShowCard show={s} phase={showPhase(s, today)} vendor_count={s.vendor_count} card_count={s.card_count} joined={s.table_count ? hallOf(s).joined : 0} href={`/shows/${s.slug}`} className="flex-1" />
+                <ShowCard show={s} phase={showPhase(s, today)} vendor_count={s.vendor_count} card_count={s.card_count} href={`/shows/${s.slug}`} className="flex-1" />
               </li>
             ))}
           </ul>

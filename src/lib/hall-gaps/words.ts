@@ -50,9 +50,11 @@ export function tablesLine(g: Pick<GapCount, "tables">, phase: Phase): string {
 export function hallShare(h: Hall, phase: Phase): string {
   const past = phase === "past", so = past ? "a gap below may have been on one of the others" : "a gap below may be on one of the others";
   if (h.tables > 0 && h.joined >= h.tables) return `Every table ${past ? "had" : "has"} cards on ShowSwap, though maybe not all of their cards.`;
-  if (h.tables > 0) return `${h.joined ? num(h.joined) : "None"} of about ${num(h.tables)} tables ${past ? "had" : h.joined === 1 ? "has" : "have"} cards on ShowSwap, so ${so}.`;
-  const n = h.joined ? `${num(h.joined)} ${h.joined === 1 ? "table" : "tables"}` : "No table";
-  return `${n} ${past ? "had" : h.joined > 1 ? "have" : "has"} cards on ShowSwap. If your hall ${past ? "had" : "has"} more tables than that, ${so}.`;
+  const here = Math.max(h.joined, h.here ?? 0), are = past ? (here > 1 ? "were" : "was") : here > 1 ? "are" : "is";
+  if (h.tables > here) return `${here ? num(here) : "None"} of about ${num(h.tables)} tables ${are} on ShowSwap, so ${so}.`;
+  if (h.tables > 0) return `Every table ${past ? "was" : "is"} on ShowSwap, though not each with its cards.`;
+  const n = here ? `${num(here)} ${here === 1 ? "table" : "tables"}` : "No table";
+  return `${n} ${are} on ShowSwap. If your hall ${past ? "had" : "has"} more tables than that, ${so}.`;
 }
 
 /** Why a vendor is asked, as it was on the day. Kept with the invitation. */

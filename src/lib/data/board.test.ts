@@ -38,7 +38,7 @@ it("a show that is called off says only that", () => {
   vi.useFakeTimers({ now: Date.parse(at("08:00")), toFake: ["Date"] });
   callOffShow(organizer.id, show.id);
   vi.useRealTimers();
-  expect(board("15:00", D1, getShow(show.id)!)).toMatchObject({ state: "over", off: true, cards: 0, tables: 0, fresh: [], wants: [], kinds: [], after: { title: "Called off", line: "Big Show does not take place" } });
+  expect(board("15:00", D1, getShow(show.id)!)).toMatchObject({ state: "over", off: true, cards: 0, count: "", fresh: [], wants: [], kinds: [], after: { title: "Called off", line: "Big Show does not take place" } });
 });
 
 beforeEach(() => {
@@ -133,7 +133,7 @@ describe("what the hall looks for", () => {
 describe("the hours of a day", () => {
   it("before the first day, before the doors, open, closed, over", () => {
     table("Pulls", "B7");
-    expect(board("12:00", "2027-01-10")).toMatchObject({ state: "soon", opens: Date.parse(at("09:00")), tables: 1, cards: 20 });
+    expect(board("12:00", "2027-01-10")).toMatchObject({ state: "soon", opens: Date.parse(at("09:00")), count: expect.stringMatching(/1 (vendor|on ShowSwap so far) · 20 cards$/), cards: 20 });
     expect(board("08:00")).toMatchObject({ state: "before", opens: Date.parse(at("09:00")), closes: null });
     expect(board("12:00")).toMatchObject({ state: "open", opens: null, closes: Date.parse(at("18:00")), day: 12 * 3_600_000 });
     expect(board("18:00")).toMatchObject({ state: "closed", after: { title: "Thank you. See you tomorrow", line: "10 AM to 4 PM" } });

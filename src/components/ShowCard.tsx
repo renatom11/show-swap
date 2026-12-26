@@ -32,8 +32,6 @@ export interface ShowCardProps {
   phase: ShowPhase;
   vendor_count?: number;
   card_count?: number;
-  /** Tables with a card in their case, for a show that says how many tables it has (hallOf). */
-  joined?: number;
   href?: string;
   /** Another organizer has a show with this name: which one this is not (listedApart). */
   apart?: string;
@@ -41,10 +39,10 @@ export interface ShowCardProps {
   children?: ReactNode;
   className?: string;
 }
-export function ShowCard({ show, phase, vendor_count, card_count, joined = 0, href, apart, children, className }: ShowCardProps) {
+export function ShowCard({ show, phase, vendor_count, card_count, href, apart, children, className }: ShowCardProps) {
   const start = dateParts(show.starts_on);
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-  const counts = vendor_count !== undefined && standingLine(joined, show.table_count ?? 0, vendor_count, card_count ?? 0, phase);
+  const counts = vendor_count !== undefined && standingLine({ tables: show.table_count ?? 0, vendors: vendor_count, cards: card_count ?? 0, phase });
   return (
     <article
       className={cx(

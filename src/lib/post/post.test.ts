@@ -68,7 +68,7 @@ describe("the text", () => {
     expect(postText({ line: "One.", booth: "", show: "Expo", from: "", to: "", live: true, url: "u" })).toContain("\nExpo, on now.");
     expect(daysText("2027-01-15", "2027-01-17").replace(/\u00a0/g, " ")).toBe("Fri, Jan 15 to Sun, Jan 17");
     expect(boothOnly("Booth A12")).toBe("A12");
-    expect(hallText({ vendors: 1, cards: 0, show: "Expo", place: "", from: "2027-01-16", to: "2027-01-16", live: false, url: "u" })).toMatch(/^1 vendor so far\./);
+    expect(hallText({ vendors: 1, cards: 0, show: "Expo", place: "", from: "2027-01-16", to: "2027-01-16", live: false, url: "u" })).toBe("Expo, Sat, Jan 16.\n1 vendor is on ShowSwap so far.\nIs your card coming? u");
   });
   it("announces a show before the first vendor, with all that is known", () => {
     const p = { vendors: 0, cards: 0, show: "Plano Show", venue: "Plano Centre", address: "2000 E Spring Creek Pkwy", place: "Plano, TX", from: "2027-01-17", to: "2027-01-17", live: false, url: "https://x.example/shows/plano" };
@@ -76,14 +76,21 @@ describe("the text", () => {
       "Plano Show, Sun, Jan 17, Plano Centre, 2000 E Spring Creek Pkwy, Plano, TX.\nDoors: 9 AM to 3 PM. Entry: $5, children free under 12.\nSee which cards are coming, as the vendors list them: https://x.example/shows/plano");
     expect(hallText({ ...p, venue: "", address: "" })).toBe("Plano Show, Sun, Jan 17, Plano, TX.\nSee which cards are coming, as the vendors list them: https://x.example/shows/plano");
   });
+  it("says how large the show is before anything else, and where to park", () => {
+    const p = { tables: 35, vendors: 2, cards: 3, show: "Expo", place: "Novi, MI", hours: "9 AM to 3 PM", parking: "Free behind the hall.", from: "2027-01-16", to: "2027-01-16", live: false, url: "u" };
+    expect(hallText(p)).toBe("About 35 tables. 2 are on ShowSwap so far, with 3 cards you can look up.\nExpo, Sat, Jan 16, Novi, MI.\nDoors: 9 AM to 3 PM. Parking: Free behind the hall.\nIs your card coming? u");
+    expect(hallText({ ...p, vendors: 0, cards: 0 })).toBe("Expo, Sat, Jan 16, Novi, MI.\nAbout 35 tables. Doors: 9 AM to 3 PM. Parking: Free behind the hall.\nSee which cards are coming, as the vendors list them: u");
+    // Nobody has said how large it is: two vendors do not come first, they would say that it is small.
+    expect(hallText({ ...p, tables: 0 })).toBe("Expo, Sat, Jan 16, Novi, MI.\nDoors: 9 AM to 3 PM. Parking: Free behind the hall.\n2 vendors are on ShowSwap so far, with 3 cards you can look up.\nIs your card coming? u");
+  });
   it("says that a show is called off, and asks nobody to come", () => {
     const text = hallText({ vendors: 33, cards: 4011, show: "Expo", place: "Novi, MI", hours: "9 AM to 3 PM", from: "2027-01-16", to: "2027-01-16", live: false, off: true, url: "u" });
     expect(text).toBe("Called off: Expo, Sat, Jan 16, Novi, MI.\nThe show does not take place, so please do not come. u");
   });
   it("says that sold cards are left out, where some are sold", () => {
     const p = { vendors: 33, cards: 4011, show: "Expo", place: "", from: "2027-01-16", to: "2027-01-16", live: true, url: "u" };
-    expect(hallText({ ...p, sold: 1 })).toMatch(/^33 vendors and 4,011 cards still there right now \(sold ones left out\)\./);
-    expect(hallText(p)).toMatch(/^33 vendors and 4,011 cards you can look up right now\./);
+    expect(hallText({ ...p, sold: 1 })).toMatch(/^33 vendors are on ShowSwap, with 4,011 cards still there \(sold ones left out\)\.\nExpo, on now/);
+    expect(hallText(p)).toMatch(/^33 vendors are on ShowSwap, with 4,011 cards you can look up\./);
   });
 });
 

@@ -40,7 +40,7 @@ import { askingAt, boxesFor, casesSay, myHolds, countType, hallOf, languageAt, p
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { isOneCard, otherGrades } from "@/lib/search/worth";
-import { standingLine, hallLine, isFull, isShopName, notHereLine } from "@/lib/tables/hall";
+import { standingLine, standingWords, hallLine, isFull, isShopName, notHereLine } from "@/lib/tables/hall";
 import { noCards } from "@/lib/tables/none";
 import { needsVendors } from "@/lib/tables/needs";
 import { WISH_PARAMS, hasWish, readWishes, wishParams, wishWords, type Wishes } from "@/lib/search/wishes";
@@ -102,7 +102,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (!show) return { title: "Show not found" };
   const q = one((await searchParams).q).trim();
   const where = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(", ");
-  const description = show.called_off ? `Called off: this show, ${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}, does not take place.` : `${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}. ${show.card_count ? `${plural(show.vendor_count, "vendor")} and ${plural(show.card_count, "card")} on ShowSwap. ` : ""}Search every case and get the booth number.`, off = show.called_off !== "";
+  const said = standingWords({ tables: show.table_count ?? 0, vendors: show.vendor_count, cards: show.card_count, phase: showPhase(show) });
+  const description = show.called_off ? `Called off: this show, ${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}, does not take place.` : `${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}. ${said && `${said} `}Search every case and get the booth number.`, off = show.called_off !== "";
   return {
     title: q ? `“${q}” at ${show.name}` : show.name,
     description,
@@ -217,7 +218,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const inviting = next !== null && isOrganizer && phase !== "past" && !show.called_off && needsVendors(next.floor.hall);
   /** The short form takes a visitor without an account through both. */
   const setUp = `/my-shows/${show.slug}${user ? "" : "/quick"}`;
-  const standing = standingLine(show.table_count ? hallOf(show).joined : 0, show.table_count ?? 0, show.vendor_count, show.card_count, phase);
+  const standing = standingLine({ tables: show.table_count ?? 0, vendors: show.vendor_count, cards: show.card_count, phase });
 
   // The vendors with something for this person come first in the list, which is long at a big show.
   const walkTo = next?.has.stops ?? [];

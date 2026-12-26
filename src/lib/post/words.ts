@@ -1,5 +1,6 @@
 // The text to paste with the picture. Every part of it can be checked in the case.
 import { normalizeText } from "@/lib/db/text";
+import { MANY_TABLES, standingWords } from "@/lib/tables/hall";
 import type { CaseAbout, PostCard } from "./choose";
 
 const NUMBERS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
@@ -66,13 +67,14 @@ export function entryLine(entry = "", child = ""): string {
  * The organizer's text: when, where, the doors and the entry as far as they are given, and the link. Before anybody has listed a card it is
  * the announcement of the show. `sold`: cards that are gone by now; the picture and the text count what is left, and say so.
  */
-export function hallText(p: { vendors: number; cards: number; sold?: number; show: string; venue?: string; address?: string; place: string; hours?: string; entry?: string; from: string; to: string; live: boolean; /** Its organizer called it off. */ off?: boolean; /** And it takes place after all. */ back?: boolean; url: string }): string {
-  const n = (x: number, one: string, many: string) => `${x.toLocaleString("en-US")} ${x === 1 ? one : many}`;
+export function hallText(p: { /** In the hall, as the organizer said. */ tables?: number; vendors: number; cards: number; sold?: number; show: string; venue?: string; address?: string; place: string; hours?: string; entry?: string; parking?: string; from: string; to: string; live: boolean; /** Its organizer called it off. */ off?: boolean; /** And it takes place after all. */ back?: boolean; url: string }): string {
   const days = daysText(p.from, p.to).replace(/\u00a0/g, " "), place = [p.venue, p.address, p.place].filter(Boolean).join(", ");
   if (p.off) return `Called off: ${p.show}, ${days}${place ? `, ${place}` : ""}.\nThe show does not take place, so please do not come. ${p.url}`;
-  const about = [p.hours && `Doors: ${p.hours}.`, p.entry && `Entry: ${p.entry}.`].filter(Boolean).join(" ");
-  const first = p.vendors ? `${n(p.vendors, "vendor", "vendors")}${p.cards ? ` and ${n(p.cards, "card", "cards")}${p.sold ? " still there" : " you can look up"}` : ""} ${p.live ? "right now" : "so far"}${p.sold ? " (sold ones left out)" : ""}.\n` : "";
+  const about = [p.hours && `Doors: ${p.hours}.`, p.entry && `Entry: ${p.entry}.`, p.parking && `Parking: ${p.parking.replace(/[.\s]+$/, "")}.`].filter(Boolean).join(" ");
+  const said = standingWords({ tables: p.tables ?? 0, vendors: p.vendors, cards: p.cards, phase: p.live ? "live" : "upcoming" }, p.sold ? " still there (sold ones left out)" : " you can look up");
+  // How large it is comes first. A few vendors do not say that, so without the organizer's number they come after the day and the doors.
+  const lead = said && p.vendors > 0 && (said.startsWith("About") || p.vendors >= MANY_TABLES) ? `${said}\n` : "", then = lead ? "" : said;
   if (p.back) return `It takes place after all: ${p.show}, ${days}${place ? `, ${place}` : ""}.\nIt was called off before. That does not hold any more, so please come.\n${about ? `${about}\n` : ""}Is your card coming? ${p.url}`;
   const ask = !p.vendors ? "See which cards are coming, as the vendors list them:" : p.live ? "Is your card in the room?" : "Is your card coming?";
-  return `${first}${p.show}, ${p.live ? "on now" : days}${place ? `, ${place}` : ""}.\n${about ? `${about}\n` : ""}${ask} ${p.url}`;
+  return `${lead}${p.show}, ${p.live ? "on now" : days}${place ? `, ${place}` : ""}.\n${p.vendors || !then ? "" : `${then}${about ? " " : "\n"}`}${about ? `${about}\n` : ""}${p.vendors && then ? `${then}\n` : ""}${ask} ${p.url}`;
 }

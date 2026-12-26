@@ -83,7 +83,7 @@ describe("a site with nothing on it", () => {
     show = createShow(dana.id, { name: "VFW Show", starts_on: iso(14), timezone: "UTC", table_count: 30 });
     const mine = await read(`/shows/${show.slug}`, dana);
     honest(mine);
-    expect(mine).toContain("None of about 30 tables has cards on ShowSwap yet");
+    expect(mine).toContain("About 30 tables · none on ShowSwap yet");
     expect(mine).toContain(`List ten cards in three minutes, and people find your booth: https://cards.example/my-shows/${show.slug}/quick`);
     expect(mine).toMatch(/The message to your vendors is written/);
     for (const t of ["My walk", "Hunt together", "Trade up", "Three-way trades"]) expect(mine).not.toContain(t);
@@ -91,7 +91,7 @@ describe("a site with nothing on it", () => {
     const post = await read(`/shows/${show.slug}/post`, dana);
     honest(post);
     expect(post).toContain("Post your show");
-    expect(post).toContain("The text does not say the door times, the hall and the entry");
+    expect(post).toContain("The text does not say the door times, the hall, the entry and where to park");
     const theirs = await read(`/shows/${show.slug}`);
     honest(theirs);
     expect(theirs).toContain("No vendors have signed up yet");
@@ -112,7 +112,7 @@ describe("a site with nothing on it", () => {
     expect(await read(`/shows/${show.slug}`, dana)).not.toMatch(/Jordan|[Tt]wo people/);
     asked(3);
     const mine = await read(`/shows/${show.slug}`, dana), theirs = await read(`/shows/${show.slug}`);
-    for (const p of [mine, theirs]) { honest(p); expect(p).toContain("3 of about 30 tables are on ShowSwap · 6 cards"); expect(p).not.toMatch(/Hunt together|Cards you may like|Trade up/); expect(p).toContain("My walk"); }
+    for (const p of [mine, theirs]) { honest(p); expect(p).toContain("About 30 tables · 3 on ShowSwap so far · 6 cards"); expect(p).not.toMatch(/Hunt together|Cards you may like|Trade up/); expect(p).toContain("My walk"); }
     expect(mine).toContain("Bring the next vendor");
     expect(mine).toMatch(/Three people looked for .+ at this show already, and no table on ShowSwap has listed what they want\./);
     // What people look for is not told to visitors.
@@ -126,11 +126,11 @@ describe("a site with nothing on it", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${iso(14)}T15:00:00Z`) });
     const live = await read(`/shows/${show.slug}`);
     honest(live);
-    expect(live).toContain("3 of about 30 tables are on ShowSwap · 6 cards");
+    expect(live).toContain("About 30 tables · 3 on ShowSwap · 6 cards");
     vi.setSystemTime(day(2));
     const after = await read(`/shows/${show.slug}`, dana);
     honest(after);
-    expect(after).toContain("3 of about 30 tables were on ShowSwap · 6 cards");
+    expect(after).toContain("About 30 tables · 3 were on ShowSwap · 6 cards");
     expect(after).toContain("What this hall was missing");
     expect(after).not.toMatch(/Print an entrance sign|Slips for tables|Copy the invitation|Picture to post/);
   });

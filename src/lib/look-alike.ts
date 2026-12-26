@@ -371,7 +371,9 @@ const DESK = ["help", "desk"];
 const joined = (s: string) => new Set(s.split(" ").map((w) => once(look(w))));
 /** What people call a place in the hall, or who works there. */
 const IN_HALL = joined("helpdesk frontdesk infodesk informationdesk security staff promoter organizer organiser firstaid lostfound admission boxoffice ticket refund registration checkin willcall customerservice cashier" + ["", "booth", "table", "vendor", "entry", "admission", "ticket"].flatMap((of) => ["fee", "rent", "rental", "refund", "payment"].flatMap((w) => (of ? [` ${of}${w}`, ` ${of}${w}collector`] : /^fe|^rent$/.test(w) ? ` ${w}collector` : []))).join(""));
-/** A place only as a desk, a point or an office: "Info Cards" and "Rent" are names. */
+/** Alone it is the place everybody looks for: "Information", "Info". "Info Cards" and "Card Info Guy" are names. */
+const INFO = joined("info information infobooth infopoint infotable");
+/** A place only as a desk, a point or an office: "Rent" is a name. */
 const AT_DESK = joined("info information fee payment rent rental registration service");
 /** Words of those that stand in no other list here. Asked first, because nearly no name has one. */
 const DESKS = joined("info information ticket tickets refund refunds rent rental rentals fee fees payment payments registration office cashier cashiers");
@@ -387,8 +389,8 @@ export function isHallPlace(name: string, show?: { name: string } & Partial<Plac
     if (rest.length < wordsOf(name).length && !/^(?:security|tickets?)$/.test(rest.filter((w) => !SMALL.has(w)).join(" ")) && isHallPlace(rest.join(" "))) return true;
   }
   const all = wordsOf(name).filter((w) => !SMALL.has(w) && !CLAIMS.has(w)), of = all.filter((w, i) => !/^(?:shows?|hall|event|\d+)$/.test(w) && !(w === "card" && /^shows?$/.test(all[i + 1] ?? "")));
-  const is = (words: readonly string[]) => { const w = once(words.map(look).join("")).replace(/s$/, ""); return IN_HALL.has(w) || of.length < all.length && OF_SHOW.has(w); };
-  return is(of) || of.length > 1 && /^(?:desk|tabie|both|point|ofice|team|counter|window)$/.test(look(of[of.length - 1])) && (is(of.slice(0, -1)) || AT_DESK.has(once(of.slice(0, -1).map(look).join("")).replace(/s$/, "")));
+  const is = (words: readonly string[]) => { const w = once(words.map(look).join("")).replace(/s$/, ""); return IN_HALL.has(w) || INFO.has(w) || of.length < all.length && OF_SHOW.has(w); };
+  return is(of) || of.length > 1 && /^(?:desk|tabie|both|point|ofice|team|counter|window|center|centre|stand|kiosk)$/.test(look(of[of.length - 1])) && (is(of.slice(0, -1)) || AT_DESK.has(once(of.slice(0, -1).map(look).join("")).replace(/s$/, "")));
 }
 /** A line of a table that sends people there who need the staff of the hall. */
 export const forStaff = (line: string): boolean => /\b(?:lost|missing) (?:child(?:ren)?|kids?)\b|\bfirst aid\b/.test(wordsOf(line).join(" "));

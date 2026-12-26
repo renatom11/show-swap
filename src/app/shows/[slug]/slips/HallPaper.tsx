@@ -78,7 +78,7 @@ export function HallPaper({ show, p, what: asked, paper, notes }: { show: Show; 
 }
 
 function Row({ r, name, notes }: { r: HallRow; name: boolean; notes: boolean }) {
-  const booth = <b className="type-number">{r.booth || "No booth"}</b>, who = r.name || "Name not on the list";
+  const booth = <b className="type-number">{r.booth || "No booth"}</b>, who = r.name || <span role="img" aria-label="No name yet" className="inline-block w-[9em] max-w-full border-b border-black" data-no-name />;
   return (
     <li className="break-inside-avoid border-b border-[#bbb] py-[0.2em] leading-snug wrap-anywhere">
       {name ? <><span className="font-semibold">{who}</span>, {booth}</> : <>{booth} {who}</>}
