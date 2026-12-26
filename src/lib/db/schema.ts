@@ -427,7 +427,9 @@ CREATE TABLE IF NOT EXISTS trades (
               CHECK (status IN ('pending','accepted','declined','withdrawn','countered','cancelled','completed')),
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  says        TEXT NOT NULL DEFAULT ''        -- attendee_id, after the vendor's "Trade done": 'yes', or 'no' (the trade is 'cancelled' then, and counts for nobody). 'yes' while it is 'accepted': they said it first, and the vendor has not answered
+  says        TEXT NOT NULL DEFAULT '',        -- attendee_id, after the vendor's "Trade done": 'yes', or 'no' (the trade is 'cancelled' then, and counts for nobody). 'yes' while it is 'accepted': they said it first, and the vendor has not answered
+  has_by      INTEGER NOT NULL DEFAULT 0,     -- whoever says, after the other side stopped it, that the other one has their card. 0: nobody, or they have it again
+  has_at      TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS trades_thread ON trades(thread_id);
 CREATE INDEX IF NOT EXISTS trades_attendee ON trades(attendee_id);
@@ -682,10 +684,12 @@ CREATE TABLE IF NOT EXISTS loop_legs (
   made_hold      INTEGER NOT NULL DEFAULT 0,  -- 1: the loop made that hold, so ending the loop ends it
   title          TEXT NOT NULL,               -- kept, so an ended loop still says what it was
   answer         TEXT NOT NULL DEFAULT '' CHECK (answer IN ('','yes','no')),
-  says           TEXT NOT NULL DEFAULT '',    -- 'yes': the giver says that the cards went round. Only then does theirs count as traded. 'back': they said so and took it back, after somebody else's no
+  says           TEXT NOT NULL DEFAULT '',    -- 'yes': the giver says that the cards went round. Only then does theirs count as traded. 'back': they said so and took it back, after somebody else's no. 'has': it was stopped, and whoever was to get the card has it. 'got': they have it again
   said_at        TEXT NOT NULL DEFAULT '',    -- when they said that, or that you did not swap
   grader         TEXT NOT NULL DEFAULT '',    -- with the number: as they were when everybody was in. Before that nobody is shown one
   cert_number    TEXT NOT NULL DEFAULT '',
+  got            TEXT NOT NULL DEFAULT '',    -- what the receiver answers to 'has': 'yes' or 'no'
+  got_at         TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (loop_id, pos)
 );
 CREATE INDEX IF NOT EXISTS loop_legs_giver ON loop_legs(giver_id);

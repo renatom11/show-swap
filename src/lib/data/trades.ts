@@ -22,12 +22,14 @@ import { assertLoose, lotReason, lotTags } from "./lot-guard";
 import { getOrCreateThread } from "./messages";
 import { isNewTo } from "./strangers";
 import { notify, rowKey } from "./notifications";
+import { notApart } from "./news";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
 } from "./reservations";
 import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, showTodaySql, tx } from "./util";
 import { hushHold } from "./ring";
 import { getShow } from "./shows";
+import { NOT_OUT, claimOpen, offSale, type Out } from "./still-out";
 import { getRegistration } from "./vendors";
 import { postMessage } from "./message-post";
 import { assertActive, assertReach, pauseOf, whyApart } from "./standing";
@@ -106,19 +108,22 @@ export interface TradeView {
   back: boolean;
   /** While they disagree, and after the vendor has taken it back: each answer, oldest first. */
   answers: Said[];
+  /** It was stopped, and somebody's card is with the other one. */
+  out: Out;
   /** The viewer is the vendor, and so many of their cards still read "Traded" because of this trade. */
   still: number;
   /** Why it cannot be accepted as it stands. Only for pending trades. Safe to show to both people. */
   blocker: string | null;
 }
 
+export type { Out } from "./still-out";
 /** What somebody said about it. "back": they took their last answer back. "": they have not answered. */
-export interface Said { name: string; said: "yes" | "no" | "back" | ""; at: string }
-const SAID_BY: Record<string, Said["said"]> = { completed: "yes", did: "yes", stands: "yes", swapped: "yes", did_not: "no", not_yet: "no", back: "back", unsay: "back" };
+export interface Said { name: string; said: "yes" | "no" | "back" | "agreed" | "stopped" | "has" | "has_it" | "has_not" | "got_back" | ""; at: string; /** Whose card is with whom, or "it". */ what?: string }
+const SAID_BY: Record<string, Said["said"]> = { completed: "yes", did: "yes", stands: "yes", swapped: "yes", did_not: "no", not_yet: "no", back: "back", unsay: "back", accepted: "agreed", cancelled: "stopped", has: "has", has_it: "has_it", has_not: "has_not", got_back: "got_back" };
 
 export interface TradeRow {
   id: number; thread_id: number; show_id: number | null; attendee_id: number; vendor_id: number; proposer_id: number;
-  root_id: number | null; parent_id: number | null; note: string; status: TradeStatus; created_at: string; updated_at: string; says: "" | "yes" | "no";
+  root_id: number | null; parent_id: number | null; note: string; status: TradeStatus; created_at: string; updated_at: string; says: "" | "yes" | "no"; has_by: number; has_at: string;
 }
 interface CardRow extends TradeCardFields {
   id: number; trade_id: number; side: TradeSide; card_id: number | null; show_card_id: number | null;
@@ -213,6 +218,14 @@ export function unavailableCollectionCards(
       )
       .all(exceptLoopId, ...ids) as { id: number; open: number }[];
     for (const r of looped) out.set(r.id, r.open ? "is promised in a three-way trade" : "has already been traded");
+    // They say that somebody else has it (./still-out). To that person they can still promise it.
+    const away = db.prepare(
+      `SELECT id FROM (SELECT tc.card_id AS id, c.quantity AS quantity FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id JOIN cards c ON c.id = tc.card_id
+           WHERE t.has_by = c.owner_id AND c.mine_at < t.has_at AND t.attendee_id + t.vendor_id - t.has_by <> ? AND tc.card_id IN (SELECT value FROM json_each(?))
+         UNION ALL SELECT g.card_id, c.quantity FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN cards c ON c.id = g.card_id
+           WHERE g.says = 'has' AND l.status = 'off' AND c.mine_at < g.said_at AND g.receiver_id <> ? AND g.card_id IN (SELECT value FROM json_each(?))) GROUP BY id HAVING COUNT(*) >= MAX(quantity, 1)`,
+    ).all(receiverId, JSON.stringify(ids), receiverId, JSON.stringify(ids)) as { id: number }[];
+    for (const r of away) out.set(r.id, "is with somebody else, as you said. When you have it back, say so on that trade");
     // However many there are of it: which one is out is known to the two people only.
     for (const [id, r] of lentNow(ids)) out.set(id, r.owner_at ? "is still on hold for somebody in the case you gave it to. Its page in My cards says what you can do" : "is in somebody else’s case right now");
     for (const id of handedOverIds(ids)) out.set(id, "has already been handed over");
@@ -220,7 +233,7 @@ export function unavailableCollectionCards(
   return out;
 }
 
-export interface Promised { /** How many copies. */ n: number; /** To whom. "": in a three-way trade. */ who: string; href: string; /** 1: "who" says that it changed hands, and they have not answered. */ asks: number }
+export interface Promised { /** How many copies. */ n: number; /** To whom. "": in a three-way trade. */ who: string; href: string; /** 1: "who" says that it changed hands, and they have not answered. */ asks: number; /** 1: they say themselves that "who" has it, after a trade that was stopped (./still-out). */ out?: number }
 /** Their cards that are promised in an agreed trade right now, until they have said that the cards changed hands or it is called off. Only ever for them. */
 export function promisedBy(userId: number): Map<number, Promised> {
   const rows = getDb().prepare(
@@ -230,6 +243,13 @@ export function promisedBy(userId: number): Map<number, Promised> {
      UNION ALL SELECT g.card_id, COALESCE((SELECT o.name FROM loop_legs x JOIN users o ON o.id = x.giver_id WHERE x.loop_id = l.id AND x.says = 'yes' LIMIT 1), ''), '/shows/' || s.slug || '/loops#loop-' || l.id,
        EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = 'yes') FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id WHERE g.giver_id = @me AND g.says = '' AND l.status = 'agreed' AND g.card_id IS NOT NULL`,
   ).all({ me: userId }) as (Omit<Promised, "n"> & { id: number })[], out = new Map<number, Promised>();
+  rows.push(...getDb().prepare(
+    `SELECT c.id AS id, u.name AS who, '/inbox/' || t.thread_id || '#trade-' || t.id AS href, 0 AS asks, 1 AS out
+     FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id JOIN cards c ON c.id = tc.card_id AND c.owner_id = t.has_by JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me
+     WHERE (t.attendee_id = @me OR t.vendor_id = @me) AND t.has_by = @me AND c.mine_at < t.has_at
+     UNION ALL SELECT c.id, u.name, '/shows/' || s.slug || '/loops#loop-' || l.id, 0, 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id JOIN cards c ON c.id = g.card_id JOIN users u ON u.id = g.receiver_id
+     WHERE g.giver_id = @me AND g.says = 'has' AND l.status = 'off' AND c.mine_at < g.said_at`,
+  ).all({ me: userId }) as typeof rows);
   for (const { id, ...p } of rows) out.set(id, { n: (out.get(id)?.n ?? 0) + 1, ...p });
   return out;
 }
@@ -285,17 +305,33 @@ export const tookIt = (t: TradeRow, r: CardRow): boolean => r.side === "vendor" 
 
 /**
  * Do the two answers disagree? After the vendor's "Trade done" and a no, until the vendor takes theirs back. And after "We swapped the cards" and
- * the vendor's no, also when the vendor then stops the trade: until the other person takes it back, says it again, or stops the trade.
+ * the vendor's no, also when the vendor then stops the trade: until the other person takes it back or stops the trade. Of a trade that was only
+ * stopped the answers stay readable too, and whoever did not stop it can say that the other one has their card (./still-out.ts).
  */
-export function answersOf(t: TradeRow): Pick<TradeView, "split" | "back" | "answers"> {
-  if (t.status !== "cancelled" && (t.status !== "accepted" || t.says)) return { split: false, back: false, answers: [] };
+export function answersOf(t: TradeRow, viewer = 0): Pick<TradeView, "split" | "back" | "answers" | "out"> {
+  if (t.status !== "cancelled" && (t.status !== "accepted" || t.says)) return { split: false, back: false, answers: [], out: NOT_OUT };
   const rows = getDb().prepare(
     `SELECT tm.event AS event, m.sender_id AS who, m.created_at AS at, u.name AS name FROM trade_messages tm JOIN messages m ON m.id = tm.message_id JOIN users u ON u.id = m.sender_id
-     WHERE tm.trade_id = ? AND tm.event IN ('completed','did','stands','swapped','did_not','not_yet','back','unsay','cancelled') ORDER BY tm.message_id`,
+     WHERE tm.trade_id = ? AND tm.event IN ('accepted','completed','did','stands','swapped','did_not','not_yet','back','unsay','cancelled','has','has_it','has_not','got_back') ORDER BY tm.message_id`,
   ).all(t.id) as { event: string; who: number; at: string; name: string }[];
-  const back = t.says === "no" && rows.some((r) => r.event === "back");
-  const split = t.says === "no" ? !back : rows.findLast((r) => ["swapped", "not_yet", "unsay"].includes(r.event) || (r.event === "cancelled" && r.who === t.attendee_id))?.event === "not_yet";
-  return { split, back, answers: split || back ? rows.filter((r) => r.event !== "cancelled").slice(-8).map((r) => ({ name: r.name, said: SAID_BY[r.event], at: r.at })) : [] };
+  const back = t.says === "no" && rows.some((r) => r.event === "back"), off = t.status === "cancelled" && t.says !== "no", no = rows.findIndex((r) => r.event === "not_yet");
+  const last = rows.findLast((r) => ["swapped", "not_yet", "unsay"].includes(r.event) || (r.event === "cancelled" && r.who === t.attendee_id))?.event;
+  // Asked a second time, and stopped instead of answered: the vendor's no and their yes both stand.
+  const split = t.says === "no" ? !back : last === "not_yet" || (off && last === "swapped" && no >= 0);
+  const enough = no >= 0 && rows.slice(no).some((r) => r.event === "swapped"), stop = rows.findLast((r) => r.event === "cancelled"), standing = off && !split && t.has_by > 0;
+  const said = standing ? rows.findLast((r) => r.event.startsWith("has"))?.event : "", answer = said === "has_it" ? "yes" : said === "has_not" ? "no" : "";
+  const out: Out = !off ? NOT_OUT : {
+    ask: viewer > 0 && !split && !enough && stop !== undefined && stop.who !== viewer && !rows.some((r) => r.event === "has") && claimOpen(showOf(t)),
+    standing, mine: standing && t.has_by === viewer, asked: standing && t.has_by !== viewer ? answer : null, denied: answer === "no",
+  };
+  if (!split && !back && !off) return { split, back, answers: [], out };
+  const claim = rows.find((r) => r.event === "has"), n = claim ? (getDb().prepare("SELECT COUNT(*) AS n FROM trade_cards WHERE trade_id = ? AND side = ?").get(t.id, claim.who === t.vendor_id ? "vendor" : "attendee") as { n: number }).n : 0;
+  const other = claim && (getDb().prepare("SELECT name FROM users WHERE id = ?").get(t.attendee_id + t.vendor_id - claim.who) as { name: string }).name;
+  const answers = rows.filter((r) => r.event !== "accepted" || (off && !split)).slice(-10).map((r): Said => ({
+    name: r.name, said: SAID_BY[r.event], at: r.at, ...(r.event === "has" ? { what: `${other} has their ${n === 1 ? "card" : "cards"}` } : /^(?:has|got)/.test(r.event) && { what: n === 1 ? "it" : "them" }),
+  }));
+  if (standing && !answer) answers.push({ name: other!, said: "", at: "" });
+  return { split, back, answers, out };
 }
 /** The vendor's cards that this trade marked traded, and that still say so. One that went to somebody else since is not among them. */
 export const stillTraded = (t: TradeRow, rows: readonly CardRow[]): CardRow[] => rows.filter((r) => r.side === "vendor" && r.show_card_id !== null && r.show_card_status === "traded" && (r.gone_at ?? "") <= t.updated_at);
@@ -314,8 +350,8 @@ export function toView(trade: TradeRow, userId: number): TradeView {
   const version = trade.root_id === null ? 1 : 1 + (db.prepare("SELECT COUNT(*) AS n FROM trades WHERE id < ? AND (id = ? OR root_id = ?)").get(trade.id, trade.root_id, trade.root_id) as { n: number }).n;
   const iAmVendor = trade.vendor_id === userId;
   const open = trade.status === "pending" || trade.status === "accepted";
-  // The numbers are for the two of them at the table, and for their record of it. A trade that was called off shows none.
-  const said = answersOf(trade), agreed = trade.status === "accepted" || trade.status === "completed" || trade.says === "no" || said.split;
+  // The numbers are for the two of them at the table, and for their record of it. One that was stopped keeps them: a card can have changed hands before.
+  const said = answersOf(trade, userId), agreed = ["accepted", "completed", "cancelled"].includes(trade.status);
   const cards = (side: TradeSide): TradeCard[] =>
     rows.filter((r) => r.side === side).map((r) => ({
       ...(Object.fromEntries(CARD_FIELDS.map((f) => [f, r[f]])) as unknown as TradeCardFields),
@@ -381,9 +417,12 @@ export function tradesToConfirm(userId: number, showId?: number): { id: number; 
   });
 }
 /** The other way round: they have said that a trade at this show is done, on this day of it, and the other person has not answered. */
-export function tradesTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; thread_id: number; who: string }[] {
+export function tradesTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; thread_id: number; who: string; card: string }[] {
   const rows = getDb().prepare("SELECT t.id, t.thread_id, u.name AS who, t.updated_at AS said FROM trades t JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me WHERE t.show_id = @show AND (t.vendor_id = @me AND t.status = 'completed' AND t.says = '' OR t.attendee_id = @me AND t.status = 'accepted' AND t.says = 'yes') ORDER BY t.updated_at DESC, t.id DESC").all({ me: userId, show: show.id }) as { id: number; thread_id: number; who: string; said: string }[];
-  return rows.filter((t) => showToday(show.timezone, t.said) === showToday(show.timezone, at)).map(({ id, thread_id, who }) => ({ id, thread_id, who }));
+  return rows.filter((t) => showToday(show.timezone, t.said) === showToday(show.timezone, at)).map(({ id, thread_id, who }) => {
+    const t = loadTrade(userId, id), cards = cardRows(t), got = cards.filter((c) => (c.side === "vendor") === (t.attendee_id === userId));
+    return { id, thread_id, who, card: nameList((got.length ? got : cards).map((c) => c.name)) };
+  });
 }
 /** How many proposals are waiting for my answer, and trades for my word that they took place. */
 export function tradesWaitingCount(userId: number): number {
@@ -676,10 +715,13 @@ export function setTradeStatus(tradeId: number, status: TradeStatus): void {
 export function sayTrade(userId: number, trade: Pick<TradeRow, "id" | "thread_id">, event: string, body: string): void {
   const m = postMessage(userId, trade.thread_id, body, true);
   getDb().prepare("INSERT INTO trade_messages (message_id, trade_id, event) VALUES (?, ?, ?)").run(m.id, trade.id, event);
+  const t = getDb().prepare("SELECT * FROM trades WHERE id = ?").get(trade.id) as TradeRow;
+  // Taken back, done after all, or stopped by whoever said that you swapped.
+  if (["did", "back", "unsay", "completed", "got_back"].includes(event) || (event === "cancelled" && userId === t.attendee_id)) notApart([t.attendee_id, t.vendor_id], rowKey(t));
 }
 
 const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
-const nameList = (names: readonly string[]) => (names.length > 1 ? `${clip(names[0])} + ${names.length - 1} more` : clip(names[0] ?? ""));
+export const nameList = (names: readonly string[]) => (names.length > 1 ? `${clip(names[0])} + ${names.length - 1} more` : clip(names[0] ?? ""));
 
 export interface TradeInput {
   /** Attendee's card ids. */
@@ -946,6 +988,13 @@ export function cancelTrade(userId: number, tradeId: number): TradeView {
     getDb().prepare("UPDATE trades SET says = '' WHERE id = ?").run(t.id);
     forgetKey(t.vendor_id, askKey(t));
     sayTrade(userId, t, "cancelled", "Stopped the trade.");
+    // The other person's "We swapped the cards" stands, and it is stopped over their head: what they gave is still not in their hands.
+    if (userId === t.vendor_id && answersOf(loadTrade(userId, tradeId)).split) {
+      getDb().prepare("UPDATE trades SET has_by = attendee_id, has_at = ? WHERE id = ?").run(nowIso(), t.id);
+      const cards = cardRows(t).flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : []));
+      offSale(t.attendee_id, cards);
+      settleLoops(cards);
+    }
     forgetKey(t.proposer_id, okKey(t));
     tell(t, t.attendee_id + t.vendor_id - userId, "off");
     return toView(loadTrade(userId, tradeId), userId);

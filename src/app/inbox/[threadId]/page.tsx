@@ -84,7 +84,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
   const trade = Object.values(steps).map((s) => s.trade).sort((a, b) => b.id - a.id)[0];
-  const disputed = Object.values(steps).find((s) => s.trade.split)?.trade;
+  const disputed = Object.values(steps).find((s) => s.trade.split || s.trade.out.standing)?.trade;
   const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
   const kept = query.ask === "late" && entry && !thread.i_am_vendor ? getMyOpenReservation(user.id, entry.show_card_id) : null;
   // "Ask about corners…" on a raw card, or "I’ll be late": the question is in the field every time, also in a conversation that has messages.
@@ -156,7 +156,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
         ) : (
           <Link href={`/inbox/${thread.id}?more`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">Report or block</Link>
         )}
-        <ScrollToLatest lastId={last?.id ?? 0} lastIsMine={last?.sender_id === user.id} />
+        <ScrollToLatest lastId={last?.id ?? 0} lastIsMine={last?.sender_id === user.id} trade={last && steps[last.id]?.trade.id === disputed?.id ? disputed?.id : undefined} />
       </div>
 
       <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0 @max-[17rem]:static @max-[17rem]:px-3">

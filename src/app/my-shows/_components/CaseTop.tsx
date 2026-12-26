@@ -3,6 +3,7 @@ import { cx } from "@/components/cx";
 import { WayList } from "@/components/WayList";
 import { SubmitButton } from "@/components/ui";
 import { ActionForm } from "../../cards/_components/ActionForm";
+import { cameAction } from "@/app/handover/actions";
 import { waitingAction } from "../actions";
 import type { NowItem, Tool } from "../[slug]/caseTop";
 
@@ -18,6 +19,19 @@ function Line({ item }: { item: NowItem }) {
           <div className="flex flex-wrap gap-2">
             <SubmitButton name="op" value="in" pendingLabel="Adding…">Put {item.text.startsWith("1 ") ? "it" : "them"} in my case</SubmitButton>
             <SubmitButton name="op" value="out" variant="secondary" pendingLabel="One moment…">{item.text.startsWith("1 ") ? "It stays" : "They stay"} out</SubmitButton>
+          </div>
+        </ActionForm>
+      </li>
+    );
+  }
+  if (item.deal) {
+    return (
+      <li className="px-3 py-2.5 md:px-4">
+        <ActionForm action={cameAction.bind(null, item.deal)}>
+          <p className="mb-2 font-bold wrap-anywhere">{item.text}</p>
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton name="op" value="in" pendingLabel="Adding…">Add it to my cards</SubmitButton>
+            <SubmitButton name="op" value="out" variant="secondary" pendingLabel="One moment…">Do not add it</SubmitButton>
           </div>
         </ActionForm>
       </li>

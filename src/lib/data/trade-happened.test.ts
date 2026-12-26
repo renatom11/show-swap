@@ -248,7 +248,7 @@ describe("a trade that waits for their word", () => {
 
 describe("cert numbers in a trade", () => {
   const certs = (u: User, t: number) => { const v = D.getTrade(u.id, t); return [...v.give, ...v.get].map((c) => c.cert); };
-  it("are there for both once it is agreed, not before, and not after it is called off", () => {
+  it("are there for both once it is agreed, not before, and stay when it is stopped", () => {
     const slab = card(fan, "Typhlosion", { grader: "PSA", grade: "10", cert_number: "48123456" }), none = card(fan, "Eevee", { grader: "CGC", grade: "9" }), raw = card(fan, "Vaporeon");
     const t = propose(slab, none, raw);
     expect([...certs(fan, t), ...certs(vault, t)].every((c) => c === null)).toBe(true);
@@ -257,7 +257,7 @@ describe("cert numbers in a trade", () => {
     expect(certs(fan, t)).toEqual(["48123456", "", null, "49430966"]);
     expect(certs(vault, t)).toEqual(["49430966", "48123456", "", null]);
     D.cancelTrade(fan.id, t);
-    expect(certs(vault, t).every((c) => c === null)).toBe(true);
+    expect([certs(fan, t), certs(vault, t)]).toEqual([["48123456", "", null, "49430966"], ["49430966", "48123456", "", null]]);
   });
   it("stay those that were agreed on, also in the record", () => {
     const slab = card(fan, "Typhlosion", { grader: "PSA", grade: "10", cert_number: "48123456" }), t = agree(slab);
@@ -292,7 +292,7 @@ describe("“We swapped the cards”, said by the visitor first", () => {
     expect(() => D.answerSwapped(fan.id, t, false)).toThrow(/vendor/);
     D.answerSwapped(vault.id, t, false);
     expect([vendors(), [stops(), taken(mine), D.getTrade(fan.id, t).says], D.newsOf(vault.id).holds, D.tradesWaitingAt(vault.id, show)]).toEqual([before, was, [], []]);
-    expect(D.listNotifications(fan.id)[0].text).toBe("Vault says that you have not swapped the cards of your trade yet. It stands as you agreed it. The trade’s page says what to do now.");
+    expect(D.listNotifications(fan.id)[0].text).toMatch(/^Vault says you have not swapped .+ for .+ yet\. See what to do now\.$/);
   });
   it("can be taken back, and then the vendor is not asked any more", () => {
     D.saySwapped(fan.id, t, true); D.saySwapped(fan.id, t, false);
@@ -336,16 +336,16 @@ describe("“We swapped the cards”, said by the visitor first", () => {
     expect([now(fan), now(vault)]).toEqual([[], []]);
     D.saySwapped(fan.id, t, true);
     const link = `/inbox/${D.getTrade(fan.id, t).thread_id}#trade-${t}`;
-    expect([now(fan), now(vault)]).toEqual([[["Ask Vault to tap “Yes, we swapped” on their own phone. Then your trade is finished.", link]], []]);
+    expect([now(fan), now(vault)]).toEqual([[["Ask Vault to tap “Yes, we swapped” for Lugia on their own phone. Then your trade is finished.", link]], []]);
     // Something else comes first: the line is still there without a tap.
     const other = card(vault, "Mewtwo"); D.addCardsToCase(vault.id, show, [other]);
     D.confirmReservation(vault.id, D.requestReservation(fan.id, entry(other)).id);
-    expect(D.whatNow(D.getShow(show)!, fan.id).suggestions[0].text).toMatch(/holding your Mewtwo.* And ask Vault to tap “Yes, we swapped”\.$/);
+    expect(D.whatNow(D.getShow(show)!, fan.id).suggestions[0].text).toMatch(/holding your Mewtwo.* And ask Vault to tap “Yes, we swapped” for Lugia\.$/);
     D.answerSwapped(vault.id, t, false);
     expect(now(fan)).toEqual([]);
     // The vendor first: then the vendor is reminded, until the answer.
     D.completeTrade(vault.id, t);
-    expect([now(fan), now(vault)]).toEqual([[], [["Ask Casey to tap “Yes, we swapped” on their own phone. Then your trade is finished.", link]]]);
+    expect([now(fan), now(vault)]).toEqual([[], [["Ask Casey to tap “Yes, we swapped” for Typhlosion on their own phone. Then your trade is finished.", link]]]);
     getDb().prepare("UPDATE trades SET updated_at = '2020-01-01T12:00:00.000Z'").run();
     expect(now(vault)).toEqual([]);
     getDb().prepare("UPDATE trades SET updated_at = ?").run(new Date().toISOString());

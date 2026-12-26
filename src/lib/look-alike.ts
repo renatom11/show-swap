@@ -279,12 +279,30 @@ const PERSON = list("guy guys man men dude lady woman women kid boy girl vendor 
 const INSULTS = looks("idiot idiots moron morons thief thieves crook crooks cheat cheats cheater cheaters liar liars fraud frauds fraudster scammer scammers robber robbers faker fakers counterfeiter counterfeiters");
 /** Then it is about nobody who is there: "my dog is a thief", "if a dealer sells fakes", "time is a thief". */
 const NOBODY = list("my our i we if when whoever anyone anybody someone somebody nobody no any never not time this that it card slab which how");
+/** Somebody who is there, and nobody in general: "the Gridiron guys", "that dealer in row B", "the table next to me", "them". Not "a dealer who hides flaws", "the first table", "us". */
+const THEM = String.raw`(?:(?:him|her|them|those|these)(?= |$)(?! (?:who|that|if|without|unless|before|until))|(?:(?!(?:an?|any|some|every|no|first|last|next|my|our|us|me|this|your|who|anybody|anyone|somebody|someone|people|strangers) )[\p{L}\p{N}@$]+ ){0,5}?(?:guys?|man|men|dudes?|lady|ladies|woman|vendors?|dealers?|sellers?|crew)(?= |$)(?! (?:who|that|if|without|unless|before|until|fees?|prices?|hall|room|entrance|hassle|markups?))|(?:the|that|those) (?:(?!first|last)[\p{L}\p{N}@$]+ ){0,4}?(?:table|tables|booth|booths|stand|shop) (?:next to|by|near|beside|across|opposite|behind|in|at|with) )`;
+/** "Do not buy at the Gridiron guys", said to whoever reads it. "We do not buy from dealers" is about oneself. */
+const WARNS = new RegExp(String.raw`^(?:(?:please|people|folks|friends|warning|hey|ok|so|and|but|you|everybody|everyone|kids) ){0,3}(?:(?:do not|dont|never|better not|should not|shouldnt) (?:ever )?(?:buy|shop|trade|deal|do business)(?: (?:anything|cards|slabs|stuff|packs))? (?:at|from|with|by)|(?:stay|keep) away from|avoid|beware of) ${THEM}`, "u");
+/** "Their slabs are not real", "the slabs of the Gridiron guys are not genuine". */
+const NOT_REAL = String.raw`(?:slabs?|cards?|stuff|autographs?|autos?|signatures?|packs|boxes|wax|cases|holders|labels|jerseys|patches|grades)(?: (?:of|from|at|by|there|here|the|that|those)(?: [\p{L}\p{N}@$]+){0,5}?)? (?:(?:is|are|was|were|look|looks) not|isnt|arent|arnt|aint|dont look|doesnt look) (?:(?:all|even|really) )?(?:real|genuine|authentic|legit|legitimate|original)(?! (?:cheap|gold|silver|old|rare|expensive|common|easy|money|big|pretty|sharp|clean))`;
+const THEIRS = new RegExp(String.raw`(?:^| )(?:(?:their|theyre|his|her) (?:[\p{L}\p{N}@$]+ ){0,2}?|(?:(?:the|that|those) (?:[\p{L}\p{N}@$]+ ){0,3}?|[\p{L}\p{N}@$]+ )(?:guys?|man|dude|lady|woman|vendor|dealer|seller)s? (?:[\p{L}\p{N}@$]+ ){0,6}?)${NOT_REAL}(?: |$)`, "u");
+const THEIRS_AT = new RegExp(String.raw`(?:^| )the slabs?|(?:^| )the cards?|^(?:slabs?|cards?)`, "u"), AT_THEM = new RegExp(String.raw`(?:slabs?|cards?|stuff) (?:of|from|at|by) ${THEM}`, "u"), UNREAL = new RegExp(String.raw`(?: |^)${NOT_REAL}(?: |$)`, "u");
+/** "If their slabs are not real we say so", "we tell you when …". */
+const PERHAPS = /(?:^| )(?:if|when|whether|we|i|my|our|ask|unless|in case)(?= )/;
+/** A warning against somebody at the show, or their cards called not real. */
+function warnsOff(text: string): boolean {
+  return text.split(/[.!?;\n]+/).some((part) => {
+    const whole = wordsOf(part).join(" ");
+    const theirs = THEIRS.exec(whole) ?? (THEIRS_AT.test(whole) && AT_THEM.test(whole) ? UNREAL.exec(whole) : null) ?? /(?:^| )(?:their|his|her) (?:[a-z]+ )?(?:slabs?|cards?|stuff|autographs?|packs) (?:is|are) (?:all |mostly |just )?(?:fakes?|counterfeits?)(?: |$)/.exec(whole);
+    return (theirs !== null && !PERHAPS.test(whole.slice(0, theirs.index + 1))) || part.split(/[,:]| - | – | — /).some((p) => WARNS.test(wordsOf(p).join(" ")));
+  });
+}
 /**
  * "The guy by the stage is a thief", "the big table by the food court cheats kids", "Kit is an idiot". The verbs only of a person, because "Game Cheats" is a shop. "Thief
  * of Hearts", "The Card Thief" and "Cheat Sheet Cards" say it of nobody. "The guy by the stage sells fakes" is refused since judge 9.
  */
 export function blamesSome(text: string): boolean {
-  return text.split(/[.!?;\n]+/).some((part) => {
+  return warnsOff(text) || text.split(/[.!?;\n]+/).some((part) => {
     const words = wordsOf(part), line = words.map(look);
     return words.some((w, i) => {
       // Of a number alone speaksOf() knows whose it is.
@@ -304,7 +322,7 @@ export const swears = (text: string): boolean => /\bf u c k\b/.test(wordsOf(text
 /** Is a word in it that could accuse somebody, or say that something is over? Asked first, because nearly every text has none. */
 export function mayBlame(text: string): boolean {
   const line = wordsOf(text).map(look);
-  return line.some((w) => BLAMED.has(w)) || wordsOf(text).some((w) => OFF.test(w) || w === "over") || SCARES.test(wordsOf(text).join(" ")) || ENDED.some((p) => spans(line, p).length > 0);
+  return warnsOff(text) || line.some((w) => BLAMED.has(w)) || wordsOf(text).some((w) => OFF.test(w) || w === "over") || SCARES.test(wordsOf(text).join(" ")) || ENDED.some((p) => spans(line, p).length > 0);
 }
 /** The name of an account that accuses whoever reads it: "You sell fakes", "Your cards are fake". */
 export function blamesReader(name: string): boolean {

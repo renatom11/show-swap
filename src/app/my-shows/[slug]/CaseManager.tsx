@@ -70,6 +70,8 @@ export type CaseItem = CardTileData & {
   of?: { owner: string; cert: string };
   /** Traded: the card that came for it (src/lib/data/took-in.ts). */
   came?: { card_id: number; name: string };
+  /** The same in words, also what came in a trade through the site. */
+  got?: string;
   /** Which of the vendor's several tables, "" for not said. Missing for a vendor with one. */
   table?: string;
   /** Their own number for it, from their file. */
@@ -479,9 +481,9 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const undo = (l: NonNullable<typeof last>) => l.from && !pending && <Button size="sm" variant="secondary" id={at.undo} className="min-h-11!" aria-label={`Undo: ${l.name}`} onClick={() => pickStatus([l.id], l.from!, false, l.name, l.whole)}>Undo</Button>;
 
   /** One line for what came in: under the card that was marked traded a moment ago. */
-  const inFor = items.find((i) => i.show_card_id === (tell ?? (last?.word === "traded" ? last.id : 0)) && i.show_card_id !== skipped && i.status === "traded" && !i.came && !i.of)?.show_card_id;
+  const inFor = items.find((i) => i.show_card_id === (tell ?? (last?.word === "traded" ? last.id : 0)) && i.show_card_id !== skipped && i.status === "traded" && !i.got && !i.of)?.show_card_id;
 
-  const cameOf = (id: number) => items.find((i) => i.show_card_id === id)?.came?.name;
+  const cameOf = (id: number) => items.find((i) => i.show_card_id === id)?.got;
 
   const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
@@ -695,7 +697,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       )}
                     </p>
                   )}
-                  {card.came && card.status === "traded" && <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4" data-came>{card.name} out, {card.came.name} in</p>}
+                  {card.got && card.status === "traded" && <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4" data-came>{card.name} out, {card.got} in</p>}
                   {card.of && (
                     <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4" data-not-yours>
                       Not yours: <Link href={`/shows/${showSlug}/lent`} className="underline decoration-2 underline-offset-4">{card.of.owner}</Link>{card.of.cert && <span className="font-normal">, cert ends {card.of.cert}</span>}
@@ -728,7 +730,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       {/* Before the show nothing sells yet: that stays under Change. Until dealers walk round while everybody sets up. */}
                       {(room || dealing || !plan) && !isGone(card) && !card.lot && <Button id={at.sold(card.card_id)} size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
                       {!just && last?.id === card.show_card_id && isGone(card) && undo(last)}
-                      {kind === "traded" && !card.came && !card.of && inFor !== card.show_card_id && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`What did you get for ${card.name}?`} onClick={() => { setSkipped(null); setTell(card.show_card_id); }}>What did you get?</Button>}
+                      {kind === "traded" && !card.got && !card.of && inFor !== card.show_card_id && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`What did you get for ${card.name}?`} onClick={() => { setSkipped(null); setTell(card.show_card_id); }}>What did you get?</Button>}
                       {isGone(card) && !pending && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Hand it over: ${card.name}`} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`}>Hand it over</Button>}
                     </div>
                   )}

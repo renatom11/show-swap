@@ -41,7 +41,7 @@ function Sale({ l, slug }: { l: SoldLine; slug: string }) {
       <p className="text-sm text-muted">{l.status === "sold" ? "Sold" : "Traded"} {l.came && `for ${l.came}, `}{l.time}, marked by {l.by}{l.booth && `, booth ${l.booth}`}</p>
       {l.entry > 0 && (
         <p className="flex flex-wrap items-center gap-x-5 text-sm">
-          {!l.came && <UndoSale id={l.entry} title={l.title} several={l.copies > 1} />}
+          {!l.asks && <UndoSale id={l.entry} title={l.title} several={l.copies > 1} />}
           <Link prefetch={false} href={`/my-shows/${slug}/handover/${l.entry}`} aria-label={`Hand it over: ${l.title}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Hand it over</Link>
         </p>
       )}

@@ -12,11 +12,18 @@ function toEnd(end: HTMLElement | null): void {
   window.scrollBy({ top: box.height > bottom - top ? box.top - top : box.bottom - bottom, behavior: "instant" });
 }
 
+/** Its first line under whatever stands above: the site's bar, and that of the conversation, which is as high as its words. */
+function toTrade(card: HTMLElement): void {
+  const bar = document.querySelector("#main header, main header"), style = bar && getComputedStyle(bar);
+  const top = style?.position === "sticky" ? (parseFloat(style.top) || 0) + bar!.getBoundingClientRect().height : parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  window.scrollBy({ top: card.getBoundingClientRect().top - top - 8, behavior: "instant" });
+}
+
 /**
  * Sits after the last message. Brings it into view when the page opens and when a message arrives,
  * unless the reader has scrolled up to read something older.
  */
-export function ScrollToLatest({ lastId, lastIsMine }: { lastId: number; lastIsMine: boolean }) {
+export function ScrollToLatest({ lastId, lastIsMine, trade = 0 }: { lastId: number; lastIsMine: boolean; /** The newest message is a step of this trade, which says what to do now. */ trade?: number }) {
   const end = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   const visible = useRef(true);
@@ -32,9 +39,12 @@ export function ScrollToLatest({ lastId, lastIsMine }: { lastId: number; lastIsM
 
   useEffect(() => {
     if (!lastId) return;
-    if (!opened.current || lastIsMine || visible.current) toEnd(end.current);
+    // A link to a trade leads to that trade, and an answer that does not fit to what both can do now.
+    const at = !opened.current && /^#trade-\d+$/.test(location.hash) ? location.hash.slice(1) : `trade-${trade}`;
+    const card = document.getElementById(at);
+    if (!opened.current || lastIsMine || visible.current) { if (card) toTrade(card); else toEnd(end.current); }
     opened.current = true;
-  }, [lastId, lastIsMine]);
+  }, [lastId, lastIsMine, trade]);
 
   // The page's own scroll padding (globals.css) clears the composer and the tab bar already: with more, a short conversation went out of sight.
   return <div ref={end} className="h-px scroll-mb-2 @max-[17rem]:scroll-mt-(--header-h) @max-[17rem]:scroll-mb-(--tabs-h)" />;

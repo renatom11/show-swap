@@ -12,7 +12,7 @@ import { getShow, getShowOnly } from "./shows";
 import { closedTo } from "./standing";
 
 /** A hold of theirs, as its alert tells it (./hold-news.ts). */
-export interface HoldLine { id: number; key: string; text: string; href: string }
+export interface HoldLine { id: number; key: string; text: string; href: string; /** Seen as soon as the page it leads to is open. */ apart?: true }
 export interface News {
   v: string;
   alerts: number;
@@ -52,20 +52,33 @@ export function stirLinks(): void {
 }
 
 /** The answers that wait: about a hold, and yes or no to a trade. And one question, which comes first: whether a trade that the vendor calls done took place. */
-const ANSWER = "(substr(dedupe_key, 1, 4) = 'hold' OR substr(dedupe_key, 1, 6) = 'trade-')", ASKS = "substr(dedupe_key, 1, 11) = 'trade-done:'";
+const ANSWER = "(substr(dedupe_key, 1, 4) = 'hold' OR substr(dedupe_key, 1, 6) = 'trade-')", ASKS = "substr(dedupe_key, 1, 11) = 'trade-done:'", APART = "substr(dedupe_key, 1, 10) = 'trade-not:'";
+/** "You did not swap", or "you have my card": it can only be settled while people are still there. Before everything else, gone once it was opened or is settled, and until two days after the show. `of`: the trade (rowKey), or `loop:` and that. */
+export const notKey = (of: string, showId: number | null, what: string): string => `trade-not:${of}:show:${showId}:${what}`;
+const LATE_DAYS = 2;
+/** It is settled, or somebody has taken it back: nobody has to hurry any more. It stays under Alerts, as read. */
+export function notApart(people: readonly number[], of: string): void {
+  const start = `trade-not:${of}:`;
+  for (const id of people) if (getDb().prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND substr(dedupe_key, 1, ?) = ?").run(new Date().toISOString(), id, start.length, start).changes) stir(id);
+}
+/** The same for "What now?" at one show, the newest first. */
+export function apartAt(userId: number, showId: number): { of: string; text: string; href: string }[] {
+  const rows = getDb().prepare(`SELECT text, href, dedupe_key AS k FROM notifications WHERE user_id = ? AND read_at IS NULL AND ${APART} AND instr(dedupe_key, ?) > 0 ORDER BY id DESC`).all(userId, `:show:${showId}:`) as { text: string; href: string; k: string }[];
+  return rows.map(({ k, ...r }) => ({ ...r, of: k.slice("trade-not:".length, k.indexOf(":show:")) }));
+}
 /** An unread alert about a hold they asked for, or a trade they offered, waits until they press OK or open the card: to have had it on the screen is not enough. Not once the show is over. */
 export function holdWaits(n: { href: string; dedupe_key: string | null }, now: number = Date.now()): boolean {
-  if (!/^(?:hold|trade-(?:no|ok|done):)/.test(n.dedupe_key ?? "")) return false;
+  if (!/^(?:hold|trade-(?:no|ok|done|not):)/.test(n.dedupe_key ?? "")) return false;
   const id = Number(/:show:(\d+):/.exec(n.dedupe_key!)?.[1] ?? 0), show = id ? getShow(id) : getShowOnly(/^\/shows\/([^/?#]+)/.exec(n.href)?.[1] ?? "");
-  return show !== null && showPhase(show, new Date(now)) !== "past";
+  return show !== null && showPhase(show, new Date(now - (n.dedupe_key!.startsWith("trade-not:") ? LATE_DAYS * DAY_MS : 0))) !== "past";
 }
 
 function own(userId: number, s: Seen, alerts: number, now: number): NonNullable<Seen["own"]> {
   const db = getDb();
   if (s.own && s.own.n === s.n && s.own.db === db && now - s.own.at < HOUR_MS) return s.own;
-  const rows = !alerts ? [] : db.prepare(`SELECT id, text, href, created_at, dedupe_key FROM notifications WHERE user_id = ? AND read_at IS NULL AND ${ANSWER} ORDER BY ${ASKS} DESC, id DESC LIMIT ?`)
+  const rows = !alerts ? [] : db.prepare(`SELECT id, text, href, created_at, dedupe_key FROM notifications WHERE user_id = ? AND read_at IS NULL AND ${ANSWER} ORDER BY ${APART} DESC, ${ASKS} DESC, id DESC LIMIT ?`)
     .all(userId, MOST) as { id: number; text: string; href: string; created_at: string; dedupe_key: string }[];
-  const holds = rows.filter((r) => holdWaits(r, now)).map((r): HoldLine => ({ id: r.id, key: `${r.id}@${r.created_at}`, text: r.text, href: r.href }));
+  const holds = rows.filter((r) => holdWaits(r, now)).map((r): HoldLine => ({ id: r.id, key: `${r.id}@${r.created_at}`, text: r.text, href: r.href, ...(r.dedupe_key.startsWith("trade-not:") && { apart: true as const }) }));
   const done = !alerts ? undefined : db.prepare("SELECT id, text, href, created_at FROM notifications WHERE user_id = ? AND read_at IS NULL AND substr(dedupe_key, 1, 15) = 'handover:trade:' ORDER BY id DESC LIMIT 1").get(userId) as { id: number; text: string; href: string; created_at: string } | undefined;
   const day = (ms: number) => showToday(null, new Date(now + ms));
   const { waits } = db.prepare(

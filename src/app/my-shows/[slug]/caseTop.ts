@@ -9,7 +9,7 @@ import { plural } from "@/components/format";
 import { senderTag } from "@/components/sender";
 import type { Way } from "@/components/WayList";
 import {
-  asidesIn, type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unansweredAtTable, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
+  cameToAdd, asidesIn, type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unansweredAtTable, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
 import { PICTURES } from "./CasePictures";
@@ -37,6 +37,8 @@ export interface NowItem {
   quiet?: boolean;
   /** Answered right here, with two buttons and no page to go to: the show it is about. */
   puts?: number;
+  /** The same: a card that came in a trade, to add to My cards or not (claimDeal). */
+  deal?: string;
 }
 /** `title`: short enough for a quarter of a phone's width. `note`: a few words more, where there is room for them. */
 export interface Tool extends Way {
@@ -134,6 +136,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       text: trades.length > 1 ? (trades.some((t) => t.done) ? "Trades to answer" : "Trade offers to answer") : trades[0].done ? `${trades[0].other_name} says your trade is done. Is that right?` : `${trades[0].other_name} offers you a trade`,
     });
   }
+  for (const d of cameToAdd(userId, show.id)) now.push({ key: `came-${d.deal}`, deal: d.deal, href: d.kind === "trade" ? "/trades" : `/shows/${show.slug}/loops#loop-${d.ref}`, text: `${d.name} came in with your trade, and is not in My cards yet` });
   // Packing up, and only a few to go. A week after the show it is no news any more.
   const out = phase === "past" && Date.now() - Date.parse(show.ends_on) > 8 * 86_400_000 ? [] : slabsOut(packing);
   if (out.length && out.length <= FEW_OUT) {

@@ -54,8 +54,10 @@ export async function askNews(again = 40_000): Promise<boolean> {
 }
 /** Where an answer about a card leads, or one to a trade. The others lead to the list of holds. */
 export const isCard = (path: string) => path.includes("/cards/") || path.startsWith("/inbox/");
+/** Its page is open. A trade that somebody disagrees about stands somewhere on its page, between two and between three. */
+export const isAt = (h: Hold, path: string) => (h.apart ? h.href.split("#")[0] === path : h.href === path && isCard(path));
 /** The card was open, and they have gone on. */
-export const leftPage = (path: string) => readHolds((now?.holds ?? []).filter((h) => h.href === path && isCard(path)).map((h) => h.id));
+export const leftPage = (path: string) => readHolds((now?.holds ?? []).filter((h) => isAt(h, path)).map((h) => h.id));
 const read = new Set<number>();
 /** Opened or put away while this page is open: Alerts may have been drawn before. */
 export const isRead = (id: number) => read.has(id);

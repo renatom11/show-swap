@@ -8,7 +8,7 @@ import type { News } from "@/lib/data";
 import { signsOf } from "@/lib/hold-words";
 import { aloud } from "../aloud";
 import { YesNo } from "../icons";
-import { isCard, leftPage, readHolds, useNews, type Hold } from "./news";
+import { isAt, leftPage, readHolds, useNews, type Hold } from "./news";
 
 /** As many as a phone shows without scrolling. */
 const MOST = 3;
@@ -17,7 +17,7 @@ export function NewsStrip({ who, first }: { who: number; first: News }) {
   const heard = useNews(who), holds: Hold[] = heard?.holds ?? first.holds;
   const path = usePathname(), router = useRouter();
   // They have the card open. One that comes while they are there stays in sight, and the page says it too. Their list of holds may be open for another reason.
-  const here = holds.filter((h) => h.href === path && isCard(path)), come = here.filter((h) => h.came === path).map((h) => h.key).join();
+  const here = holds.filter((h) => isAt(h, path)), come = here.filter((h) => h.came === path).map((h) => h.key).join();
   const opened = here.filter((h) => h.came !== path).map((h) => h.id), key = opened.join();
   useEffect(() => () => leftPage(path), [path]);
   useEffect(() => { if (key) readHolds(key.split(",").map(Number)); }, [key]);

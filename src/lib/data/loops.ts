@@ -19,7 +19,7 @@ import { setStatus } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { EVEN_SHARE, findLoops, parseLoopKey, passKey, scoreLoop, share, type FoundLoop, type LoopCard } from "./loop-find";
 import {
-  HELD_ELSEWHERE, endLoop, hasGone, loopAskKey, loopOkKey, loopHref, loopLegs, settleLoop, settleLoops, settleLoopsAt, settleLoopsOf, showById, tradeName,
+  HELD_ELSEWHERE, endLoop, handedOver, hasGone, loopAskKey, loopOkKey, loopHref, loopLegs, settleLoop, settleLoops, settleLoopsAt, settleLoopsOf, showById, tradeName,
   type LegRow, type LoopRow, type LoopStatus,
 } from "./loop-settle";
 import { marketValues, type MarketValue } from "./market";
@@ -29,6 +29,7 @@ import { gaveAway } from "./gave-away";
 import { ownValues } from "./own-values";
 import { noticesForCards, type MissingNotice } from "./missing";
 import { forgetKey } from "./hold-news";
+import { notApart, notKey } from "./news";
 import { notify, rowKey } from "./notifications";
 import { completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation } from "./reservations";
 import { hushHold } from "./ring";
@@ -36,6 +37,7 @@ import { myBuiltSets } from "./sets";
 import { listedAt } from "./sheets";
 import { getShow } from "./shows";
 import { notTraded } from "./trade-happened";
+import { NOT_OUT, claimOpen, offSale, onSaleAgain, type Out } from "./still-out";
 import { holdsToday, unavailableCollectionCards, type Said } from "./trades";
 import { cleanIds, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
@@ -86,8 +88,10 @@ export interface LoopView {
   /** Once somebody has said that the cards went round: the first of the others who did, and who has not answered. */
   says: string; left: string[];
   ended_text: string;
-  /** Once everybody was in: the number on the slab of each card in `people`, "" when its owner gave none. Null: not graded. Empty: not yet, or it was stopped. */
+  /** Once everybody was in: the number on the slab of each card in `people`, "" when its owner gave none. Null: not graded. Empty: not yet. */
   certs: { grader: string; cert: string | null }[];
+  /** Once everybody was in and it was stopped: whether somebody's card is with somebody else (./still-out.ts), and who said what. */
+  out: Out; outAnswers: Said[];
   /** Somebody said that you swapped, and somebody else that you did not. In the order of `people`, by name. */
   record: LoopRecord | null;
 }
@@ -300,13 +304,13 @@ function toView(loop: LoopRow, viewer: number, at?: Clock): LoopView {
     meet: meetAt(viewer, host, agreedOnce && loop.meet_minute !== null ? whenText(loop.meet_day, loop.meet_minute, today) : ""),
     can_finish: loop.status === "agreed" && !hasGone(mine),
     ...(loop.status === "agreed" && legs.some((g) => g.says) ? told(legs, viewer) : { says: "", left: [] }),
-    ended_text: loop.ended_text, ...recordOf(loop, legs, viewer),
+    ended_text: loop.ended_text, ...recordOf(loop, legs, viewer), ...outOf(loop, legs, viewer, at),
   };
 }
 
 const nameOf = (id: number) => (getDb().prepare("SELECT name FROM users WHERE id = ?").get(id) as { name: string }).name;
 /** What this person says about their own card. Marked traded on the page of holds is a yes too. */
-const saidOf = (g: LegRow): Said["said"] => (g.says === "back" ? "back" : hasGone(g) ? "yes" : g.answer === "no" ? "no" : "");
+const saidOf = (g: LegRow): "yes" | "no" | "back" | "" => (g.says === "back" ? "back" : hasGone(g) ? "yes" : g.answer === "no" ? "no" : "");
 /** Their own card still reads "Traded" because of this trade, and not of something since. */
 function stillGone(loop: LoopRow, g: LegRow): boolean {
   const since = g.said_at || loop.updated_at;
@@ -316,14 +320,36 @@ function stillGone(loop: LoopRow, g: LegRow): boolean {
      UNION ALL SELECT 1 FROM show_cards WHERE card_id = @card AND status = 'traded' AND lent = 0 AND gone_at <= @at`,
   ).get({ card: g.card_id, at: since }) !== undefined;
 }
-const DISPUTED = "l.status = 'off' AND l.ended = 'cancelled' AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says <> '')";
-const isDisputed = (l: LoopRow, legs: readonly LegRow[]) => l.status === "off" && l.ended === "cancelled" && legs.length === l.size && legs.some((g) => g.says);
+const DISPUTED = "l.status = 'off' AND l.ended = 'cancelled' AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says IN ('yes','back'))";
+const isDisputed = (l: LoopRow, legs: readonly LegRow[]) => l.status === "off" && l.ended === "cancelled" && legs.length === l.size && legs.some((g) => g.says === "yes" || g.says === "back");
+/** After an agreed one was stopped: "They have my card", for each their own card, once. The leaver has said why they left, and is asked nothing. */
+function outOf(loop: LoopRow, legs: readonly LegRow[], viewer: number, at?: Clock): Pick<LoopView, "out" | "outAnswers"> {
+  if (loop.status !== "off" || !loop.meet_day || isDisputed(loop, legs)) return { out: NOT_OUT, outAnswers: [] };
+  const me = legs.find((g) => g.giver_id === viewer)!, has = legs.filter((g) => g.says === "has"), ofMe = has.find((g) => g.receiver_id === viewer);
+  const said: Said[] = legs.flatMap((g): Said[] => {
+    const name = nameOf(g.giver_id), holder = nameOf(g.receiver_id);
+    return [
+      ...(g.answer === "no" ? [{ name, said: "stopped" as const, at: g.said_at || loop.updated_at }] : []),
+      ...(g.says === "has" ? [{ name, said: "has" as const, at: g.said_at, what: `${holder} has their card` }, ...(g.got ? [] : [{ name: holder, said: "" as const, at: "" }])] : []),
+      ...(g.got ? [{ name: holder, said: g.got === "yes" ? "has_it" as const : "has_not" as const, at: g.got_at, what: `${name}’s card` }] : []),
+      ...(g.says === "got" ? [{ name, said: "got_back" as const, at: g.said_at, what: "their card" }] : []),
+    ];
+  });
+  return {
+    out: {
+      ask: me.says === "" && me.answer !== "no" && !handedOver(me) && legs.some((g) => g.giver_id === me.receiver_id) && claimOpen(showById(loop.show_id), at),
+      standing: has.length > 0, mine: me.says === "has", asked: ofMe ? ofMe.got : null, denied: has.some((g) => g.got === "no"),
+    },
+    // Whoever has not answered comes last.
+    outAnswers: said.sort((a, b) => ((a.at || "~") < (b.at || "~") ? -1 : 1)),
+  };
+}
 function recordOf(loop: LoopRow, legs: readonly LegRow[], viewer: number): Pick<LoopView, "certs" | "record"> {
   const at = legs.findIndex((g) => g.giver_id === viewer), turned = [...legs.slice(at), ...legs.slice(0, at)], disputed = isDisputed(loop, legs);
   const said = turned.map(saidOf);
   return {
-    // As between two (toView in ./trades.ts): for them at the table and for their record of it, and none for one that was stopped.
-    certs: loop.status === "agreed" || loop.status === "done" || disputed ? turned.map((g) => {
+    // As between two (toView in ./trades.ts): for them at the table and for their record of it, also of one that was stopped.
+    certs: loop.meet_day ? turned.map((g) => {
       const grader = g.grader || g.grader_now || "";
       return { grader, cert: grader ? g.cert_number || g.cert_now || "" : null };
     }) : [],
@@ -345,7 +371,7 @@ function foundView(show: Show, viewer: number, found: FoundLoop): LoopView {
   const people = toPeople(show, viewer, seats, false);
   return {
     id: null, key: found.key, status: "found", people, balance: balanceOf(people), mine: false, yes: 0, answer_by: "",
-    meet: meetAt(viewer, pickHost(show, seats)?.id ?? null, ""), can_finish: false, says: "", left: [], ended_text: "", certs: [], record: null,
+    meet: meetAt(viewer, pickHost(show, seats)?.id ?? null, ""), can_finish: false, says: "", left: [], ended_text: "", certs: [], record: null, out: NOT_OUT, outAnswers: [],
   };
 }
 
@@ -367,6 +393,8 @@ export interface LoopBoard {
   found: LoopView[];
   /** Over, but the answers disagree. */
   disagree: LoopView[];
+  /** Stopped, and somebody's card is with somebody else. */
+  out: LoopView[];
   ended: LoopView[];
   /** For an attendee with nothing to show: a card of theirs that would close a loop if they marked it. */
   hint: { give: string; get: string | null; size: number } | null;
@@ -403,7 +431,7 @@ export function loopBoard(userId: number, showId: number, at?: Clock): LoopBoard
     db
       .prepare(
         `SELECT l.* FROM loops l JOIN loop_legs g ON g.loop_id = l.id WHERE g.giver_id = ? AND l.show_id = ?
-           AND NOT (l.status = 'off' AND g.answer = 'no' AND NOT (${DISPUTED})) ORDER BY l.updated_at DESC, l.id DESC LIMIT 60`,
+           AND NOT (l.status = 'off' AND g.answer = 'no' AND l.meet_day = '') ORDER BY l.updated_at DESC, l.id DESC LIMIT 60`,
       )
       .all(userId, showId) as LoopRow[]
   ).map((l) => toView(l, userId, at));
@@ -413,7 +441,9 @@ export function loopBoard(userId: number, showId: number, at?: Clock): LoopBoard
     agreed: mine.filter((l) => l.status === "agreed"),
     waiting: mine.filter((l) => l.status === "open" && l.mine),
     disagree: mine.filter((l) => l.record?.split),
-    ended: mine.filter((l) => (l.status === "done" || l.status === "off") && !l.record?.split).slice(0, 5),
+    out: mine.filter((l) => l.out.standing),
+    // What was agreed once stays readable. Of the others the last few.
+    ended: mine.filter((l) => (l.status === "done" || l.status === "off") && !l.record?.split && !l.out.standing).filter((l, i) => i < 5 || l.certs.length > 0),
   };
   if (phase === "past") return board;
   const pool = loadPool(show, userId, at);
@@ -450,14 +480,15 @@ export function loopsWaitingCount(userId: number, showId?: number): number {
 }
 
 /** Shows where this person has a loop to answer, one that is agreed, or one whose answers disagree: for the trades page. */
-export function loopShows(userId: number): { slug: string; name: string; waiting: number; agreed: number; disagree: number }[] {
+export function loopShows(userId: number): { slug: string; name: string; waiting: number; agreed: number; disagree: number; out: number }[] {
   return getDb()
     .prepare(
-      `SELECT s.slug, s.name, SUM(l.status = 'open' AND g.answer = '') AS waiting, SUM(l.status = 'agreed') AS agreed, SUM(l.status = 'off') AS disagree
+      `SELECT s.slug, s.name, SUM(l.status = 'open' AND g.answer = '') AS waiting, SUM(l.status = 'agreed') AS agreed, SUM(l.status = 'off' AND ${DISPUTED}) AS disagree, SUM(l.status = 'off' AND NOT (${DISPUTED})) AS out
        FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id
        WHERE g.giver_id = ? AND ((l.status = 'open' AND g.answer = '' AND l.expires_at > ?) OR l.status = 'agreed'
          -- A yes and a no, as saidOf reads them.
-         OR ${DISPUTED} AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = 'yes') AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = '' AND x.answer = 'no')) GROUP BY s.id ORDER BY s.starts_on, s.id`,
+         OR ${DISPUTED} AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = 'yes') AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = '' AND x.answer = 'no')
+         OR l.status = 'off' AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = 'has')) GROUP BY s.id ORDER BY s.starts_on, s.id`,
     )
     .all(userId, nowIso()) as ReturnType<typeof loopShows>;
 }
@@ -773,7 +804,7 @@ export function leaveLoop(userId: number, loopId: number, at?: Clock): LoopView 
       const legs = loopLegs(loopId);
       const me = legs.find((g) => g.giver_id === userId)!;
       addPass(userId, loop.show_id, me.card_id, legs.find((g) => g.receiver_id === userId)!.card_id);
-      getDb().prepare("UPDATE loop_legs SET answer = 'no' WHERE loop_id = ? AND giver_id = ?").run(loopId, userId);
+      getDb().prepare("UPDATE loop_legs SET answer = 'no', said_at = ? WHERE loop_id = ? AND giver_id = ?").run(nowIso(), loopId, userId);
       const { name } = getDb().prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
       if (loop.status === "agreed" && hasGone(me)) throw new ValidationError("You have said that you swapped the cards");
       if (loop.status === "open") endLoop(loop, legs, "declined", declinedText(loop), userId);
@@ -865,7 +896,40 @@ export function answerEnded(userId: number, loopId: number, says: "yes" | "no" |
     else sayLeg(loopId, g.pos, says === "yes" ? "yes" : "back");
     const all = loopLegs(loopId).every(hasGone), show = showById(loop.show_id);
     db.prepare("UPDATE loops SET status = ?, ended = ?, ended_text = ?, updated_at = ? WHERE id = ?").run(all ? "done" : "off", all ? "" : loop.ended, all ? "" : loop.ended_text, nowIso(), loopId);
-    for (const x of legs) if (x !== g) notify(x.giver_id, { kind: "loop", dedupeKey: `loop:${rowKey(loop)}:answers`, href: loopHref(show, loopId), text: `${nameOf(userId)} has ${was ? "changed their answer" : "answered"} about your ${tradeName(loop.size)} at ${show.name}.` });
+    const of = `loop:${rowKey(loop)}`, people = legs.map((x) => x.giver_id);
+    if (!toView(reload(loopId), userId).record?.split) notApart(people, of);
+    for (const x of legs) if (x !== g) notify(x.giver_id, says === "no" ? { kind: "loop", dedupeKey: notKey(of, loop.show_id, `denied:${userId}`), href: loopHref(show, loopId), text: `${nameOf(userId)} says you did not swap ${x.title} and the other cards of your ${tradeName(loop.size)} at ${show.name}. See what to do now.` } : { kind: "loop", dedupeKey: `loop:${rowKey(loop)}:answers`, href: loopHref(show, loopId), text: `${nameOf(userId)} has ${was ? "changed their answer" : "answered"} about your ${tradeName(loop.size)} at ${show.name}.` });
+    return toView(reload(loopId), userId);
+  });
+}
+/** After somebody else stopped an agreed one: "they_have" is said once of one's own card, "have_it" and "have_not" is the answer of whoever was to get it, "got_back" ends it. */
+export function cardOut(userId: number, loopId: number, op: "they_have" | "have_it" | "have_not" | "got_back"): LoopView {
+  if (op !== "got_back") assertActive(userId);
+  loadLoop(userId, loopId);
+  return tx(() => {
+    const loop = loadLoop(userId, loopId), legs = loopLegs(loopId), db = getDb(), { out } = outOf(loop, legs, userId), g = legs.find((x) => x.giver_id === userId)!;
+    const href = loopHref(showById(loop.show_id), loopId), trade = `${tradeName(loop.size)} at ${showById(loop.show_id).name}`, cards = g.card_id === null ? [] : [g.card_id];
+    if (op === "they_have") {
+      if (out.mine) return toView(loop, userId);
+      if (!out.ask) throw new ValidationError("You can say that once, after somebody else has stopped an agreed trade, until two days after the show");
+      sayLeg(loopId, g.pos, "has");
+      offSale(userId, cards);
+      settleLoops(cards);
+      for (const x of legs) if (x !== g) notify(x.giver_id, { kind: "loop", dedupeKey: notKey(`loop:${rowKey(loop)}`, loop.show_id, `has:${g.pos}`), href, text: x.giver_id === g.receiver_id
+        ? `${nameOf(userId)} says that you have their ${g.title} from the ${trade}, which was stopped. See what to do now.`
+        : `${nameOf(userId)} says that ${nameOf(g.receiver_id)} has their ${g.title} from the ${trade}, which was stopped. See what to do now.` });
+    } else if (op === "got_back") {
+      if (!out.mine) throw new ValidationError("There is nothing to take back here. Look at the trade again");
+      sayLeg(loopId, g.pos, "got");
+      if (!loopLegs(loopId).some((x) => x.says === "has")) notApart(legs.map((x) => x.giver_id), `loop:${rowKey(loop)}`);
+      onSaleAgain(userId, cards);
+    } else {
+      const theirs = legs.find((x) => x.receiver_id === userId && x.says === "has"), got = op === "have_it" ? "yes" : "no";
+      if (!theirs) throw new ValidationError("Nobody says that you have their card. Look at the trade again");
+      if (theirs.got === got) return toView(loop, userId);
+      db.prepare("UPDATE loop_legs SET got = ?, got_at = ? WHERE loop_id = ? AND pos = ?").run(got, nowIso(), loopId, theirs.pos);
+      notify(theirs.giver_id, { kind: "loop", dedupeKey: notKey(`loop:${rowKey(loop)}`, loop.show_id, `has:${theirs.pos}:${got}`), href, text: `${nameOf(userId)} says that they ${got === "yes" ? "have" : "do not have"} your ${theirs.title} from the ${trade}. See what to do now.` });
+    }
     return toView(reload(loopId), userId);
   });
 }
@@ -879,9 +943,9 @@ export function loopsToConfirm(userId: number, showId: number): { id: number; wh
 }
 
 /** Loops where this person has said today that the cards went round, and somebody has not answered. */
-export function loopsTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; who: string }[] {
+export function loopsTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; who: string; card: string }[] {
   const rows = getDb().prepare("SELECT l.* FROM loops l JOIN loop_legs g ON g.loop_id = l.id WHERE g.giver_id = ? AND l.show_id = ? AND l.status = 'agreed' AND g.says = 'yes' ORDER BY l.id DESC").all(userId, show.id) as LoopRow[];
-  return rows.filter((l) => showToday(show.timezone, l.updated_at) === showToday(show.timezone, at)).flatMap((l) => told(loopLegs(l.id), userId).left.map((who) => ({ id: l.id, who })));
+  return rows.filter((l) => showToday(show.timezone, l.updated_at) === showToday(show.timezone, at)).flatMap((l) => { const legs = loopLegs(l.id), card = legs.find((g) => g.receiver_id === userId)!.title; return told(legs, userId).left.map((who) => ({ id: l.id, who, card })); });
 }
 
 // ---- Alerts, walk and packing list ----

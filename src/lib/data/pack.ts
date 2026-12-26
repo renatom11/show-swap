@@ -9,7 +9,7 @@ import { calledThatDay } from "./called";
 import { answerBring, bringVisitors, settleBring, visitText, type BringVisitor } from "./bring";
 import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
 import { holdsIn, ownCards, ticksIn, type PackMark as Mark } from "./case-desk";
-import { cameFor } from "./took-in";
+import { tradedFor } from "./took-in";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, MARKED_GONE } from "./handed";
 import { tellHome } from "./hold-news";
@@ -237,12 +237,12 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
     .sort((a, b) => (saw.get(b.card_id) ?? 0) - (saw.get(a.card_id) ?? 0) || b.people - a.people || worth(b.value) - worth(a.value) || a.card_id - b.card_id)
     .slice(0, SUGGESTIONS);
 
-  const over = all.filter((e) => e.status === "sold" || e.status === "traded").reverse(), came = cameFor(userId, over.filter((e) => e.status === "traded").map((e) => e.id));
+  const over = all.filter((e) => e.status === "sold" || e.status === "traded").reverse(), came = tradedFor(userId, over.filter((e) => e.status === "traded").map((e) => e.id));
 
   return {
     show, phase, show_vendor_id: reg.id, items: rows.map((r) => r.item), suggestions,
     sold: all.filter((e) => e.status === "sold").length, traded: all.filter((e) => e.status === "traded").length, read_at,
-    gone: over.map((e) => ({ show_card_id: e.show_card_id, name: e.name, status: e.status as Gone["status"], came: came.get(e.id)?.name })),
+    gone: over.map((e) => ({ show_card_id: e.show_card_id, name: e.name, status: e.status as Gone["status"], came: came.get(e.id) })),
   };
 }
 

@@ -31,6 +31,7 @@ import { turnAhead } from "./line";
 import { turnSays } from "@/lib/line/words";
 import { noCards } from "@/lib/tables/none";
 import { loopsTheySaid, loopsToConfirm } from "./loops";
+import { apartAt } from "./news";
 import { tradesTheySaid, tradesToConfirm } from "./trades";
 import { countTrail } from "./trail";
 import { countCase } from "./vendors";
@@ -130,6 +131,7 @@ function answers(userId: number, show: Show, now: number): Fact[] {
     )
     .all({ me: userId, show: show.id }) as { id: number; thread_id: number; who: string; attendee: number; cards: string }[];
   return [
+    ...apart(userId, show),
     ...toConfirm(userId, show),
     ...loops.map((l): Fact => ({ kind: "loop", id: l.id, size: l.size, yes: l.yes, get: l.get, give: l.give, left: minutesUntil(l.expires_at, now) })),
     ...splits.map((s): Fact => ({ kind: "split", id: s.id, lot: s.lot_id, name: s.name, size: s.size, yes: s.yes, left: minutesUntil(s.expires_at, now) })),
@@ -141,13 +143,15 @@ function answers(userId: number, show: Show, now: number): Fact[] {
   ];
 }
 
+/** Somebody says that you did not swap, or that somebody has their card. Until it was opened or is settled. */
+const apart = (userId: number, show: Show): Fact[] => apartAt(userId, show.id).map((a) => ({ kind: "apart", ...a }));
 const toConfirm = (userId: number, show: Show): Fact[] => [...tradesToConfirm(userId, show.id), ...loopsToConfirm(userId, show.id).map((l) => ({ ...l, thread_id: 0 }))]
   .map((t) => ({ kind: "done", id: t.id, thread: t.thread_id, who: t.who, get: joined(t.get), give: joined(t.give) }));
 
 /** What they have called done themselves today, and the other person has not: one line for all of it, about the newest. */
 function theirs(userId: number, show: Show, at: Clock): Fact[] {
   const all = [...tradesTheySaid(userId, show, at), ...loopsTheySaid(userId, show, at).map((l) => ({ ...l, thread_id: 0 }))], [first] = all;
-  return first ? [{ kind: "said", id: first.id, thread: first.thread_id, trades: new Set(all.map((t) => `${t.thread_id && 1}:${t.id}`)).size, who: [...new Set(all.map((t) => t.who))] }] : [];
+  return first ? [{ kind: "said", id: first.id, thread: first.thread_id, trades: new Set(all.map((t) => `${t.thread_id && 1}:${t.id}`)).size, who: [...new Set(all.map((t) => t.who))], cards: [...new Map(all.map((t) => [`${t.thread_id && 1}:${t.id}`, t.card])).values()] }] : [];
 }
 
 /** Second looks: one somebody took for them and they have not thanked for yet, and one they said they would take. */
@@ -303,7 +307,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
   }
   if (userId !== null) {
     const asked = toConfirm(userId, show), open = new Set(asked.map((f) => "thread" in f && f.thread && f.id));
-    out.push(...asked);
+    out.push(...apart(userId, show), ...asked);
     const mine = getDb()
       .prepare(
         `SELECT DISTINCT r.id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
