@@ -1,5 +1,6 @@
 "use client";
 
+import { clockAt } from "@/lib/clock";
 import Link from "@/components/Link";
 import { useEffect, useState } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
@@ -12,7 +13,6 @@ import type { HandoverScreen } from "../_desk";
 
 const ASK_EVERY = 3_000;
 const LINK = "min-h-11 px-3 font-bold underline decoration-2 underline-offset-4";
-const TIME: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
 /** The code, on white in both themes, until the card has arrived. It asks every few seconds, so the vendor sees it land. */
 export function HandoverDesk({ first, showCardId, codeHref, card, back, helping }: { first: HandoverScreen; showCardId: number; codeHref: string; card: string; back: string; /** What the vendor is called, on the phone of somebody who helps at the table: they show the code and nothing more. */ helping?: string }) {
@@ -127,7 +127,7 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back, helping 
 function LocalTime({ at }: { at: string }) {
   const [text, setText] = useState("this time tomorrow");
   useEffect(() => {
-    const t = setTimeout(() => setText(`${new Date(at).toLocaleTimeString("en-US", TIME)} tomorrow`));
+    const t = setTimeout(() => setText(`${clockAt(at)} tomorrow`));
     return () => clearTimeout(t);
   }, [at]);
   return text;

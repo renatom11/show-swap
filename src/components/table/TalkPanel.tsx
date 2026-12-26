@@ -6,7 +6,7 @@ import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { MarketValue } from "@/components/MarketValue";
 import { Button, SubmitButton } from "@/components/ui";
 import type { Overlap, TalkCard } from "@/lib/data";
-import { endsAt } from "./time";
+import { clockAt } from "@/lib/clock";
 
 const FIRST = 2;
 
@@ -61,7 +61,7 @@ export function TalkPanel({ overlap: o, here, vendorName }: { overlap: Overlap |
     return (
       <section aria-label="What you are showing" className="mb-6 rounded-xl border-2 border-primary bg-surface p-4 md:p-5">
         <p className="type-title text-xl leading-tight">You are showing {o.vendor.name} {plural(o.sharing.cards, "card")}</p>
-        <p className="mt-1 text-muted">Until {endsAt(o.sharing.expires_at, o.show.timezone)}, or until one of you ends it.</p>
+        <p className="mt-1 text-muted">Until {clockAt(o.sharing.expires_at, o.show.timezone)}, or until one of you ends it.</p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <Button href={`${here}/table?on=1`} prefetch={false}>Open the list</Button>
           <ActionForm action={endTableAction.bind(null, o.sharing.id)}><SubmitButton variant="secondary" pendingLabel="Ending…">Stop showing</SubmitButton></ActionForm>

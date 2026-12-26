@@ -1,3 +1,4 @@
+import { clockAt } from "@/lib/clock";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   const show = getShowBySlug((await params).slug);
   return { title: show ? `Before the doors at ${show.name}` : "Show not found" };
 }
-const clock = (ms: number, show: Show) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: show.timezone });
+const clock = (ms: number, show: Show) => clockAt(ms, show.timezone);
 const day = (ms: number, show: Show) => new Date(ms).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: show.timezone });
 
 export default async function BeforePage({ params }: RouteProps<"slug">) {

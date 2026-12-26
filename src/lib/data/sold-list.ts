@@ -1,5 +1,7 @@
 // "Sold today: 23", the page behind it and "Download today's list": what went at a vendor's table, for their own books. One line a sale, by the time it was tapped, and at the end how many
 // copies went, for each table. No price and no amount: ShowSwap does not know any. Only ever the vendor's own, also after they left the show.
+import { timeValue } from "@/lib/hours";
+import { clockText } from "@/lib/clock";
 import { CARD_BOOTH, tablesOf } from "@/lib/booths";
 import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
@@ -14,7 +16,7 @@ interface Sale {
   id: number; entry: number; line: number; name: string; variant: string; set_name: string; card_number: string; grader: string; grade: string; condition: string;
   status: "sold" | "traded"; at: string; by: string; booth: string;
 }
-interface Line extends Sale { day: string; time: string; copies: number }
+interface Line extends Sale { day: string; time: string; /** "2026-12-26 20:58": what a spreadsheet and a register sort by. */ sort: string; copies: number }
 /** A line as a page reads it. `entry`: the last of its copies in the case, for Undo. 0 when that case is gone. */
 export interface SoldLine { entry: number; day: string; time: string; title: string; about: string; copies: number; status: "sold" | "traded"; by: string; booth: string; sku: string; /** The card that came for it. */ came: string }
 
@@ -50,10 +52,10 @@ function linesAt(userId: number, show: Show, at: Clock) {
   const lines = new Map<string, Line>();
   for (const s of sales.sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id)) {
     const day = showToday(show.timezone, s.at), min = minuteAt(show, s.at);
-    const time = `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+    const time = clockText(min), sort = `${day} ${timeValue(min)}`;
     // Two copies in the same minute are one line that says 2.
     const key = JSON.stringify([s.line, day, time, s.status, s.by, tableOf(s)]), had = lines.get(key);
-    if (had) { had.copies++; had.entry = s.entry; } else lines.set(key, { ...s, day, time, copies: 1 });
+    if (had) { had.copies++; had.entry = s.entry; } else lines.set(key, { ...s, day, time, sort, copies: 1 });
   }
   return { rows: [...lines.values()], here: sales.filter((s) => s.entry).length, today: reg && showPhase(show, at) !== "past" ? showToday(show.timezone, at) : null, booth: reg?.booth ?? "" };
 }
@@ -93,6 +95,7 @@ export function soldCsv(userId: number, show: Show, at: Clock = new Date()): str
   ];
   if (several) columns.push(["Booth", tableOf]);
   if (rows.some(skuOf)) columns.push(["SKU", skuOf]);
+  columns.push(["Date and time to sort by", (r) => r.sort]);
   const total = (words: string, of: readonly Line[]) => columns.map(([h]) => (h === "Card" ? words : h === "Copies" ? of.reduce((n, r) => n + r.copies, 0) : ""));
   const tables = [...new Set(rows.map(tableOf))].sort();
   const totals = [...(several && tables.length > 1 ? tables.map((t) => total(`Copies, booth ${t || "without a number"}`, rows.filter((r) => tableOf(r) === t))) : []), total("Copies in all", rows)];

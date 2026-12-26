@@ -1,4 +1,5 @@
 "use client";
+import { clockAt } from "@/lib/clock";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "@/components/cx";
@@ -48,7 +49,7 @@ export function LineBar({ kept, lost, shown, news }: { kept: Kept; lost: boolean
   const screen = numbers.find((n) => n.id === shown && n.state === "called");
   // The page of the table says the rest itself, unless other notices would stand above it.
   const list = numbers.filter((n) => !ended(n) && (n.state === "called" || path !== n.href || news || numbers.some(ended))).sort(inOrder);
-  const asOf = lost && <span className="block text-sm">No signal. This was at {new Date(kept.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ [AP]M$/, "")}.</span>;
+  const asOf = lost && <span className="block text-sm">No signal. This was at {clockAt(kept.at)}.</span>;
   return (
     <>
       {list.length > 0 && (

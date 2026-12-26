@@ -4,13 +4,16 @@
 // - An absence ends by itself when its time is up, when the doors close, and when the vendor does something at the table (./away-end).
 //   That is worked out when it is read, so nothing has to run for it. sweepBreaks only writes it down and tells people.
 // - Vendors see numbers. A name only of people they have an agreement with: a confirmed hold, a loop or a lot that meets at their table.
-import { LAST_ONES, aboutTime, backWords, emptyWords, forecast, goneWords, hasReturn, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, isAwayChoice, isNotToday, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
+import { LAST_ONES, aboutTime, backWords, emptyWords, forecast, goneWords, hasReturn, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, isAwayChoice, isNotToday, type AwayTap, type Due, type Forecast } from "@/lib/away";
+import { asideDue, asideWho } from "@/lib/aside-words";
+import { clockText } from "@/lib/clock";
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { shortTime, spanText } from "@/lib/hours";
 import { parseEta, type TimeWindow } from "@/lib/route";
 import type { Show, ShowVendor } from "@/lib/types";
+import { asidesIn } from "./aside";
 import { DONE, backAtTable, endRow, tellWaiting, type BreakRow } from "./away-end";
 import { holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -161,9 +164,18 @@ function expectedAt(reg: Pick<ShowVendor, "id" | "user_id">, show: Show, day: st
 const during = (e: Expected, row: Pick<BreakRow, "started_at" | "back_at">, show: Dated) =>
   e.to >= minuteAt(show, row.started_at) - 5 && e.from <= minuteAt(show, iso(Date.parse(row.back_at) - 1));
 
+/** Whoever a card is put aside for, with the time they said (./aside.ts). Nobody can write to them, so they are only ever known at the table itself. */
+const asidesAt = (reg: Pick<ShowVendor, "id" | "user_id">, show: Show, at: Clock, reader = reg.user_id) => [...asidesIn(reg.id, show, reader, at)].flatMap(([card, notes]) => notes.map((note) => ({ card, note })));
+/** For whoever helps there: "Green hoodie, 9:25 PM", in the next hour, and for each absence who would stand at an empty table. */
+export function asidesDue(reg: Pick<ShowVendor, "id" | "user_id">, show: Show, reader: number, at: Clock): { soon: string[]; during: (minutes: number) => string } {
+  const now = minuteAt(show, at), dues = asidesAt(reg, show, at, reader).filter(({ note }) => note.minute > now - 10 && note.minute <= now + MAX_AWAY).map(({ note }) => note).sort((a, b) => a.minute - b.minute);
+  const said = (l: typeof dues) => [...new Set(l.map(asideDue))];
+  return { soon: said(dues), during: (minutes) => { const l = said(dues.filter((n) => n.minute <= now + minutes)); return `${l[0] ?? ""}${l.length > 1 ? ` + ${l.length - 1}` : ""}`; } };
+}
+
 /** Everybody ShowSwap knows of who is on the way to this table. */
 function duesAt(reg: ShowVendor, show: Show, day: string, at: number): Due[] {
-  const named = expectedAt(reg, show, day);
+  const named = expectedAt(reg, show, day), asides = asidesAt(reg, show, iso(at)).filter(({ note }) => note.minute > 0), cards = new Map(asides.length ? (getDb().prepare("SELECT sc.id, c.name FROM json_each(?) j JOIN show_cards sc ON sc.id = j.value JOIN cards c ON c.id = sc.card_id").all(JSON.stringify(asides.map((a) => a.card))) as { id: number; name: string }[]).map((c) => [c.id, c.name]) : []);
   const known = new Set(named.map((n) => n.user_id));
   const walkers = getDb()
     .prepare("SELECT user_id AS id, due_at FROM walk_dues WHERE show_vendor_id = ? AND ((due_at > ? AND due_at < ? AND left_at > ?) OR left_at = 'demo') AND user_id <> ?")
@@ -171,6 +183,7 @@ function duesAt(reg: ShowVendor, show: Show, day: string, at: number): Due[] {
     .all(reg.id, iso(at - 5 * MIN), iso(at + 90 * MIN), iso(at - 60 * MIN), reg.user_id) as { id: number; due_at: string }[];
   return [
     ...named.map((n): Due => ({ minute: n.minute, name: n.name, what: n.what })),
+    ...asides.map(({ card, note }): Due => ({ minute: note.minute, name: asideWho(note), key: `aside ${asideDue(note)} ${note.word ? "" : card}`, what: `the ${cards.get(card) ?? "card"}` })),
     ...walkers.filter((w) => !known.has(w.id)).map((w): Due => ({ minute: w.due_at ? minuteAt(show, w.due_at) : minuteAt(show, iso(at)) + DEMO_DUE })),
   ];
 }
@@ -191,8 +204,8 @@ export interface MyAway {
   more: number[];
   /** What the people with a time during it have said: "Casey waits for you". */
   answers: string[];
-  /** What visitors would read after "Done for today", without the line at the table: the page knows that better (TableLine). */
-  done: { says: string };
+  /** What visitors would read after "Done for today", without the line at the table: the page knows that better (TableLine). `due`: "Green hoodie, 9:25 PM", who still comes back for a card that is put aside. */
+  done: { says: string; due: string[] };
   /** "While you were away", until it has been read. Null: nothing to read. */
   missed: string[] | null;
 }
@@ -231,7 +244,7 @@ export function myAway(userId: number, showId: number, at: Clock = new Date()): 
   const show = getShow(showId);
   if (!show || showPhase(show, at) !== "live" || !getRegistration(userId, showId)) return null;
   const d = dayOf(userId, showId, at);
-  const out: MyAway = { state: "here", forecast: null, closed: "", about: "", until: 0, stand_in: "", more: [], answers: [], missed: null, done: { says: goneWords(nextDay(show, d.day)?.words ?? "") } };
+  const out: MyAway = { state: "here", forecast: null, closed: "", about: "", until: 0, stand_in: "", more: [], answers: [], missed: null, done: { says: goneWords(nextDay(show, d.day)?.words ?? ""), due: [...new Set(asidesAt(d.reg, show, at).map(({ note }) => asideDue(note)).filter(Boolean))] } };
   const row = latest(d);
   if (!d.open) return null;
   if (row?.by_organizer === DONE && running(row, d.now)) return { ...out, state: "gone", about: asBreak(row, show).about, until: Date.parse(row.back_at) };
@@ -321,7 +334,7 @@ export function tapAway(userId: number, showId: number, tap: AwayTap, at: Clock 
 
     if (!isAwayChoice(tap.minutes)) throw new ValidationError("Choose how long you will be away");
     if (showPhase(show, at) !== "live" || !d.open) throw new ValidationError("You can step away while the doors are open");
-    if (row && on) throw new ValidationError(`You are already marked as away, ${backWords(asBreak(row, show).about).toLowerCase()}. Add time if you need longer`);
+    if (row && on) throw new ValidationError(`You are already marked as away, ${backWords(asBreak(row, show).about).replace(/^./, (c) => c.toLowerCase())}. Add time if you need longer`);
     if (row?.ended_at && when < Date.parse(row.ended_at)) return { ok: true, note: "You have been back at your table since you tapped that, so nothing was changed." };
     const back = when + tap.minutes * MIN;
     if (back <= now) return { ok: true, note: "That tap arrived after your break was over, so nobody saw it." };
@@ -371,7 +384,7 @@ function goHome(d: Day, tap: Extract<AwayTap, { op: "done" }>, at: Clock, name: 
   const id = Number(db.prepare("INSERT INTO booth_breaks (show_vendor_id, day, started_at, back_at, last_tap, by_organizer) VALUES (?, ?, ?, ?, ?, ?)").run(reg.id, day, when, back, name, DONE).lastInsertRowid);
   const vendor = (db.prepare("SELECT name FROM users WHERE id = ?").get(reg.user_id) as { name: string }).name, who = `${vendor}${isNoBooth(reg.booth) ? "" : ` (booth ${reg.booth})`}`;
   const gone = next ? `is gone for today. Back ${next.words}` : "has gone home", holds = holdersAt(reg.id);
-  const meets = new Map(expectedAt(reg, show, day).flatMap((e) => (!e.holds.length && e.minute >= d.minute ? [[e.user_id, ` You wanted to meet there at ${plainTime(e.minute)}: write to them.`] as const] : [])));
+  const meets = new Map(expectedAt(reg, show, day).flatMap((e) => (!e.holds.length && e.minute >= d.minute ? [[e.user_id, ` You wanted to meet there at ${clockText(e.minute)}: write to them.`] as const] : [])));
   for (const user of new Set([...holds.keys(), ...meets.keys()])) {
     notify(user, {
       kind: "away", dedupeKey: `away:${id}:gone`, href: `/shows/${show.slug}/vendors/${reg.id}#away`,
@@ -395,7 +408,7 @@ function tellExpected(d: Day, breakId: number): void {
     if (!during(e, row, d.show)) continue;
     notify(e.user_id, {
       kind: "away", dedupeKey: `away:${breakId}:due:${about}:${e.holds[0] ?? e.what}`, href: `/shows/${d.show.slug}/vendors/${d.reg.id}#away`,
-      text: `${vendor} has stepped away from ${isNoBooth(d.reg.booth) ? "the table" : `booth ${d.reg.booth}`} and is back about ${about}. ${e.holds.length ? `You said “${e.said}” for ${e.what}. It stays held: say whether you wait or come later.` : `You meet there at ${plainTime(e.minute)} for ${e.what === "your three-way trade" ? "the three-way trade" : e.what}.`}`,
+      text: `${vendor} has stepped away from ${isNoBooth(d.reg.booth) ? "the table" : `booth ${d.reg.booth}`} and is back about ${about}. ${e.holds.length ? `You said “${e.said}” for ${e.what}. It stays held: say whether you wait or come later.` : `You meet there at ${clockText(e.minute)} for ${e.what === "your three-way trade" ? "the three-way trade" : e.what}.`}`,
     });
   }
 }
@@ -478,7 +491,7 @@ export function awayFor(userId: number | null, showId: number, showVendorId: num
   const e = expectedAt(reg, show, showToday(show.timezone, at)).find((x) => x.user_id === userId && during(x, real(row, show, ms(at)), show));
   const answer = p?.answer ?? "";
   const later = e?.holds.length ? laterTime(show, b, at) : null;
-  const mine = e ? { text: e.holds.length ? `You said “${e.said}” for ${e.what}. It stays held for you.` : `You meet here at ${plainTime(e.minute)} for ${e.what === "your three-way trade" ? "the three-way trade" : e.what}.`, answer, later: later === null ? null : plainTime(later) }
+  const mine = e ? { text: e.holds.length ? `You said “${e.said}” for ${e.what}. It stays held for you.` : `You meet here at ${clockText(e.minute)} for ${e.what === "your three-way trade" ? "the three-way trade" : e.what}.`, answer, later: later === null ? null : clockText(later) }
     // Their answer moved the time out of the absence.
     : answer === "later" ? { text: "You said you come later. They can see that.", answer, later: null } : null;
   return { ...b, reminded: Boolean(p?.remind_at), mine };
@@ -529,7 +542,7 @@ export function answerAway(userId: number, showId: number, showVendorId: number,
       if (later === null) throw new ValidationError("There is not enough of the day left for that. Message them instead");
       // With the day, so that it means the same tomorrow.
       const weekday = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-      const eta = `${weekday} after ${plainTime(later)}${later < 720 ? "am" : "pm"}`;
+      const eta = `${weekday} after ${clockText(later)}`;
       for (const id of e.holds) db.prepare("UPDATE reservations SET eta = ?, updated_at = ? WHERE id = ? AND requester_id = ? AND status = 'confirmed'").run(eta, iso(ms(at)), id, userId);
     }
     db.prepare("INSERT INTO booth_break_people (break_id, user_id, answer) VALUES (?, ?, ?) ON CONFLICT (break_id, user_id) DO UPDATE SET answer = excluded.answer").run(b.id, userId, answer);

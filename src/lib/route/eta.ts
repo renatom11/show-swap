@@ -123,8 +123,4 @@ export function parseEta(text: string, c: EtaContext): Eta {
   return today && ahead ? { day: c.writtenOn, window } : { day: null, window: null };
 }
 
-/** 870 -> "2:30 PM". */
-export function clockText(min: number): string {
-  const h = Math.floor(min / 60) % 24;
-  return `${h % 12 || 12}:${String(Math.round(min % 60)).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-}
+export { clockText } from "@/lib/clock";

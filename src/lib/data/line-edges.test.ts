@@ -72,7 +72,7 @@ describe("the table", () => {
     takeNumber(casey.id, vault.at); free();
     later(3); setNumbers(vault.user.id, show.id, false);
     later(4); setNumbers(vault.user.id, show.id, true);
-    expect(mine(casey)).toMatchObject({ state: "called", until: "1:10" });
+    expect(mine(casey)).toMatchObject({ state: "called", until: "1:10 PM" });
     later(2);
     expect(mine(casey)?.state).toBe("called");
   });

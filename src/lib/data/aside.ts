@@ -6,7 +6,7 @@
 //
 // WHEN IT GOES: with the card, when that is sold or let go (the trigger aside_over in the schema, whatever changed the card), and when the doors
 // close that day. It is not kept anywhere, also not in what a helper did. Whether the card stays aside is another thing: that never ends by itself.
-import { plainTime } from "@/lib/away";
+import { clockText } from "@/lib/clock";
 import { MAX_ASIDE_WORD, isAsideBack, type AsideNote } from "@/lib/aside-words";
 import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
@@ -60,7 +60,7 @@ function openDay(l: Line, at: Clock): Show {
   if (!show || showPhase(show, at) !== "live") throw new ValidationError("You can write that on the days of the show");
   return show;
 }
-/** "at 3:00" as a minute of the day, so that it reads the same all day. */
+/** "at 3:00 PM" as a minute of the day, so that it reads the same all day. */
 function backOn(show: Show, back: string, at: Clock): string {
   if (!isAsideBack(back)) throw new ValidationError("Choose when they are back");
   if (!back || back === "close") return back;
@@ -142,7 +142,7 @@ export function asidesIn(reg: number, show: Show, reader: number, at: Clock = ne
   for (const r of rows) {
     if (showToday(show.timezone, r.at) !== day) continue;
     const till = Number(r.back) || 0;
-    const note = { id: r.id, word: r.word, back: r.back === "close" ? "before closing" : till ? `at ${plainTime(till)}` : "", due: till > 0 && now >= till, who: r.by_id === reader ? "You" : calledBy(r.by_id), time: plainTime(minuteAt(show, r.at)) };
+    const note = { id: r.id, word: r.word, back: r.back === "close" ? "before closing" : till ? `at ${clockText(till)}` : "", minute: till, due: till > 0 && now >= till, who: r.by_id === reader ? "You" : calledBy(r.by_id), time: clockText(minuteAt(show, r.at)) };
     out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), note]);
   }
   return out;

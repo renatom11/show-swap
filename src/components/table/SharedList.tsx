@@ -9,7 +9,7 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Badge, Button, SubmitButton, type BadgeTone } from "@/components/ui";
 import type { TableCard, TableState, TableView } from "@/lib/data";
-import { endsAt } from "./time";
+import { clockAt } from "@/lib/clock";
 
 const TONE: Record<TableState, BadgeTone> = {
   open: "neutral", asked: "reserved", offer: "trade", held: "sale", agreed: "sale", done: "sale", other: "sold", gone: "sold",
@@ -100,7 +100,7 @@ export function SharedList({ table: t }: { table: TableView }) {
           <SubmitButton variant="secondary" pendingLabel="Ending…">{t.i_am_vendor ? `Done with ${t.other_name}` : "Stop showing"}</SubmitButton>
         </ActionForm>
         <p className="min-w-0 flex-1 basis-52 text-sm text-muted">
-          Ends by itself at {endsAt(t.expires_at, t.show.timezone)}. {t.i_am_vendor ? "These cards then leave your screen." : `${t.other_name} then no longer sees any of this.`} Holds and trades stay.
+          Ends by itself at {clockAt(t.expires_at, t.show.timezone)}. {t.i_am_vendor ? "These cards then leave your screen." : `${t.other_name} then no longer sees any of this.`} Holds and trades stay.
         </p>
       </div>
       {picking && (

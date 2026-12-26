@@ -1,5 +1,5 @@
 // What is said about a crowd, to somebody on a walk and to the organizer. Pure.
-import { plainTime } from "@/lib/away";
+import { clockText } from "@/lib/clock";
 import { rowOf } from "@/lib/floormap";
 import type { Area, CrowdLevel } from "./index";
 
@@ -40,7 +40,7 @@ export function movedLine({ booth, whole, level, minute, sooner }: Moved): strin
   const row = rowOf(booth);
   const place = row ? (isNumber(row) ? `The ${row}00s aisle` : `Aisle ${row}`) : "The aisle";
   const where = row && whole ? "" : ` around ${row ? "" : "booth "}${booth}`;
-  const how = minute === null ? `is ${level === 3 ? "packed" : "busy"}${where} right now` : `fills up${where} about ${plainTime(Math.round(minute / 10) * 10)}`;
+  const how = minute === null ? `is ${level === 3 ? "packed" : "busy"}${where} right now` : `fills up${where} about ${clockText(Math.round(minute / 10) * 10)}`;
   const rows = [...new Set(sooner.map(rowOf))];
   const then = rows.length <= 3 && rows.every((r) => r && r !== row) ? `do ${rowNames(rows)} first`
     : sooner.length <= 3 ? `see ${joined(sooner)} first` : "go there later";

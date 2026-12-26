@@ -35,7 +35,7 @@ const saturday = (clock: string) => { vi.setSystemTime(new Date(`2030-06-01T${cl
 
 describe("done for today", () => {
   it("is one tap on Friday evening, and on Saturday the table is there again without one", () => {
-    expect(myAway(vault.id, show.id)!.done).toEqual({ says: "Gone for today. Back Saturday, 10 AM" });
+    expect(myAway(vault.id, show.id)!.done).toEqual({ says: "Gone for today. Back Saturday, 10 AM", due: [] });
     done();
     expect(about()).toBe("Gone for today. Back Saturday, 10 AM");
     expect(myAway(vault.id, show.id)).toMatchObject({ state: "gone", about: "Gone for today. Back Saturday, 10 AM" });
@@ -50,7 +50,7 @@ describe("done for today", () => {
     saturday("10:00");
     expect([about(), myAway(vault.id, show.id)!.state]).toEqual([undefined, "here"]);
     tapAway(vault.id, show.id, { op: "away", minutes: 15, tap: "sat", ageMs: 0 });
-    expect(about()).toBe("10:15");
+    expect(about()).toBe("10:15 AM");
   });
   it("is over with “I’m back”, and takes nothing from the breaks of the day", () => {
     done();

@@ -78,7 +78,7 @@ describe("your turn", () => {
     expect(soons).toContain(0);
     const [r, ...rest] = await rang();
     expect(rest).toEqual([]);
-    expect(r).toMatchObject({ to: "Casey", t: "Your turn: number 1", b: "Booth A3. Your place is kept until 1:05.", u: `/shows/${show.slug}/vendors/${at}#number`, urgency: "high", ttl: 300, k: `line:${place(casey).id}` });
+    expect(r).toMatchObject({ to: "Casey", t: "Your turn: number 1", b: "Booth A3. Your place is kept until 1:05 PM.", u: `/shows/${show.slug}/vendors/${at}#number`, urgency: "high", ttl: 300, k: `line:${place(casey).id}` });
     expect(r.e).toBe(place(casey).until_ms);
     expect(await rang()).toEqual([]);
   });

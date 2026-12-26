@@ -7,6 +7,7 @@
 // Nobody names a price here. The lot's is asked at the table, and how the group shares it is settled there.
 //
 // ./lot-guard keeps the cards together, ./lot-settle ends what cannot go on, src/lib/lots/split.ts picks the group.
+import { clockAt } from "@/lib/clock";
 import { wentAs } from "./copies";
 import { getDb } from "@/lib/db";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
@@ -788,7 +789,7 @@ function splitView(lot: LotRow, show: Show, split: SplitRow, userId: number, at:
   };
 }
 function answerBy(show: Show, until: Date, day: string, at: Clock): string {
-  const time = new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, hour: "numeric", minute: "2-digit" }).format(until);
+  const time = clockAt(until, show.timezone);
   return day === showToday(show.timezone, at) ? `${time} today` : `${time} on ${weekday(day)}`;
 }
 

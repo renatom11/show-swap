@@ -208,7 +208,7 @@ describe("what a helper does", () => {
     tap("sold", id.Lugia);
     expect(status("Lugia")).toBe("sold");
     expect(getCaseEntry(id.Lugia)!.vendor_id).toBe(dana.id);
-    expect(myHelp(dana.id, show.id)!.done).toMatchObject([{ who: "Sam", did: "sold", title: "Lugia", time: expect.stringMatching(/^1?\d:09$/) }]);
+    expect(myHelp(dana.id, show.id)!.done).toMatchObject([{ who: "Sam", did: "sold", title: "Lugia", time: expect.stringMatching(/^1?\d:09 [AP]M$/) }]);
     expect(() => tap("traded", id.Lugia)).toThrow(/marked sold already/);
     expect(listNotifications(dana.id).filter((x) => x.kind === "helper")).toEqual([]);
   });
@@ -283,7 +283,7 @@ describe("what a helper does", () => {
     const same = { say: "10", tap: "same" };
     tap("away", 0, same); tap("away", 0, same);
     expect(myAway(dana.id, show.id)).toMatchObject({ state: "away" });
-    expect(helpDesk(sam.id, show.id)!.empty).toMatch(/^\d+:\d\d$/);
+    expect(helpDesk(sam.id, show.id)!.empty).toMatch(/^\d+:\d\d [AP]M$/);
     expect(() => tap("away", 0, { say: "5" })).toThrow(/empty, until about/);
     tap("here"); tap("here");
     expect(myAway(dana.id, show.id)!.state).toBe("here");

@@ -1,3 +1,4 @@
+import { clockAt } from "@/lib/clock";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "@/components/Link";
@@ -52,7 +53,7 @@ export default async function SlipsPage({ params, searchParams }: Props) {
   const href = (o: { paper?: Paper; list?: boolean; part?: number }) => { const q = new URLSearchParams({ ...((o.list ?? named) && { for: "list" }), ...((o.paper ?? of) !== "letter" && { paper: o.paper ?? of }), ...(o.part && o.part > 1 && { part: String(o.part) }) }); return `${base}/slips${q.size ? `?${q}` : ""}`; };
   const kinds = knockKinds(show).slice(0, LINES), standing = standingWords({ tables: show.table_count ?? 0, vendors: show.vendor_count, cards: show.card_count, phase: showPhase(show) }), url = `${origin}/my-shows/${show.slug}/quick`;
   const today = kinds.every((k) => k.today) && phase === "live";
-  const counted = new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date());
+  const counted = `${new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, weekday: "short", month: "short", day: "numeric" }).format(new Date())}, ${clockAt(new Date(), show.timezone)}`;
   const slip = (to?: PaperLine) => (
     <div className="flex h-full flex-col overflow-hidden">
       <Rail text={show.name} slip />

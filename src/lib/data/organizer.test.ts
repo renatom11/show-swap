@@ -56,12 +56,12 @@ describe("a wrong booth number", () => {
   it("tells the vendor who changed what and when, and is put back with one tap; then the organizer reads that they do not agree", () => {
     updateRegistration(vault.user.id, vault.at, { booth: "27" });
     fixBooth(organizer.id, vault.at, "17", "27");
-    expect(heard(vault.user)[0]).toBe("The organizer of Big Show changed your booth number from 27 to 17 at 10:00am. Not right? Put it back with one tap on My case.");
-    expect(said().fix).toEqual({ was: "27", now: "17", when: "10:00am", back: true });
+    expect(heard(vault.user)[0]).toBe("The organizer of Big Show changed your booth number from 27 to 17 at 10:00 AM. Not right? Put it back with one tap on My case.");
+    expect(said().fix).toEqual({ was: "27", now: "17", when: "10:00 AM", back: true });
     go("10:05");
     answerFix(vault.user.id, vault.at, false);
     expect([booth(), said().fix, desk().apart]).toEqual(["27", null, ["You changed the number to 17. Vault says 27."]]);
-    expect(heard(organizer)[0]).toContain("Vault put their booth number back to 27 at 10:05am");
+    expect(heard(organizer)[0]).toContain("Vault put their booth number back to 27 at 10:05 AM");
     expect(() => fixBooth(organizer.id, vault.at, "17", "27")).toThrow("Settle this one at the table");
     // The next day is another day.
     go("10:00", 2);
@@ -81,11 +81,11 @@ describe("a wrong booth number", () => {
   it("offers no tap to a number that is not on the map, and does where there is no map", () => {
     fixBooth(organizer.id, vault.at, "17", "47");
     expect(said().fix).toMatchObject({ was: "47", back: false });
-    expect(heard(vault.user)[0]).toContain("from 47 to 17 at 10:00am. Not right? Type the right one on My case.");
+    expect(heard(vault.user)[0]).toContain("from 47 to 17 at 10:00 AM. Not right? Type the right one on My case.");
     getDb().prepare("DELETE FROM show_maps").run();
     expect(said().fix).toMatchObject({ was: "47", back: true });
     fixBooth(organizer.id, vault.at, "18", "17");
-    expect(heard(vault.user)[0]).toContain("from 17 to 18 at 10:00am. Not right? Put it back with one tap");
+    expect(heard(vault.user)[0]).toContain("from 17 to 18 at 10:00 AM. Not right? Put it back with one tap");
   });
   it("is not changed again and again: not after the vendor typed another one, and three times a day at most", () => {
     fixBooth(organizer.id, vault.at, "17", "47"); fixBooth(organizer.id, vault.at, "18", "17"); fixBooth(organizer.id, vault.at, "19", "18");
@@ -146,7 +146,7 @@ describe("two vendors who swap", () => {
     expect([e.message, e.swap]).toEqual(["Booth 12 is taken by Slabs. Swap the two?", { id: slabs.at, booth: "12", note: "Vault goes to 12, and Slabs to 47. Both are told." }]);
     swapBooths(organizer.id, vault.at, slabs.at, ["47", "12"]);
     expect([booth(), booth(slabs.at)]).toEqual(["12", "47"]);
-    expect(heard(vault.user)).toEqual(["Your booth at Big Show is 12 now. The organizer swapped you with Slabs at 10:00am; you were at 47. A sign you have printed shows the old number, and its code still works. Not right? Write to the organizer."]);
+    expect(heard(vault.user)).toEqual(["Your booth at Big Show is 12 now. The organizer swapped you with Slabs at 10:00 AM; you were at 47. A sign you have printed shows the old number, and its code still works. Not right? Write to the organizer."]);
     expect(heard(slabs.user)).toHaveLength(1);
     expect(heard(slabs.user)[0]).toMatch(/^Your booth at Big Show is 47 now\./);
     // Nothing on My case offers to put half of it back, and the two do not "disagree".
@@ -321,16 +321,16 @@ describe("not here today", () => {
       expect(heard(u, "away")[0]).toMatch(/^Vault \(booth 47\) is not at the table today\. Nothing changes about the /);
       expect(heard(u, "away")[0]).not.toMatch(/organizer/i);
     }
-    expect(heard(vault.user)[0]).toContain("said at 10:00am that nobody is at your table today");
+    expect(heard(vault.user)[0]).toContain("said at 10:00 AM that nobody is at your table today");
     expect(myAway(vault.user.id, show.id)).toBeNull();
   });
   it("ends when the vendor says they are here, and then the two do not agree for the rest of the day", () => {
     markNotHere(organizer.id, vault.at);
-    expect(said().gone).toBe("10:00am");
+    expect(said().gone).toBe("10:00 AM");
     go("10:20");
     sayHere(vault.user.id, vault.at);
     expect([away(), said().gone]).toEqual([undefined, null]);
-    expect(desk().apart).toEqual(["You said nobody is here today. Vault has been at the table since 10:20am."]);
+    expect(desk().apart).toEqual(["You said nobody is here today. Vault has been at the table since 10:20 AM."]);
     expect(heard(organizer)[0]).toContain("Vault says they are at the table");
     expect(() => markNotHere(organizer.id, vault.at)).toThrow("Settle this one at the table");
     // It was no break of theirs: all of the day's breaks are left.
@@ -344,7 +344,7 @@ describe("not here today", () => {
     markNotHere(organizer.id, slabs.at);
     go("10:15");
     tapAway(slabs.user.id, show.id, { op: "away", minutes: 10, tap: "x", ageMs: 0 });
-    expect(breakAt(show, slabs.at)?.about).toBe("10:25");
+    expect(breakAt(show, slabs.at)?.about).toBe("10:25 AM");
     vault = vendor("Late", "30");
     markNotHere(organizer.id, vault.at);
     go("09:30", 2);
@@ -352,7 +352,7 @@ describe("not here today", () => {
   });
   it("does not go against a break the vendor has announced, and can be taken back by the organizer", () => {
     tapAway(vault.user.id, show.id, { op: "away", minutes: 20, tap: "a", ageMs: 0 });
-    expect(() => markNotHere(organizer.id, vault.at)).toThrow("back about 10:20");
+    expect(() => markNotHere(organizer.id, vault.at)).toThrow("back about 10:20 AM");
     markNotHere(organizer.id, slabs.at); markNotHere(organizer.id, slabs.at);
     takeBackNotHere(organizer.id, slabs.at);
     expect(breakAt(show, slabs.at)).toBeNull();

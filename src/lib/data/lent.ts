@@ -31,7 +31,7 @@ import { CARD_BOOTH } from "@/lib/booths";
 import { getDb } from "@/lib/db";
 import { nowIso, cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import { isNoBooth } from "@/lib/floormap";
-import { plainTime } from "@/lib/away";
+import { clockText } from "@/lib/clock";
 import type { LentLine } from "@/lib/lent/words";
 import { TICK_OFF } from "@/lib/tables/none";
 import type { Card, Show } from "@/lib/types";
@@ -343,7 +343,7 @@ function lineOf(r: LentFull, userId: number, at: Clock): LentLine {
   const mine = r.owner_id === userId, other = mine ? r.vendor_id : r.owner_id, today = showToday(r.timezone, at), days = r.starts_on !== r.ends_on;
   const time = (iso: string) => {
     if (!iso) return "";
-    const day = showToday(r.timezone, iso), clock = plainTime(minuteAt(r, iso));
+    const day = showToday(r.timezone, iso), clock = clockText(minuteAt(r, iso));
     return day === today && !days ? clock : `${clock} on ${new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })}`;
   };
   const entry = r.show_card_id === null ? undefined : one<{ location: string; given: number }>("SELECT location, EXISTS (SELECT 1 FROM handovers h WHERE h.show_card_id = sc.id AND h.status = 'done') AS given FROM show_cards sc WHERE id = ?", r.show_card_id);
