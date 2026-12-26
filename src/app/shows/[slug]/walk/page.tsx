@@ -262,7 +262,8 @@ function Friends({ hunt, base }: { hunt: HuntOnWalk; base: string }) {
         <Link href={`${base}/together`} className={cx("inline-flex min-h-11 items-center", link)}><span className="min-w-0 wrap-anywhere">{hunt.others.length ? `With ${andList(hunt.others)}` : "Nobody has joined your group yet"}</span></Link>
         {hunt.waiting.length > 0 && <a href="#found" className={cx("inline-flex min-h-11 items-center", link)}>{hunt.waiting.length > 1 ? `${hunt.waiting.length} answers for you` : `${hunt.waiting[0].by} looked at a card for you`}</a>}
         {hunt.quiet.length > 0 && <Link href={`${base}/together`} className={cx("inline-flex min-h-11 items-center", link)}>No answer yet from {andList(hunt.quiet)}</Link>}
-        {hunt.meeting && <span className="font-bold">{hunt.meeting}</span>}
+        {hunt.meeting && <span className="min-w-0 font-bold wrap-anywhere" data-meeting>{hunt.meeting}.{hunt.answers.length > 0 && hunt.more ? ` ${hunt.more}` : ""}</span>}
+        {hunt.meeting && !hunt.answers.length && hunt.more && <Link href={`${base}/together`} className={cx("inline-flex min-h-11 items-center", link)}>{hunt.more}</Link>}
       </p>
       {hunt.news && <p className="font-bold wrap-anywhere" aria-live="polite">{hunt.news}</p>}
     </div>

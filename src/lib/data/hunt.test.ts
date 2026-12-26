@@ -2,13 +2,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
+import { clockText } from "@/lib/clock";
 import { showToday } from "@/lib/format";
 import type { Show, User } from "@/lib/types";
 import {
-  HUNT_LINK_OFF, addCardsToCase, addMissingList, addToWalk, answerHunt, blockPerson, bulkUpdateCase, createShow, createWant, deleteWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntMeeting, huntNote, huntOnWalk, huntSets, isOwnHunt, joinHunt, leaveHunt,
+  HUNT_LINK_OFF, answerMeeting, updateRegistration, addCardsToCase, addMissingList, addToWalk, answerHunt, blockPerson, bulkUpdateCase, createShow, createWant, deleteWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntMeeting, huntNote, huntOnWalk, huntSets, isOwnHunt, joinHunt, leaveHunt,
   listNotifications, peekHunt, registerForShow, reopenStop, replyHunt, requestReservation, restartWalk, saveImport, saveShowMap, setHuntLink, setHuntMeeting, setHuntSolo, setWalkHere, shareHuntWants, skipStop, startHunt, stopSet, sweepHunts, tapAway, tickSlot,
 } from ".";
 import { buyIt, tickedBy, unbuyIt } from "./bought";
+import { deleteAccount } from "./leave-account";
 import { minuteAt, reasonsAt } from "./walk";
 import { freshDb, imported, makeUser, numberComesAgain } from "./testkit";
 
@@ -446,20 +448,80 @@ describe("what the others may know", () => {
   it("tells the others where they meet, once for each change, and nobody else", () => {
     together(casey, sam);
     const alerts = (u: User) => listNotifications(u.id).filter((n) => n.kind === "meet"), says = (u: User, when = at) => huntMeeting(u.id, show, when);
-    expect(says(casey)).toEqual({ with: true, text: "", time: "" });
+    expect(says(casey)).toEqual({ with: true, text: "", time: "", line: "" });
     setHuntMeeting(sam.id, show.id, { where: "food", minute: 13 * 60 }, at);
     setHuntMeeting(sam.id, show.id, { where: "food", minute: 13 * 60 }, at);
     expect(alerts(casey)).toMatchObject([{ href: `/shows/${show.slug}/together`, read_at: null }]);
     expect(alerts(casey)[0].text).toMatch(/^Sam: Meet at the food court at 1:00 PM\. /);
     expect([alerts(sam), alerts(riley)]).toEqual([[], []]);
-    expect([says(casey), says(sam)]).toEqual([{ with: true, text: "Meet at the food court at 1:00 PM", time: "1:00 PM" }, { with: true, text: "Meet at the food court at 1:00 PM", time: "1:00 PM" }]);
-    expect(says(riley)).toEqual({ with: false, text: "", time: "" });
+    const said = { with: true, text: "Meet at the food court at 1:00 PM", time: "1:00 PM" };
+    expect([says(casey), says(sam)]).toEqual([{ ...said, line: "Meet at the food court at 1:00 PM. Tap to answer." }, { ...said, line: "Meet at the food court at 1:00 PM. Casey: no answer yet." }]);
+    expect(says(riley)).toEqual({ with: false, text: "", time: "", line: "" });
     // A change takes the place of what was said before.
     setHuntMeeting(sam.id, show.id, { where: "food", minute: 13 * 60 + 30 }, at);
     expect(alerts(casey).map((n) => n.text)).toEqual([expect.stringContaining("at 1:30 PM")]);
     setHuntMeeting(casey.id, show.id, null, at);
     expect([alerts(casey), alerts(sam).map((n) => n.text)]).toEqual([[], [expect.stringMatching(/called it off: Meet at the food court at 1:30 PM/)]]);
     expect(says(sam).text).toBe("");
+  });
+  it("meets at a booth now, on the map or not, for half an hour, and keeps the number that was said", () => {
+    const b12 = vendor("Moves", "B11", []);
+    together(casey, sam);
+    const clock = clockText(minuteAt(show, at)), text = (when = at) => huntMeeting(casey.id, show, when).text, set = (booth: string) => setHuntMeeting(sam.id, show.id, { where: "booth", booth, in: 0 }, at);
+    set(" booth b11 ");
+    expect(text()).toBe(`Meet at booth B11 now, said at ${clock}`);
+    updateRegistration(b12.user.id, b12.at, { booth: "D3" });
+    expect([text(), text(min(30)) !== "", text(min(31))]).toEqual([`Meet at booth B11 now, said at ${clock}`, true, ""]);
+    set("Z99");
+    expect(text()).toBe(`Meet at booth Z99 now, said at ${clock}`);
+    for (const no of ["", "  ", "by the big stairs", "<b>1</b>", "B12B12B12B12B12"]) expect(() => set(no), no).toThrow("number of the booth");
+    setHuntMeeting(sam.id, show.id, { where: "food", in: 15 }, at);
+    expect(text()).toBe(`Meet at the food court at ${clockText(minuteAt(show, min(15)))}`);
+    for (const n of [-1, 1.5, 61, NaN]) expect(() => setHuntMeeting(sam.id, show.id, { where: "food", in: n }, at)).toThrow("Give a time");
+  });
+  it("has “On my way” and “Later” from the others, each with its time, for the group and nobody else", () => {
+    together(casey, sam, riley);
+    setHuntMeeting(sam.id, show.id, { where: "booth", booth: "B12", in: 0 }, at);
+    const of = (u: User, when = min(5)) => getHunt(u.id, show.id, when)!.meeting!, key = of(casey).key, t = (n: number) => clockText(minuteAt(show, min(n)));
+    const alerts = () => (getDb().prepare("SELECT COUNT(*) AS n FROM notifications").get() as { n: number }).n, was = alerts();
+    expect(of(sam)).toMatchObject({ by: null, asked: true, mine: null, answers: ["Casey: no answer yet", "Riley: no answer yet"] });
+    // Who has not answered is told to whoever asked alone.
+    expect(of(casey)).toMatchObject({ by: "Sam", asked: false, mine: null, answers: [] });
+    answerMeeting(casey.id, show.id, key, "way", min(4));
+    answerMeeting(casey.id, show.id, key, "way", min(5));
+    expect(of(sam).answers).toEqual([`Casey: on my way, ${t(4)}`, "Riley: no answer yet"]);
+    expect(of(casey).mine).toEqual({ says: "way", text: `You: on my way, ${t(4)}` });
+    expect(of(riley).answers).toEqual([`Casey: on my way, ${t(4)}`]);
+    expect(huntMeeting(sam.id, show, min(5)).line).toBe(`Meet at booth B12 now, said at ${t(0)}. Casey: on my way, ${t(4)}. Riley: no answer yet.`);
+    expect(huntMeeting(casey.id, show, min(5)).line).toBe(`Meet at booth B12 now, said at ${t(0)}.`);
+    answerMeeting(casey.id, show.id, key, "later", min(5));
+    expect(of(sam).answers[0]).toBe(`Casey: later, ${t(5)}`);
+    // No alert for an answer, and whoever asked has none to give.
+    expect(alerts()).toBe(was);
+    answerMeeting(sam.id, show.id, key, "way", min(5));
+    expect(of(sam).asked).toBe(true);
+    const stranger = makeUser("Stranger");
+    expect(() => answerMeeting(stranger.id, show.id, key, "way", min(5))).toThrow("not in a group");
+    expect([getHunt(stranger.id, show.id, min(5)), huntMeeting(stranger.id, show, min(5)).line]).toEqual([null, ""]);
+    expect(() => answerMeeting(casey.id, show.id, key, "seen" as never, min(5))).toThrow("one of the two");
+    // Another place asks everybody again, and an answer to the one before does not count for it.
+    setHuntMeeting(casey.id, show.id, { where: "food", in: 15 }, min(6));
+    expect(of(casey, min(6)).answers).toEqual(["Sam: no answer yet", "Riley: no answer yet"]);
+    expect(() => answerMeeting(sam.id, show.id, key, "way", min(6))).toThrow("has changed");
+    setHuntMeeting(casey.id, show.id, null, min(7));
+    expect(() => answerMeeting(sam.id, show.id, key, "way", min(7))).toThrow("called off");
+  });
+  it("loses the answers with whoever leaves or deletes their account, and all of it with the group", () => {
+    together(casey, sam, riley);
+    setHuntMeeting(sam.id, show.id, { where: "booth", booth: "B12", in: 0 }, at);
+    const of = (u: User) => getHunt(u.id, show.id, at)!.meeting!;
+    for (const u of [casey, riley]) answerMeeting(u.id, show.id, of(u).key, "way", at);
+    deleteAccount(casey.id, "password1");
+    expect(of(sam).answers).toEqual([expect.stringMatching(/^Riley: on my way/)]);
+    leaveHunt(sam.id, show.id);
+    expect(of(riley)).toMatchObject({ by: null, asked: false, answers: [] });
+    leaveHunt(riley.id, show.id);
+    expect(["hunt_groups", "hunt_people"].map((t) => (getDb().prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n)).toEqual([0, 0]);
   });
   it("forgets a meeting when its time has passed", () => {
     together(casey, sam);

@@ -15,6 +15,11 @@ describe("everything at a show", () => {
     for (const g of new Set(ways.map((w) => w.group))) expect(ways.filter((w) => w.group === g && w.href !== "/shows/x/help").length, g).toBeLessThanOrEqual(6);
     expect(new Set(ways.map((w) => w.href)).size).toBe(ways.length);
   });
+  // A booth to meet at and the answers to it (judge 12, C1) are on the page of the group.
+  it("has one line for a group and where it meets, and as many in all as before that could be answered", () => {
+    expect(titles().filter((t) => /meet|on my way|answer/i.test(t))).toEqual(["Here together? Split the hall, and agree where to meet"]);
+    expect(all()).toHaveLength(17);
+  });
   it("leads to help in every phase, also with nothing on the tables, and in sight", () => {
     for (const o of [{}, { closed: "today" as const }, { closed: "over" as const }, { phase: "upcoming" as const }, { phase: "past" as const }, { guest: true }]) {
       const help = all(o).filter((w) => w.href === "/shows/x/help");

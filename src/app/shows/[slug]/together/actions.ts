@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  answerHunt, getShow, goMyself, joinHunt, leaveHunt, replyHunt, setHuntLink, setHuntMeeting, setHuntSolo, shareHuntWants, startHunt, type HuntReply, type Says, type SharedNumbers,
+  answerHunt, answerMeeting, getShow, goMyself, joinHunt, leaveHunt, replyHunt, setHuntLink, setHuntMeeting, setHuntSolo, shareHuntWants, startHunt, type HuntReply, type MeetSays, type Says, type SharedNumbers,
 } from "@/lib/data";
 import { toId, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../cards/_lib/server";
@@ -55,9 +55,15 @@ export async function soloAction(showId: number, on: boolean, _prev: FormState, 
   return run(showId, form, (me, show) => setHuntSolo(me, show, on === true));
 }
 export async function meetAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
-  const time = /^(\d{1,2}):(\d{2})/.exec(str(form.get("time"), 10));
+  const time = /^(\d{1,2}):(\d{2})/.exec(str(form.get("time"), 10)), soon = /^\d{1,2}$/.exec(str(form.get("when"), 5));
   const off = str(form.get("op"), 10) === "off";
-  return run(showId, form, (me, show) => setHuntMeeting(me, show, off ? null : { where: str(form.get("where"), 20), minute: time ? Number(time[1]) * 60 + Number(time[2]) : -1 }));
+  return run(showId, form, (me, show) => setHuntMeeting(me, show, off ? null : {
+    where: str(form.get("where"), 20), booth: str(form.get("booth"), 40), ...(soon ? { in: Number(soon[0]) } : { minute: time ? Number(time[1]) * 60 + Number(time[2]) : -1 }),
+  }));
+}
+/** "On my way", or "Later". `key`: the meeting that stood on their page. */
+export async function meetAnswerAction(showId: number, key: string, _prev: FormState, form: FormData): Promise<FormState> {
+  return run(showId, form, (me, show) => answerMeeting(me, show, String(key), str(form.get("says"), 10) as MeetSays));
 }
 /** "It's here, looks good", for a friend. */
 export async function answerAction(showId: number, showCardId: number, _prev: FormState, form: FormData): Promise<FormState> {

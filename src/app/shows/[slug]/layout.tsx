@@ -18,7 +18,7 @@ export default async function ShowLayout({ children, params }: LayoutProps<"/sho
   const word = wordAt(show.slug), away = word ? readOk((await cookies()).get(OK_COOKIE)?.value) : [];
   return (
     <>
-      {meet?.with && <MeetLine key={meet.text} slug={show.slug} first={meet.text} />}
+      {meet?.with && <MeetLine key={meet.line} slug={show.slug} first={meet.line} />}
       <WordLine of={show.slug} first={onlyThose(word, (w) => !away.includes(w.id))} />
       {children}
       {offlineEnabled() && isPocketable(show) && <PocketKeeper slug={show.slug} who={user?.id ?? null} />}

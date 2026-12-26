@@ -40,7 +40,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   </> },
   { id: "walk", what: "Your walk", who: <>
     <p><b>No vendor and no organizer sees your route.</b> ShowSwap does not ask your phone where you are.</p>
-    <p>A vendor who steps away sees how many people are on their way, by name only if they agreed a time. The map shows which aisles are full, from {MIN_CROWD} people on and without a number. The organizer sees which rows walks went to. Friends you hunt together with see your next stop, and where and when you agreed to meet.</p>
+    <p>A vendor who steps away sees how many people are on their way, by name only if they agreed a time. The map shows which aisles are full, from {MIN_CROWD} people on and without a number. The organizer sees which rows walks went to. Friends you hunt together with see your next stop, where and when you agreed to meet, and what you answer to that. That you have seen it is told to nobody.</p>
   </> },
   { id: "hold", what: "A hold, and when you will come", who: <>
     <p><b>A card put aside for somebody at the table:</b> the vendor and whoever helps there can write a word for whom, like “red cap”, and when they are back. Only the vendor and today’s helpers read it. You read that the vendor is holding the card for someone, as always. The word is deleted when the card is sold or let go, and at the latest when the show closes that day.</p>

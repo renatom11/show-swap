@@ -2,7 +2,7 @@
 // everybody, and it costs somebody without a group one row). The page and what people tap are in ./hunt.
 //
 // WHAT THE OTHERS MAY KNOW of a person is their first name, the wants and missing numbers they left ticked, the stop they go to next, and what they answer
-// about a card. A hold, a trade, a card added by hand or a want they kept to themselves makes a table theirs without a word to anybody:
+// about a card or to "Where do we meet?". A hold, a trade, a card added by hand or a want they kept to themselves makes a table theirs without a word to anybody:
 // `fixed` and `Arranged.must` never leave this layer.
 //
 // The arrangement is kept (hunt_groups.plan), because people remember "B07 is mine". It is looked at again on every read, and written
@@ -19,6 +19,7 @@ import type { Show, Want } from "@/lib/types";
 import { breaksAt } from "./away";
 import { gotSince, stillWanted } from "./have-now";
 import { getShowMap } from "./maps";
+import { GONE_NAME } from "./name-gone";
 import { builtSetsOf, type SetChase } from "./sets";
 import { isAtTable, openCases, type Listed } from "./sheets";
 import { chunks, placeholders, tx } from "./util";
@@ -32,7 +33,7 @@ export type HuntWhy = "left" | "joined" | "away" | "late" | "back" | "asked";
 export interface HuntNews { more: number[]; less: number[]; why: HuntWhy; at: string }
 export interface HuntPlan { of: Record<string, number>; news: Record<string, HuntNews> }
 
-export interface GroupRow { id: number; show_id: number; code: string; open: number; meet_where: string; meet_at: number | null; meet_day: string; plan: string; created_at: string }
+export interface GroupRow { id: number; show_id: number; code: string; open: number; meet_where: string; meet_at: number | null; meet_day: string; meet_booth: string; meet_now: number; plan: string; created_at: string }
 interface PersonRow {
   user_id: number; show_id: number; group_id: number; name: string; wants: string; sets: string; fixed: string; self: string; been: string; quiet: string; replies: string; solo: number; joined_at: string;
   here: string | null; next_vendor: number | null; day: string | null; updated_at: string | null;
@@ -362,6 +363,10 @@ export function takeOutOfHunt(userId: number, showId: number): void {
   tx(() => {
     const id = groupIdOf(userId, showId);
     if (id === null) return;
+    // The name they went by here need not be the one of their account, so nothing would find it later in "Bo: Meet at booth B12".
+    const { name, slug } = db.prepare("SELECT p.name, s.slug FROM hunt_people p JOIN shows s ON s.id = p.show_id WHERE p.user_id = ? AND p.show_id = ?").get(userId, showId) as { name: string; slug: string };
+    db.prepare(`UPDATE notifications SET text = ? || substr(text, length(?) + 1) WHERE user_id IN (SELECT user_id FROM hunt_people WHERE group_id = ?) AND kind = 'meet' AND href = ? AND (instr(text, ? || ': ') = 1 OR instr(text, ? || ' called it off: ') = 1)`)
+      .run(GONE_NAME, name, id, `/shows/${slug}/together`, name, name);
     db.prepare("DELETE FROM hunt_looks WHERE group_id = ? AND by_id = ?").run(id, userId);
     db.prepare("DELETE FROM hunt_people WHERE user_id = ? AND show_id = ?").run(userId, showId);
     if (!db.prepare("SELECT 1 FROM hunt_people WHERE group_id = ? LIMIT 1").get(id)) db.prepare("DELETE FROM hunt_groups WHERE id = ?").run(id);

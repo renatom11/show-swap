@@ -4,11 +4,12 @@
 // - Joining is a yes to one sentence (the page shows it): the wants they leave ticked, and the stop they go to next.
 // - A link says nothing about who is in the group to anybody who is not signed in, and first names to those who are. When it does not
 //   work it says so in the same words, whether the group is full, over, closed or has somebody in it they are apart from (./standing).
-// - One thing is told by itself: where and when they meet, in Alerts and on every page of the show until that time. What friends found is
+// - One thing is told by itself: where and when they meet, in Alerts and on every page of the show until that time. The others answer with one
+//   tap, and that rings nobody. Never that somebody has seen it: that would tell on them, and does not mean that they come. What friends found is
 //   there when somebody looks.
 import { randomBytes } from "node:crypto";
 import { getDb } from "@/lib/db";
-import { LANDMARK_LABEL, type LandmarkKind } from "@/lib/floormap";
+import { LANDMARK_LABEL, boothIndex, boothKey, type LandmarkKind } from "@/lib/floormap";
 import { cardTitle, formatDateRange, showPhase, showToday, type Clock } from "@/lib/format";
 import { clockText } from "@/lib/route";
 import { shortList } from "@/lib/sets/checklist";
@@ -266,44 +267,92 @@ export function replyHunt(userId: number, showId: number, showCardId: number, re
 
 // ---------------------------------------------------------------- where they meet
 
-/** Places on the map to meet at. Without a map there is always the way in. */
+/** Places on the map to meet at. Without a map there is always the way in. A booth can be said besides, also one that is on no map. */
 export function meetingPlaces(showId: number): LandmarkKind[] {
   const kinds = new Set((getShowMap(showId)?.landmarks ?? []).map((l) => l.kind));
   return kinds.size ? [...kinds].sort() : ["entrance"];
 }
 const AT: Record<LandmarkKind, string> = { entrance: "at the entrance", food: "at the food court", grading: "at the grading desk", restrooms: "at the restrooms", stage: "at the stage", help: "at the help desk" };
-/** `minute` after midnight, on the day of the show it is, or its first. Null: no meeting. */
-export function setHuntMeeting(userId: number, showId: number, meeting: { where: string; minute: number } | null, at: Clock = new Date()): void {
+/** For so long "now" stands on the pages of the group. */
+export const MEET_NOW_MIN = 30;
+const BOOTH = /^[\p{L}\p{N}](?:[\p{L}\p{N} ./-]{0,10}[\p{L}\p{N}])?$/u;
+/** As it stands on the map, or as it was typed. */
+function boothSaid(showId: number, typed: unknown): string {
+  const text = String(typed ?? "").replace(/\s+/g, " ").trim().replace(/^(?:booth|table)\s+(?=\S)/i, "");
+  if (!text) throw new ValidationError("Write the number of the booth, or choose another place");
+  if (!BOOTH.test(text) || !/\p{N}|^\p{L}{1,3}$/u.test(text)) throw new ValidationError("Write just the number of the booth, such as B12");
+  return boothIndex(getShowMap(showId)?.booths.map((b) => b.label) ?? []).get(boothKey(text)) ?? text.toUpperCase();
+}
+/** `in`: so many minutes from now, 0 is now. Or `minute` after midnight, on the day of the show it is, or its first. */
+export type MeetWhen = { minute: number } | { in: number };
+/** Whoever sets it asks the others, and what they said to the one before is gone. Null: no meeting. */
+export function setHuntMeeting(userId: number, showId: number, meeting: ({ where: string; booth?: string } & MeetWhen) | null, at: Clock = new Date()): void {
   assertActive(userId);
-  const { crew: { group, people }, show } = inGroup(userId, showId, at);
-  if (meeting && !(meeting.where in LANDMARK_LABEL && meetingPlaces(showId).includes(meeting.where as LandmarkKind))) throw new ValidationError("Choose a place that is on the map");
-  if (meeting && !(Number.isInteger(meeting.minute) && meeting.minute >= 0 && meeting.minute < 1440)) throw new ValidationError("Give a time, such as 1:00 PM");
-  const day = dayOf(show, at);
-  if (meeting && day === showToday(show.timezone, at) && meeting.minute < minuteAt(show, at)) throw new ValidationError("That time has passed already");
-  if ((meeting?.minute ?? null) === group.meet_at && (meeting?.where ?? "") === group.meet_where && (!meeting || group.meet_day === day)) return;
+  const { crew: { group, people }, show } = inGroup(userId, showId, at), day = dayOf(show, at), today = day === showToday(show.timezone, at), clock = minuteAt(show, at);
+  if (meeting && meeting.where !== "booth" && !(meeting.where in LANDMARK_LABEL && meetingPlaces(showId).includes(meeting.where as LandmarkKind))) throw new ValidationError("Choose a place that is on the map");
+  const booth = meeting?.where === "booth" ? boothSaid(showId, meeting.booth) : "";
+  if (meeting && "in" in meeting && !(today && Number.isInteger(meeting.in) && meeting.in >= 0 && meeting.in <= 60)) throw new ValidationError("Give a time, such as 1:00 PM");
+  const minute = !meeting ? null : "in" in meeting ? clock + meeting.in : meeting.minute, right = meeting && "in" in meeting && meeting.in === 0 ? 1 : 0;
+  if (meeting && "in" in meeting && minute! >= 1440) throw new ValidationError("That is after midnight. Choose another time");
+  if (minute !== null && !(Number.isInteger(minute) && minute >= 0 && minute < 1440)) throw new ValidationError("Give a time, such as 1:00 PM");
+  if (minute !== null && today && minute < clock) throw new ValidationError("That time has passed already");
+  const next = { meet_where: meeting?.where ?? "", meet_booth: booth, meet_at: minute, meet_now: right, meet_day: meeting ? day : "" };
+  if (minute === group.meet_at && next.meet_where === group.meet_where && booth === group.meet_booth && right === group.meet_now && (!meeting || group.meet_day === day)) return;
   const before = meetingOf(group, show, at), who = people.find((p) => p.id === userId)?.name ?? "A friend";
   tx(() => {
-    getDb().prepare("UPDATE hunt_groups SET meet_where = ?, meet_at = ?, meet_day = ? WHERE id = ?").run(meeting?.where ?? "", meeting?.minute ?? null, meeting ? day : "", group.id);
-    const now = meetingOf({ ...group, meet_where: meeting?.where ?? "", meet_at: meeting?.minute ?? null, meet_day: meeting ? day : "" }, show, at), href = `/shows/${show.slug}/together`;
+    const db = getDb();
+    db.prepare("UPDATE hunt_groups SET meet_where = ?, meet_booth = ?, meet_at = ?, meet_now = ?, meet_day = ? WHERE id = ?").run(next.meet_where, booth, minute, right, next.meet_day, group.id);
+    db.prepare("UPDATE hunt_people SET meet_says = '', meet_said = '' WHERE group_id = ? AND meet_says <> ''").run(group.id);
+    if (meeting) db.prepare("UPDATE hunt_people SET meet_says = 'asks', meet_said = ? WHERE user_id = ? AND show_id = ?").run(new Date(at).toISOString(), userId, showId);
+    const now = meetingOf({ ...group, ...next }, show, at), href = `/shows/${show.slug}/together`;
     for (const p of people) {
       // Never two that say different things.
-      getDb().prepare("DELETE FROM notifications WHERE user_id = ? AND kind = 'meet' AND href = ?").run(p.id, href);
+      db.prepare("DELETE FROM notifications WHERE user_id = ? AND kind = 'meet' AND href = ?").run(p.id, href);
       if (p.id === userId || !(now ?? before)) continue;
       notify(p.id, { kind: "meet", href, text: now ? `${who}: ${now.text}${dayWords(show, day, at)}. ${show.name}` : `${who} called it off: ${before!.text}. ${show.name}` });
       ring(p.id, `meet:${show.id}`, "meet", show.id);
     }
   });
 }
+export type MeetSays = "way" | "later";
+/** One tap of whoever was asked. No phone rings for it and no alert is written: the group reads it on the pages that are open. `key`: the meeting they had before their eyes. */
+export function answerMeeting(userId: number, showId: number, key: string, says: MeetSays, at: Clock = new Date()): void {
+  assertActive(userId);
+  const { crew: { group }, show } = inGroup(userId, showId, at);
+  if (says !== "way" && says !== "later") throw new ValidationError("Choose one of the two answers");
+  if (!meetingOf(group, show, at)) throw new ValidationError("That meeting is over, or was called off");
+  if (key !== keyOf(group)) throw new ValidationError("The place or the time has changed. Look at it again, then answer");
+  // Twice the same is one answer, with its first time. Whoever asked has none to give.
+  getDb().prepare("UPDATE hunt_people SET meet_says = ?, meet_said = ? WHERE user_id = ? AND show_id = ? AND meet_says NOT IN ('asks', ?)").run(says, new Date(at).toISOString(), userId, showId, says);
+}
 const dayWords = (show: Show, day: string, at: Clock) => (day === showToday(show.timezone, at) ? "" : `, ${formatDateRange(day, day)}`);
-/** What every page of the show says to the group and nobody else, until that time has passed. `with`: false for somebody who is alone in it or in none. Reads two rows. */
-export function huntMeeting(userId: number, show: Show, at: Clock = new Date()): { with: boolean; text: string; /** The time, on the day itself. */ time: string } {
+const keyOf = (g: GroupRow) => [g.meet_day, g.meet_at, g.meet_now, g.meet_where, g.meet_booth].join("|");
+/** "Meet at the food court at 1:00 PM". Null once that time has passed, or half an hour after "now". */
+function meetingOf(g: GroupRow, show: Show, at: Clock): { where: LandmarkKind | "booth"; booth: string; now: boolean; minute: number; text: string } | null {
+  if (g.meet_at === null || g.meet_day !== dayOf(show, at) || (g.meet_day === showToday(show.timezone, at) && minuteAt(show, at) > g.meet_at + (g.meet_now ? MEET_NOW_MIN : 0))) return null;
+  const place = g.meet_where === "booth" ? g.meet_booth && `at booth ${g.meet_booth}` : AT[g.meet_where as LandmarkKind], time = clockText(g.meet_at);
+  return place ? { where: g.meet_where as LandmarkKind | "booth", booth: g.meet_booth, now: g.meet_now === 1, minute: g.meet_at, text: `Meet ${place} ${g.meet_now ? `now, said at ${time}` : `at ${time}`}` } : null;
+}
+interface MeetRow { user_id: number; name: string; meet_says: "" | "asks" | MeetSays; meet_said: string }
+/** Who asked, and what the others said: whoever asked also reads who has not. Nobody is told on: that somebody has seen it is written nowhere. */
+function answersOf(groupId: number, userId: number, show: Show): { by: string | null; asked: boolean; mine: { says: MeetSays; text: string } | null; answers: string[] } {
+  const rows = getDb().prepare("SELECT user_id, name, meet_says, meet_said FROM hunt_people WHERE group_id = ? ORDER BY joined_at, user_id").all(groupId) as MeetRow[];
+  const me = rows.find((r) => r.user_id === userId), asked = me?.meet_says === "asks";
+  const words = (r: MeetRow) => `${r.user_id === userId ? "You" : r.name}: ${r.meet_says === "" ? "no answer yet" : `${r.meet_says === "way" ? "on my way" : "later"}, ${clockText(minuteAt(show, r.meet_said))}`}`;
+  return {
+    by: rows.find((r) => r.meet_says === "asks" && r.user_id !== userId)?.name ?? null, asked, mine: me && (me.meet_says === "way" || me.meet_says === "later") ? { says: me.meet_says, text: words(me) } : null,
+    answers: rows.filter((r) => r.user_id !== userId && r.meet_says !== "asks" && (asked || r.meet_says !== "")).map(words),
+  };
+}
+/** What the line on every page and the walk say behind the place. */
+const moreOf = (a: ReturnType<typeof answersOf>) => (a.asked ? a.answers.map((x) => `${x}.`).join(" ") : a.mine ? "" : "Tap to answer.");
+/** What every page of the show says to the group and nobody else, until that time has passed. `with`: false for somebody who is alone in it or in none. Reads two rows, and the group's while a meeting is set. */
+export function huntMeeting(userId: number, show: Show, at: Clock = new Date()): { with: boolean; text: string; /** The time, on the day itself. */ time: string; /** The same with what the others said, or that they wait for an answer. */ line: string } {
   const id = showPhase(show, at) === "past" ? null : groupIdOf(userId, show.id);
   const group = id === null ? undefined : (getDb().prepare("SELECT * FROM hunt_groups WHERE id = ?").get(id) as GroupRow | undefined);
-  const meeting = group && meetingOf(group, show, at);
-  return { with: group !== undefined, text: meeting ? `${meeting.text}${dayWords(show, group.meet_day, at)}` : "", time: meeting && group.meet_day === showToday(show.timezone, at) ? clockText(meeting.minute) : "" };
+  const meeting = group && meetingOf(group, show, at), text = meeting ? `${meeting.text}${dayWords(show, group.meet_day, at)}` : "";
+  return { with: group !== undefined, text, time: meeting && group.meet_day === showToday(show.timezone, at) ? clockText(meeting.minute) : "", line: meeting ? `${text}. ${moreOf(answersOf(group.id, userId, show))}`.trim() : "" };
 }
-/** "Meet at the food at 1:00 PM". Null once that time has passed. */
-const meetingOf = (g: GroupRow, show: Show, at: Clock) => (g.meet_at !== null && g.meet_day === dayOf(show, at) && (g.meet_day !== showToday(show.timezone, at) || minuteAt(show, at) <= g.meet_at) && g.meet_where in AT ? { where: g.meet_where as LandmarkKind, minute: g.meet_at, text: `Meet ${AT[g.meet_where as LandmarkKind]} at ${clockText(g.meet_at)}` } : null);
 
 // ---------------------------------------------------------------- the page
 
@@ -327,7 +376,8 @@ export interface HuntView {
   quiet: (HuntTable & { cards: string[] })[];
   /** Tables I said I go to myself. */
   self: HuntTable[];
-  meeting: { where: LandmarkKind; minute: number; text: string } | null;
+  /** `key` goes with an answer. `by`: who asks, null when that was me or they have left. `answers`: what the others said, in words. */
+  meeting: (NonNullable<ReturnType<typeof meetingOf>> & ReturnType<typeof answersOf> & { key: string }) | null;
   news: string | null;
 }
 
@@ -379,7 +429,7 @@ export function getHunt(userId: number, showId: number, at: Clock = new Date()):
   const goes = ahead.map((s) => s.id), own = new Set([...a.tables.keys()].filter((v) => a.need.get(v)?.has(me.id)).concat(ahead.filter((s) => s.own).map((s) => s.id)));
   const shared = new Set([...a.need.keys(), ...a.open]), of = (ids: readonly number[]) => ids.filter((v) => shared.has(v)).length;
   const elsewhere = me.solo ? [] : [...own].filter((v) => !goes.includes(v));
-  const ticked = new Set(me.wants);
+  const ticked = new Set(me.wants), meeting = meetingOf(group, show, at);
   return {
     code: group.open && people.length < MAX_HUNT_PEOPLE ? group.code : null, full: people.length >= MAX_HUNT_PEOPLE,
     me: { name: me.name, solo: me.solo, wants: huntWants(userId, showId).map((w) => ({ ...w, shared: ticked.has(w.id) })), sets: huntSets(userId, me.sets) },
@@ -389,7 +439,7 @@ export function getHunt(userId: number, showId: number, at: Clock = new Date()):
     elsewhere: elsewhere.map((v) => ({ ...tableOf(v)!, cards: [...hits.values()].filter((h) => h.card.show_vendor_id === v && !crew.looks.has(h.card.id)).map((h) => h.card.name) })),
     quiet: [...quietAt(a, me)].flatMap(([v, cards]) => { const t = tableOf(v); return t ? [{ ...t, cards }] : []; }),
     self: me.self.flatMap((v) => (a.need.get(v)?.has(me.id) ? tableOf(v) ?? [] : [])),
-    meeting: meetingOf(group, show, at), news: newsText(a, me, at),
+    meeting: meeting && { ...meeting, ...answersOf(group.id, userId, show), key: keyOf(group) }, news: newsText(a, me, at),
   };
 }
 /** The words of the wants somebody shares, those that still count. */
@@ -398,13 +448,13 @@ function queries(p: Person, show: Show): string[] {
   return shared.size ? huntWants(p.id, show.id).filter((w) => shared.has(w.id)).map((w) => w.query) : [];
 }
 
-export interface HuntOnWalk { others: string[]; waiting: HuntFound[]; meeting: string | null; news: string | null; solo: boolean; /** Tables where a friend said nothing about their cards. */ quiet: string[]; /** Is there a table left for anybody? */ left: boolean }
+export interface HuntOnWalk { others: string[]; waiting: HuntFound[]; meeting: string | null; /** What the others said about it, and what stands behind it on the page. */ answers: string[]; more: string; news: string | null; solo: boolean; /** Tables where a friend said nothing about their cards. */ quiet: string[]; /** Is there a table left for anybody? */ left: boolean }
 /** For the top of the walk. One row for somebody without a group. */
 export function huntOnWalk(userId: number, showId: number, at: Clock = new Date()): HuntOnWalk | null {
   const mine = find(userId, showId, at);
   if (!mine) return null;
-  const { crew, show, me } = mine, hall = hallOf(showId), a = arrange(crew, show, at, hall);
-  return { others: crew.people.filter((p) => p.id !== userId).map((p) => p.name), waiting: waitingFor(mine, () => hall), meeting: meetingOf(crew.group, show, at)?.text ?? null, news: newsText(a, me, at), solo: me.solo, quiet: [...quietAt(a, me).keys()].map((v) => a.tables.get(v)!.booth || a.tables.get(v)!.name), left: a.need.size + a.open.size > 0 };
+  const { crew, show, me } = mine, hall = hallOf(showId), a = arrange(crew, show, at, hall), meeting = meetingOf(crew.group, show, at)?.text ?? null, said = meeting ? answersOf(crew.group.id, userId, show) : null;
+  return { others: crew.people.filter((p) => p.id !== userId).map((p) => p.name), waiting: waitingFor(mine, () => hall), meeting, answers: said?.answers ?? [], more: said ? moreOf(said) : "", news: newsText(a, me, at), solo: me.solo, quiet: [...quietAt(a, me).keys()].map((v) => a.tables.get(v)!.booth || a.tables.get(v)!.name), left: a.need.size + a.open.size > 0 };
 }
 /** For the ways into a show: who they came with, and how many answers wait for theirs. */
 export function huntNote(userId: number, showId: number, at: Clock = new Date()): { others: string[]; waiting: number } | null {
