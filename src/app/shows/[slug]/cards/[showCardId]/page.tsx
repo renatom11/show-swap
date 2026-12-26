@@ -268,7 +268,7 @@ async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards
           )}
 
           {/* For two people at the table who cannot talk: it is loud, or they share no language. */}
-          {canAct && entry.location !== "off_site" && live && <Across slug={show.slug} line={user?.id === entry.vendor_id ? "vendor" : "visitor"} card={acrossCard(entry)} />}
+          {canAct && entry.location !== "off_site" && live && <Across slug={show.slug} line={user?.id === entry.vendor_id ? "vendor" : "visitor"} card={acrossCard(entry)} hold={held && { confirmed: held.status === "confirmed", name: user!.name }} />}
 
           {copies && <CopiesLine count={copyCount(entry, user?.id ?? null, copies)} slug={show.slug} />}
 

@@ -96,7 +96,7 @@ function Waiting({ who, n, walk, cards, busy, send, trouble }: { who: number | n
         ))}
       <details className="mt-1" data-line-how>
         <summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">How it works</summary>
-        <p className="leading-snug">Leave a page of ShowSwap open: within a minute your turn shows on it by itself, and a screen reader says it. If nobody is called for a long time, we tell you. {walk && n.before > 0 && "You can go on to the next stop meanwhile. "}{NO_HOLD}</p>
+        <p className="leading-snug">Leave a page of ShowSwap open: within a minute your turn shows on it by itself, and a screen reader says it. If the line stands still for a long time, we tell you. {walk && n.before > 0 && "You can go on to the next stop meanwhile. "}{NO_HOLD}</p>
         {who !== null && <Ring who={who} why="line" className="mt-3 pb-1" />}
       </details>
       <button type="button" disabled={busy} onClick={() => send(n.id, "leave")} className={PLAIN}>Give the number up</button>

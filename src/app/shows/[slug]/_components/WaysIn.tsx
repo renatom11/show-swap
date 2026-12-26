@@ -10,7 +10,7 @@ import {
 import { WayList, type Way } from "@/components/WayList";
 import type { WhatNow } from "@/lib/data";
 import { spanText } from "@/lib/hours";
-import { LOST } from "../help/words";
+import { LOST, LOST_ALSO } from "../help/words";
 import { works, type Feature, type Floor } from "@/lib/tables/needs";
 
 export interface WaysInput {
@@ -106,7 +106,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (exhibits) ways.push({ group: "hall", title: "Cards just to see", note: `${exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, rest: true, href: `${base}/trail`, icon: StampIcon });
   if (has.day) ways.push({ group: "hall", title: "Your day, as a picture", note: "Where you went and what came of it, to keep or to share", href: `${base}/day${has.day}`, icon: PictureIcon, mine: phase === "past" });
   // For everybody, also the day after. src/app/shows/[slug]/help.
-  ways.push({ group: "hall", title: LOST, note: "Where to go, and whom to ask first", href: `${base}/help`, icon: SignIcon, outside: "Lost something?" });
+  ways.push({ group: "hall", title: LOST, note: phase === "past" ? "Where to go, and whom to ask first" : LOST_ALSO, href: `${base}/help`, icon: SignIcon, outside: "Lost something?" });
   if (organizer) ways.push({ group: "hall", title: "Write to the organizer", note: "A question about the show, or about a table at it", href: `/inbox/new?organizer=${organizer}`, icon: AskIcon });
   // ---- At my table ----
   if (registered) ways.push({ group: "table", title: "My case", note: phase === "past" ? "How it went" : "Your cards at this show, and what people ask", href: `/my-shows/${slug}`, icon: BoothIcon, mine: true });

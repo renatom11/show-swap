@@ -18,6 +18,8 @@ describe("everything at a show", () => {
     for (const o of [{}, { closed: "today" as const }, { closed: "over" as const }, { phase: "upcoming" as const }, { phase: "past" as const }, { guest: true }]) {
       const help = all(o).filter((w) => w.href === "/shows/x/help");
       expect(help.map((w) => [w.title, Boolean(w.rest)])).toEqual([["Lost something, or a problem?", false]]);
+      // What nobody looks for behind something lost, while people are in the hall.
+      expect(help[0].note).toBe("phase" in o && o.phase === "past" ? "Where to go, and whom to ask first" : "Leaving the hall, help without hearing or voice");
     }
   });
   it("leads to the organizer by itself and in sight, in every phase, and not whoever that is", () => {

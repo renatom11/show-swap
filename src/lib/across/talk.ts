@@ -13,7 +13,7 @@ export interface Question {
   again?: true;
 }
 export type Ask =
-  | "sale" | "see" | "price" | "write" | "less" | "trade" | "binder" | "first" | "tongue" | "damage" | "have" | "more" | "browse" | "buyCards" | "swap" | "hold" | "take" | "cash" | "photo" | "think" | "thanks"
+  | "sale" | "see" | "price" | "write" | "less" | "trade" | "binder" | "first" | "tongue" | "damage" | "have" | "more" | "browse" | "buyCards" | "swap" | "hold" | "take" | "cash" | "photo" | "think" | "thanks" | "holding" | "askedHold"
   | "deaf" | "speak"
   | "looking" | "which" | "whichSet" | "bring" | "leaf" | "back" | "touch" | "out" | "tell" | "buyOrSwap" | "wait" | "else" | "bye";
 
@@ -40,6 +40,9 @@ export const TALK: Record<Ask, Question> = {
   buyCards: { answers: [["showMe", ["swap", "thanks"]], ["later", ["browse", "thanks"]], ["noBuy", ["swap", "browse", "thanks"]]] },
   swap: { answers: [["showMe", ["browse", "thanks"]], ["later", ["browse", "thanks"]], ["noTrade", ["buyCards", "browse", "thanks"]]] },
   hold: { answers: [["ofCourse", ["thanks"]], ["cannot", ["take", "think"]]] },
+  // What the table said yes to, and what was only asked for. Neither is a question whether it is for sale.
+  holding: { answers: [["hereItIs", ["take", "see", "price"]], ["moment", ["take", "price", "cash"]], ["notHeld", ["see", "price", "think"]]] },
+  askedHold: { answers: [["hereItIs", ["take", "see", "price"]], ["moment", ["take", "price", "cash"]], ["notHeld", ["see", "price", "think"]]] },
   take: { answers: [["thankYou", ["cash", "thanks"]], ["moment", ["cash", "thanks"]], ["notSale", ["trade", "more", "think"]]] },
   cash: { answers: [["onlyCash", ["take", "thanks", "think"]], ["otherPay", ["take", "thanks", "think"]]] },
   photo: { answers: [["ofCourse", ["price", "thanks"]], ["cannot", ["price", "thanks"]]] },
@@ -81,17 +84,21 @@ export const TO_WORDS: readonly Phrase[] = ["yes", "no", "moment", "notClear"];
 
 const VENDOR: readonly Ask[] = ["looking", "bring", "back", "touch", "which", "whichSet", "leaf", "out", "tell", "buyOrSwap", "wait", "deaf", "speak", "else", "bye"];
 const VISITOR: readonly Ask[] = ["browse", "swap", "buyCards", "deaf", "speak", "photo", "price", "less", "see", "cash", "thanks"];
-const WITH_CARD: readonly Ask[] = ["sale", "see", "price", "trade", "damage", "less", "first", "tongue", "binder", "have", "more", "hold", "photo", "take", "cash", "deaf", "speak", "browse", "buyCards", "swap", "think", "thanks"];
+const WITH_CARD: readonly Ask[] = ["holding", "askedHold", "sale", "see", "price", "trade", "damage", "less", "first", "tongue", "binder", "have", "more", "hold", "photo", "take", "cash", "deaf", "speak", "browse", "buyCards", "swap", "think", "thanks"];
 
 /** What this app knows about the card that is open. */
-export interface Known { intent?: "for_sale" | "for_trade" | "sale_or_trade" | "pc"; /** Its language is written on the listing. */ tongue?: boolean; first?: boolean; /** A sports card: neither has a meaning. */ sports?: boolean }
+export interface Known { intent?: "for_sale" | "for_trade" | "sale_or_trade" | "pc"; /** Its language is written on the listing. */ tongue?: boolean; first?: boolean; /** A sports card: neither has a meaning. */ sports?: boolean; /** On hold for whoever holds the phone, or only asked for. */ hold?: "yes" | "asked" }
 export interface Moment { side: Side; card: Known | null; /** Both read the same language. */ same: boolean; asked: readonly Ask[]; /** "I do not hear well" is on: it is on their side already. */ deaf?: boolean }
 
+/** What a card on hold says by itself. */
+export const opening = (card: Known | null): Ask | null => (card?.hold ? card.hold === "yes" ? "holding" : "askedHold" : null);
 /** A question whose answer is on the screen already is not worth a stranger's time. */
 function pointless(ask: Ask, { card, same }: Moment): boolean {
   if (ask === "speak") return same;
   // There is a card to point at on the screen, or there is not.
   if (ask === "have") return !card;
+  if (ask === "holding" || ask === "askedHold") return ask !== opening(card);
+  if (ask === "hold" && card?.hold) return true;
   if (!card) return false;
   if (ask === "tongue") return Boolean(card.tongue || card.sports);
   if (ask === "first") return Boolean(card.first || card.sports);
@@ -105,7 +112,7 @@ function pointless(ask: Ask, { card, same }: Moment): boolean {
 export function questions(at: Moment): Ask[] {
   const all = at.side === "vendor" ? VENDOR : at.card ? WITH_CARD : VISITOR;
   const trades = at.card?.intent === "for_trade" || at.card?.intent === "sale_or_trade";
-  const order = trades && at.side === "visitor" ? ["see", "binder", ...all.filter((a) => a !== "see" && a !== "binder")] as Ask[] : all;
+  const order = trades && at.side === "visitor" ? [...all.slice(0, 2), "see", "binder", ...all.slice(2).filter((a) => a !== "see" && a !== "binder")] as Ask[] : all;
   return order.filter((a) => !pointless(a, at));
 }
 /** The ones to begin or go on with: not what was asked already. */

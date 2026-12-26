@@ -1,7 +1,7 @@
 "use client";
 // "I can't hear you call", said once: this phone knows it until the end of the day and says it with each number they take. The server has it only
-// for as long as such a number runs. Never set by anything but their own tap (the screen between two people knows "I do not hear well", and that
-// stays on the phone).
+// for as long as such a number runs. Never set by anything but their own tap. The screen between two people (../across/Screen.tsx) knows "I do not
+// hear well": that stays on the phone too, and here it only makes the page ask (asksFor).
 import type { MyNumber } from "@/lib/line/words";
 
 const NAME = "showswap:unheard";
@@ -18,6 +18,20 @@ function read(who: number): Day | null {
 function write(d: Day | null): void {
   here = d;
   try { if (d) localStorage.setItem(NAME, JSON.stringify(d)); else localStorage.removeItem(NAME); } catch { /* see `here` */ }
+}
+const NO = `${NAME}-no`;
+let refused: string[] = [];
+/** "42" once they said no, or took it off, at the number 42 today. */
+function noes(): string[] {
+  try { const [day, ...ids] = JSON.parse(localStorage.getItem(NO) ?? "[]") as string[]; return day === today() ? ids : []; } catch { return refused; }
+}
+export function sayNo(id: number): void {
+  refused = [...noes(), String(id)].slice(-12);
+  try { localStorage.setItem(NO, JSON.stringify([today(), ...refused])); } catch { /* for as long as the page is open */ }
+}
+/** "I do not hear well" is on for today on this phone, and they have not answered for this number yet. */
+export function asksFor(id: number): boolean {
+  try { return (JSON.parse(localStorage.getItem("showswap-across") ?? "null") as { deaf?: string } | null)?.deaf === today() && !noes().includes(String(id)); } catch { return false; }
 }
 /** Their own tap, on or off, with the number they tapped it at. */
 export const setUnheard = (who: number, id: number, on: boolean): void => write(on ? { who, day: today(), told: [...new Set([...(read(who)?.told ?? []), id])] } : null);

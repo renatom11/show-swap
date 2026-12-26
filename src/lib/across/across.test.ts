@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { allNames } from "@/components/across/names";
 import { facts, knownOf, nameIn, printed, type AcrossCard } from "./card";
 import { LANGS, LANG_NAME, PHRASES, type Lang, type Phrase } from "./phrases";
-import { ENDS, START, TALK, TO_WORDS, WRITES, WRITTEN, answersTo, follow, fresh, questions, starts, times, type Ask, type Known, type Moment } from "./talk";
+import { ENDS, START, TALK, TO_WORDS, WRITES, WRITTEN, answersTo, follow, fresh, opening, questions, starts, times, type Ask, type Known, type Moment } from "./talk";
 
 const keys = Object.keys(PHRASES) as Phrase[], asks = Object.keys(TALK) as Ask[];
 
@@ -79,6 +79,7 @@ describe("the conversation", () => {
   const sides: [string, Omit<Moment, "asked">][] = [
     ["visitor", { side: "visitor", card: null, same: false }], ["vendor", { side: "vendor", card: null, same: true }],
     ...(["for_sale", "for_trade", "sale_or_trade", "pc", undefined] as Known["intent"][]).map((intent): [string, Omit<Moment, "asked">] => [`visitor, ${intent}`, { side: "visitor", card: { intent }, same: false }]),
+    ...(["yes", "asked"] as const).map((hold): [string, Omit<Moment, "asked">] => [`visitor, hold ${hold}`, { side: "visitor", card: { intent: "for_sale", hold }, same: false }]),
   ];
   it.each(sides)("never asks the same thing twice and always comes to an end: %s", (_, start) => {
     let paths = 0;
@@ -100,7 +101,7 @@ describe("the conversation", () => {
   it("keeps each side to its own questions", () => {
     const of = (side: Moment["side"], card: Known | null) => questions({ side, card, same: false, asked: [] });
     // "Could you write it down?" makes sense only after a price: it follows, and is on no list.
-    const vendor = new Set(of("vendor", null)), visitor = new Set<Ask>([...of("visitor", {}), "write"]);
+    const vendor = new Set(of("vendor", null)), visitor = new Set<Ask>([...of("visitor", {}), "write", "holding", "askedHold"]);
     for (const a of asks) for (const [, next] of TALK[a].answers) for (const n of next) {
       if (vendor.has(a) && !visitor.has(a)) expect(vendor.has(n), `${a} -> ${n}`).toBe(true);
       if (visitor.has(a) && !vendor.has(a)) expect(visitor.has(n), `${a} -> ${n}`).toBe(true);
@@ -159,6 +160,15 @@ describe("the conversation", () => {
     expect(q({ intent: "for_trade" }).slice(0, 2)).toEqual(["see", "binder"]);
     expect(q({}, true)).not.toContain("speak");
     expect(q({ sports: true })).not.toContain("tongue");
+  });
+  it("says that a card is held for them, and only what is true: kept, or asked for", () => {
+    const q = (card: Known, side: Moment["side"] = "visitor") => questions({ side, card, same: true, asked: [] });
+    expect(opening({ hold: "yes" })).toBe("holding"); expect(opening({ hold: "asked" })).toBe("askedHold"); expect([opening({}), opening(null)]).toEqual([null, null]);
+    expect(q({ intent: "sale_or_trade", hold: "yes" }).slice(0, 2)).toEqual(["holding", "see"]);
+    for (const gone of ["askedHold", "hold", "sale"]) expect(q({ intent: "for_sale", hold: "yes" })).not.toContain(gone);
+    for (const none of ["holding", "askedHold"]) { expect(q({ intent: "for_sale" })).not.toContain(none); expect(q({ hold: "yes" }, "vendor")).not.toContain(none); }
+    for (const a of ["holding", "askedHold"] as const) expect(answersTo(a, true).map((k) => PHRASES[k].en)).toEqual(["Yes, here it is", "One moment, please", "Sorry, I am not holding it"]);
+    expect([PHRASES.holding.en, PHRASES.askedHold.en]).toEqual(["You are holding this for me.", "I asked you to hold this."]);
   });
   it("offers the next eight half hours, none of them now", () => {
     const at = times(new Date("2026-03-14T14:25:00Z")).map((d) => d.toISOString().slice(11, 16));

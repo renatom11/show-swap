@@ -52,7 +52,7 @@ import { boothIndex, matchBooths } from "@/lib/floormap";
 import { isOwn } from "@/lib/pricing/types";
 import { pictureAlt, postNews } from "@/lib/data";
 import { refreshPricesLater } from "../../../../_lib/prices";
-import { LOST, hallHelp } from "../../help/words";
+import { LOST, LOST_ALSO, hallHelp } from "../../help/words";
 import { ChipRow } from "../../../_components/Chips";
 
 type Props = {
@@ -382,7 +382,7 @@ async function VendorCasePage({ params, searchParams }: Props) {
       {!mine && (
         <div className="mt-10 flex flex-wrap items-start gap-x-6 border-t border-line pt-2">
           {runs && phase !== "past" && <Link href={`${base}/edit/tables?table=${vendor.id}`} className="flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4">You run this show: change this table</Link>}
-          <Link href={`${base}/help`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">{LOST}</Link>
+          <Link href={`${base}/help`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">{LOST}{phase !== "past" && ` ${LOST_ALSO}`}</Link>
           <Report kind="vendor" id={vendor.id} label={none ? "Report this table" : "Report this case or profile"} organizer={toldToo} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "vendor", vendor.id) : null} />
           {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} organizer={toldToo} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "case_photo", p.id) : null} />)}
           {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} hall={hallHelp(show)} />}

@@ -27,7 +27,7 @@ const tap = async (id: number, on: boolean) => { const { setUnheard } = await im
 const look = async (who = 7) => { const { ask } = await import("./kept"); await ask(who, "s"); await settle(); };
 
 it("is not sent by somebody who never tapped it, whatever else the phone knows", async () => {
-  box.set("showswap:across", JSON.stringify({ me: "en", them: "en", deaf: new Date().toDateString() }));
+  box.set("showswap-across", JSON.stringify({ me: "en", them: "en", deaf: new Date().toDateString() }));
   server = [number(1)]; await look(); await look();
   expect(sent).toEqual([]);
 });
@@ -57,4 +57,13 @@ it("does not ask in a circle when the server says no", async () => {
   vi.stubGlobal("fetch", async (_: string, o?: { body?: string }) => { asked++; return new Response(JSON.stringify(o?.body ? { error: "No" } : { v: `${asked}`, numbers: [number(2)] }), { headers: { "content-type": "application/json" } }); });
   await look(); await settle(); await settle();
   expect(asked).toBeLessThan(5);
+});
+it("asks once for each number while “I do not hear well” is on, and the answer no is kept for that number and day", async () => {
+  const { asksFor, sayNo } = await import("./unheardDay"), day = () => box.set("showswap-across", JSON.stringify({ me: "en", them: "en", deaf: new Date().toDateString() }));
+  expect(asksFor(1)).toBe(false);
+  day(); expect([asksFor(1), asksFor(2)]).toEqual([true, true]);
+  sayNo(1); expect([asksFor(1), asksFor(2)]).toEqual([false, true]);
+  server = [number(1), number(2)]; await look(); expect(sent).toEqual([]);
+  vi.setSystemTime(new Date(2030, 5, 2, 10)); expect(asksFor(2)).toBe(false);
+  day(); expect(asksFor(1)).toBe(true);
 });

@@ -147,7 +147,7 @@ function settle(was: LineRow, show: Show, at: Clock): LineRow {
     run("UPDATE line_places SET state = 'passed', unheard = 0, ended_at = ? WHERE id = ?", iso(keep), p.id);
     if (p.called_at >= row.free_at) row = { ...row, missed: `${p.number}:passed` };
     // The same alert says how it went: nobody is rung twice for one call.
-    tell(p, show, `Number ${p.number} was called at {vendor} at ${timeOf(show, p.called_at)}. Been there? Then all is well.${p.again ? "" : " Missed it? You can get back near the front, once."}`, "called");
+    tell(p, show, `It was number ${p.number}’s turn at {vendor} at ${timeOf(show, p.called_at)}. Been there? Then all is well.${p.again ? "" : " Missed it? You can get back near the front, once."}`, "called");
   }
   for (const f of footOf(row)) {
     if (!f.at) continue;

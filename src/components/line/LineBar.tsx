@@ -83,7 +83,7 @@ function Ended({ n, who, slug }: { n: MyNumber; who: number; slug: string }) {
   const back = async () => { setBusy(true); const w = await tell(who, slug, n.id, "again"), now = mineAt(n.table); setWrong(w); setBusy(false); if (!w && now) aloud(`You are back in line with number ${now.number}. ${numberSays(now).how}.`, whereItIs(now)); };
   return (
     <div role="status" className="border-b border-line-strong bg-sunken px-4 py-3" data-line-ended={n.state}>
-      <p className="leading-snug wrap-anywhere">{n.state === "over" ? n.why : <><b>Number {n.number} was called</b> at {atBooth(n)}. Been there? Then all is well.{n.back && " Missed it? Your place is not lost."}</>}</p>
+      <p className="leading-snug wrap-anywhere">{n.state === "over" ? n.why : <><b>It was number {n.number}’s turn</b> at {atBooth(n)}. Been there? Then all is well.{n.back && " Missed it? Your place is not lost."}</>}</p>
       {wrong && <p role="alert" className="mt-1 font-bold text-danger-text">{wrong}</p>}
       <div className="mt-1 flex flex-wrap gap-x-5">
         {n.back && <button type="button" disabled={busy} onClick={back} className={PLAIN}>Get back near the front</button>}

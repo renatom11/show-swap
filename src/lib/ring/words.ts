@@ -3,7 +3,7 @@
 // The lock screen is public. So these words never have the name of a person or of a card in them, no message and no value: only what
 // happened, a number, a time and the booth to walk to. ./words.test.ts reads every one of them.
 import { isNoBooth } from "@/lib/floormap";
-import { nextDoes } from "@/lib/line/words";
+import { GO_QUIETLY, nextDoes } from "@/lib/line/words";
 
 export type RingKind =
   /** A number at a busy table: next, called, ended by the table. */ | "line"
@@ -52,8 +52,10 @@ const near = (booth: string) => (isNoBooth(booth) ? "at the table" : `at booth $
 const LATE = "That was a while ago. Open ShowSwap to see how it is now.";
 
 export const SAID = {
-  turn: (n: number, booth: string, until: string) => ({ t: `Your turn: number ${n}`, b: `${at(booth)}Your place is kept until ${until}.`, l: `Number ${n} was called ${near(booth)}. Open ShowSwap to see if you can get back in line.` }),
+  turn: (n: number, booth: string, until: string) => ({ t: `Your turn: number ${n}`, b: `${at(booth)}Your place is kept until ${until}.`, l: `It was number ${n}’s turn ${near(booth)}. Open ShowSwap to see if you can get back in line.` }),
   next: (n: number, booth: string) => ({ t: `You are next: number ${n}`, b: `${at(booth)}${nextDoes(false)}`, l: LATE }),
+  /** The same for whoever can’t hear a call: that they said so is not for a locked screen, and nor is a call that will not come. */
+  nextUnheard: (n: number, booth: string) => ({ t: `You are next: number ${n}`, b: `${at(booth)}${GO_QUIETLY}`, l: LATE }),
   /** The same where nobody has been called yet. */
   nextFirst: (n: number, booth: string) => ({ t: `You are next: number ${n}`, b: `${at(booth)}${nextDoes(true)}`, l: LATE }),
   lineOver: (n: number, booth: string) => ({ t: `No more waiting with number ${n}`, b: `${at(booth)}The numbers there have ended. Open ShowSwap to see why.`, l: LATE }),
