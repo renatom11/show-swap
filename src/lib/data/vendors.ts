@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { nextNumber } from "@/lib/db/numbers";
 import { isNoBooth } from "@/lib/floormap";
 import { piecesOf } from "@/lib/several";
 import { aboutGrading, noCards } from "@/lib/tables/none";
@@ -76,9 +77,9 @@ export function registerForShow(userId: number, showId: number, booth = "", blur
   assertOwnLine(userId, showId, booth ?? "", blurb ?? "");
   return tx(() => {
     db.prepare(
-      `INSERT INTO show_vendors (show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?)
+      `INSERT INTO show_vendors (id, show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (show_id, user_id) DO UPDATE SET booth = excluded.booth, blurb = excluded.blurb`,
-    ).run(showId, userId, (booth ?? "").trim(), (blurb ?? "").trim());
+    ).run(nextNumber("show_vendors"), showId, userId, (booth ?? "").trim(), (blurb ?? "").trim());
     if (had && had.booth !== (booth ?? "").trim()) settleTables(had.id);
     const reg = getRegistration(userId, showId)!;
     if (!had || had.removed_at) backInCase(userId, reg.id, showId, reg.booth);

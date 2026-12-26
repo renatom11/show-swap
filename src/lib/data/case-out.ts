@@ -5,6 +5,7 @@
 // What was about that number in other tables goes with the entry, so it waits in out_links. Holds wait there too, for "Undo" alone (./hold-back.ts).
 // Questions to bring it do not: they ended, and whoever asked was told so.
 import { getDb } from "@/lib/db";
+import { highestGone } from "@/lib/db/numbers";
 import { normalizeText } from "@/lib/db/text";
 import type { Card, CardLocation } from "@/lib/types";
 import { MARKED_GONE } from "./handed";
@@ -58,7 +59,7 @@ const STAYED: Record<string, string> = {
 };
 /** A number for a new entry. Never one that another card had, here or gone: it would open under the other one's address, and "sold" would be said of the wrong card on a walk. */
 export const nextEntry = (): number =>
-  (getDb().prepare("SELECT MAX(COALESCE((SELECT MAX(id) FROM show_cards), 0), COALESCE((SELECT MAX(top) FROM case_out), 0), COALESCE((SELECT top FROM numbers_used WHERE what = 'show_cards'), 0)) + 1 AS id").get() as { id: number }).id;
+  (getDb().prepare(`SELECT MAX(COALESCE((SELECT MAX(id) FROM show_cards), 0), COALESCE((SELECT MAX(top) FROM case_out), 0), ${highestGone("show_cards")}) + 1 AS id`).get() as { id: number }).id;
 /** These are about to go from their case, and may be back in a minute. */
 export function noteTakenOut(showCardIds: readonly number[]): void {
   const db = getDb(), ids = JSON.stringify(showCardIds);
