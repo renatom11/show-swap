@@ -23,8 +23,8 @@ export function LastOne({ showVendorId, slug, first }: { showVendorId: number; s
     if (!sent.current || sending) return;
     sent.current = false;
     refreshLine(`/shows/${slug}`);
-    // The panel below says by itself that they are gone (AwayControl).
-    if (!gone) aloud("Nobody new gets a number.");
+    // The panel below says by itself that they are gone (AwayControl). The focus needs a new place either way.
+    aloud(gone ? "" : "Nobody new gets a number.");
   }, [sending, gone, slug]);
   if (!asks || answered) return null;
   const say = (what: "done" | "stay") => {

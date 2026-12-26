@@ -201,8 +201,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
 
       {top.tables !== null && <TableWatch href={`/shows/${show.slug}/live?of=table`} version={top.tables} everyMs={help?.helpers.length ? 5_000 : 15_000} />}
       {/* A table without cards has its numbers to look after, and nothing that comes before them. Somebody is standing there with a question: that comes first. An empty table only says so above it while it is empty. */}
-      {line && <TableLine {...line} always={none} />}
       {line && away && <LastOne showVendorId={reg.id} slug={show.slug} first={line.first} />}
+      {line && <TableLine {...line} always={none} />}
       {said && <FromOrganizer id={reg.id} said={said} />}
       {asked && <NewName ask={asked} name={user.name} />}
       {oldLine && <OldLine why={oldLine} />}

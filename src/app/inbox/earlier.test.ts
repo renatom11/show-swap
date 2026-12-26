@@ -36,7 +36,7 @@ it("offers the answer to the first person when the second one asks, and has sent
 });
 it("says the last three, each once, the last one first, and only from this show", () => {
   const t = asked(ana);
-  for (const x of ["one", "two", "three", "two", "four"]) sendMessage(petra.id, t.id, x), sendMessage(ana.id, t.id, "and?");
+  for (const x of ["one", "two", "three", "two", "four"]) { sendMessage(petra.id, t.id, x); sendMessage(ana.id, t.id, "and?"); }
   const o = open(tom, petra, other); sendMessage(tom.id, o.id, "Hi"); sendMessage(petra.id, o.id, "elsewhere");
   expect(earlierAnswers(petra.id, t)).toEqual(["four", "two", "three"]);
   expect(earlierAnswers(petra.id, o)).toEqual(["elsewhere"]);
