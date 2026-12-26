@@ -4,9 +4,10 @@ import type { Card } from "@/lib/types";
 import { readWhole } from "./card";
 import { LINE_MAX, MAKERS, lineAbout } from "./line";
 import { isNonSport } from "./nonsport";
+import { readSaid } from "./year";
 
 export type Read = Pick<Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade">;
-export type Better = Pick<Read, "name" | "set_name" | "card_number" | "year" | "variant"> & { /** Only when the card had none. */ category?: string };
+export type Better = Pick<Read, "name" | "set_name" | "card_number" | "year" | "variant"> & { /** Only when the card had none. */ category?: string; condition?: string };
 const same = (a: unknown, b: unknown) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
 const again = (c: Read, name = c.name) => readWhole(name, LINE_MAX, c.category);
 
@@ -28,6 +29,13 @@ export function betterOf(c: Read): Better | null {
   }
   return r.name.length < c.name.length ? ({ name: r.name, ...out } as Better) : null;
 }
+/** The same, and the year of "Yaz 67" and the G of "Robinson G" too. Only for the vendor's own cards, and only when nobody could read a number there. */
+export function betterOwn(c: Read): Better | null {
+  const b = betterOf(c), now = { ...c, ...b }, said = readSaid(now, true);
+  if (!said || said.name === now.name || said.name.length >= c.name.length) return b;
+  const { set_name, card_number, variant } = now;
+  return { ...b, name: said.name, set_name, card_number, variant, year: said.year, ...(said.condition !== c.condition ? { condition: said.condition } : {}) };
+}
 /** What the name says about its shape, when nothing else does: the page with the lines on it has always shown that. */
 export function shapeOf(c: Read): Pick<Read, "condition" | "grader" | "grade"> | null {
   if (c.condition || c.grade || c.grader) return null;
@@ -36,7 +44,7 @@ export function shapeOf(c: Read): Pick<Read, "condition" | "grader" | "grade"> |
 }
 export const isMisfiled = (c: Read): boolean => c.category !== "Non-sport" && isNonSport(`${c.name} ${c.set_name}`);
 /** What stands under the name, with its shape. */
-export const aboutOf = (c: Read, b: Better = c): string => [lineAbout({ ...b, copies: 1 }), c.grade ? `${c.grader} ${c.grade}`.trim() : c.condition, b !== c && b.category].filter(Boolean).join(", ");
+export const aboutOf = (c: Read, b: Better = c): string => [lineAbout({ ...b, copies: 1 }), c.grade ? `${c.grader} ${c.grade}`.trim() : b.condition ?? c.condition, b !== c && b.category].filter(Boolean).join(", ");
 /** What is printed on a card, for another copy of it: from a name that still has its maker and "rookie" in it, what is read out of it today. */
 export function printOnly<C extends Pick<Read, "name" | "category" | "set_name" | "card_number" | "year" | "variant">>(c: C): C {
   const b = betterOf({ condition: "", grader: "", grade: "", ...c });

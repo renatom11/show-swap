@@ -13,12 +13,14 @@ import { addCardsAction } from "../../my-shows/actions";
 import { ActionForm } from "../_components/ActionForm";
 import { INTENT_OPTIONS } from "../_lib/options";
 import { useTyped } from "@/components/typed";
+import type { Fixes, OwnList, SaidBox, withFixes } from "@/lib/importers/own-list";
 import type { PlainList } from "@/lib/importers/plain-list";
 import { TICK_OFF } from "@/lib/tables/none";
-import { ROWS_STEP, type ImportPreview, type ImportSaved, type MoreRows } from "./types";
+import { NO_FIXES, ROWS_STEP, type ImportPreview, type ImportSaved, type MoreRows } from "./types";
 import { Changes, CountThese } from "./Changes";
 import { AskOnce } from "./AskOnce";
 import { LeftOutCards } from "./LeftOutCards";
+import { ListAsks, OwnRows } from "./OwnList";
 
 export interface SourceChoice {
   /** "auto" or a CardSource */
@@ -70,7 +72,9 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const [error, setError] = useState(""), [noMore, setNoMore] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   /** The file as it is sent: what was paid, and prices of their own, are taken out on this device. */
-  const [sent, setSent] = useState<{ text: string; own: string[]; money: string[]; notes: number; warnings: string[]; /** It was a plain list, and this is what was no card. */ list?: PlainList } | null>(null);
+  const [sent, setSent] = useState<{ text: string; own: string[]; money: string[]; notes: number; warnings: string[]; /** It was a plain list, and this is what was no card. */ list?: PlainList; sheet?: OwnList; fixed?: ReturnType<typeof withFixes>; boxesOf?: (own: OwnList, fixes: Fixes) => SaidBox[] } | null>(null);
+  /** What they said about single lines. It holds when they go back and change others. */
+  const [fixes, setFixes] = useState(NO_FIXES);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fileNotes, setFileNotes] = useState<string[]>([]);
   const [saved, setSaved] = useState<ImportSaved | null>(null);
@@ -122,20 +126,22 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   }
 
   /** `said`: the answer to the question about the file. The file is read again with it, and the vendor stays where they are. */
-  async function runPreview(input = text, said: Record<string, string> = {}) {
-    if (typeof window === "undefined") return;
-    if (!input.trim()) return setError("Choose the file your app exported, or paste its text below.");
+  async function runPreview(input = text, said: Record<string, string> = {}, fix = fixes): Promise<boolean> {
+    const stop = (why: string) => { setError(why); return false; };
+    if (typeof window === "undefined") return false;
+    if (!input.trim()) return stop("Choose the file your app exported, or paste its text below.");
     setBusy(true);
     setError("");
-    const ready = await Promise.all([import("@/lib/importers"), import("@/lib/tables/whole")]).then(([m, { plainList, aboutLines }]) => {
+    const ready = await Promise.all([import("@/lib/importers"), import("@/lib/tables/whole")]).then(([m, { plainList, aboutLines, ownList, withFixes, boxesOf }]) => {
       const list = plainList(input, input === pasted || /\.txt$/i.test(fileName)) ?? undefined;
-      return { ...m.withoutPrices(list?.text ?? input), list, aboutLines };
+      const sheet = list && ownList(list), fixed = sheet && withFixes(sheet, fix);
+      return { ...m.withoutPrices(fixed?.text ?? input), list, sheet, fixed, boxesOf, aboutLines };
     }).catch(() => null);
-    const r = ready ? await post<ImportPreview>("/cards/import/preview", { csv: ready.text, source: ready.list ? "generic" : choice === "auto" ? undefined : choice, answers: said, lines: Boolean(ready.list) }) : { error: OFFLINE };
+    const r = ready ? await post<ImportPreview>("/cards/import/preview", { csv: ready.text, source: ready.list ? "generic" : choice === "auto" ? undefined : choice, answers: said, lines: Boolean(ready.list), all: Boolean(ready.list) }) : { error: OFFLINE };
     setBusy(false);
-    if (r.error || !r.data) return setError(r.error ?? OFFLINE);
+    if (r.error || !r.data) return stop(r.error ?? OFFLINE);
     if (ready?.list) r.data.warnings = r.data.warnings.map(ready.aboutLines);
-    setSent(ready); setNoMore("");
+    setSent(ready); setNoMore(""); setFixes(fix);
     setAnswers(said);
     setPreview(r.data);
     if (!Object.keys(said).length) setSales(null); // each file is asked about anew
@@ -143,6 +149,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
     setStarted(true);
     if (!typing && r.data.count && input !== sample) setStopped(input === pasted ? "list" : "file");
     setStep(2);
+    return true;
   }
 
   /** The next lines of the same file, read as the first ones were. Nothing else on the page changes. */
@@ -169,7 +176,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
       showNotes, ...(preview.sales && sales !== null && { sales }), zero: zero && preview.zero !== null,
       listId: listChoice !== "none" && listChoice !== "new" ? Number(listChoice) : undefined,
       newListName: listChoice === "new" ? listName : undefined,
-      typed, lines: Boolean(sent.list), ...(forShow && { show: forShow.id, put }),
+      typed, lines: Boolean(sent.list), ...(boxes.length && { boxes }), ...(forShow && { show: forShow.id, put }),
     });
     setBusy(false);
     if (r.error || !r.data) return setError(r.error ?? OFFLINE);
@@ -182,7 +189,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   }
 
   function reset() {
-    setStep(1); setChoice("auto"); setShowNotes(false); setListChoice("none"); setCsv(""); setPasted(""); setFileName(""); setPreview(null); setSent(null); setAnswers({}); setFileNotes([]); setSaved(null); setError("");
+    setStep(1); setChoice("auto"); setShowNotes(false); setListChoice("none"); setCsv(""); setPasted(""); setFileName(""); setPreview(null); setSent(null); setAnswers({}); setFixes(NO_FIXES); setFileNotes([]); setSaved(null); setError("");
   }
 
   const warnings = [...fileNotes, ...(sent?.warnings ?? []), ...(preview?.warnings ?? [])];
@@ -190,15 +197,18 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const flagged = Math.max(preview?.flagged ?? 0, warnings.length);
   /** Lines of their own: each of them is meant for the show. */
   const typed = Boolean(typing || sent?.list), toCase = preview && forShow && defaultIntent !== "pc" ? preview.forCase[typed ? "typed" : "fresh"] : 0;
+  const boxes = sent?.sheet && sent.boxesOf ? sent.boxesOf(sent.sheet, fixes) : [], lines = sent?.fixed?.lines ?? [], packs = lines.filter((l) => l.pack).length, hard = lines.filter((l) => l.hard), word = packs ? "line" : "card", priced = sent?.sheet?.lines.filter((l) => l.priced) ?? [];
+  const refix = (next: Partial<Fixes>) => runPreview(text, answers, { ...fixes, ...next });
   const left = preview ? preview.lines - preview.rows.length : 0;
   /** Nothing is chosen for them, and nothing is saved before they have said. */
-  const waits = Boolean(preview?.question?.must && !answers.same), open = Boolean(preview?.question && answers[preview.question.id] === undefined);
+  const unsaid = Boolean(sent?.sheet && ((sent.fixed!.bare.length > 0 && !fixes.brand) || sent.sheet.lines.some((l) => l.ask && fixes.years[l.said] === undefined)));
+  const waits = Boolean(preview?.question?.must && !answers.same), open = unsaid || Boolean(preview?.question && answers[preview.question.id] === undefined);
   /** The same for the copies sold at the table: the last answer was about another file. */
   const sold = preview && preview.count > 0 && !waits && !sent?.list ? preview.sales : null, asksSold = sold !== null && sales === null, may = preview !== null && preview.count > 0 && !isSample && !waits && !asksSold;
   const moves = preview?.changes.total[sales ?? ""].n ?? 0;
   // A line that says what is here already changes nothing. A file brings its cards up to date.
   const toSave = preview ? preview.newCount + (sent?.list ? 0 : preview.updateCount) : 0, toFill = preview?.fillCount ?? 0;
-  const does = [toSave > 0 && `Save ${plural(toSave, "card")}`, toFill > 0 && `${toSave ? "fill" : "Fill"} in ${plural(toFill, "card")}`].filter(Boolean).join(", ");
+  const does = [toSave > 0 && `Save ${plural(toSave, word)}`, toFill > 0 && `${toSave ? "fill" : "Fill"} in ${plural(toFill, "card")}`].filter(Boolean).join(", ");
   const which = !does ? plural(toCase, "card") : toCase === preview?.count ? (toCase === 1 ? "it" : toCase > toSave + toFill ? `all ${toCase.toLocaleString("en-US")}` : "them") : toCase === preview?.newCount ? `the ${toCase.toLocaleString("en-US")} new` : toCase.toLocaleString("en-US");
   const both = `${does ? `${does} and put` : "Put"} ${which} in my case`;
 
@@ -301,7 +311,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
         <div className="space-y-6">
           <div>
             <h2 ref={heading} tabIndex={-1} className="type-title text-xl outline-none">
-              {preview.count === 0 ? "We found no cards in that file" : `${plural(preview.count, "card")} ready to import`}
+              {preview.count === 0 ? "We found no cards in that file" : `${plural(preview.count, word)} ready to import`}
             </h2>
             <p className="mt-1 text-muted">
               Read as <strong className="text-ink">{sent?.list ? "a list, one card on a line" : preview.sourceLabel === "Any spreadsheet" ? "a spreadsheet" : preview.sourceLabel}</strong>
@@ -331,9 +341,20 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
 
           {preview.question && <AskOnce question={preview.question} answer={answers[preview.question.id] ?? (preview.question.must ? undefined : "")} busy={busy} typed={Boolean(sent?.list)} onAnswer={(id, value) => void runPreview(text, id === "name" ? { name: value } : { ...answers, [id]: value })} />}
 
+          {sent?.sheet && <ListAsks lines={sent.sheet.lines} fixes={fixes} boxes={boxes} bare={sent.fixed!.bare} maker={sent.sheet.maker} busy={busy} onFix={(next) => void refix(next)} onSays={(said, says) => setFixes({ ...fixes, says: { ...fixes.says, [said]: says } })} />}
+
+          {preview.count === 0 && boxes.length > 0 && <Notice>Only a box, and no card: write it with {forShow ? <Link href={`/my-shows/${forShow.slug}/boxes#nobody-lists`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">your boxes</Link> : "the boxes on your table, under My shows"}.</Notice>}
+
+          {sent?.list && hard.length > 0 && (
+            <Notice>
+              <b>People will hardly find {hard.length === 1 ? "this card" : `these ${hard.length} cards`}.</b> There is no year and no brand or set, so only the name finds {hard.length === 1 ? "it" : "them"}. Tap “Change” at a card to add what you know.
+              <p className="mt-1 wrap-anywhere">{hard.slice(0, 10).map((l) => l.name).join(", ")}{hard.length > 10 && ` and ${hard.length - 10} more`}</p>
+            </Notice>
+          )}
+
           {preview.count > 0 && !waits && (
             <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(6.5rem,100%),1fr))] gap-3">
-              <Stat label="New to ShowSwap" value={preview.newCount.toLocaleString("en-US")} />
+              <Stat label={sent?.list ? "New" : "New to ShowSwap"} value={preview.newCount.toLocaleString("en-US")} />
               <Stat label="Already here" value={(preview.updateCount + preview.sameCount).toLocaleString("en-US")} />
               <Stat label="Copies in all" value={preview.copies.toLocaleString("en-US")} />
             </dl>
@@ -364,7 +385,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                 )}
                 {preview.kept.length > 0 && <li><strong>Only you and whoever helps at your table see {preview.kept.map((h) => `“${h}”`).join(" and ")}.</strong>{preview.find && ` Search “${preview.find}” in My cards or at your table to see what lies there.`}</li>}
                 {unused.length > 0 && <li className="wrap-anywhere">Not used: {unused.map((h) => `“${h}”`).join(", ")}.</li>}
-                {sent?.list && sent.list.prices > 0 && <li><strong>Prices stay with you: ShowSwap shows none.</strong> {plural(sent.list.prices, "line")} had one, and it was left out.</li>}
+                {sent?.list && sent.list.prices > 0 && <li><strong>Prices stay with you: ShowSwap shows none.</strong> Left out of: <span className="wrap-anywhere">{priced.slice(0, 20).map((l) => `“${l.said}”`).join(", ")}{priced.length > 20 && ` and ${priced.length - 20} more lines`}</span></li>}
                 <li>
                   {preview.withMarket > 0 && preview.source !== "generic"
                     ? <><strong>{preview.withMarket === preview.count ? "Every card comes" : `${plural(preview.withMarket, "card")} of ${preview.count.toLocaleString("en-US")} ${preview.withMarket === 1 ? "comes" : "come"}`} with a market value.</strong> It is shown as a reference, credited to your collection app.</>
@@ -399,8 +420,8 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                 )}
               </ul>
 
-              <Panel padded={false} title={left > 0 ? `First ${preview.rows.length.toLocaleString("en-US")} cards, as they will be saved` : "The cards, as they will be saved"}>
-                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Preview of imported cards">
+              <Panel padded={false} title={sent?.list ? "Each line, as it will be saved" : left > 0 ? `First ${preview.rows.length.toLocaleString("en-US")} cards, as they will be saved` : "The cards, as they will be saved"}>
+                {sent?.list ? <OwnRows rows={preview.rows} lines={lines} busy={busy} onEdit={(said, e) => refix({ edits: { ...fixes.edits, [said]: e } })} /> : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Preview of imported cards">
                   <table className="w-full min-w-[34rem] text-left text-sm">
                     <thead className="bg-sunken text-xs">
                       <tr>
@@ -412,7 +433,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                         <tr key={i} className="align-top">
                           <th scope="row" className="max-w-64 px-3 py-2 font-normal">
                             <span className="font-bold wrap-break-word">{r.name}</span>{" "}
-                            {r.handedOver ? <Badge tone="sold">Handed over</Badge> : r.asked ? <Badge>Same card?</Badge> : r.same || (sent?.list && !r.isNew) ? <Badge>Already here</Badge> : !r.isNew && <Badge>Update</Badge>}
+                            {r.handedOver ? <Badge tone="sold">Handed over</Badge> : r.asked ? <Badge>Same card?</Badge> : r.same ? <Badge>Already here</Badge> : !r.isNew && <Badge>Update</Badge>}
                             <span className="block text-muted">{[cardSetLine(r), r.category].filter(Boolean).join(" · ")}</span>
                             {r.notes && <span className="mt-0.5 block wrap-break-word">Note: {r.notes}</span>}
                           </th>
@@ -427,7 +448,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </div>}
                 {left > 0 && (
                   <div className="space-y-3 border-t border-line p-4">
                     <Button variant="secondary" block className="h-auto! py-2 whitespace-normal" onClick={() => void showMore()} disabled={busy} aria-busy={busy}>
@@ -502,7 +523,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
         <div className="space-y-6">
           <div>
             <h2 ref={heading} tabIndex={-1} className="type-title scroll-mt-4 text-2xl outline-none">
-              {plural(saved.created, "card")} added{saved.updated > 0 && `, ${saved.updated.toLocaleString("en-US")} ${sent?.list ? "here already" : "updated"}`}{saved.filled > 0 && `, ${saved.filled.toLocaleString("en-US")} filled in`}
+              {plural(saved.created, word)} added{saved.updated > 0 && `, ${saved.updated.toLocaleString("en-US")} ${sent?.list ? "here already" : "updated"}`}{saved.filled > 0 && `, ${saved.filled.toLocaleString("en-US")} filled in`}
             </h2>
             <p className={cx("mt-2 max-w-2xl text-muted", forShow && "hidden")}>
               Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed and keep your notes and what you said is for sale or not.
@@ -517,6 +538,13 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
             <Notice tone="error">
               <b>Not added, because {sent.list.skipped.length === 1 ? "it does" : "they do"} not look like a card:</b>
               <ul className="mt-1 list-disc pl-5 wrap-anywhere">{sent.list.skipped.map((l, i) => <li key={i}>{l}</li>)}</ul>
+            </Notice>
+          )}
+          {saved.boxError && <Notice tone="error">Your cards were saved, but not every box: {saved.boxError}</Notice>}
+          {saved.boxes && saved.boxes.length > 0 && (
+            <Notice tone="success">
+              <span className="wrap-anywhere"><b>{saved.boxes.join(", ")}</b> {saved.boxes.length === 1 ? "is" : "are"} with the boxes people dig through.</span>
+              {forShow && <> <Link href={`/my-shows/${forShow.slug}/boxes#nobody-lists`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Look at your boxes</Link></>}
             </Notice>
           )}
           {saved.notInFile.count > 0 && (
@@ -543,12 +571,13 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
           {forShow && saved.put ? (
             <Panel title={`Your case at ${forShow.name}`}>
               <p className="mb-4 font-bold">
-                {saved.put.added > 0 ? `${plural(saved.put.added, "card")} put in. Visitors find ${saved.put.added === 1 ? "it" : "them"} there.` : "No new cards were put in."}
+                {saved.put.added > 0 ? `${plural(saved.put.added, word)} put in. Visitors find ${saved.put.added === 1 ? "it" : "them"} there.` : "No new cards were put in."}
                 {saved.put.alreadyInCase > 0 && ` ${plural(saved.put.alreadyInCase, "card")} ${saved.put.alreadyInCase === 1 ? "was" : "were"} in it already.`}
                 {saved.put.skippedSold > 0 && ` ${plural(saved.put.skippedSold, "card")} left out: sold or traded before.`}
                 {saved.put.notices.length > 0 && ` ${plural(saved.put.notices.length, "card")} left out: read the notice above first.`}
                 {saved.put.tickOff && ` ${TICK_OFF}`}
               </p>
+              {saved.put.added > 0 && hard.length > 0 && <p className="mb-4 wrap-anywhere">Only by the name, because there is no year and no brand or set: {hard.slice(0, 10).map((l) => l.name).join(", ")}{hard.length > 10 && ` and ${hard.length - 10} more`}.</p>}
               <Button size="lg" href={`/my-shows/${forShow.slug}`}>Go to my case</Button>
             </Panel>
           ) : <Panel title={`Next: put them in ${forShow ? `your case at ${forShow.name}` : "a case at a show"}`}>

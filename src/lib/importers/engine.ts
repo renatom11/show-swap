@@ -27,6 +27,9 @@ export interface ParseOptions {
 // Spreadsheet row numbers, recorded by the CSV reader so warnings stay right when blank lines were dropped.
 const rowNumbers = new WeakMap<Row, number>();
 export const setRowNumber = (row: Row, n: number) => void rowNumbers.set(row, n);
+/** The row a card was read from: the page puts a wrong line right where it stands. */
+const cardRows = new WeakMap<ImportedCard, number>();
+export const rowOfCard = (card: ImportedCard) => cardRows.get(card);
 /** Where the file has its headings once more: no cards, and said together with the dividers. */
 const headingRows = new WeakMap<Row[], number[]>();
 export const setHeadingRows = (rows: Row[], at: number[]) => void headingRows.set(rows, at);
@@ -304,6 +307,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     card.dedupe_key = n === 1 ? base : `${base}#${n}`;
     copies.set(base, n);
     seen.set(identity, card);
+    cardRows.set(card, at);
     if (nobody) bare.push(card);
     cards.push(card);
   });

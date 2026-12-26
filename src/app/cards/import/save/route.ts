@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SALES_SAID, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteSeen, noticesForCards, sameCards, saveImport, sawMissing, settled } from "@/lib/data";
+import { INTENTS, SALES_SAID, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteSeen, noticesForCards, myDigBoxes, sameCards, saveDigBox, saveImport, sawMissing, settled } from "@/lib/data";
 import { addUnlessMissing } from "@/app/_lib/missing";
+import { saysPrice, withoutPrice } from "@/lib/dig/boxes";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { showPhase } from "@/lib/format";
 import { namesPrice } from "@/lib/sell/kinds";
@@ -76,6 +77,7 @@ export async function POST(request: Request): Promise<Response> {
   const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, notInFile: notHere, look, count, ...(mine.length <= MOST_IDS && { ids: mine }), put, putError, sourceLabel: result.app ?? importerLabel(result.source), list: null,
     noTable: listMyShows(req.user.id).flatMap((s) => { const cards = showPhase(s) === "past" ? 0 : noTableYet(req.user.id, s.show_vendor_id); return cards ? [{ slug: s.slug, name: s.name, cards }] : []; }),
     leftOut: saved.leftOut.map((l) => ({ id: l.handover_id, title: l.title, where: l.show_name, copies: l.copies })) };
+  if (req.typed) Object.assign(out, putBoxes(req.user.id, req.body.boxes));
   const listId = toId(req.body.listId);
   const newList = typeof req.body.newListName === "string" ? req.body.newListName.trim() : "";
   try {
@@ -97,4 +99,19 @@ export async function POST(request: Request): Promise<Response> {
   revalidatePath("/my-shows", "layout");
   if (put) revalidatePath("/shows", "layout");
   return json(out);
+}
+
+/** "4 monster boxes" on a list of theirs is a box to dig through, and no card. One of that name that is there already stays as it is. */
+function putBoxes(userId: number, said: unknown): Pick<ImportSaved, "boxes" | "boxError"> {
+  const boxes: string[] = [];
+  try {
+    for (const b of (Array.isArray(said) ? said : []).slice(0, 20) as Record<string, unknown>[]) {
+      const name = typeof b?.name === "string" && !saysPrice(b.name) ? b.name.trim() : "", says = typeof b?.says === "string" ? withoutPrice(b.says.slice(0, 2_000)) : "";
+      if (!name || !myDigBoxes(userId).some((h) => h.name.toLowerCase() === name.toLowerCase())) saveDigBox(userId, { key: `l${crypto.randomUUID().slice(0, 12)}`, name, kind: b?.kind === "binder" ? "binder" : "box", says: says || "Mixed cards", sort: "" });
+      boxes.push(name || says || "Mixed cards");
+    }
+  } catch (e) {
+    return { boxes, boxError: failure(e).message };
+  }
+  return { boxes };
 }
