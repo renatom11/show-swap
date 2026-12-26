@@ -9,7 +9,8 @@ import { settleLoops } from "./loop-settle";
 import { ringHold } from "./ring";
 import { closedTo } from "./standing";
 import { stir } from "./news";
-import { nowIso } from "./util";
+import { knowsItIsThere } from "./told-gone";
+import { nowIso, sameCardKey } from "./util";
 
 type Stored = Omit<Reservation, "id" | "show_card_id" | "requester_id"> & Record<string, string | number>;
 interface Had { row: Stored; news: OldNews; /** A trade, a loop or a lot had made it, and that has its own end. */ deal: boolean }
@@ -45,6 +46,17 @@ export function takeHolds(showCardIds: readonly number[]): Link[] {
   const links = db.prepare(`SELECT show_card_id, user_id, ref, what, had FROM out_links ${where} ORDER BY ref`).all(ids) as Link[];
   if (links.length) db.prepare(`DELETE FROM out_links ${where}`).run(ids);
   return links;
+}
+
+/** These holds are about to stand again, so nobody has to hear that their card is back. Call it before the cards go in. */
+export function holdsWaiting(links: readonly Link[], showId: number, was: ReadonlyMap<number, { entry?: number }>): void {
+  const cardOf = new Map([...was].map(([card, w]) => [w.entry, card]));
+  for (const l of links) {
+    const h = l.what === "hold" ? (JSON.parse(l.had) as Had) : null;
+    if (!h || !isOpen(h) || h.deal) continue;
+    const c = getDb().prepare("SELECT name, set_name, card_number, variant FROM cards WHERE id = ?").get(cardOf.get(l.show_card_id) ?? 0) as Parameters<typeof sameCardKey>[0] | undefined;
+    if (c) knowsItIsThere(l.user_id, showId, sameCardKey(c));
+  }
 }
 
 /** Its number again, unless another one has got that. */

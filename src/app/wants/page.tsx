@@ -46,7 +46,7 @@ export default async function WantsPage({ searchParams }: RouteProps) {
   const bought = plainWants(user.id, true).filter((w) => !whom || w.note === whom);
   const wants = listWants(user.id, now, long ? all.filter((w) => w.id === open) : all);
   const shows = listShowsOnly({ upcoming: true, today: now });
-  const since = editing || savedId ? [] : lookAtShows(user.id, now);
+  const since = editing || savedId ? [] : lookAtShows(user.id, now, one(sp.at));
   // A want waits for exactly what it says. One with a slip would wait for ever, and one for another grade may be passed by.
   const answers = wantAnswers(wants.filter((w) => !w.match_count && !(w.show && showPhase(w.show, now) === "past")), now);
   const values = marketValues([...wants.flatMap((w) => w.matches), ...[...answers.values()].flatMap((a) => a.cards)].map((m) => m.id));

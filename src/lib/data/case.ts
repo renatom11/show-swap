@@ -7,7 +7,7 @@ import { alertWants } from "./want-match";
 import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { handedOverIds } from "./handed";
-import { holdsAgain, noteHolds, takeHolds, type LostHold } from "./hold-back";
+import { holdsAgain, holdsWaiting, noteHolds, takeHolds, type LostHold } from "./hold-back";
 import { tellHome } from "./hold-news";
 import { linksBack, nextEntry, noteTakenOut, wasIn, whereWas } from "./case-out";
 import { leavingCase } from "./leaving";
@@ -161,6 +161,17 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
   return ownShowCard(userId, showCardId);
 }
 
+type SoldEntry = { id: number; reg: number; card: number };
+/** Where these cards stand as sold or traded, in every case. */
+const soldNow = (cardIds: readonly number[]) =>
+  getDb().prepare("SELECT id, show_vendor_id AS reg, card_id AS card FROM show_cards WHERE status IN ('sold','traded') AND card_id IN (SELECT value FROM json_each(?))").all(JSON.stringify(cardIds)) as SoldEntry[];
+/** The sale was undone: whoever was told that it is gone and wants it hears that it is there. Nobody else, to them nothing has happened. */
+function tellUnsold(sold: readonly SoldEntry[]): void {
+  if (!sold.length) return;
+  const free = getDb().prepare("SELECT 1 FROM show_cards WHERE id = ? AND status = 'available'");
+  for (const [reg, l] of Map.groupBy(sold.filter((e) => free.get(e.id)), (e) => e.reg)) alertWants(reg, l.map((e) => e.card), undefined, false, undefined, false, true);
+}
+
 /**
  * Vendor only: live status during the show. Reservations follow (see applyShowCardStatus):
  * sold / traded completes the confirmed hold and declines pending requests; available declines the confirmed hold, and after a sale brings back
@@ -173,6 +184,7 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
 export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false, /** How many copies the phone showed that was tapped (./copies.ts). */ saw?: number, /** Several copies: the one that went is one put aside by hand. */ aside = false, /** Somebody else took it, not whoever had it on hold. */ other = false, /** Back on sale: everything that went in that one sale (./playset.ts). */ whole = false): ShowCard {
   assertActive(userId);
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
+  const sold = status === "available" ? soldNow([ownShowCard(userId, showCardId).card_id]) : [];
   const now = tx(() => {
     const sc = ownShowCard(userId, showCardId);
     assertLoose([showCardId], true);
@@ -180,6 +192,7 @@ export function setStatus(userId: number, showCardId: number, status: ShowCardSt
     return ownShowCard(userId, undoSale(showCardId, status, whole, { at: tappedAt, elsewhere, aside, holdsToo: true, ...(other && { confirmedTo: "declined" as const }) }));
   });
   closeSaid();
+  tellUnsold(sold);
   return now;
 }
 
@@ -214,6 +227,7 @@ export function bulkUpdateCase(
   const db = getDb();
   const arrived = new Map<number, number[]>();
   const moved: number[] = [], home: number[] = [], came: number[] = [];
+  const sold = status === "available" ? soldNow(ids.map((id) => ownShowCard(userId, id).card_id)) : [];
   const n = tx(() => {
     for (const id of ids) {
       const sc = ownShowCard(userId, id);
@@ -252,6 +266,7 @@ export function bulkUpdateCase(
   });
   closeSaid();
   for (const [reg, cards] of arrived) alertWants(reg, cards, undefined, true);
+  tellUnsold(sold);
   return n;
 }
 
@@ -296,7 +311,8 @@ export function backIntoCase(userId: number, showId: number, cardIds: readonly n
     if (same) same.ids.push(id); else at.set(key, { ...was, ids: [id] });
   }
   return tx(() => {
-    const holds = takeHolds([...wasIn(reg.id, own).values()].flatMap((w) => w.entry ?? []));
+    const was = wasIn(reg.id, own), holds = takeHolds([...was.values()].flatMap((w) => w.entry ?? []));
+    holdsWaiting(holds, showId, was);
     const n = [...at.values()].reduce((n, g) => n + addCardsToCase(userId, showId, g.ids, g.location, false, g.table).added, 0);
     const got = holdsAgain(holds, userId, reg.id);
     if (said) Object.assign(said, got);

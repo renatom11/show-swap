@@ -5,7 +5,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { chooseShow, justListed, listMyShows, listShows, listedApart, sameNamed, worthOf, type ShowWithStats, type Worth } from "@/lib/data";
+import { chooseShow, hallOf, justListed, listMyShows, listShows, listedApart, sameNamed, worthOf, type ShowWithStats, type Worth } from "@/lib/data";
 import { showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
 import { WhichShow } from "./_components/WhichShow";
@@ -48,6 +48,7 @@ function Shows({ shows, today, mine }: Omit<ShowListProps, "title">) {
               apart={twin ? listedApart(twin, s) : undefined}
               vendor_count={s.vendor_count}
               card_count={s.card_count}
+              joined={s.table_count ? hallOf(s).joined : 0}
               href={`/shows/${s.slug}`}
               className="flex-1"
             >

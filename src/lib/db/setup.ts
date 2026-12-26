@@ -104,6 +104,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "bought", column: "copies", ddl: "ALTER TABLE bought ADD COLUMN copies INTEGER NOT NULL DEFAULT 1" },
   { table: "bought", column: "card_id", ddl: "ALTER TABLE bought ADD COLUMN card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL" },
   { table: "bought", column: "facts", ddl: "ALTER TABLE bought ADD COLUMN facts TEXT NOT NULL DEFAULT ''" },
+  { table: "show_looks", column: "less", ddl: "ALTER TABLE show_looks ADD COLUMN less TEXT NOT NULL DEFAULT '[]'" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */

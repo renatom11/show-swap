@@ -21,11 +21,13 @@ vi.mock("next/font/google", () => ({ Archivo: () => ({ variable: "font" }) }));
 vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who, requireUser: async () => asks.who }));
 
 import SetsPage from "@/app/sets/page";
+import { ShowList } from "@/app/_home/ShowList";
+import ShowsPage from "@/app/shows/page";
 import ShowPage from "@/app/shows/[slug]/page";
 import MapPage from "@/app/shows/[slug]/map/page";
 import WantsPage from "@/app/wants/page";
 import { createShowAction } from "@/app/shows/actions";
-import { addCardsToCase, addMissingList, createCard, createShow, createWants, getShow, registerForShow, saveShowMap, setShowHours, sweepWorth, updateShow } from "@/lib/data";
+import { addCardsToCase, addMissingList, createCard, createShow, createWants, getShow, listShows, registerForShow, saveShowMap, setShowHours, sweepWorth, updateShow } from "@/lib/data";
 import { freshDb, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import { EMPTY_MAP } from "@/lib/floormap";
@@ -64,6 +66,13 @@ describe("how much of the hall is listed", () => {
     expect(map).toContain("200 tables, 1 has put its cards here.");
     expect(list).toContain("Not listed so far: 13");
     for (const page of [top, search, list, sets]) expect(page).not.toMatch(/Not here|of about 3 /);
+  });
+  it("is said on the cards of the front page and of the list of shows as on the page of the show", async () => {
+    for (const i of [1, 2]) put(makeUser(`Table ${i}`), "Gengar");
+    const said = "2 of about 200 tables are on ShowSwap · 2 cards";
+    expect(await read(ShowPage, walt)).toContain(said);
+    expect(await read(ShowsPage, null)).toContain(said);
+    expect(await read(async () => ShowList({ title: "Shows", shows: listShows({ upcoming: true }) }), null)).toContain(said);
   });
   it("is not said where nine in ten are listed, and then what is not there is not here", async () => {
     updateShow(boss.id, show.id, { table_count: 1 });

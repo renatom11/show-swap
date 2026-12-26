@@ -10,10 +10,11 @@ import { hallOf } from "./knock";
 import { getShow } from "./shows";
 import { wantAnswers, type WantAnswer } from "./want-answer";
 import { caseMatcher, setWords } from "./want-match";
+import { saysSport, twinsOf } from "./want-twins";
 import { openCards, placed } from "./wants";
 
 export interface WantPlace { href: string; booth: string; vendor: string; /** "PSA 9", "LP": said where it is not the one they want. */ label: string }
-export interface WantLine { want: Want; /** Tables at this show that have it, or cards in another condition, and the first few of them. */ count: number; places: WantPlace[]; /** What to say when it matches nothing here. */ answer?: WantAnswer; /** The first other show that has one. */ elsewhere: Show | null; /** The card is here, and does not say the set they want. */ unsaid?: string }
+export interface WantLine { want: Want; /** Tables at this show that have it, or cards in another condition, and the first few of them. */ count: number; places: WantPlace[]; /** What to say when it matches nothing here. */ answer?: WantAnswer; /** The first other show that has one. */ elsewhere: Show | null; /** The card is here, and does not say the set they want. */ unsaid?: string; /** It is on their list twice: the line that counts. */ twin?: string }
 export interface WantLines { /** The show it is about. Null: no show has any of it. */ show: Show | null; live: boolean; /** Its tables, and how many have listed a card. */ hall: Hall | null; here: WantLine[]; /** At a table here, and none of them is for sale. */ look: WantLine[]; /** Listed here, and none of them was brought. */ home: WantLine[]; other: WantLine[]; none: WantLine[] }
 /** Tables of one want that are named. */
 const PLACES = 4;
@@ -44,5 +45,12 @@ export function wantLines(wants: readonly Want[], at?: Clock, slug = ""): WantLi
     // A slip put right is another word, not another condition: that is a question for them.
     else out[!answer.count || answer.slip ? "none" : answer.home ? "home" : "other"].push({ want, count: answer.count, places: answer.cards.map(place), answer, elsewhere });
   });
+  const twins = twinsOf(wants);
+  for (const list of [out.here, out.look, out.home, out.other, out.none]) {
+    for (const same of Map.groupBy(list, (l) => twins.get(l.want.id)).values()) {
+      const [first, ...more] = [...same].sort((a, b) => Number(saysSport(b.want.query)) - Number(saysSport(a.want.query)));
+      for (const l of more) l.twin = first.want.query;
+    }
+  }
   return out;
 }

@@ -11,7 +11,7 @@ import { askersAt } from "./asks";
 import { comingTo } from "./set-room";
 import { builtSetsOf, type SetChase } from "./sets";
 import { FEWEST_PEOPLE, counted } from "./small-groups";
-import { atShow, normalizeText } from "./util";
+import { atShow, sameCardKey } from "./util";
 import { activeWantsFor, caseMatcher, wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
 import { isAtTable, listedAt, type Listed } from "./sheets";
 
@@ -38,9 +38,7 @@ export const DEMAND_JOINS = "JOIN card_search t ON t.card_id = c.id LEFT JOIN ca
 export interface Wish { way: DemandWay; users: readonly number[]; askers: ReadonlySet<string> }
 const NOBODY: ReadonlySet<string> = new Set();
 
-/** The same card, whatever its grade. */
-export const sameCardKey = (c: Pick<DemandCard, "name" | "set_name" | "card_number" | "variant">) =>
-  [c.name, c.set_name, c.card_number, c.variant].map(normalizeText).join("|");
+export { sameCardKey };
 const slotKey = (c: { set_key: string; slot: string }) => `${c.set_key}#${c.slot}`;
 
 function group<T>(items: readonly T[], key: (t: T) => string): Map<string, T[]> {

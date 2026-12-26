@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readWants } from "@/lib/wants/paste";
-import { saidSet } from "./said";
+import { oneForEach, saidSet, unsureSet } from "./said";
 
 const read = (text: string) => { const r = readWants(text); return r.skipped.length ? { read: r.wants.map((w) => w.query), skipped: r.skipped } : r.wants.map((w) => w.query); };
 
@@ -39,5 +39,23 @@ describe("a set with its numbers, pasted on the want list", () => {
     }
     // A whole set is not a want list.
     expect(readWants("1971 Topps baseball\n1-752").wants.some((w) => w.ofSet)).toBe(false);
+  });
+});
+
+describe("a set that may be none", () => {
+  it("is asked about, with what it probably is", () => {
+    const [w] = readWants("65 Topps footbal 69, 87").wants;
+    expect(unsureSet(w.query, w.ofSet)).toEqual({ set: "1965 Topps footbal", meant: "1965 Topps football", numbers: ["69", "87"] });
+    expect(unsureSet("71 Tops basebal 5, 100")?.meant).toBe("1971 Topps baseball");
+    expect(readWants("65 Topps footbal: 69, 87").wants.map((x) => unsureSet(x.query, x.ofSet)?.meant)).toEqual(["1965 Topps football", "1965 Topps football"]);
+    expect(unsureSet("1971 Topps Supers 5, 6")).toMatchObject({ set: "1971 Topps Supers", meant: "" });
+  });
+  it("is not asked about a card or a set we know", () => {
+    for (const q of ["1986 Fleer Michael Jordan 57", "1986 Fleer Michael Jordan #57", "1971 Topps baseball Hank Aaron 400, PSA 5", "Lugia 9/111, Neo Genesis", "65 Topps football 69, 87"]) expect([q, unsureSet(q)]).toEqual([q, null]);
+    expect(unsureSet("1971 Topps baseball #5", true)).toBeNull();
+  });
+  it("is one line for each number once it is put right by hand", () => {
+    expect(oneForEach("65 Topps football 69, 87")).toEqual(["1965 Topps football #69", "1965 Topps football #87"]);
+    expect(oneForEach("Lugia 9/111")).toEqual(["Lugia 9/111"]);
   });
 });

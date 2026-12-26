@@ -2,7 +2,7 @@
 // person's wants against every card on show. Kept apart from wants.ts so case.ts can import it without a cycle.
 import { getDb, kept } from "@/lib/db";
 import { normalizeText } from "@/lib/db/text";
-import { cardTitle, showPhase, type Clock } from "@/lib/format";
+import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
 import { codeIn, deckSearches } from "@/lib/search/deck";
 import { gradeIn, partsOfLine, saysRookie, saysWhich, withoutRookie } from "@/lib/search/line";
@@ -14,7 +14,9 @@ import { saidSet } from "@/lib/sets/said";
 import { notify, rowKey } from "./notifications";
 import { nameAt } from "./old-names";
 import { isOneOf, shownLookup, shownWith } from "./shown";
-import { chunks, placeholders, tx } from "./util";
+import { goneFor, knowsItIsThere } from "./told-gone";
+import { chunks, placeholders, sameCardKey, tx } from "./util";
+import { twinsOf } from "./want-twins";
 
 /** What matching needs to know about a card. `text` is its card_search row. */
 export interface MatchableCard { owner_id: number; text: string; grader: string; grade: string }
@@ -217,13 +219,15 @@ interface Booth { id: number; booth: string; user_id: number; vendor: string }
 /**
  * Tell people that cards they want have just gone into a case. Call it with the card ids that are new in it.
  * Nothing is sent for a show that has ended. A person hears about a card at a show once per want, even if the vendor
- * takes it out and puts it back. Never throws: adding cards must work whatever happens here.
+ * takes it out and puts it back. Only when they were told in between that it is gone (./told-gone) they hear that it is there again: once per card and day,
+ * however many of their wants mean it. A want that stands on their list twice (./want-twins) is one. Never throws: adding cards must work whatever happens here.
  * `arrived`: the cards were listed as not at the show and are at the booth now. That is news of its own, once per want.
  * `only`: tell nobody but these people (the demo data uses it).
  * `oneByOne`: cards that a vendor buys over the table come in one at a time, a stack of forty within minutes. A want that has had its
  * alerts of one batch from this show in the last hour then gets no more of its own, only one that says there are more, each hour.
+ * `backOnly`: the cards were here all the time, as sold, and are for sale again: only news to whoever was told that they are gone.
  */
-export function alertWants(showVendorId: number, cardIds: readonly number[], at: Clock = new Date(), arrived = false, only?: ReadonlySet<number>, oneByOne = false): number {
+export function alertWants(showVendorId: number, cardIds: readonly number[], at: Clock = new Date(), arrived = false, only?: ReadonlySet<number>, oneByOne = false, backOnly = false): number {
   if (!cardIds.length) return 0;
   try {
     const db = getDb();
@@ -258,12 +262,20 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
         for (const r of rows) asked.add(`${r.user_id}:${r.show_card_id}`);
       }
     }
-    const matches = wantMatcher(cards);
+    const believed = goneFor(show.id), cardKeys = new Map(cards.map((c) => [c, sameCardKey(c)])), isBack = (want: Want, c: NewCard) => believed.has(`${want.user_id}:${cardKeys.get(c)}`);
+    if (backOnly && !believed.size) return 0;
+    const matches = wantMatcher(cards), day = showToday(show.timezone, at);
     const live = showPhase(show, at) === "live";
     const whereAt = (booth: string) => [reg.vendor, booth && `booth ${booth}`].filter(Boolean).join(", "), place = whereAt(reg.booth);
+    const hrefOf = (c: NewCard) => `/shows/${show.slug}/cards/${c.show_card_id}`;
+    const say = (want: Want, c: NewCard) =>
+      `${cardTitle(c)} ${whereText(c.location, show.name, live, c.at_table ? whereAt(c.at_table) : place)}` +
+      `${c.intent === "pc" ? " Personal collection, not for sale." : ""}${reg.partial ? " They list only some of what is on their table." : ""} You want “${want.query}”${rookieUnsaid(want.query, [c.text]) ? ", and the card does not say rookie" : ""}.${withSpace(setWords(want.query, c))}`;
     return tx(() => {
       let sent = 0;
-      const met = wants.map((want) => ({ want, found: matches(want).filter((c) => !asked.has(`${want.user_id}:${c.show_card_id}`)) })).filter((m) => m.found.length);
+      const all = wants.map((want) => ({ want, found: matches(want).filter((c) => !asked.has(`${want.user_id}:${c.show_card_id}`) && (!backOnly || isBack(want, c))) })).filter((m) => m.found.length);
+      const several = Map.groupBy(all, (m) => m.want.user_id), twins = new Map([...several].flatMap(([user, l]) => (l.length > 1 ? [...twinsOf(wants.filter((w) => w.user_id === user))] : [])));
+      const met = [...Map.groupBy(all, (m) => twins.get(m.want.id) ?? m.want.id).values()].map((l) => (l.length > 1 ? { want: l[0].want, found: [...new Set(l.flatMap((m) => m.found))] } : l[0]));
       const full = new Map([...Map.groupBy(met, (m) => m.want.user_id)].filter(([, l]) => l.length > WANTS_PER_BATCH + 1));
       const rest = new Set([...full.values()].flatMap((l) => l.slice(WANTS_PER_BATCH).map((m) => m.want)));
       // The one that stands for the rest goes in first, and shows under what it adds to.
@@ -273,9 +285,19 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
           dedupeKey: `wants:${user}:show:${show.id}:${arrived ? "more-here" : "more"}:${rowKey(l[0].found[0])}`,
         }));
       }
+      const had = db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?"), told = new Set<string>();
       for (const { want, found } of met) {
         if (rest.has(want)) continue;
-        const key = `want:${rowKey(want)}:show:${show.id}`;
+        const key = `want:${rowKey(want)}:show:${show.id}`, keyOf = (c: NewCard) => `${key}:${arrived ? "here" : "card"}:${rowKey(c)}`;
+        // They had an alert about it, and then heard that it is gone.
+        const again = found.filter((c) => isBack(want, c) && (backOnly || had.get(want.user_id, keyOf(c)) !== undefined));
+        for (const c of again.slice(0, ALERTS_PER_BATCH + 1)) {
+          const known = `${want.user_id}:${cardKeys.get(c)}`;
+          if (told.has(known)) continue;
+          told.add(known);
+          sent += Number(notify(want.user_id, { kind: "want", text: `Back again: ${say(want, c)}`, href: hrefOf(c), dedupeKey: `back:${rowKey(c)}:show:${show.id}:${day}` }));
+        }
+        if (backOnly) continue;
         if (oneByOne) {
           const hour = new Date((at instanceof Date ? at.getTime() : Date.parse(at)) - 3600_000).toISOString();
           const had = db.prepare("SELECT COUNT(*) AS n FROM (SELECT created_at FROM notifications WHERE user_id = ? AND dedupe_key > ? AND dedupe_key < ?) WHERE created_at > ?").get(want.user_id, `${key}:card:`, `${key}:card;`, hour) as { n: number };
@@ -300,16 +322,11 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
           }));
         }
         for (const c of [...own].reverse()) {
-          sent += Number(notify(want.user_id, {
-            kind: "want",
-            text:
-              `${cardTitle(c)} ${whereText(c.location, show.name, live, c.at_table ? whereAt(c.at_table) : place)}` +
-              `${c.intent === "pc" ? " Personal collection, not for sale." : ""}${reg.partial ? " They list only some of what is on their table." : ""} You want “${want.query}”${rookieUnsaid(want.query, [c.text]) ? ", and the card does not say rookie" : ""}.${withSpace(setWords(want.query, c))}`,
-            href: `/shows/${show.slug}/cards/${c.show_card_id}`,
-            dedupeKey: `${key}:${arrived ? "here" : "card"}:${rowKey(c)}`,
-          }));
+          sent += Number(notify(want.user_id, { kind: "want", text: say(want, c), href: hrefOf(c), dedupeKey: keyOf(c) }));
+          told.add(`${want.user_id}:${cardKeys.get(c)}`);
         }
       }
+      for (const known of told) { const at = known.indexOf(":"); if (believed.has(known)) knowsItIsThere(Number(known.slice(0, at)), show.id, known.slice(at + 1)); }
       return sent;
     });
   } catch (err) {

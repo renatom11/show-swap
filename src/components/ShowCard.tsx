@@ -1,7 +1,7 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
-import { countsLine } from "@/lib/tables/hall";
+import { standingLine } from "@/lib/tables/hall";
 import { dateParts, formatDateRange, type ShowPhase } from "@/components/format";
 import type { Show } from "@/lib/types";
 
@@ -27,11 +27,13 @@ export function PhasePill({ phase, className, off }: PhasePillProps) {
 }
 
 export interface ShowCardProps {
-  show: Pick<Show, "name" | "venue" | "city" | "region" | "starts_on" | "ends_on"> & { called_off?: string };
+  show: Pick<Show, "name" | "venue" | "city" | "region" | "starts_on" | "ends_on"> & { called_off?: string; table_count?: number };
   /** Get it from showPhase() in @/components/format. */
   phase: ShowPhase;
   vendor_count?: number;
   card_count?: number;
+  /** Tables with a card in their case, for a show that says how many tables it has (hallOf). */
+  joined?: number;
   href?: string;
   /** Another organizer has a show with this name: which one this is not (listedApart). */
   apart?: string;
@@ -39,10 +41,10 @@ export interface ShowCardProps {
   children?: ReactNode;
   className?: string;
 }
-export function ShowCard({ show, phase, vendor_count, card_count, href, apart, children, className }: ShowCardProps) {
+export function ShowCard({ show, phase, vendor_count, card_count, joined = 0, href, apart, children, className }: ShowCardProps) {
   const start = dateParts(show.starts_on);
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-  const counts = vendor_count !== undefined && countsLine(vendor_count, card_count ?? 0, phase === "past");
+  const counts = vendor_count !== undefined && standingLine(joined, show.table_count ?? 0, vendor_count, card_count ?? 0, phase);
   return (
     <article
       className={cx(

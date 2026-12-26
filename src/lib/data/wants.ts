@@ -15,6 +15,7 @@ import { withdrawSightingAsks } from "./sightings";
 import { assertOneOf, chunks, cleanIds, normalizeText, nowIso, placeholders, showTodaySql, tokenize, tx } from "./util";
 import { counted, enough } from "./small-groups";
 import { activeWantsFor, caseMatcher, meantBy, wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
+import { sameCardLines, saysSport, wantKey } from "./want-twins";
 
 export const WANT_FORMS: readonly WantForm[] = ["any", "graded", "raw"];
 export const MAX_WANT_LENGTH = 80;
@@ -115,19 +116,23 @@ function crowdOf(queries: readonly string[]): Crowd {
   };
 }
 const ownWants = (userId: number) => getDb().prepare("SELECT * FROM wants WHERE user_id = ?").all(userId) as Want[];
-/** "1 Orcish Bowmasters" was once saved with its count, and is the same want without. */
-const sameLine = (query: string) => normalizeText(withoutOne(query));
-const sameWant = (a: Pick<Want, "query" | "form" | "min_grade" | "show_id">, b: Pick<Want, "query" | "form" | "min_grade" | "show_id">) =>
-  sameLine(a.query) === sameLine(b.query) && a.form === b.form && a.min_grade === b.min_grade && a.show_id === b.show_id;
+type Line = ReturnType<typeof sameCardLines>;
+const sameWant = (line: Line, a: Pick<Want, "query" | "form" | "min_grade" | "show_id">, b: Pick<Want, "query" | "form" | "min_grade" | "show_id">) =>
+  line(a.query) === line(b.query) && a.form === b.form && a.min_grade === b.min_grade && a.show_id === b.show_id;
 const FULL = `A want list holds ${MAX_WANTS} entries. Delete one to make room.`;
 function assertRoom(own: readonly Want[]): void {
   if (own.filter((w) => w.paused < 2).length >= MAX_WANTS) throw new ValidationError(FULL);
   if (own.length >= MAX_KEPT) throw new ValidationError("There are too many cards under “Bought” on your want list. Delete some to make room.");
 }
 
-/** Checks everything about a want before it is saved. `current`: the want being edited. */
-function clean(userId: number, input: WantInput, current?: Want, own = ownWants(userId), crowd: Crowd = crowdOf([String(input.query ?? "")])): Pick<Want, "query" | "form" | "min_grade" | "show_id" | "note" | "copies"> {
-  const query = withoutOne(String(input.query ?? "").replace(/\s+/g, " ").trim());
+/** Their lines and those that come, to tell which mean the same card. */
+const linesWith = (userId: number, own: readonly Want[], queries: readonly string[]): Line => sameCardLines(userId, [...own.map((w) => w.query), ...queries]);
+const onList = (query: string, had: string) => new ValidationError(`“${query}” is already on your want list${normalizeText(had) === normalizeText(query) ? "" : `, as “${had}”`}`);
+const oneLine = (query: unknown) => withoutOne(String(query ?? "").replace(/\s+/g, " ").trim());
+
+/** Checks everything about a want before it is saved. `current`: the want being edited. `longer`: is told of a want for the same card that does not say the sport yet, which this one may replace. */
+function clean(userId: number, input: WantInput, current?: Want, own = ownWants(userId), crowd: Crowd = crowdOf([String(input.query ?? "")]), line: Line = linesWith(userId, own, [oneLine(input.query)]), longer?: (w: Want) => void): Pick<Want, "query" | "form" | "min_grade" | "show_id" | "note" | "copies"> {
+  const query = oneLine(input.query);
   if (!query) throw new ValidationError("Write down the card you are looking for");
   if (query.length > MAX_WANT_LENGTH) throw new ValidationError(`Keep it under ${MAX_WANT_LENGTH} characters: a name, a set, a number`);
   if (isVagueWant(query)) {
@@ -150,7 +155,9 @@ function clean(userId: number, input: WantInput, current?: Want, own = ownWants(
     if (showPhase(show) === "past") throw new ValidationError("That show is over. Pick one that is still to come, or any show.");
   }
 
-  if (own.some((w) => w.id !== current?.id && w.paused < 2 && sameWant(w, { query, form, min_grade, show_id }))) throw new ValidationError(`“${query}” is already on your want list`);
+  const had = own.filter((w) => w.id !== current?.id && w.paused < 2 && sameWant(line, w, { query, form, min_grade, show_id }));
+  if (had.length === 1 && longer && had[0].paused === 0 && saysSport(query) && !saysSport(had[0].query)) longer(had[0]);
+  else if (had.length) throw onList(query, (had.find((w) => normalizeText(w.query) === normalizeText(query)) ?? had[0]).query);
 
   // The word list cannot know every set or brand, so also look at what is really on show.
   if (query !== current?.query) {
@@ -162,9 +169,24 @@ function clean(userId: number, input: WantInput, current?: Want, own = ownWants(
 
 /** Put something on your want list. Sends no alerts: what is already on show is listed with the want. */
 export function createWant(userId: number, input: WantInput): Want {
-  const own = ownWants(userId), w = clean(userId, input, undefined, own);
+  const own = ownWants(userId);
+  let short: Want | undefined;
+  const w = clean(userId, input, undefined, own, undefined, undefined, (x) => { if (input.note === undefined || cleanNote(input.note).toLowerCase() === x.note.toLowerCase()) short = x; else throw onList(oneLine(input.query), x.query); });
+  if (short) return ownWant(userId, sayMore(userId, short, w));
   assertRoom(own);
   return ownWant(userId, insertWant(userId, w));
+}
+/** "1971 Topps baseball #5" comes after "1971 Topps #5": the want they have says it from now on, and stays the same one for everything that hangs on it. */
+function sayMore(userId: number, old: Want, w: Pick<Want, "query" | "copies">): number {
+  tx(() => {
+    const copies = Math.max(old.copies, w.copies);
+    getDb().prepare("UPDATE wants SET query = ?, copies = ?, updated_at = ? WHERE id = ?").run(w.query, copies, nowIso(), old.id);
+    // What was at a show for this want still was.
+    const [from, to] = [old, { ...old, query: w.query }].map((x) => JSON.stringify(wantKey(x)));
+    getDb().prepare("UPDATE show_looks SET seen = replace(seen, @from, @to), had = replace(had, @from, @to), now = replace(now, @from, @to), less = replace(less, @from, @to) WHERE user_id = @userId").run({ from, to, userId });
+    Object.assign(old, { query: w.query, copies });
+  });
+  return old.id;
 }
 function insertWant(userId: number, w: ReturnType<typeof clean>): number {
   const now = nowIso();
@@ -184,14 +206,15 @@ export type WantSaved = { id: number } | { bought: number } | { why: string };
  */
 export function createWants(userId: number, inputs: readonly WantInput[]): WantSaved[] {
   return tx(() => {
-    const own = ownWants(userId), crowd = crowdOf(inputs.map((i) => String(i.query ?? "")));
+    const own = ownWants(userId), crowd = crowdOf(inputs.map((i) => String(i.query ?? ""))), line = linesWith(userId, own, inputs.map((i) => oneLine(i.query)));
     return inputs.slice(0, MAX_WANTS * 2).map((input): WantSaved => {
       try {
         const note = cleanNote(input.note ?? "");
         // For somebody else it is another want.
-        const theirs = own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), line = sameLine(String(input.query ?? "")), same = theirs.filter((x) => sameLine(x.query) === line), had = same.find((x) => x.paused === 2);
+        const theirs = own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), query = oneLine(input.query), same = theirs.filter((x) => line(x.query) === line(query)), had = same.find((x) => x.paused === 2);
         if (had) {
-          if (same.some((x) => x.paused < 2)) throw new ValidationError(`“${had.query}” is already on your want list`);
+          const there = same.find((x) => x.paused < 2);
+          if (there) throw onList(query, there.query);
           const more = (input.copies ?? 1) - same.reduce((n, x) => n + purchasesFor(userId, x.id), 0);
           if (more <= 0) return { bought: had.id };
           assertRoom(own);
@@ -199,7 +222,9 @@ export function createWants(userId: number, inputs: readonly WantInput[]): WantS
           Object.assign(had, { paused: 0, copies: more });
           return { id: had.id };
         }
-        const w = clean(userId, input, undefined, theirs, crowd);
+        let short: Want | undefined;
+        const w = clean(userId, input, undefined, theirs, crowd, line, (x) => { short = x; });
+        if (short) return { id: sayMore(userId, short, w) };
         assertRoom(own);
         const id = insertWant(userId, w);
         own.push({ ...w, id, user_id: userId, paused: 0, created_at: "", updated_at: "" });
@@ -228,9 +253,10 @@ export function updateWant(userId: number, wantId: number, input: WantInput): Wa
 export function setWantPaused(userId: number, wantId: number, paused: boolean): Want {
   const old = ownWant(userId, wantId);
   if (old.paused === 2) {
-    const own = ownWants(userId);
+    const own = ownWants(userId), line = linesWith(userId, own, []);
     if (paused) throw new ValidationError("You have bought that one");
-    if (own.some((w) => w.paused < 2 && w.note === old.note && sameWant(w, old))) throw new ValidationError(`“${old.query}” is already on your want list`);
+    const there = own.find((w) => w.paused < 2 && w.note === old.note && sameWant(line, w, old));
+    if (there) throw onList(old.query, there.query);
     if (own.filter((w) => w.paused < 2).length >= MAX_WANTS) throw new ValidationError(FULL);
   }
   // The vendor was told that they hear when it is in the case, and now they would not.

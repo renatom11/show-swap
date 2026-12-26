@@ -12,7 +12,7 @@ import { saidSet } from "@/lib/sets/said";
 import { canLookUp, fetchSetList, type SetList } from "@/lib/sets/tcgdex";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { MARKED_GONE } from "./handed";
-import { cleanNote } from "./note";
+import { MAX_NOTE, cleanNote } from "./note";
 import { slotRows } from "./sheets";
 import { assertOneOf, nowIso, tx } from "./util";
 
@@ -172,7 +172,7 @@ const working = (s: FoundSet) => s.have >= 3 && (s.total ? s.have / s.total >= 0
 
 export function listMySets(userId: number): MySets {
   const owned = ownedCards(userId);
-  const chases = (getDb().prepare("SELECT * FROM set_chases WHERE user_id = ? ORDER BY id").all(userId) as SetChase[]).map((c) => readAgain(userId, c));
+  const chases = putRight(userId);
   const status = new Map(chases.map((c) => [c.set_key, c.status]));
   const groups = groupBy(owned.filter((c) => status.get(c.set_key) !== "on"), (c) => c.set_key);
   const lists = storedLists([...groups.keys()]);
@@ -187,14 +187,45 @@ export function listMySets(userId: number): MySets {
   const on = chases.filter((c) => c.status === "on");
   return { chasing: withNotes(on, buildAll(on, owned)), suggested, others: found.filter((s) => !suggested.includes(s)) };
 }
-/** Saved as "65 Topps FB" before such a name was understood: it found nothing. */
-function readAgain(userId: number, c: SetChase): SetChase {
-  if (!/^(?:other:|[a-z ]+::)/.test(c.set_key) || !saidSet(c.name).sport) return c;
-  const { key, name } = readSet(userId, c.name), db = getDb();
-  if (!key || key === c.set_key || db.prepare("SELECT 1 FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key)) return c;
-  db.prepare("UPDATE set_chases SET set_key = ?, name = ? WHERE id = ?").run(key, name, c.id);
-  return { ...c, set_key: key, name };
+/** Their sets, with those that were saved as "65 Topps FB" before such a name was understood and found nothing: they are the right set now, or join it. */
+function putRight(userId: number): SetChase[] {
+  const db = getDb(), all = () => db.prepare("SELECT * FROM set_chases WHERE user_id = ? ORDER BY id").all(userId) as SetChase[], had = all();
+  let changed = false;
+  for (const c of had) {
+    if (!/^(?:other:|[a-z ]+::)/.test(c.set_key) || !saidSet(c.name).sport) continue;
+    const { key, name } = readSet(userId, c.name);
+    if (!key || key === c.set_key) continue;
+    const there = db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase | undefined;
+    if (there && c.status !== "on") continue;
+    changed = true;
+    if (there) joinSets(there, c);
+    else db.prepare("UPDATE set_chases SET set_key = ?, name = ? WHERE id = ?").run(key, name, c.id);
+  }
+  return changed ? all() : had;
 }
+/** Two lists of missing numbers for one set. "" is the whole set, and stays that. */
+const bothLists = (a: string, b: string): string => (a && b ? listOf([...new Set([a, b].flatMap((l) => parseChecklist(l).slots ?? []))]) : "");
+/** "45" alone would be read as 1 to 45. */
+const listOf = (slots: string[]): string => (slots.length === 1 && plainNumber(slots[0]) !== null ? `${slots[0]}-${slots[0]}` : shortList(slots));
+const bothNotes = (a: string, b: string): string => { const both = a && b && a.toLowerCase() !== b.toLowerCase() ? `${a}; ${b}` : a || b; return both.length > MAX_NOTE ? a : both; };
+/** `c` is the same set as `into` under an older name: one list with the numbers of both, and what was ticked in either. */
+function joinSets(into: SetChase, c: SetChase): void {
+  const db = getDb();
+  tx(() => {
+    if (into.status === "on") db.prepare("UPDATE set_chases SET checklist = ?, note = ? WHERE id = ?").run(!c.checklist ? into.checklist : bothLists(into.checklist, c.checklist), bothNotes(into.note, c.note), into.id);
+    else {
+      // They had stopped that one: what they build is this list.
+      db.prepare("DELETE FROM set_ticks WHERE chase_id = ?").run(into.id);
+      db.prepare("UPDATE set_chases SET status = 'on', checklist = ?, note = ? WHERE id = ?").run(c.checklist, c.note, into.id);
+    }
+    db.prepare("INSERT OR IGNORE INTO set_ticks (chase_id, slot, at) SELECT ?, slot, at FROM set_ticks WHERE chase_id = ?").run(into.id, c.id);
+    notShown(c.user_id, c.id);
+    db.prepare("DELETE FROM set_chases WHERE id = ?").run(c.id);
+  });
+}
+/** Friends they walk a show with (./hunt) stop seeing its numbers, also if it is built again one day. */
+const notShown = (userId: number, chaseId: number) =>
+  void getDb().prepare("UPDATE hunt_people SET sets = json_remove(sets, ?) WHERE user_id = ? AND sets <> '{}'").run(`$."${chaseId}"`, userId);
 const nameFrom = (key: string, cards: readonly Pick<Card, "set_name" | "year">[]) =>
   (mostCommon(cards.map((c) => setLabel(key, c.set_name, c.year))) ?? key).slice(0, 80);
 
@@ -241,33 +272,37 @@ export function waveAwaySet(userId: number, key: string): void {
 export function stopSet(userId: number, chaseId: number): void {
   const { id } = myChase(userId, chaseId);
   getDb().prepare("UPDATE set_chases SET status = 'off' WHERE id = ?").run(id);
-  // Friends they walk a show with (./hunt) stop seeing its numbers, also if it is built again one day.
-  getDb().prepare("UPDATE hunt_people SET sets = json_remove(sets, ?) WHERE user_id = ? AND sets <> '{}'").run(`$."${id}"`, userId);
+  notShown(userId, id);
 }
 
 export interface ReadSet { /** "" when the name says nothing. */ key: string; name: string; /** Some card of it is theirs or in a case, or its list is known. */ known: boolean; /** Said before it is saved. "" when we know which set that is. */ ask: string }
 const SPORT_KEYS = ["football", "baseball", "basketball", "hockey"];
+const keyOfSet = (category: string, set_name: string, year: number | null, slot: string) => identify({ name: "", category, set_name, card_number: slot, year, variant: "", condition: "", grader: "", grade: "", cert_number: "" })?.set_key ?? "";
+/** Some card of it is theirs or in a case, or its list is known. */
+const isKnown = (userId: number, key: string) => key !== "" && (publicCards(key).length > 0 || ownedInSets([userId], [key]).length > 0 || storedLists([key]).size > 0);
+/** The sports this set ("1971 Topps") is known in here. */
+export const sportsKnown = (userId: number, bare: string, year: number | null, slot = "1"): string[] => SPORT_KEYS.filter((sport) => isKnown(userId, keyOfSet(sport, bare, year, slot)));
 /** Which set somebody means who writes "65 Topps FB". */
 export function readSet(userId: number, typed: string, slot = "1"): ReadSet {
   const said = saidSet(typed), name = said.name.slice(0, 80);
   const thing = thingOfLine("", name), listed = !said.sports && placeOfSet({ category: "Pokemon", set_name: name, year: null }).at > 0;
-  const keyIn = (category: string, set_name: string) => identify({ name: "", category, set_name, card_number: slot, year: said.year, variant: "", condition: "", grader: "", grade: "", cert_number: "" })?.set_key ?? "";
-  const seen = (key: string) => key !== "" && (publicCards(key).length > 0 || ownedInSets([userId], [key]).length > 0 || storedLists([key]).size > 0);
+  const keyIn = (category: string, set_name: string) => keyOfSet(category, set_name, said.year, slot);
   if (said.sports && !said.sport) {
     // "71 Topps": the one sport there are cards of.
-    const bare = name.replace(/\bbb\b/i, "").replace(/\s+/g, " ").trim(), are = SPORT_KEYS.filter((sport) => seen(keyIn(sport, bare)));
+    const bare = name.replace(/\bbb\b/i, "").replace(/\s+/g, " ").trim(), are = sportsKnown(userId, bare, said.year, slot);
     if (are.length === 1) return { key: keyIn(are[0], bare), name: `${bare} ${are[0]}`, known: true, ask: "" };
     return { key: keyIn(kindLabel(thing.kinds.find((k) => !k.includes(":")) ?? ""), name), name, known: false, ask: `Write the sport too, like “${bare} baseball”: without it we can’t find the cards.` };
   }
-  const key = keyIn(listed || thing.kinds.some((k) => k.startsWith("pokemon")) ? "Pokemon" : kindLabel(said.sport || (thing.kinds.find((k) => !k.includes(":")) ?? "")), name), known = listed || seen(key);
+  const key = keyIn(listed || thing.kinds.some((k) => k.startsWith("pokemon")) ? "Pokemon" : kindLabel(said.sport || (thing.kinds.find((k) => !k.includes(":")) ?? "")), name), known = listed || isKnown(userId, key);
   return { key, name, known, ask: known || (said.sports && said.only) ? "" : `We know no set or card called “${name}”: look at how a card spells it, or save it as it is.` };
 }
 
 /**
  * A list of missing numbers for a set they may own nothing of: the numbers are the whole set as far as ShowSwap knows, and nothing is said
- * about the others. `text` may be what "Copy my missing list" gives: then its line of numbers is taken.
+ * about the others. `text` may be what "Copy my missing list" gives: then its line of numbers is taken. For a set they build already the numbers join
+ * its list, and `added` says how many of them were new there.
  */
-export function addMissingList(userId: number, input: { name: string; numbers: string; note?: string }): SetChase {
+export function addMissingList(userId: number, input: { name: string; numbers: string; note?: string }): SetChase & { added?: number } {
   const note = cleanNote(input.note ?? "");
   const typed = saidSet(input.name).name.slice(0, 80);
   if (!typed) throw new ValidationError("Which set is it? Write its name, like Evolving Skies");
@@ -280,10 +315,17 @@ export function addMissingList(userId: number, input: { name: string; numbers: s
   if (!slots) throw new ValidationError(input.numbers.trim() ? error : "Which numbers are you missing? Write them like 4, 17, 23-30");
   const { key, name } = readSet(userId, typed, slots[0]), db = getDb();
   if (!key) throw new ValidationError("Write the name of the set as it stands on its cards");
-  // "45" alone would be read as 1 to 45.
-  const checklist = slots.length === 1 && plainNumber(slots[0]) !== null ? `${slots[0]}-${slots[0]}` : shortList(slots);
+  const checklist = listOf(slots);
+  putRight(userId);
   const had = db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase | undefined;
-  if (had?.status === "on") throw new ValidationError(`${had.name} is on your list already. Open it under My sets to change its numbers.`);
+  if (had?.status === "on") return tx(() => {
+    const set = builtSetsOf([had])[0], before = new Set(set.missing);
+    db.prepare("UPDATE set_chases SET checklist = ?, note = ? WHERE id = ?").run(set.slots ? bothLists(had.checklist, checklist) : checklist, bothNotes(had.note, note), had.id);
+    // They say that it is missing, whatever was ticked before.
+    for (const slot of slots) db.prepare("DELETE FROM set_ticks WHERE chase_id = ? AND slot = ?").run(had.id, slot);
+    const now = myChase(userId, had.id);
+    return { ...now, added: builtSetsOf([now])[0].missing.filter((s) => !before.has(s)).length };
+  });
   const { n } = db.prepare("SELECT COUNT(*) AS n FROM set_chases WHERE user_id = ? AND status = 'on'").get(userId) as { n: number };
   if (n >= MAX_CHASES) throw new ValidationError(`You can build ${MAX_CHASES} sets at a time. Stop one to make room`);
   tx(() => {

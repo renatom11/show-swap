@@ -642,7 +642,8 @@ show becomes clearly worth it (`WORTH_IT` in `src/lib/worth/words.ts`), one aler
 show (`sweepWorth`). `show_looks` keeps what each person had at a show to come. When more than half of it goes, or it is no longer
 worth it, one alert says how many are left and leads to "Gone since you last looked" on the want list (`lookAtShows`); after that one a week at most,
 and one on the day before if there is less than they know of. Earlier alerts are put right, never repeated. No alert at night, on the day itself, for a card that is
-only on hold, or for wants they took off themselves. Nothing here runs by the clock: it happens when somebody opens a page of the show, or they their alerts. The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
+only on hold, or for wants they took off themselves. `show_looks.less` is what an alert counted from: its numbers and the names behind its link are both
+made of that. Whoever was told that a card is gone (that alert, that list, or the end of a hold: `told_gone`) and wants it hears once a day at most when it is back (`alertWants`). Nothing here runs by the clock: it happens when somebody opens a page of the show, or they their alerts. The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
 
 When nobody has a card on the want list, or a search finds nothing, a sighting says where one turned up in the last 400 days and with whom
 (`src/lib/data/sightings.ts`). It is worked out from open cases each time and never stored, so what is taken down is gone from it. One
@@ -948,6 +949,8 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **A missing child** (`src/lib/search/missing.ts`) is read before anything else a search can mean: "Missing a child? Go to the nearest staff at once", and no kids' tables or cards above it. So are a child found alone, somebody hurt and "somebody is bothering me" (`BOTHERED`): that one leads to `/shows/<slug>/help#bothered`, which `hallHelp()` also gives to Report and Block, and to My case. What was stolen, lost or damaged leads to the help page (`sentence.ts`).
 - **A set from a notebook** ("65 Topps FB", "71 Topps baseball: 5, 100, 250") is read by `src/lib/sets/said.ts`, for the paste page and My sets:
   one want for each number, kept as "1971 Topps baseball #5", where the number is the card's and never a grade.
+- **The same want with and without the sport** ("1971 Topps #5", "1971 Topps baseball #5") is one, where cards of that set are known in that one sport only (`src/lib/data/want-twins.ts`): the longer line takes
+  the place of the shorter, and what stands on a list twice from before counts and alerts once. Older names of a set in My sets join the right one, numbers included (`putRight` in `sets.ts`).
 - **A line of a want list** is read as a search is: "2x" and "x2" are no words of a card. `want-match.ts` decides which cards a want means, everywhere, with two differences (`line.ts`): "PSA 10" is the grade and never the number,
   and "rookie" need not be on the card when the line names a maker or a number. Then only cards of the rookie year match: the year of the cards here that say rookie, or else the first year of that card here. The page and the alert say that the card does not say so.
   A want without a match gets one of three answers (`want-answer.ts`): a slip, "Listed, but not as “LP”" with the cards, or "Not listed at any show right now" with the word that is on no card. Such cards send no alert and are on no walk.

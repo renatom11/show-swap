@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import { sightingText } from "@/lib/worth/words";
 import {
-  addCardsToCase, addMissingList, askFromSighting, blockPerson, chooseShow, createCard, createShow, createWant, deleteAccount, leaveShow, listNotifications, packList, peopleLooking,
+  addCardsToCase, addMissingList, askFromSighting, backIntoCase, removeFromCase, removeManyFromCase, setStatus, blockPerson, chooseShow, createCard, createShow, createWant, deleteAccount, leaveShow, listNotifications, packList, peopleLooking,
   planShow, registerForShow, requestReservation, confirmReservation, setWantPaused, showPlans, sightingsOf, startSet, sweepWorth, correctMyWorth, lookAtShows, withdrawSightingAsks, worthOf,
   updateWant, deleteWant, type CardInput, MAX_SIGHTING_ASKS,
 } from "./index";
@@ -416,5 +416,78 @@ describe("cards for somebody that go again", () => {
     // They know: nothing more to tell.
     expect(sweepWorth(s.id, at(EVE))).toBe(0);
     expect(look(3)).toEqual([]);
+  });
+  describe("\"See what changed\" names what the alert counted", () => {
+    const names = (d: number, h = 0, told = "") => lookAtShows(fan.id, at(d, h), told).flatMap((g) => g.cards.map((c) => c.title.split(",")[0]));
+    const six = ["gengar", "lugia", "mewtwo", "umbreon", "raikou", "entei"], Six = six.map((q) => q[0].toUpperCase() + q.slice(1));
+    beforeEach(() => { for (const query of six.slice(4)) createWant(fan.id, { query }); });
+    it("also cards that came after the first look of the day", () => {
+      fill(...Six.slice(0, 2)); sweepWorth(s.id, NOW);
+      expect(names(0)).toEqual([]);
+      entries.push(...put(vault, s, ...Six.slice(2).map((n) => card(vault, n)))); sweepWorth(s.id, at(0, 1));
+      expect(names(0, 1)).toEqual([]);
+      gone(0, 1, 2, 3);
+      expect(sweepWorth(s.id, at(0, 2))).toBe(1);
+      expect(said()).toEqual([expect.stringContaining("now 2 cards for you there, it was 6")]);
+      expect(names(0, 3).sort()).toEqual(Six.slice(0, 4).sort());
+    });
+    it("and nothing else: one that came last and that they never heard of is in neither", () => {
+      fill(...Six.slice(0, 5)); sweepWorth(s.id, NOW);
+      expect(names(0)).toEqual([]);
+      entries.push(...put(vault, s, card(vault, "Entei"))); sweepWorth(s.id, at(0, 1));
+      gone(1, 2, 3, 4, 5);
+      sweepWorth(s.id, at(0, 2));
+      expect(said()).toEqual([expect.stringContaining("now 1 card for you there, it was 5")]);
+      expect(names(0, 3).sort()).toEqual(Six.slice(1, 5).sort());
+    });
+    it("on any later day, by its link, and its numbers go on from the same list", () => {
+      fill(...Six); sweepWorth(s.id, NOW); names(0);
+      gone(0, 1, 2, 3); sweepWorth(s.id, at(1));
+      expect(names(2)).toHaveLength(4);
+      expect(names(5)).toEqual([]);
+      expect(names(5, 1, s.slug).sort()).toEqual(Six.slice(0, 4).sort());
+      gone(4);
+      correctMyWorth(fan.id, at(6));
+      expect(said()).toEqual([expect.stringContaining("now 1 card for you there, it was 6")]);
+      expect(names(6, 1, s.slug).sort()).toEqual(Six.slice(0, 5).sort());
+    });
+  });
+  describe("a card that is back", () => {
+    const want = () => alerts(fan, "want").map((n) => n.text), back = () => want().filter((t) => t.startsWith("Back again: "));
+    let ids: number[];
+    beforeEach(() => { ids = ["Gengar", "Lugia", "Mewtwo"].map((n) => card(vault, n)); entries = put(vault, s, ...ids); for (const u of [blue, third]) put(u, s, card(u, "Pikachu")); sweepWorth(s.id, NOW); });
+    const again = (...i: number[]) => { addCardsToCase(vault.id, s.id, i.map((n) => ids[n])); };
+    it("is told again to whoever was told that it is gone, once a day", () => {
+      expect(want()).toHaveLength(3);
+      removeManyFromCase(vault.id, [entries[0], entries[1]]); again(0, 1);
+      // Nobody had said anything.
+      expect(want()).toHaveLength(3);
+      removeManyFromCase(vault.id, [entries[0], entries[1]]); sweepWorth(s.id, at(1));
+      expect(said()).toHaveLength(1);
+      again(0);
+      expect(back()).toEqual([expect.stringMatching(/^Back again: Skyridge Gengar will be at Grand Rapids with Vintage Vault.* You want “gengar”\.$/)]);
+      removeFromCase(vault.id, entries[0]); again(0);
+      expect(back()).toHaveLength(1);
+      removeFromCase(vault.id, entries[0]); lookAtShows(fan.id, at(1, 1)); again(0);
+      expect(back()).toHaveLength(1);
+    });
+    it("is told to whoever had it on hold when the table left, and not when Undo gives the hold back", () => {
+      const r = requestReservation(fan.id, entries[0]); confirmReservation(vault.id, r.id);
+      removeFromCase(vault.id, entries[0]); backIntoCase(vault.id, s.id, [ids[0]]);
+      expect(back()).toEqual([]);
+      leaveShow(vault.id, s.id);
+      put(vault, s, ...ids);
+      expect(back()).toEqual([expect.stringContaining("Gengar")]);
+    });
+    it("is told when a sale is undone, and only to whoever knew of it", () => {
+      createWant(blue.id, { query: "gengar" });
+      setStatus(vault.id, entries[0], "sold"); setStatus(vault.id, entries[1], "sold");
+      setStatus(vault.id, entries[1], "available");
+      expect(back()).toEqual([]);
+      setStatus(vault.id, entries[1], "sold"); sweepWorth(s.id, at(1));
+      setStatus(vault.id, entries[0], "available");
+      expect(back()).toEqual([expect.stringContaining("Gengar")]);
+      expect(alerts(blue, "want")).toEqual([]);
+    });
   });
 });

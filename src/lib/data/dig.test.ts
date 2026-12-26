@@ -68,7 +68,7 @@ describe("a list of missing numbers", () => {
     const set = addMissingList(fan.id, { name: "Evolving Skies", numbers: "4, 17, 23-30" });
     expect(set).toMatchObject({ set_key: "pokemon:evolving skies", name: "Evolving Skies", checklist: "4, 17, 23-30", total: null });
     expect(myBuiltSets(fan.id)[0].missing).toHaveLength(10);
-    expect(() => addMissingList(fan.id, { name: "evolving skies", numbers: "5" })).toThrow(/already/);
+    expect(addMissingList(fan.id, { name: "evolving skies", numbers: "5" })).toMatchObject({ id: set.id, added: 1 });
   });
   it("takes one number for one number, and a pasted list by its line of numbers", () => {
     addMissingList(fan.id, { name: "Jungle", numbers: "45" });

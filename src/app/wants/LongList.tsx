@@ -29,6 +29,9 @@ export function WhomChips({ wants, whom }: { wants: readonly Want[]; whom: strin
   );
 }
 
+/** A card that is on the list twice counts once. */
+const once = (list: readonly WantLine[]) => list.filter((l) => l.twin === undefined).length;
+
 export function LongList({ lines: { show, live, hall, here, look, home, other, none }, open, whom }: { lines: WantLines; open?: number; whom: string }) {
   const part = hall !== null && isPartial(hall);
   const parts: [string, string, readonly WantLine[]][] = [
@@ -44,8 +47,8 @@ export function LongList({ lines: { show, live, hall, here, look, home, other, n
         </p>
       )}
       {parts.map(([title, kind, list]) => list.length > 0 && (
-        <section key={kind} aria-label={`${title}: ${list.length}`} data-want-part={kind}>
-          <h2 className="type-title mb-2 text-xl wrap-anywhere">{title}: {list.length}</h2>
+        <section key={kind} aria-label={`${title}: ${once(list)}`} data-want-part={kind}>
+          <h2 className="type-title mb-2 text-xl wrap-anywhere">{title}: {once(list)}</h2>
           {kind === "none" && show && hall && part && <p className="mb-2 leading-snug" data-hall>{hallLine(hall, live ? "live" : "upcoming")}</p>}
           <ul className="divide-y divide-line rounded-xl border border-line bg-surface">{list.map((l) => <Line key={l.want.id} line={l} kind={kind} open={open} whom={whom} at={show?.slug} />)}</ul>
         </section>
@@ -54,7 +57,7 @@ export function LongList({ lines: { show, live, hall, here, look, home, other, n
   );
 }
 
-function Line({ line: { want: w, count, places, answer, elsewhere, unsaid }, kind, open, whom, at }: { line: WantLine; kind: string; open?: number; whom: string; at?: string }) {
+function Line({ line: { want: w, count, places, answer, elsewhere, unsaid, twin }, kind, open, whom, at }: { line: WantLine; kind: string; open?: number; whom: string; at?: string }) {
   const about = [w.copies > 1 && `you need ${w.copies}`, w.min_grade ? `graded ${w.min_grade}${w.min_grade < 10 ? " or better" : ""}` : w.form !== "any" && w.form, !whom && w.note, w.paused === 1 && "paused, no alerts"].filter(Boolean).join(" · ");
   return (
     <li className="flex flex-wrap items-center gap-x-4 px-4 py-1.5" data-want-line>
@@ -67,6 +70,7 @@ function Line({ line: { want: w, count, places, answer, elsewhere, unsaid }, kin
           {count > places.length && <span className="text-sm text-muted">{count - places.length} more</span>}
         </p>
       )}
+      {twin !== undefined && <p className="w-full pb-2 text-sm text-muted wrap-anywhere" data-twin>The same card as “{twin}”, so it counts once.</p>}
       {unsaid && <p className="w-full pb-2 text-sm wrap-anywhere" data-set-unsaid>{unsaid}</p>}
       {answer?.slip && <p className="w-full text-sm">Did you mean <Link href={`/wants?edit=${w.id}&q=${encodeURIComponent(answer.slip)}#want-${w.id}`} className={cx(LINK, "inline-flex min-h-11 items-center")}>{properLabel(answer.slip)}</Link>?</p>}
       {kind === "none" && elsewhere && <p className="text-sm text-muted wrap-anywhere">Listed for {elsewhere.name}</p>}

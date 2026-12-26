@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
 import { addManyToWalk, addMissingList, readSet, removeFromWalk, startSet, stopSet, tickSlot, updateSet, waveAwaySet } from "@/lib/data";
 import { refreshSetListsLater } from "../_lib/sets";
@@ -44,6 +45,7 @@ export async function missingListAction(_prev: FormState, form: FormData): Promi
     if (ask && form.get("op") !== "as-is") return { error: ask, values: typedValues(form), way: { op: "as-is", label: "Save it as it is", note: "" } };
     const set = addMissingList(userId, { name, numbers: str(form.get("numbers"), 20_000), note: str(form.get("note"), 500) });
     refreshSetListsLater([{ key: set.set_key, total: null }]);
+    if (set.added !== undefined) return { message: set.added ? `Saved. ${set.name} was under My sets already, and has ${plural(set.added, "more number")} now.` : `Nothing new: ${set.name} is under My sets already, with these numbers.` };
     return { message: `Saved. ${set.name} is under My sets now.${known ? "" : " No card of it is in a case here yet."}` };
   }, form);
 }
