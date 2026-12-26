@@ -202,7 +202,8 @@ CREATE TABLE IF NOT EXISTS organizer_notes (
   text    TEXT NOT NULL,
   at      TEXT NOT NULL,
   until   TEXT NOT NULL DEFAULT '',            -- to everybody, until then. '' = to the vendors
-  off     TEXT NOT NULL DEFAULT ''             -- since when it is on no page any more: taken back by the organizer, or taken down
+  off     TEXT NOT NULL DEFAULT '',            -- since when it is on no page any more: taken back by the organizer, or "down <when>": taken down
+  fixes   INTEGER NOT NULL DEFAULT 0           -- the word that this one corrects. 0 = none
 );
 CREATE INDEX IF NOT EXISTS organizer_notes_show ON organizer_notes(show_id, day);
 -- The organizer's own list of tables, for their eyes only (src/lib/data/paper-list.ts). Never read for a page somebody else can open.

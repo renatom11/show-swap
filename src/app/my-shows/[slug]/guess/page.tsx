@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, SubmitButton } from "@/components/ui";
@@ -17,7 +18,7 @@ export const metadata: Metadata = { title: "Guess the grade" };
 /** Slabs to pick from before "more". */
 const FIRST = 8;
 
-export default async function GuessDeskPage({ params }: Props) {
+async function GuessDeskPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/my-shows/${show.slug}`, user = await requireUser(`${base}/guess`), desk = guessDesk(user.id, show), origin = siteOrigin(await headers()), phase = showPhase(show);
@@ -83,3 +84,5 @@ export default async function GuessDeskPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWordAlong(GuessDeskPage);

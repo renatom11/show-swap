@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { plural } from "@/components/format";
@@ -21,7 +22,7 @@ function state(r: MyEyes): string {
   }
 }
 
-export default async function MyEyesPage() {
+async function MyEyesPage() {
   const user = await requireUser(ROUTES.eyes);
   const { asked, looked } = myEyes(user.id);
   const times = eyesCount(user.id);
@@ -61,3 +62,5 @@ function List({ title, rows }: { title: string; rows: { r: MyEyes; note: string 
     </section>
   );
 }
+
+export default withWordAlong(MyEyesPage);

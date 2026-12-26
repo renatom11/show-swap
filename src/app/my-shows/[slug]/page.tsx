@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import { cx } from "@/components/cx";
 import { tablesOf } from "@/lib/booths";
 import { SoldList } from "../_components/SoldList";
@@ -74,7 +75,7 @@ function blockedHere(userId: number, showId: number): number[] {
   return blocked.size ? listVendors(showId).filter((v) => blocked.has(v.user_id)).map((v) => v.id) : [];
 }
 
-export default async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
+async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}`);
   const show = getShowBySlug(slug);
@@ -307,3 +308,5 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
     </div>
   );
 }
+
+export default withWordAlong(MyCasePage);

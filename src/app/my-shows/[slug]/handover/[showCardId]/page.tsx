@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { toId } from "@/app/cards/_lib/options";
@@ -14,7 +15,7 @@ type Props = { params: Promise<{ slug: string; showCardId: string }> };
 
 export const metadata: Metadata = { title: "Hand it over" };
 
-export default async function HandoverDeskPage({ params }: Props) {
+async function HandoverDeskPage({ params }: Props) {
   const { slug, showCardId } = await params;
   const user = await requireUser(`/my-shows/${slug}/handover/${showCardId}`);
   const show = getShowBySlug(slug);
@@ -48,3 +49,5 @@ export default async function HandoverDeskPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWordAlong(HandoverDeskPage);

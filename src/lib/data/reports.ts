@@ -4,6 +4,7 @@
 import { getDb } from "@/lib/db";
 import { cardTitle, nowIso } from "@/lib/format";
 import type { Card, Show } from "@/lib/types";
+import { TAKEN_DOWN } from "@/lib/word";
 import { dayWords } from "@/lib/day/words";
 import { cleanDigBoxes } from "@/lib/dig/boxes";
 import { casePhotoOf, endSpotsOf, hideCasePhoto } from "./case-photo";
@@ -293,7 +294,7 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     if (!hideCasePhoto(id, now)) return false;
     keep({});
   } else if (kind === "show_word") {
-    if (!db.prepare("UPDATE organizer_notes SET off = ? WHERE id = ? AND off = ''").run(now, id).changes) return false;
+    if (!db.prepare("UPDATE organizer_notes SET off = ? WHERE id = ? AND off = ''").run(`${TAKEN_DOWN}${now}`, id).changes) return false;
     keep({});
   } else if (kind === "missing") {
     const m = missingById(id);

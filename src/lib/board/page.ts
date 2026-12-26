@@ -33,6 +33,7 @@ export function boardPage(show: Pick<Show, "id" | "slug" | "name">, origin: stri
 <body>
 <main id="board" data-build="${safe(build)}" data-from="${page}/board?now">
 <div class="stage">
+<div id="word"></div>
 <div id="head"></div>
 <div id="scene"></div>
 <div id="foot">${LOGO}<span class="show">${name}</span><span class="hours" id="hours"></span></div>

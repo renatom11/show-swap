@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { one } from "@/app/_lib/form";
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   return { title: show ? `Scan a slab at ${show.name}` : "Show not found" };
 }
 
-export default async function ScanPage({ params, searchParams }: RouteProps<"slug">) {
+async function ScanPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/scan`);
   const show = getShowBySlug(slug);
@@ -41,3 +42,5 @@ export default async function ScanPage({ params, searchParams }: RouteProps<"slu
     </div>
   );
 }
+
+export default withWordAlong(ScanPage);

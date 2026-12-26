@@ -27,6 +27,8 @@
     if (old) { out.wants = []; out.last = []; out.guess = []; out.map = null; out.lit = {}; }
     if (age > 60 * MIN || out.lost) out.kinds = [];
     if (b.night && age > STALE) out.night = null;
+    // It can have been taken back since, so it is one of the things that a screen without a network forgets.
+    if (b.word && (age > STALE || out.lost || now >= b.word.until)) out.word = null;
     return out;
   }
   function pages(n, size) { return Math.ceil(n / size); }
@@ -119,7 +121,7 @@
     return e;
   }
   function booth(label, word) { return h("div", "booth", [h("small", "", word || "Booth"), h("span", label.length > 4 ? "num wide" : "num", label)]); }
-  function size() { return root.innerWidth <= root.innerHeight ? { fresh: 8, wants: 5 } : { fresh: 6, wants: 4 }; }
+  function size() { var told = el.classList.contains("told"); return root.innerWidth <= root.innerHeight ? { fresh: told ? 6 : 8, wants: told ? 4 : 5 } : { fresh: told ? 4 : 6, wants: told ? 3 : 4 }; }
 
   var got = null, at = 0, fails = 0, asking = false, nextAsk = 0, i = -1, key = "", since = 0, held = 0, seen = {}, news = false, newsAt = 0, wake = null, gone = false;
 
@@ -321,7 +323,17 @@
     show(all[i][0], all[i][1]);
   }
 
+  /** What the organizer wrote to everybody stands above every scene, which has fewer rows then. A line to read: it does not move and is not red. */
+  function tell(word) {
+    var box = $("word"), print = word ? word.from + "|" + word.text : "";
+    if (box.getAttribute("data-is") === print) return;
+    box.setAttribute("data-is", print);
+    fill(box, word ? [h("p", "from", word.from), h("p", word.text.length > 70 ? "says long" : "says", word.text)] : []);
+    el.classList.toggle("told", Boolean(word));
+    shown = ""; looked = 0;
+  }
   function frame() {
+    tell((view() || {}).word || null);
     var b = view(), day = b ? b.day : null;
     if (day !== null) { var c = clock(day); if ($("clock").textContent !== c[0] + c[1]) fill($("clock"), [c[0], h("small", "", c[1])]); }
     var hours = !b ? "" : b.state === "open" && b.closes !== null && !b.lost ? "Open until " + clock(b.day + b.closes - b.now).join(" ") : b.state === "before" || b.state === "soon" ? b.when : "";

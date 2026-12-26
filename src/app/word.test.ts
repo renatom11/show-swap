@@ -14,6 +14,11 @@ it("every page of a show that visitors open brings the word along, so that a tap
   expect(pages.filter((p) => !/export default withWord\(/.test(read(p)))).toEqual([]);
   for (const p of ["page", "search/page", "shows/page", "wants/page", "sets/page", "reservations/page", "alerts/page", "inbox/page"]) expect(read(`app/${p}.tsx`), p).toMatch(/export default withWord\(/);
 });
+it("every page behind the table brings it too: My case and what it leads to is opened with a tap all day", () => {
+  const pages = files.filter((f) => /^app\/(?:my-shows\/\[slug\]|handover|eyes)\/.*page\.tsx$/.test(f));
+  expect(pages.length).toBeGreaterThan(25);
+  expect(pages.filter((p) => !/export default withWordAlong\(/.test(read(p)))).toEqual([]);
+});
 it("the called number and “You are next” stand above it, and it stands above the page", () => {
   const layout = read("app/layout.tsx"), at = (s: string) => { const i = layout.indexOf(s); expect(i, s).toBeGreaterThan(0); return i; };
   expect(at("<LineStrip")).toBeLessThan(at("<WordLine"));

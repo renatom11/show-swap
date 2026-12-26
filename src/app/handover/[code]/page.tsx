@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { withWordAlong } from "@/components/word/with-word";
 import { CardFace } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { MissingNote } from "@/components/missing/MissingNote";
@@ -19,7 +20,7 @@ type Props = { params: Promise<{ code: string }> };
 // The address holds a code for one card, for a few minutes.
 export const metadata: Metadata = { title: "A card for you", robots: { index: false }, referrer: "no-referrer" };
 
-export default async function TakeCardPage({ params }: Props) {
+async function TakeCardPage({ params }: Props) {
   const { code } = await params;
   const user = await getCurrentUser();
   const r = readHandover(code, { userId: user?.id ?? null, holds: (await waitingHolds()).map((h) => h.hold) });
@@ -69,3 +70,5 @@ export default async function TakeCardPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWordAlong(TakeCardPage);

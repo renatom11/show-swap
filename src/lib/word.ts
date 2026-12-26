@@ -3,15 +3,21 @@
 export const MAX_WORD = 140;
 /** In one day, to everybody. */
 export const MAX_WORDS = 4;
+/** Corrections in one day. They do not count as one of the four: whoever wrote a wrong word can always say so. */
+export const MAX_CORRECTIONS = 3;
+/** So long after it was taken back a word can still be corrected. */
+export const FIX_MINUTES = 10;
+/** In `off` of a word that was taken down, before the time. Such a one is not corrected. */
+export const TAKEN_DOWN = "down ";
 /** How long it stands. "day": until the day of the show is over. */
 export const WORD_FOR = [["1", "1 hour"], ["3", "3 hours"], ["day", "To the end of today"]] as const;
-export interface Word { id: number; slug: string; show: string; /** When it was written, by the clock of the hall: "2:10 PM". */ time: string; text: string; /** Milliseconds. After that it is nowhere any more. */ until: number }
+export interface Word { id: number; slug: string; show: string; /** When it was written, by the clock of the hall: "2:10 PM". */ time: string; text: string; /** Milliseconds. After that it is nowhere any more. */ until: number; /** It stands in the place of one that was wrong. */ corrected?: true }
 
 /** Which were put away with "OK": kept on the phone alone, so that the next page is drawn without them. */
 export const OK_COOKIE = "showswap-ok", OK_DAYS = 2, MOST_OK = 8;
 export const readOk = (value: string | undefined): number[] => (value ?? "").split(".").map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(-MOST_OK);
 
-export const wordFrom = (w: Pick<Word, "show" | "time">, here: boolean): string => `From the organizer${here ? "" : ` of ${w.show}`}, ${w.time}:`;
+export const wordFrom = (w: Pick<Word, "show" | "time" | "corrected">, here: boolean): string => `From the organizer${here ? "" : ` of ${w.show}`}, ${w.time}${w.corrected ? ", corrected" : ""}:`;
 
 export const NOT_AN_ALARM = "Not for emergencies. Many people will not see this, or see it late. Use the hall’s alarm and loudspeakers, and call 911.";
 export const ALARM_FIRST = "Have you raised the alarm in the hall? This reaches only a few phones.";

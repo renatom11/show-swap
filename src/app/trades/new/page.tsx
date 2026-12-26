@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { refreshPricesLater } from "@/app/_lib/prices";
@@ -23,7 +24,7 @@ const KINDS = ["counter", "thread", "table", "card"] as const;
 const idList = (value: string | string[] | undefined) => (typeof value === "string" ? value.split(",").slice(0, MAX_TRADE_CARDS).flatMap((v) => parseId(v) ?? []) : []);
 
 /** /trades/new?card=<showCardId> | ?thread=<threadId> | ?counter=<tradeId> | ?table=<handshake id>&booth=<show card ids>&bag=<card ids>. Opening it changes nothing. */
-export default async function NewTradePage({ searchParams }: PageProps<"/trades/new">) {
+async function NewTradePage({ searchParams }: PageProps<"/trades/new">) {
   const query = await searchParams;
   const kind = KINDS.find((k) => query[k] !== undefined);
   const id = kind ? parseId(query[kind]) : null;
@@ -122,3 +123,5 @@ function Refused({ title = "This trade can’t be changed", children }: { title?
     </div>
   );
 }
+
+export default withWordAlong(NewTradePage);

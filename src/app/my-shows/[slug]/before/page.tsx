@@ -2,6 +2,7 @@ import { clockAt } from "@/lib/clock";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { withWordAlong } from "@/components/word/with-word";
 import { BeforeRound } from "@/components/before/BeforeRound";
 import { formatDateRange, plural } from "@/components/format";
 import Link from "@/components/Link";
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
 const clock = (ms: number, show: Show) => clockAt(ms, show.timezone);
 const day = (ms: number, show: Show) => new Date(ms).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: show.timezone });
 
-export default async function BeforePage({ params }: RouteProps<"slug">) {
+async function BeforePage({ params }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/before`);
   const show = getShowBySlug(slug);
@@ -71,3 +72,5 @@ function OwnTable({ show, mine, state }: { show: Show; mine: MyDoors; state: Bef
     </Panel>
   );
 }
+
+export default withWordAlong(BeforePage);

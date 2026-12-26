@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { plural } from "@/components/format";
 import { Notice, PageHeader, SubmitButton } from "@/components/ui";
@@ -15,7 +16,7 @@ import { sayPlacesAction } from "../../actions";
 
 export const metadata: Metadata = { title: "Which table is what on?" };
 
-export default async function PlacesPage({ params, searchParams }: RouteProps<"slug">) {
+async function PlacesPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/tables`);
   const show = getShowBySlug(slug);
@@ -67,3 +68,5 @@ function Which({ name, tables, table, title, cards, children }: { name: string; 
     </fieldset>
   );
 }
+
+export default withWordAlong(PlacesPage);

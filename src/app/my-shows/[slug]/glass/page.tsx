@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { noCards } from "@/lib/tables/none";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { Button, EmptyState } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: show ? `Lay out my case at ${show.name}` : "Show not found" };
 }
 
-export default async function GlassPage({ params }: Props) {
+async function GlassPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/my-shows/${show.slug}`, user = await requireUser(`${base}/glass`), reg = getRegistration(user.id, show.id), past = showPhase(show) === "past";
@@ -37,3 +38,5 @@ export default async function GlassPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWordAlong(GlassPage);

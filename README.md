@@ -92,6 +92,8 @@ Nothing of it rings a phone.
 **A word to everybody at the show** (`src/lib/data/word.ts`, `src/components/word`): one line at the top of the show's pages until the time the organizer picked, four a day, only the newest, on the days of
 the show, never for a possible copy. It is not an alarm, and no page may say that everybody has read it. It adds no request: it comes with the page (`withWord` around every page visitors open, because layouts stay as they are after a tap),
 with the news a phone asks for anyway, and with the copy of the show. Today's words are kept in memory, so a page reads no row for it.
+Off the show's own pages it follows whoever is going, has a number or an open hold, has a table (unless they turned this organizer's notes off) or helps at one: `withWordAlong` around My case and all behind the table. The big board
+has it above every scene. A wrong one is corrected (`correctWord`), three a day besides the four: only the newest, while it stands or ten minutes after it was taken back. That is a new word for every phone, marked "corrected".
 
 They can also take a table off the show (`takeOff`, `letBack`): `show_vendors.removed_at` hides it from visitors and nothing is deleted. The vendor reads who did it,
 keeps cards, holds, messages and notes, and cannot join again until let back. If the number went to somebody else meanwhile, the organizer reads who has it and that this table needs a new one (`lost`). When the two do not agree about a number, the line about it goes once both have the same one, once the organizer's number is somebody else's, or with "D21 is right" (`disagree`); the vendor keeps the last word that day. The name and the booth number stay closed at that show for

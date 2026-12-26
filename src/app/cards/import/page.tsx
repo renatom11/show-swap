@@ -1,5 +1,6 @@
 import { TickNote } from "@/app/my-shows/_components/TickNote";
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: "Import your collection" };
 // Column layouts we could not confirm against a real export.
 const UNVERIFIED = new Set(["alt", "cardladder", "rarecandy"]);
 
-export default async function ImportPage({ searchParams }: RouteProps) {
+async function ImportPage({ searchParams }: RouteProps) {
   const user = await requireUser("/cards/import");
   const { show: slug, list } = await searchParams;
   const show = typeof slug === "string" ? getShowBySlug(slug) : null;
@@ -55,3 +56,5 @@ export default async function ImportPage({ searchParams }: RouteProps) {
     </div>
   );
 }
+
+export default withWordAlong(ImportPage);

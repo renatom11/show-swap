@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { ROUTES } from "@/components/routes";
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
 /** As many as somebody reads with a customer waiting, and some to follow. */
 const WISHES = 12;
 
-export default async function QuickPage({ params, searchParams }: RouteProps<"slug">) {
+async function QuickPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const show = getShowOnly(slug);
   if (!show) notFound();
@@ -93,3 +94,5 @@ export default async function QuickPage({ params, searchParams }: RouteProps<"sl
     </>
   );
 }
+
+export default withWordAlong(QuickPage);

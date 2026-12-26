@@ -9,9 +9,9 @@ import { getDb } from "@/lib/db";
 import { NOT_TODAY, isNotToday } from "@/lib/away";
 import { clockText } from "@/lib/clock";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
-import { showPhase, showToday, type Clock } from "@/lib/format";
+import { dayText, showPhase, showToday, type Clock } from "@/lib/format";
 import { plainText } from "@/lib/plain-text";
-import { ALARM_FIRST, MAX_WORD, MAX_WORDS, WORD_FOR, isAlarm } from "@/lib/word";
+import { ALARM_FIRST, FIX_MINUTES, MAX_CORRECTIONS, MAX_WORD, MAX_WORDS, TAKEN_DOWN, WORD_FOR, isAlarm } from "@/lib/word";
 import { noCards } from "@/lib/tables/none";
 import type { Show } from "@/lib/types";
 import { breaksAt } from "./away";
@@ -323,7 +323,7 @@ function shortWords(text: string, most: number, whom = ""): string {
   if (/https?:|www\.|\w\.(com|net|org|io|co|me|ly|gg|app|shop|link)\b/i.test(words)) throw new ValidationError("No links, please. Say where to find it on ShowSwap");
   return words;
 }
-const sentOn = (show: Show, day: string, all: boolean) => one<{ n: number }>(`SELECT COUNT(*) AS n FROM organizer_notes WHERE show_id = ? AND day = ? AND until ${all ? "<>" : "="} ''`, show.id, day)!.n;
+const sentOn = (show: Show, day: string, all: boolean) => one<{ n: number }>(`SELECT COUNT(*) AS n FROM organizer_notes WHERE show_id = ? AND day = ? AND fixes = 0 AND until ${all ? "<>" : "="} ''`, show.id, day)!.n;
 /** Why this show has no word to everybody now, or "". It is for the hall as it is today, and never for a copy of somebody else's show. */
 export function noWord(show: Show, at: Clock = new Date()): string {
   if (show.called_off) return "Your show is called off. Its pages say so";
@@ -335,6 +335,19 @@ const endOf = (show: Show, until: number) => clock(show, new Date(until).toISOSt
 export class AlarmError extends ValidationError {
   constructor() { super(ALARM_FIRST); this.name = "AlarmError"; }
 }
+/** What may stand there. The same for a new one and for a correction. */
+function forAll(show: Show, text: string): string {
+  const words = shortWords(text, MAX_WORD, " for everybody");
+  assertForAll(show, words);
+  return words;
+}
+/** Midnight at the hall. On the two nights when the clocks change it can be an hour off, so the day is asked again. */
+function endOfDay(show: Show, at: Clock): number {
+  const now = Date.parse(iso(at)), day = showToday(show.timezone, at);
+  let end = now - now % 60_000 + (1440 - minuteAt(show, at)) * 60_000;
+  while (showToday(show.timezone, new Date(end - 60_000)) !== day) end -= 3_600_000;
+  return end;
+}
 /**
  * Organizer only: one line for everybody at the show, on its pages until the time they picked (./word). Nobody is alerted and nothing rings. Whose phone asks
  * something anyway gets it with the answer. Returns until when, in words.
@@ -345,16 +358,13 @@ export function wordToAll(userId: number, showId: number, text: string, how: str
     const show = assertRuns(userId, showId, at), day = showToday(show.timezone, at), now = Date.parse(iso(at)), no = noWord(show, at);
     if (no) throw new ValidationError(no);
     if (!WORD_FOR.some(([k]) => k === how)) throw new ValidationError("Pick how long it stands");
-    const words = shortWords(text, MAX_WORD, " for everybody");
-    assertForAll(show, words);
+    const words = forAll(show, text);
     if (sentOn(show, day, true) >= MAX_WORDS) throw new ValidationError(`${MAX_WORDS} a day to everybody is the most, and you have sent them`);
     if (!sure && isAlarm(words)) throw new AlarmError();
-    // Never past midnight at the hall. On the two nights when the clocks change it can be an hour off, so the day is asked again.
-    let end = now - now % 60_000 + (1440 - minuteAt(show, at)) * 60_000;
-    while (showToday(show.timezone, new Date(end - 60_000)) !== day) end -= 3_600_000;
+    const end = endOfDay(show, at);
     const until = how === "day" ? end : Math.min(end, now + Number(how) * 3_600_000);
     getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at, until) VALUES (?, ?, ?, ?, ?)").run(show.id, day, words, iso(at), new Date(until).toISOString());
-    for (const id of peopleAt(show.id)) stir(id);
+    for (const id of peopleAt(show.id, day)) stir(id);
     return endOf(show, until);
   });
 }
@@ -362,9 +372,45 @@ export function wordToAll(userId: number, showId: number, text: string, how: str
 export function takeWordBack(userId: number, noteId: number, at: Clock = new Date()): void {
   assertActive(userId);
   tx(() => {
-    const show = assertRuns(userId, one<{ show_id: number }>("SELECT show_id FROM organizer_notes WHERE id = ? AND until <> ''", noteId)?.show_id ?? 0, at);
-    if (getDb().prepare("UPDATE organizer_notes SET off = ? WHERE id = ? AND off = ''").run(iso(at), noteId).changes) for (const id of peopleAt(show.id)) stir(id);
+    const show = assertRuns(userId, one<{ show_id: number }>("SELECT show_id FROM organizer_notes WHERE id = ? AND until <> ''", noteId)?.show_id ?? 0, at), day = showToday(show.timezone, at);
+    if (getDb().prepare("UPDATE organizer_notes SET off = ? WHERE id = ? AND off = ''").run(iso(at), noteId).changes) for (const id of peopleAt(show.id, day)) stir(id);
   });
+}
+interface NoteRow { id: number; show_id: number; day: string; text: string; at: string; until: string; off: string; fixes: number }
+/** Of the newest word to everybody: does it stand, or was it taken back a moment ago? Only then can it be corrected. Never one that was taken down. */
+const canFix = (n: NoteRow, now: number): boolean => (n.off ? !n.off.startsWith(TAKEN_DOWN) && now - Date.parse(n.off) < FIX_MINUTES * 60_000 : Date.parse(n.until) > now);
+/**
+ * Organizer only: a new text in the place of the word that stands, or that was taken back a moment ago. It is none of the four of the day, has three of its
+ * own, and goes through the same checks. A new word for every phone: whoever put the wrong one away with "OK" reads this one, marked "corrected". It
+ * stands as long as the other would have, and an hour at least. Returns until when, in words.
+ */
+export function correctWord(userId: number, noteId: number, text: string, sure = false, at: Clock = new Date()): string {
+  assertActive(userId);
+  return tx(() => {
+    const was = one<NoteRow>("SELECT * FROM organizer_notes WHERE id = ? AND until <> ''", noteId), show = assertRuns(userId, was?.show_id ?? 0, at);
+    const day = showToday(show.timezone, at), now = Date.parse(iso(at)), no = noWord(show, at);
+    if (no) throw new ValidationError(no);
+    if (one<{ id: number }>("SELECT MAX(id) AS id FROM organizer_notes WHERE show_id = ? AND until <> ''", show.id)!.id !== noteId) throw new ValidationError("There is a newer one. Load this page again and correct that");
+    if (was!.day !== day || !canFix(was!, now)) throw new ValidationError(was!.off.startsWith(TAKEN_DOWN) ? "This one was taken down, so it cannot be corrected" : `Its time is over. You can correct one while it stands, and for ${FIX_MINUTES} minutes after you took it back`);
+    const words = forAll(show, text);
+    if (words === was!.text) throw new ValidationError("These are the same words. Change what was wrong");
+    if (one<{ n: number }>("SELECT COUNT(*) AS n FROM organizer_notes WHERE show_id = ? AND day = ? AND fixes > 0", show.id, day)!.n >= MAX_CORRECTIONS) throw new ValidationError(`${MAX_CORRECTIONS} corrections a day is the most. You can still take it back`);
+    if (!sure && isAlarm(words)) throw new AlarmError();
+    const until = Math.min(endOfDay(show, at), Math.max(Date.parse(was!.until), now + 3_600_000));
+    getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at, until, fixes) VALUES (?, ?, ?, ?, ?, ?)").run(show.id, day, words, iso(at), new Date(until).toISOString(), noteId);
+    for (const id of peopleAt(show.id, day)) stir(id);
+    return endOf(show, until);
+  });
+}
+/** What became of each: "Taken back at 10:03 PM". Whoever stands at the desk reads that list out, so it never leaves open what still holds. `newer`: the word to everybody after it. */
+function became(show: Show, n: NoteRow, newer: NoteRow | undefined, now: number): string {
+  if (!n.until) return "";
+  const t = (at: string) => endOf(show, Date.parse(at));
+  if (n.off.startsWith(TAKEN_DOWN)) return `Taken down at ${t(n.off.slice(TAKEN_DOWN.length))}`;
+  if (newer?.fixes === n.id) return `Wrong. ${n.off ? `Taken back at ${t(n.off)}, corrected` : "Corrected"} at ${t(newer.at)}`;
+  if (n.off) return `Taken back at ${t(n.off)}`;
+  if (newer && newer.at < n.until) return `Replaced at ${t(newer.at)}`;
+  return Date.parse(n.until) > now ? "" : `It stood until ${t(n.until)}`;
 }
 
 /** Organizer only: a short word to every vendor of the show, as an alert on the site. Returns how many it went to. */
@@ -408,7 +454,8 @@ export interface OrganizerTable {
   lost: string;
 }
 export interface PassedOn { id: number; what: string; words: string; day: string }
-export interface OrganizerDesk { tables: OrganizerTable[]; reports: PassedOn[]; /** `all`: to everybody at the show. `until`: it still stands on the pages, and how long. */ notes: { id: number; text: string; at: string; all: boolean; until?: string }[]; /** Notes to the vendors, and words to everybody, that are left today. */ left: number; left_all: number; /** Why none to everybody can go out now, or "". */ no_word: string }
+export interface DeskNote { id: number; text: string; at: string; /** "2:10 PM", and with the day when that was not today. */ time: string; all: boolean; until?: string; /** "Taken back at 10:03 PM", "Replaced at 2:20 PM", or "". */ became: string; corrected: boolean; /** It can be corrected now. */ fix: boolean }
+export interface OrganizerDesk { tables: OrganizerTable[]; reports: PassedOn[]; /** `all`: to everybody at the show. `until`: it still stands on the pages, and how long. */ notes: DeskNote[]; /** Notes to the vendors, words to everybody and corrections that are left today. */ left: number; left_all: number; left_fixes: number; /** Why none to everybody can go out now, or "". */ no_word: string }
 
 const LOST = (c: { name: string; booth: string; user_id: number }, fix: Fix | undefined, showId: number) => {
   const now = fix && !fix.now && isNoBooth(c.booth) ? boothHolder(showId, fix.was, c.user_id) : null;
@@ -432,9 +479,12 @@ export function organizerDesk(userId: number, showId: number, at: Clock = new Da
       away: b ? (b.about === NOT_TODAY ? "today" : "break") : "", about: b?.about ?? "", number: apart !== null, apart: APART(c, apart, gone.get(c.id), c.booth, show), lost: LOST(c, fixes.get(c.id), showId),
     };
   }).sort((a, b) => b.apart.length - a.apart.length || Number(b.lost !== "") - Number(a.lost !== "") || Number(b.off_map) - Number(a.off_map) || byNumber(a.booth, b.booth) || a.id - b.id);
-  const notes = all<{ id: number; text: string; at: string; day: string; until: string; off: string }>("SELECT id, text, at, day, until, off FROM organizer_notes WHERE show_id = ? ORDER BY id DESC LIMIT 8", showId), left = (most: number, toAll: boolean) => Math.max(0, most - notes.filter((n) => n.day === day && (n.until !== "") === toAll).length), newest = notes.find((n) => n.until);
-  return { tables, reports: passedOn(showId), left: left(MAX_NOTES, false), left_all: left(MAX_WORDS, true), no_word: noWord(show, at),
-    notes: notes.map((n) => ({ id: n.id, text: n.text, at: n.at, all: n.until !== "", ...(n === newest && !n.off && Date.parse(n.until) > Date.parse(iso(at)) && { until: endOf(show, Date.parse(n.until)) }) })) };
+  // As many as one day can have (4, 3 and 2), and some of the day before.
+  const rows = all<NoteRow>("SELECT * FROM organizer_notes WHERE show_id = ? ORDER BY id DESC LIMIT 12", showId), toAll = rows.filter((n) => n.until), now = Date.parse(iso(at)), today = rows.filter((n) => n.day === day);
+  const left = (most: number, sent: NoteRow[]) => Math.max(0, most - sent.length), no_word = noWord(show, at), left_fixes = left(MAX_CORRECTIONS, today.filter((n) => n.fixes));
+  return { tables, reports: passedOn(showId), left: left(MAX_NOTES, today.filter((n) => !n.until)), left_all: left(MAX_WORDS, today.filter((n) => n.until && !n.fixes)), left_fixes, no_word,
+    notes: rows.map((n) => ({ id: n.id, text: n.text, at: n.at, time: `${n.day === day ? "" : `${dayText(n.day)}, `}${clock(show, n.at)}`, all: n.until !== "", became: became(show, n, toAll[toAll.indexOf(n) - 1], now), corrected: n.fixes > 0,
+      ...(n === toAll[0] && !n.off && Date.parse(n.until) > now && { until: endOf(show, Date.parse(n.until)) }), fix: n === toAll[0] && n.day === day && !no_word && left_fixes > 0 && canFix(n, now) })) };
 }
 const SAID_ABOUT: Partial<Record<ReportKind, string>> = { vendor: "The case", case_photo: "A photo of the case", photo: "The photo of a card", story: "The words about a card" };
 /** Complaints about a table that the person who sent them wanted the organizer to read too (./reports). */

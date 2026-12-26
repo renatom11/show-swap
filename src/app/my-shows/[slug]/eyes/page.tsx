@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
@@ -12,7 +13,7 @@ import { itemsText } from "@/lib/eyes/items";
 
 export const metadata: Metadata = { title: "Second looks at your case", robots: { index: false } };
 
-export default async function CaseEyesPage({ params }: RouteProps<"slug">) {
+async function CaseEyesPage({ params }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/eyes`);
   const show = getShowBySlug(slug);
@@ -65,3 +66,5 @@ export default async function CaseEyesPage({ params }: RouteProps<"slug">) {
     </div>
   );
 }
+
+export default withWordAlong(CaseEyesPage);

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   return { title: show ? `What people ask for at ${show.name}` : "Show not found" };
 }
 
-export default async function AsksPage({ params, searchParams }: RouteProps<"slug">) {
+async function AsksPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/asks`);
   const show = getShowBySlug(slug);
@@ -242,3 +243,5 @@ function MissingList({ items }: { items: VendorAsks["missing"] }) {
     </ul>
   );
 }
+
+export default withWordAlong(AsksPage);

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
@@ -22,7 +23,7 @@ export const metadata: Metadata = { title: "A second pair of eyes", robots: { in
 
 const messageHref = (v: EyesView) => `/inbox/new?vendor=${v.vendor_id}&show=${v.show.id}${v.card ? `&card=${v.card.show_card_id}` : ""}`;
 
-export default async function EyesPage({ params }: RouteProps<"id">) {
+async function EyesPage({ params }: RouteProps<"id">) {
   const { id } = await params;
   const user = await requireUser(`/eyes/${toId(id) ?? ""}`);
   const view = getEyes(user.id, toId(id) ?? 0);
@@ -147,3 +148,5 @@ function Looker({ view: v, times }: { view: EyesView; times: number }) {
     </div>
   );
 }
+
+export default withWordAlong(EyesPage);

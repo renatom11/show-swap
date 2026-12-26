@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { AlarmError, LineTakenError, TakenError, addLine, changeLine, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sameVendor, notThem, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff, takeWordBack, wordToAll } from "@/lib/data";
+import { AlarmError, LineTakenError, TakenError, addLine, changeLine, correctWord, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sameVendor, notThem, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff, takeWordBack, wordToAll } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -62,6 +62,10 @@ export async function noteAction(showId: number, _prev: FormState, form: FormDat
 }
 export async function takeWordBackAction(noteId: number, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => (takeWordBack(me, toId(noteId) ?? 0), "It is off every page. A phone without signal can still show it."));
+}
+/** A wrong one, in new words. It is none of the four of the day. */
+export async function correctWordAction(noteId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  return run(form, (me) => `Corrected. It is on your show’s pages until ${correctWord(me, toId(noteId) ?? 0, str(form.get("note"), 1000), form.get("op") === "sure")}. Not everybody will see it.`);
 }
 /** Their own list of who has which table. */
 export async function paperAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {

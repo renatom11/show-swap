@@ -69,7 +69,7 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
               <h2 className="type-title text-xl">What the organizer wrote today</h2>
               <ul className="mt-2 space-y-3">
                 {wrote.map((w) => (
-                  <li key={w.id} className="wrap-anywhere"><b>{w.time}:</b> {w.text}{!runs && <Report kind="show_word" id={w.id} label="Report this" reported={reported?.has(w.id)} signInFrom={user ? undefined : `${base}/help`} />}</li>
+                  <li key={w.id} className="wrap-anywhere"><b>{w.time}{w.corrected && ", corrected"}:</b> {w.text}{!runs && <Report kind="show_word" id={w.id} label="Report this" reported={reported?.has(w.id)} signInFrom={user ? undefined : `${base}/help`} />}</li>
                 ))}
               </ul>
               <p className="mt-3 text-base text-muted">Not everything is written here. ShowSwap is not an alarm.</p>

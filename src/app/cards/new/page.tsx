@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { MissingNote } from "@/components/missing/MissingNote";
 import { PageHeader } from "@/components/ui";
@@ -11,7 +12,7 @@ import type { RouteProps } from "../_lib/options";
 
 export const metadata: Metadata = { title: "Add a card" };
 
-export default async function NewCardPage({ searchParams }: RouteProps) {
+async function NewCardPage({ searchParams }: RouteProps) {
   const sp = await searchParams;
   const cert = one(sp.cert).replace(/[^A-Za-z0-9 -]/g, "").slice(0, 40);
   const slug = one(sp.scan);
@@ -31,3 +32,5 @@ export default async function NewCardPage({ searchParams }: RouteProps) {
     </div>
   );
 }
+
+export default withWordAlong(NewCardPage);
