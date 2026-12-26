@@ -170,10 +170,14 @@ export interface Walk {
   left: { stop: WalkStop; away: BoothBreak; instead: WalkInstead | null } | null;
   /** For friends who stayed home: whose cards, how many stops nothing of one's own is at and for whom, whether those come after the rest, and tables still to join. */
   along: { names: string[]; stops: number; only: string[]; late: boolean; more: number } | null;
+  /** "Go here first" (goFirst): the stops they put first, in that order, and those that come later for it than on the shortest way. */
+  chosen: number[];
+  moved: number[];
 }
 
-interface WalkRow { here: string; next_vendor: number | null; day: string; dug: string }
-const dugAt = (row: Pick<WalkRow, "dug"> | undefined) => new Set((row?.dug ?? "").split(",").filter(Boolean).map(Number));
+interface WalkRow { here: string; next_vendor: number | null; day: string; dug: string; chosen?: string }
+const idsOf = (text: string | undefined) => (text ?? "").split(",").filter(Boolean).map(Number);
+const dugAt = (row: Pick<WalkRow, "dug"> | undefined) => new Set(idsOf(row?.dug));
 interface CardMark { show_card_id: number; saved_at: string | null; hole: number; done_at: string | null; /** Name of the later show a vendor wants it for. */ for_show?: string | null }
 type MyReservation = Pick<Reservation, "id" | "show_card_id" | "eta" | "status" | "updated_at">;
 
@@ -681,7 +685,7 @@ const byBooth = (a: { booth: string; id: number }, b: { booth: string; id: numbe
 
 interface Draft { id: number; /** show_vendors.id */ shop: number; vendor: string; digs: WalkDig[]; reasons: Reason[]; booth: string; labels: string[]; time: ReturnType<typeof timeAt>; weight: number }
 /** The booths of one walk, before they are put in order. */
-function draftStops(reasons: readonly Reason[], marks: Map<number, CardMark>, day: string, now: number | null, map: FloorMap | null, digs: readonly DigStop[], dug: ReadonlySet<number>): { drafts: Draft[]; more: number } {
+function draftStops(reasons: readonly Reason[], marks: Map<number, CardMark>, day: string, now: number | null, map: FloorMap | null, digs: readonly DigStop[], dug: ReadonlySet<number>, /** Chosen to come first: never left out. */ keep: readonly number[] = []): { drafts: Draft[]; more: number } {
   const todo = groupByStop(reasons.filter((r) => !isDone(r, marks)));
   const index = map && indexOf(map);
   const boxes = new Map(digs.filter((d) => !dug.has(d.show_vendor_id)).map((d) => [d.show_vendor_id, d]));
@@ -701,7 +705,7 @@ function draftStops(reasons: readonly Reason[], marks: Map<number, CardMark>, da
     drafts.push({ id: d.show_vendor_id, shop: d.show_vendor_id, vendor: d.vendor, digs: d.boxes, reasons: [], booth: d.booth, labels: index ? matchBooths(d.booth, index) : [], time: null, weight: RANK.call + 1 });
   }
   const more = Math.max(0, drafts.length - MAX_WALK_STOPS);
-  if (more) drafts = drafts.sort((a, b) => a.weight - b.weight || a.id - b.id).slice(0, MAX_WALK_STOPS);
+  if (more) drafts = drafts.sort((a, b) => Number(keep.some((k) => isStop(b.id, k))) - Number(keep.some((k) => isStop(a.id, k))) || a.weight - b.weight || a.id - b.id).slice(0, MAX_WALK_STOPS);
   return { drafts: drafts.sort(byBooth), more };
 }
 /**
@@ -766,11 +770,11 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   const day = phase === "live" ? today : show.starts_on;
   const now = phase === "live" ? minuteAt(show, at) : null;
   const map = getShowMap(showId);
-  const empty: Walk = { phase, day, map, start: null, here: "", stops: [], done: [], total: 0, more: 0, gone: [], aside: [], bring: [], called: 0, holes: null, note: null, crowd_note: null, empty: null, left: null, along: null };
+  const empty: Walk = { phase, day, map, start: null, here: "", stops: [], done: [], total: 0, more: 0, gone: [], aside: [], bring: [], called: 0, holes: null, note: null, crowd_note: null, empty: null, left: null, along: null, chosen: [], moved: [] };
   if (phase === "past") return empty;
 
   const { reasons, have, marks, aside, called, holes, along } = collect(userId, show, day, at, lastCall, read);
-  const row = db.prepare("SELECT here, next_vendor, day, dug FROM walks WHERE user_id = ? AND show_id = ?").get(userId, showId) as WalkRow | undefined;
+  const row = db.prepare("SELECT here, next_vendor, day, dug, chosen FROM walks WHERE user_id = ? AND show_id = ?").get(userId, showId) as WalkRow | undefined;
   // Where somebody stood yesterday says nothing about today.
   const state = row && phase === "live" && row.day === today ? row : null;
 
@@ -783,7 +787,7 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   const breaks = phase === "live" ? breaksAt(show, at) : new Map<number, BoothBreak>();
   // Nobody comes to that table today: no stop, and nobody else's stop is pushed off the list by it.
   const notToday = (id: number) => isNotToday(breaks.get(id));
-  const { drafts, more } = draftStops(reasons.filter((r) => !notToday(r.entry.show_vendor_id)), marks, day, now, map, digs.filter((d) => !notToday(d.show_vendor_id)), dug);
+  const { drafts, more } = draftStops(reasons.filter((r) => !notToday(r.entry.show_vendor_id)), marks, day, now, map, digs.filter((d) => !notToday(d.show_vendor_id)), dug, idsOf(row?.chosen));
   const skips = put.flatMap((r) => (r.stops ? r.stops.split(",").map(Number) : drafts.some((d) => d.shop === r.id) ? drafts.filter((d) => d.shop === r.id).map((d) => d.id) : [r.id]));
   for (const [id, r] of new Map(reasons.filter((x) => x.pulls && !isDone(x, marks) && notToday(x.entry.show_vendor_id)).reverse().map((x) => [x.entry.show_vendor_id, x]))) {
     const kept = reasons.some((x) => x.entry.show_vendor_id === id && x.reason === "held");
@@ -793,7 +797,10 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   const opens = (phase === "live" ? doorsNow(show, at)?.opens : opensOn(show, day)) ?? DOORS;
   const start = now === null ? opens : Math.max(now, opens);
   const byId = new Map(drafts.map((d) => [d.id, d]));
-  const next = state?.next_vendor, first = next == null || byId.has(next) ? next : drafts.find((d) => isStop(d.id, next))?.id ?? next;
+  const stopNow = (id: number) => (byId.has(id) ? id : drafts.find((d) => isStop(d.id, id))?.id ?? id);
+  const next = state?.next_vendor, first = next == null ? next : stopNow(next);
+  // What they chose stays first until they have been there, put it off or take it back.
+  const chosen = [...new Set(idsOf(row?.chosen).map(stopNow))].filter((id) => byId.has(id) && !skips.includes(id));
   /** Who is away, by stop. */
   const awayFrom = new Map(drafts.flatMap((d) => { const b = breaks.get(d.shop); return b ? [[d.id, b] as const] : []; }));
   const isAway = awayFrom.size > 0;
@@ -806,9 +813,10 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   // A table with nothing but a box always does: digging takes long, and what is on hold or listed comes first.
   const late = [...lateFor, ...afterOwn(drafts, digging, map, from, true)];
   /** `wait`: with the empty tables as they are. False: as if everybody were there. `round`: may go round full aisles. */
-  const route = (wait: boolean, pin: number | null, round = false) => {
+  const route = (wait: boolean, pin: number | null, round = false, then: readonly number[] = chosen) => {
+    const heads = [...(pin === null ? [] : [pin]), ...then.filter((id) => id !== pin)];
     const plan = map && planRoute({
-      map, here: from, now: start, first: pin, last: [...late.filter((id) => id !== pin), ...skips],
+      map, here: from, now: start, first: heads, last: [...late.filter((id) => !heads.includes(id)), ...skips],
       stops: drafts.map((d) => ({ id: d.id, booths: d.labels, window: d.time?.window, back: wait ? awayFrom.get(d.id)?.minute : null })),
       crowd: round && traffic ? traffic.crowd(drafts.map((d) => ({ id: d.id, booths: d.labels })), given, start, (line) => { crowdNote = line; }) : null,
     });
@@ -819,20 +827,23 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     const planned = [...(plan?.legs.map((l) => l.id) ?? []), ...rest];
     const order = [
       // Off the map there is no route to keep it first, so it is done here.
-      ...planned.filter((id) => id === pin && !skips.includes(id)),
-      ...planned.filter((id) => id !== pin && !skips.includes(id) && !late.includes(id)),
-      ...late.filter((id) => id !== pin && planned.includes(id)),
+      ...heads.filter((id) => planned.includes(id) && !skips.includes(id)),
+      ...planned.filter((id) => !heads.includes(id) && !skips.includes(id) && !late.includes(id)),
+      ...late.filter((id) => !heads.includes(id) && planned.includes(id)),
       ...skips.filter((id) => planned.includes(id)),
     ];
     return { plan, order };
   };
   // The order they have been given stays as it is while they walk: what they said last (writeDues), or before that what they were shown.
-  const given = !traffic ? [] : state
+  // Another first stop, or none any more: the rest goes the shortest way from there.
+  const given = !traffic || read.once("afresh", () => false) ? [] : state
     ? keptHere<{ id: number }>("SELECT d.show_vendor_id AS id FROM walk_dues d JOIN show_vendors sv ON sv.id = d.show_vendor_id WHERE d.user_id = ? AND sv.show_id = ? AND d.left_at <> 'demo' ORDER BY d.due_at", userId, showId).flatMap((r) => { const of = drafts.filter((d) => d.shop === r.id); return of.length ? of.map((d) => d.id) : [r.id]; })
-    : traffic.order ?? [];
+    : chosen.length ? [] : traffic.order ?? [];
   // Shown a route and not tapped anything: on the way to its first stop, unless nobody is there or a time has come up since.
   const sent = !state && traffic?.first != null && byId.has(traffic.first) && !awayFrom.has(traffic.first) && !drafts.some((d) => d.time && !given.includes(d.id)) ? traffic.first : null;
-  const { plan, order } = route(true, first ?? sent, true);
+  const { plan, order } = route(true, first ?? (chosen.length ? null : sent), true);
+  const shortest = chosen.length ? route(true, null, false, []).order : [];
+  const moved = order.filter((id) => !chosen.includes(id) && !skips.includes(id) && chosen.some((c) => shortest.indexOf(id) < shortest.indexOf(c) && order.indexOf(c) < order.indexOf(id)));
   const legs = new Map(plan?.legs.map((l) => [l.id, l]));
 
   const doneBy = [...marks.values()].filter((m) => m.done_at);
@@ -870,7 +881,8 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     };
   });
 
-  if (traffic && !state && plan) {
+  // An order of their own is not kept as the one they were given: "Back to the shortest way" goes back to that.
+  if (traffic && !state && plan && !chosen.length) {
     const ahead = plan.legs.filter((l) => !skips.includes(l.id));
     const minutes = new Map(arrivals(ahead.map((l) => ({ id: l.id, squares: Math.max(0, l.path.length - 1), from: byId.get(l.id)!.time?.window.from ?? null })), start).map((a) => [a.id, a.minute]));
     traffic.hand(ahead.map((l) => ({ id: l.id, booths: byId.get(l.id)!.labels, minute: minutes.get(l.id)! })), order);
@@ -924,13 +936,13 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     }
     const next = stops[0];
     if (next?.away && next !== atStop) {
-      const free = next.id === first ? route(true, null).order[0] : next.id;
+      const free = next.id === first || chosen.includes(next.id) ? route(true, null, false, chosen.filter((id) => id !== next.id && !awayFrom.has(id))).order[0] : next.id;
       out.left = { stop: next, away: next.away, instead: free === next.id ? null : instead(free) };
     }
     return out;
   }
   return {
-    phase, day, map, start: plan?.start ?? null, here, stops, done, total: done.length + stops.length, more, gone, aside, called, holes, crowd_note: crowdNote,
+    phase, day, map, start: plan?.start ?? null, here, stops, done, total: done.length + stops.length, more, gone, aside, called, holes, crowd_note: crowdNote, chosen, moved,
     along: along?.names.length ? { ...along, stops: onlyFor.length, only: [...new Set(theirs.flatMap((d) => d.reasons.flatMap((r) => r.carried?.map((c) => c.name) ?? [])))], late: lateFor.length > 0 } : null, ...detours(),
     // A card in two proposals is carried once, for the surer one.
     bring: bring.filter((b, i) => bring.findIndex((o) => o.name === b.name) === i),
@@ -1023,19 +1035,19 @@ export function removeFromWalk(userId: number, showCardId: number): void {
   });
 }
 
-function setState(userId: number, showId: number, day: string, patch: { here?: string; next_vendor: number | null }): void {
+function setState(userId: number, showId: number, day: string, patch: { here?: string; next_vendor: number | null; chosen?: readonly number[] }): void {
   getDb()
     .prepare(
       `INSERT INTO walks (user_id, show_id, here, next_vendor, day, updated_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, show_id) DO UPDATE SET
          here = CASE WHEN ? THEN excluded.here WHEN walks.day = excluded.day THEN walks.here ELSE '' END,
-         next_vendor = excluded.next_vendor, day = excluded.day, updated_at = excluded.updated_at`,
+         next_vendor = excluded.next_vendor, day = excluded.day, updated_at = excluded.updated_at, chosen = COALESCE(?, walks.chosen)`,
     )
-    .run(userId, showId, patch.here ?? "", patch.next_vendor, day, nowIso(), patch.here === undefined ? 0 : 1);
+    .run(userId, showId, patch.here ?? "", patch.next_vendor, day, nowIso(), patch.here === undefined ? 0 : 1, patch.chosen?.join(",") ?? null);
 }
 
 /** Runs one step of a walk that is under way, then settles which booth comes next so the route does not change its mind. */
-function step(userId: number, showId: number, at: Clock, act: (day: string, read: Read) => string | undefined, pin: number | null = null): Walk {
+function step(userId: number, showId: number, at: Clock, act: (day: string, read: Read) => string | undefined, pin: number | null = null, /** Not done where they are: that table comes before the ones they chose. */ stays = true): Walk {
   const show = openShow(showId, at);
   const read = new Read();
   if (showPhase(show, at) !== "live") throw new ValidationError("The show has not started yet");
@@ -1049,8 +1061,10 @@ function step(userId: number, showId: number, at: Clock, act: (day: string, read
     const here = act(day, read);
     setState(userId, showId, day, { here, next_vendor: pin });
     if (here && here !== ENTRANCE) cameTo(userId, show, here, day, at, read);
-    const walk = walkFrom(userId, showId, at, read);
-    setState(userId, showId, day, { next_vendor: walk.stops[0]?.id ?? null });
+    let walk = walkFrom(userId, showId, at, read);
+    const { chosen } = walk, table = stays && pin === null && here && chosen.length ? walk.stops.findIndex((s) => s.booth === here && !s.skipped && !s.away) : 0;
+    if (table > 0) { setState(userId, showId, day, { next_vendor: walk.stops[table].id }); walk = walkFrom(userId, showId, at, read); }
+    setState(userId, showId, day, { next_vendor: walk.stops[0]?.id ?? null, chosen });
     writeDues(userId, walk, showId, show, new Date(at));
     return walk;
   });
@@ -1089,6 +1103,27 @@ export function goNext(userId: number, showId: number, stop: number, at: Clock =
   assertAtShow(showId, shopOf(stop));
   return step(userId, showId, at, () => {
     unskip(userId, stop);
+    return undefined;
+  }, stop);
+}
+
+/**
+ * "Go here first" and, with null, "Back to the shortest way" (the page walk/order). A second choice comes before the first. It can be said
+ * the evening before; nobody counts as on their way for it who has not taken a step today.
+ */
+export function goFirst(userId: number, showId: number, stop: number | null, at: Clock = new Date()): void {
+  const show = openShow(showId, at), db = getDb();
+  if (stop !== null) assertAtShow(showId, shopOf(stop));
+  const row = db.prepare("SELECT day, chosen FROM walks WHERE user_id = ? AND show_id = ?").get(userId, showId) as Pick<WalkRow, "day" | "chosen"> | undefined;
+  const write = () => {
+    const chosen = stop === null ? [] : [stop, ...idsOf(row?.chosen).filter((id) => id !== stop)];
+    db.prepare("INSERT INTO walks (user_id, show_id, updated_at, chosen) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, show_id) DO UPDATE SET chosen = excluded.chosen").run(userId, showId, nowIso(), chosen.join(","));
+  };
+  if (showPhase(show, at) !== "live" || row?.day !== showToday(show.timezone, at)) return write();
+  step(userId, showId, at, (_day, read) => {
+    read.once("afresh", () => true);
+    if (stop !== null) unskip(userId, stop);
+    write();
     return undefined;
   }, stop);
 }
@@ -1193,7 +1228,7 @@ export function finishStop(userId: number, showId: number, stop: number, at: Clo
     db.prepare("DELETE FROM walk_seen WHERE user_id = ? AND show_id = ? AND show_vendor_id = ?").run(userId, showId, showVendorId);
     unskip(userId, stop);
     return here;
-  });
+  }, null, false);
 }
 
 /** Undo "Done here". */

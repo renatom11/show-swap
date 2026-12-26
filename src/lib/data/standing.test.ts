@@ -25,7 +25,7 @@ may("nobody else ever sees it",
   "lists:createList", "lists:renameList", "lists:deleteList", "lists:addCardsToList", "lists:removeCardsFromList", "notifications:markNotificationsRead", "messages:needsNoAnswer",
   "sets:addMissingList", "sets:startSet", "sets:waveAwaySet", "sets:stopSet", "sets:updateSet", "sets:tickSlot", "shopping:walkToBuy",
   "taste:saveRound", "taste:carryTaste", "taste:forgetAnswer", "taste:forgetTaste", "trail:declineStory", "trail:walkTrail",
-  "walk:addToWalk", "walk:addManyToWalk", "walk:removeFromWalk", "walk:goNext", "walk:finishStop", "walk:lateTick", "walk:reopenStop", "walk:skipStop", "walk:seenOnWalk", "walk:setWalkHere", "walk:lookedOnWalk", "best:saveLooks", "selling:addToSell", "selling:sayWhatItIs", "selling:addSellLine", "selling:takeOffSell", "selling:sellOps",
+  "walk:addToWalk", "walk:addManyToWalk", "walk:removeFromWalk", "walk:goNext", "walk:goFirst", "walk:finishStop", "walk:lateTick", "walk:reopenStop", "walk:skipStop", "walk:seenOnWalk", "walk:setWalkHere", "walk:lookedOnWalk", "best:saveLooks", "selling:addToSell", "selling:sayWhatItIs", "selling:addSellLine", "selling:takeOffSell", "selling:sellOps",
   "walk:restartWalk", "walk:rememberWalk", "walk:dismissGone", "wants:createWant", "wants:createWants", "bought:buyIt", "bought:unbuyIt", "bought:wantAnother", "sets:tickOwned", "walk:boughtOnWalk", "walk:unboughtOnWalk", "wants:updateWant", "wants:setWantPaused", "wants:deleteWant",
   "worth:planShow", "what-now:passWhatNow", "what-now:unpassWhatNow", "stamps:stampWithCode", "stamps:claimWithCode", "stamps:redeemClaims");
 may("takes something back, or says no, in words of ours",

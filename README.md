@@ -336,6 +336,7 @@ wording and the reading of free-text arrival times ("Saturday around 2"). A time
 - While a number of theirs is next or called, that table leads the page and the answer to "I'm here" (`turnAhead`), and the order of the walk stays.
 - The way to the next stop is the numbered `Steps` (`src/components/route/Steps.tsx`), the same after "I'm here" and on Last call.
 - "Done here" with a hold still open at that table: one line at the next stop says so, with one tap to take it back (`StillHeld`).
+- "Change the order" above "After that" opens `walk/order`: every stop with "Go here first", and each card's figure with its source, which the walk itself never shows. The visitor chooses, the site does not rank and adds nothing up. The choice is `walks.chosen` (`goFirst`), the latest first, also from the evening before; it ends when they have been there, put it off or tap "Back to the shortest way". A stop with a time that comes later for it says so, and nothing moves by itself.
 - With large text (from about 115% on a 390 px phone) nothing sticks: "Done here" comes after the numbered steps, and the focus goes to the next booth, or to "That is everything on your list".
 
 ## Hunt together

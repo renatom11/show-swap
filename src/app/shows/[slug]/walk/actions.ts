@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
 import {
-  addToWalk, dismissGone, finishStop, getCaseEntry, getShow, once, rememberWalk, removeFromWalk, reopenStop, restartWalk, setWalkHere, skipStop,
+  addToWalk, dismissGone, finishStop, getCaseEntry, getShow, goFirst, once, rememberWalk, removeFromWalk, reopenStop, restartWalk, setWalkHere, skipStop,
 } from "@/lib/data";
 import { toId, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../cards/_lib/server";
@@ -29,6 +29,11 @@ export async function walkStopAction(showId: number, showVendorId: number, _prev
   if (!act) return { error: "Choose what to do with this booth" };
   // The page says what the next stop is.
   return run(showId, form, (userId) => void act(userId, showId, toId(showVendorId) ?? 0), act === reopenStop ? { said: "Back on your walk." } : { at: "stop-title" });
+}
+
+/** "Go here first", and with null "Back to the shortest way". */
+export async function walkOrderAction(showId: number, stop: number | null, _prev: FormState, form: FormData): Promise<FormState> {
+  return run(showId, form, (userId) => goFirst(userId, showId, stop === null ? null : toId(stop) ?? 0), { said: stop === null ? "Back to the shortest way." : "You go there first now.", at: "order-title" });
 }
 
 /** "I'm here": a booth, or nothing for the entrance. `turn`: said at the top of the page, about the table where it is their turn. */
