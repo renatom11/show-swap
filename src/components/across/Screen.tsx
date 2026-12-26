@@ -5,13 +5,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { facts, knownOf, nameIn, printed, type AcrossCard, type MyHold, type Names } from "@/lib/across/card";
 import { LANGS, LANG_NAME, PHRASES, TIME_LOCALE, type Lang, type Phrase } from "@/lib/across/phrases";
+import { CHILD, ELSE, FITS, STAFF_ANSWERS, STAFF_SAYS, STAFF_TO_WORDS, TO_STAFF, type StaffSay } from "@/lib/across/staff";
 import { ENDS, TALK, TO_WORDS, WRITTEN, answersTo, follow, fresh, opening, questions, starts, times, type Ask, type Moment, type Side } from "@/lib/across/talk";
+import { SHOW_STAFF } from "@/lib/across/cant-talk";
 import { useAwake } from "../awake";
 import { CardFace } from "../CardFace";
 import { cx } from "../cx";
 
 export interface ScreenProps {
-  side: Side;
+  /** "staff": whoever holds the phone has something to say to the staff of the show, in English, and nothing at all is remembered. */
+  side: Side | "staff";
   card: AcrossCard | null;
   /** With it the screen opens on that sentence: whoever picks up a card has nothing to look for and nothing to type. */
   hold?: MyHold | null;
@@ -20,7 +23,7 @@ export interface ScreenProps {
   onClose: () => void;
 }
 /** What the person opposite is looking at. `words`: typed, with a question or alone. */
-interface Shown { ask: Ask | null; words?: string; at?: Date }
+interface Shown { ask: Ask | null; staff?: StaffSay; words?: string; at?: Date }
 
 const KEPT = "showswap-across";
 const isLang = (v: unknown): v is Lang => LANGS.includes(v as Lang);
@@ -61,7 +64,8 @@ const ROUND = "grid size-[min(2.75rem,52px)] shrink-0 place-items-center rounded
 
 export function Screen({ side, card, hold, names: brought, onClose }: ScreenProps) {
   const box = useRef<HTMLDialogElement>(null), mine = useRef<HTMLDivElement>(null);
-  const [{ me, them, deaf: since }, setKept] = useState(keptAtStart), deaf = since !== undefined;
+  const staff = side === "staff";
+  const [{ me, them, deaf: since }, setKept] = useState<Kept>(() => (staff ? { me: "en", them: "en", deaf: today() } : keptAtStart())), deaf = since !== undefined;
   const [turned, setTurned] = useState(true);
   const known = card && knownOf(card, side === "visitor" ? hold : null), first = opening(known);
   const [shown, setShown] = useState<Shown | null>(first && { ask: first });
@@ -82,6 +86,9 @@ export function Screen({ side, card, hold, names: brought, onClose }: ScreenProp
   useEffect(() => { const d = box.current; if (d && !d.open) d.showModal(); mine.current?.focus(); return () => d?.close(); }, []);
   // With large letters both halves do not fit on the screen: then the answer comes into view for whoever asked. Where they fit nothing moves.
   useEffect(() => { if (answer) mine.current?.querySelector("[data-answer]")?.scrollIntoView({ block: "start" }); }, [answer, said]);
+  // The other way round: with "I cannot hear you" on, what was just asked comes into view for whoever reads it, that sentence and the answers with it.
+  const upright = !turned, tapped = asked.length > (first ? 1 : 0) || shown?.staff !== undefined || shown?.words !== undefined;
+  useEffect(() => { if (deaf && tapped && shown && panel === "talk" && !answer && !writing) box.current?.querySelector("[data-asked]")?.scrollIntoView({ block: upright ? "start" : "end" }); }, [deaf, tapped, shown, panel, answer, writing, upright]);
   // Nothing behind this asks the server while two people are talking (src/lib/poll.ts).
   useEffect(() => { document.documentElement.dataset.quiet = ""; return () => { delete document.documentElement.dataset.quiet; }; }, []);
   const pokemon = card !== null && /pok[eé]mon/i.test(card.category);
@@ -98,7 +105,7 @@ export function Screen({ side, card, hold, names: brought, onClose }: ScreenProp
     setKept(now);
     try { localStorage.setItem(KEPT, JSON.stringify(now)); } catch {}
   };
-  const at: Moment = { side, card: known, same: me === them, asked, deaf };
+  const at: Moment = { side: staff ? "visitor" : side, card: known, same: me === them, asked, deaf };
   const next = shown?.ask && answer ? follow(shown.ask, answer, at) : [];
   /** It stands there since the screen opened. Then they can still say first that they do not hear. */
   const untouched = first !== null && asked.length === 1 && !shown?.words;
@@ -116,6 +123,8 @@ export function Screen({ side, card, hold, names: brought, onClose }: ScreenProp
     mine.current?.focus();
   };
   const ask = (a: Ask) => { if (a === "back") { setPanel("time"); mine.current?.focus(); } else if (a === "less") { setNumber(""); setPanel("number"); } else { if (a === "deaf") keep({ deaf: today() }); if (a !== "deaf" || !untouched) show({ ask: a }); } };
+  /** It stays there over what they write next. A child is described at once. */
+  const tell = (what: StaffSay) => { show({ ask: null, staff: what }); if (what === "child") setPanel("write"); };
   const open = (p: typeof panel) => { setPanel(p); mine.current?.focus(); };
   const reply = (a: Phrase, words = "") => {
     setAnswer(a);
@@ -125,15 +134,21 @@ export function Screen({ side, card, hold, names: brought, onClose }: ScreenProp
     setPanel("talk");
     try { navigator.vibrate?.(30); } catch {}
   };
-  const answers = shown ? (shown.ask ? answersTo(shown.ask, deaf) : TO_WORDS) : [], pen = answers.find((a) => WRITTEN.includes(a));
+  const answers = shown ? (shown.ask ? answersTo(shown.ask, deaf) : !staff ? TO_WORDS : shown.words ? STAFF_TO_WORDS : STAFF_ANSWERS) : [], pen = answers.find((a) => WRITTEN.includes(a));
   // Whoever does not hear has not to say so again at each table.
   const hello: Phrase = deaf ? "deaf" : "hello";
   const t = (key: Phrase, when?: Date) => say(key, me, when);
 
+  /** What stands there, for the one who reads it. */
+  const saying = (lang: Lang) => (shown?.ask ? say(shown.ask, lang, shown.at) : shown?.staff ? TO_STAFF[shown.staff] : "");
+  const picks: { key: string; text: string; tap: () => void }[] = staff
+    ? shown && panel !== "all" ? [] : STAFF_SAYS.map((s) => ({ key: s, text: TO_STAFF[s], tap: () => tell(s) }))
+    : list.map((a) => ({ key: a, text: panel === "talk" && shown?.ask === "less" && a === "less" ? t("another") : label(a, me), tap: () => ask(a) }));
+
   // The keys of the phone come up at its lower edge. So nothing is turned round while they write: they get the phone in their hand.
   const flipped = turned && !writing;
   // Whoever stands opposite knows best what they read.
-  const globe = (
+  const globe = !staff && (
     <button type="button" onClick={() => setChoosing(true)} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/50 px-3 text-sm font-bold whitespace-nowrap hover:border-white" data-their-language>
       <Globe /><span className="sr-only">{say("language", them)}: </span>{LANG_NAME[them]}
     </button>
@@ -141,7 +156,7 @@ export function Screen({ side, card, hold, names: brought, onClose }: ScreenProp
 
   return (
     <dialog
-      ref={box} aria-label={side === "visitor" ? "Across the table" : "Ask a customer"} onCancel={(e) => { e.preventDefault(); onClose(); }}
+      ref={box} aria-label={staff ? SHOW_STAFF : side === "visitor" ? "Across the table" : "Ask a customer"} onCancel={(e) => { e.preventDefault(); onClose(); }}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-x-hidden overflow-y-auto overscroll-contain bg-bg p-0 text-ink" data-across
     >
       <div className="flex min-h-full flex-col flat:flex-row">
@@ -161,13 +176,14 @@ export function Screen({ side, card, hold, names: brought, onClose }: ScreenProp
             ) : (
               <>
                 <Card card={card} lang={them} names={names} big={!shown && panel !== "all"}>{globe}</Card>
-                <div className="my-auto py-2 short:py-1" role="status">
+                <div className="my-auto py-2 short:py-1" role="status" data-asked>
                   {!shown ? <p className={cx("text-xl font-bold", flow(them), !card && size(say(hello, them), them), card && !deaf && "short:hidden")} data-hello>{say(hello, them)}</p> : (
                     <>
-                      {deaf && untouched && !answer && <p className={cx("mb-2 text-xl font-bold", flow(them))} data-hello>{say("deaf", them)}</p>}
-                      {shown.ask && <p className={cx(size(say(shown.ask, them, shown.at), them, answer || shown.words ? 1 : 0), answer && "short:text-base")} data-question>{say(shown.ask, them, shown.at)}</p>}
+                      {/* Over everything they read, so that nobody begins to speak louder. With large text it leaves the room to the question. */}
+                      {deaf && shown.ask !== "deaf" && <p className={cx("mb-2 text-[min(1.25rem,6.5vw)] leading-tight font-bold md:text-2xl short:mb-1 short:text-base", flow(them))} data-cannot-hear>{say("deaf", them)}</p>}
+                      {saying(them) && <p className={cx(size(saying(them), them, answer || shown.words ? 1 : 0), answer && "short:text-base")} data-question>{saying(them)}</p>}
                       {shown.ask === "holding" && hold?.name && <p className={cx("mt-1 text-2xl leading-tight font-bold wrap-anywhere", answer && "short:text-base")} data-hold-name>{say("myName", them)}: <span lang="en" dir="auto">{hold.name}</span></p>}
-                      {shown.words && <p lang={me} dir="auto" className={cx(size(shown.words, me), "whitespace-pre-line", shown.ask && "mt-2 rounded-lg bg-black/25 px-3 py-2")} data-words>{shown.words}</p>}
+                      {shown.words && <p lang={me} dir="auto" className={cx(size(shown.words, me), "whitespace-pre-line", saying(them) && "mt-2 rounded-lg bg-black/25 px-3 py-2")} data-words>{shown.words}</p>}
                     </>
                   )}
                 </div>
@@ -209,17 +225,17 @@ export function Screen({ side, card, hold, names: brought, onClose }: ScreenProp
           <div ref={mine} tabIndex={-1} className="mx-auto max-w-3xl outline-none">
             <div className="mb-2 flex items-center gap-2">
               <div className="flex min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1">
-                <Pick half={mineFirst} label={t("theyRead")} value={them} onChange={(l) => { keep({ them: l }); setChoosing(false); }} />
-                {mineFirst && <Pick half label={t("iRead")} value={me} onChange={(l) => keep({ me: l })} />}
+                {!staff && <Pick half={mineFirst} label={t("theyRead")} value={them} onChange={(l) => { keep({ them: l }); setChoosing(false); }} />}
+                {!staff && mineFirst && <Pick half label={t("iRead")} value={me} onChange={(l) => keep({ me: l })} />}
               </div>
               <button type="button" onClick={() => setTurned((v) => !v)} aria-label={t("sideBySide")} title={t("sideBySide")} className={ROUND} data-turn><Turn /></button>
               <button type="button" onClick={onClose} aria-label={t("close")} title={t("close")} className={ROUND} data-close><Cross /></button>
             </div>
 
             {panel === "write" ? (
-              <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) show({ ask: null, words: text.trim() }); }}>
-                <Words id="across-words" label={t("yourWords")} value={text} onChange={setText} about="across-as-is" full={t("full")} />
-                <p id="across-as-is" className="mt-1 mb-2 text-sm text-muted">{t("asIs")} {t("privacy")}</p>
+              <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) show({ ask: null, staff: shown?.staff, words: text.trim() }); }}>
+                <Words id="across-words" label={shown?.staff === "child" && !shown.words ? CHILD : t("yourWords")} value={text} onChange={setText} about="across-as-is" full={t("full")} />
+                <p id="across-as-is" className="mt-1 mb-2 text-sm text-muted">{!staff && `${t("asIs")} `}{t("privacy")}</p>
                 <div className="grid gap-1.5">
                   <button type="submit" disabled={!text.trim()} className="min-h-11 rounded-lg bg-primary px-3 font-bold text-on-primary disabled:opacity-50">{t("showWords")}</button>
                   {side === "visitor" && <button type="button" disabled={!text.trim()} onClick={() => show({ ask: "have", words: text.trim() })} className={cx(PLAIN, "justify-center text-center disabled:opacity-50")}>+ {t("have")}</button>}
@@ -240,35 +256,35 @@ export function Screen({ side, card, hold, names: brought, onClose }: ScreenProp
               </>
             ) : (
               <>
-                {panel === "all" ? <h2 className="mb-1.5 font-bold">{t("pick")}</h2> : !shown ? (
+                {panel === "all" ? <h2 className="mb-1.5 font-bold">{staff ? FITS : t("pick")}</h2> : !shown ? (
                   <>
                     {card && <p className="mb-1.5 text-sm leading-snug text-muted wrap-anywhere short:hidden">{[card.name, ...facts(card, me)].join(" · ")}</p>}
-                    <h2 className="mb-1.5 font-bold">{t("pick")}</h2>
+                    <h2 className="mb-1.5 font-bold">{staff ? FITS : t("pick")}</h2>
                   </>
                 ) : (
                   <div className="mb-2" role="status">
-                    <p className={cx("leading-snug", flow(me), answer ? "text-sm text-muted short:hidden" : "text-lg font-bold")}><span className={answer ? undefined : "block text-sm font-normal text-muted"}>{t(shown.ask === "holding" || shown.ask === "askedHold" ? "theyRead" : "youAsk")}: </span>{[shown.ask && t(shown.ask, shown.at), shown.words].filter(Boolean).join(" ")}</p>
+                    <p className={cx("leading-snug", flow(me), answer ? "text-sm text-muted short:hidden" : "text-lg font-bold")}><span className={answer ? undefined : "block text-sm font-normal text-muted"}>{t(staff || shown.ask === "holding" || shown.ask === "askedHold" ? "theyRead" : "youAsk")}: </span>{[saying(me), shown.words].filter(Boolean).join(" ")}</p>
                     {answer
                       ? <p lang={said ? them : undefined} className={cx("mt-0.5 whitespace-pre-line", size(said || t(answer), me, said ? 0 : 1))} data-answer><span lang={me} className="sr-only">{t("theySay")}: </span>{said || t(answer)}</p>
                       : <p className="mt-0.5 text-sm text-muted">{t("waiting")}</p>}
                     {shown.ask === "less" && theirs && !said && answer !== "agree" && <p className="mt-0.5 wrap-anywhere" data-their-number>{t("theySay")}: <b>{theirs}</b></p>}
                   </div>
                 )}
-                {list.length > 0 && (
+                {picks.length > 0 && (
                   <ul className={cx("grid gap-1.5 md:grid-cols-2", panel === "all" && "max-h-[36dvh] short:max-h-[30dvh] overflow-y-auto overscroll-contain rounded-lg")} data-questions>
-                    {list.map((a, i) => <li key={a} className={cx(panel === "talk" && answer && i > 1 && "short:hidden")}><button type="button" onClick={() => ask(a)} className={cx(PLAIN, flow(me))}>{panel === "talk" && shown?.ask === "less" && a === "less" ? t("another") : label(a, me)}</button></li>)}
+                    {picks.map((p, i) => <li key={p.key} className={cx(panel === "talk" && answer && i > 1 && "short:hidden")}><button type="button" onClick={p.tap} className={cx(PLAIN, flow(me))}>{p.text}</button></li>)}
                   </ul>
                 )}
                 {panel === "all" && (
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    {!mineFirst && <Pick label={t("iRead")} value={me} onChange={(l) => keep({ me: l })} />}
+                    {!staff && !mineFirst && <Pick label={t("iRead")} value={me} onChange={(l) => keep({ me: l })} />}
                     <p className="min-w-0 basis-full text-xs leading-snug text-muted">{t("privacy")}</p>
                   </div>
                 )}
                 {over && <button type="button" onClick={onClose} className="mt-1 min-h-12 w-full rounded-lg bg-primary px-3 text-lg font-bold text-on-primary">{t("close")}</button>}
               </>
             )}
-            {deaf && panel !== "write" && panel !== "number" && (
+            {deaf && !staff && panel !== "write" && panel !== "number" && (
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm leading-snug" data-deaf>
                 <span className="min-w-0 flex-1 basis-40">{t("deafOn")}</span>
                 <button type="button" onClick={() => { keep({ deaf: undefined }); mine.current?.focus(); }} className="min-h-11 font-bold underline decoration-2 underline-offset-4">{t("deafOff")}</button>
@@ -277,7 +293,7 @@ export function Screen({ side, card, hold, names: brought, onClose }: ScreenProp
             <div className="mt-1.5 flex gap-2">
               {panel === "talk" ? (
                 <>
-                  <button type="button" onClick={() => open("all")} className={SMALL} data-all>{t("others")}</button>
+                  {!(staff && !shown) && <button type="button" onClick={() => open("all")} className={SMALL} data-all>{staff ? ELSE : t("others")}</button>}
                   <button type="button" onClick={() => open("write")} className={SMALL} data-write>{t("ownWords")}</button>
                 </>
               ) : <button type="button" onClick={() => open("talk")} className={SMALL} data-back>{t("goBack")}</button>}
