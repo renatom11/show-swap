@@ -6,6 +6,7 @@ import {
   addCardsToCase, createWant, getRegistration, hashPassword, NotAllowedError, NotFoundError, saveImport, setWantPaused, todayIso, ValidationError, type WantInput,
 } from "@/lib/data";
 import { cardIndexer, chunks, placeholders, tx } from "@/lib/data/util";
+import { nextNumber } from "@/lib/db/numbers";
 import { nextEntry } from "@/lib/data/case-out";
 import { touchShown } from "@/lib/data/shown";
 import { getDb } from "@/lib/db";
@@ -168,15 +169,16 @@ export class Demo {
    */
   bulk(userId: number, cards: readonly BulkCard[], priced: string): number[] {
     const add = this.db.prepare(
-      `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, quantity, market_cents, market_from, image_url, intent, source, dedupe_key, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'collectr 2026-12-01', ?, ?, 'collectr', ?, ?, ?)`,
+      `INSERT INTO cards (id, owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, quantity, market_cents, market_from, image_url, intent, source, dedupe_key, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'collectr 2026-12-01', ?, ?, 'collectr', ?, ?, ?)`,
     );
     const index = cardIndexer();
+    let free = nextNumber("cards");
     const read = `${priced}T12:00:00.000Z`;
     // Before the show that is over by now.
     const had = new Date(Math.min(Date.parse(read), Date.now() - 40 * 24 * 3600_000)).toISOString();
     return cards.map((c) => {
-      const id = Number(add.run(userId, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number, c.quantity, c.market_cents, c.image_url, c.intent, c.dedupe_key, had, read).lastInsertRowid);
+      const id = Number(add.run(free++, userId, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number, c.quantity, c.market_cents, c.image_url, c.intent, c.dedupe_key, had, read).lastInsertRowid);
       index(id, c);
       return id;
     });

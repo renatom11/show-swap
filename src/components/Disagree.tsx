@@ -11,7 +11,8 @@ import { deskOnMap } from "./desk";
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const SAYS: Record<Said["said"], string> = { yes: "says you swapped the cards", no: "says you did not swap", back: "took back that you swapped", "": "has not answered",
   agreed: "agreed to the trade", stopped: "stopped the trade", has: "says that", has_it: "says yes, they have", has_not: "says no, they do not have", got_back: "has",
-  wrong: "says that", wrong_yes: "says yes, it was another card", wrong_no: "says no, it was the right card", settled: "says that it is settled" };
+  wrong: "says that", wrong_yes: "says yes, it was another card", wrong_no: "says no, it was the right card", settled: "says that it is settled",
+  gave_back: "gave", both_back: "says that you both have your own cards again" };
 const END: Partial<Record<Said["said"], string>> = { got_back: " back" };
 
 export interface DisagreeProps {
@@ -30,6 +31,10 @@ export interface DisagreeProps {
   out?: Pick<Out, "mine" | "asked" | "denied">;
   /** It took place, and somebody says that they got another card. */
   wrong?: Pick<Out, "mine" | "asked" | "denied">;
+  /** You all say that it was another card. */
+  agreed?: boolean;
+  /** Somebody has given back what they got: the viewer, or the other one, and what they gave for it. */
+  back?: ReactNode;
   /** Somebody else in it has deleted their account. */
   left?: boolean;
   /** Whoever is looking has not said anything yet. */
@@ -38,8 +43,8 @@ export interface DisagreeProps {
   /** The buttons that change the answer of whoever is looking. */
   children?: ReactNode;
 }
-export function Disagree({ people, show, me, answers, split, graded, still, asked, out, wrong, left, level: Heading = "h4", children }: DisagreeProps) {
-  const open = out ?? wrong;
+export function Disagree({ people, show, me, answers, split, graded, still, asked, out, wrong, left, agreed, back, level: Heading = "h4", children }: DisagreeProps) {
+  const open = out ?? wrong, over = show !== null && showPhase(show) === "past", them = graded ? "slabs" : "cards";
   const said = (
     <ul className="space-y-1" aria-label="Who said what">
       {answers.map((a, i) => (
@@ -51,15 +56,17 @@ export function Disagree({ people, show, me, answers, split, graded, still, aske
   return (
     <section className="space-y-3 rounded-lg border-2 border-line-strong p-3" data-disagree>
       {said}
-      <Heading className="type-title text-lg">{open && !open.denied ? (out ? "A card is not back yet. What now?" : "Not the card you agreed on? What now?") : `${people === 2 ? "You two" : "You three"} do not agree. What now?`}</Heading>
-      <p>ShowSwap does not know {out ? "where the card is" : wrong ? "which card it was" : "what happened"} and does not decide who is right.{wrong && ` The trade stays as it is. Only you ${people === 2 ? "two" : "three"} can read this.`}</p>
+      <Heading className="type-title text-lg">{agreed || (open && !open.denied) ? (out ? "A card is not back yet. What now?" : "Not the card you agreed on? What now?") : `${people === 2 ? "You two" : "You three"} do not agree. What now?`}</Heading>
+      {agreed && <p data-agreed><b>You {people === 2 ? "both say" : "agree"} that it was another card.</b> {over ? `Give each other the ${people === 2 ? `two ${them}` : them} back` : `Bring ${people === 2 ? "both" : "the"} ${them} back to the table`}, or swap the right one. Then say here which it was.</p>}
+      {back && <p className="wrap-anywhere" data-gave>{back}</p>}
+      {!agreed && <p>ShowSwap does not know {out ? "where the card is" : wrong ? "which card it was" : "what happened"} and does not decide who is right.{wrong && ` The trade stays as it is. Only you ${people === 2 ? "two" : "three"} can read this.`}</p>}
       {left && <Left people={people} />}
       <div>
         {wrong ? (wrong.mine || wrong.asked !== null) && <p><b>{wrong.mine ? "Is it settled?" : wrong.asked ? "Pressed the wrong answer?" : "Is that right?"}</b> {wrong.mine ? "Then say so here." : wrong.asked ? "Change it here." : "Answer here."}</p> : out ? (out.mine || out.asked !== null) && <p><b>{out.mine ? "Do you have it again?" : out.asked ? "Pressed the wrong answer?" : "Is that right?"}</b> {out.mine ? "Then say so here." : out.asked ? "Change it here." : "Answer here."}</p> : asked ? <p><b>Did you swap?</b> You have not answered yet.</p> : <p><b>Pressed the wrong answer?</b> {children ? "Change it here." : left ? "You cannot change it here any more." : "Tell the other one in the conversation."}</p>}
         {children && <div className="mt-2">{children}</div>}
         {still && <p className="mt-1 text-sm text-muted">“{still.label}” takes your own answer back, and {still.does}</p>}
       </div>
-      {show && showPhase(show) === "past" ? (
+      {show && over ? (
         show.organizer_id === me ? null : <p><b>The show is over.</b> <Link href={`/inbox/new?organizer=${show.id}`} className={LINK}>Write to the organizer</Link></p>
       ) : (
         <p className="wrap-anywhere"><b>Still in the hall?</b> Go to {desk(show)} Show them this page. It has the cards{graded && ", the cert numbers"}, and who said what and when.</p>
@@ -73,7 +80,7 @@ export function Disagree({ people, show, me, answers, split, graded, still, aske
 
 /** No answer comes any more. What the one who stays can do does not need the other one. */
 export function Left({ people = 2 }: { people?: number }) {
-  return <p data-left><b>{people === 2 ? "This person has" : "Somebody in this trade has"} left ShowSwap.</b> They cannot answer here or read this. You can still change your own answer, and show this page to staff or the police.</p>;
+  return <p data-left><b>{people === 2 ? "This person has" : "Somebody in this trade has"} left ShowSwap.</b> They cannot answer here or read this. You can still give or change your own answer, and show this page to staff or the police.</p>;
 }
 
 function desk(show: Show | null): ReactNode {

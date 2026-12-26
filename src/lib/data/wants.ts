@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { nextNumber } from "@/lib/db/numbers";
 import { showPhase, type Clock } from "@/lib/format";
 import { withoutOne } from "@/lib/search/deck";
 import { codeAt, properWords } from "@/lib/search/meaning";
@@ -197,8 +198,8 @@ function sayMore(userId: number, old: Want, w: Pick<Want, "query" | "copies">): 
 function insertWant(userId: number, w: ReturnType<typeof clean>): number {
   const now = nowIso();
   return Number(getDb()
-    .prepare("INSERT INTO wants (user_id, query, form, min_grade, show_id, note, copies, game, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(userId, w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, w.game, now, now).lastInsertRowid);
+    .prepare("INSERT INTO wants (id, user_id, query, form, min_grade, show_id, note, copies, game, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(nextNumber("wants"), userId, w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, w.game, now, now).lastInsertRowid);
 }
 
 /** One at least, unless what is in My cards was counted already: nothing but a purchase makes a want one that was bought. */

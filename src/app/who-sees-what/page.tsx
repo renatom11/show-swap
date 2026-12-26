@@ -60,7 +60,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   </> },
   { id: "deleted", what: "If you delete your account", who: <>
     <p><b>Your email, name, want list, walk and messages are deleted at once,</b> and your cards with them. You do it yourself, under Account.</p>
-    <p>What stays has no name on it: a hold or trade that was completed, with its cards, in the other person’s records. In a conversation they see that there were messages, not what you wrote. If a trade is not settled, they still read who said what in it, without your name. You can’t open it any more, so keep a copy first. A show you listed stays if other vendors have a table there.</p>
+    <p>What stays has no name on it: a hold or trade that was completed, with its cards, in the other person’s records. In a conversation they see that there were messages, not what you wrote. What others typed themselves stays as they wrote it. If a trade is not settled, they still read who said what in it, without your name, and can answer. You can’t open it any more, so keep a copy first. A show you listed stays if other vendors have a table there.</p>
   </> },
 ];
 

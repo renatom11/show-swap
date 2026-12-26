@@ -7,12 +7,14 @@ import { CardRow } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { ScanMine } from "@/components/sell/ScanMine";
+import { SellLine } from "@/components/sell/SellLine";
 import { SellRound } from "@/components/sell/SellRound";
-import { Button, EmptyState, Input, Panel, Select, SubmitButton } from "@/components/ui";
+import { Button, EmptyState, Input, Panel, SubmitButton } from "@/components/ui";
 import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { countMyCards, getShowBySlug, listMyCards, ownValues, mySlabs, promisedBy, sellPlan, sellableIds } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { sellDraft } from "@/lib/sell/draft";
 import { KINDS } from "@/lib/sell/kinds";
 import type { SellPlan } from "@/lib/sell/plan";
 import type { Show } from "@/lib/types";
@@ -55,6 +57,7 @@ async function SellPage({ params, searchParams }: Props) {
         ) : (
           <>
             {(plan?.promised?.length ?? 0) > 0 && <p className="mt-3 max-w-2xl leading-snug wrap-anywhere" data-promised><b>Promised in a trade, so not on your round:</b> {plan!.promised!.join(", ")}. If the trade is stopped, {plan!.promised!.length > 1 ? "they are" : "it is"} back here. <Link href={ROUTES.trades} className={link}>My trades</Link></p>}
+            {!adding && <NotYet show={show} userId={user.id} plan={plan!} />}
             {!listed && <><Unknown here={here} /><Intro show={show} /></>}
             {adding && <Add show={show} userId={user.id} how={how} q={one(sp.q).trim().slice(0, 100)} plan={plan!} here={here} />}
             {/* Also with nothing on the list: then the copy on this phone goes, and a sale can still be undone. */}
@@ -116,7 +119,7 @@ function Add({ show, userId, how, q, plan, here }: { show: Show; userId: number;
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
       <Panel as="section" title="From My cards" className={total ? "" : "max-lg:order-last"}>
         {total === 0 ? (
-          <p>You have no cards on ShowSwap yet. <Link href="/cards/import" className="font-bold underline underline-offset-4">Import your collection</Link> once, or write a line about what you brought.</p>
+          <p>You have no cards on ShowSwap yet. <Link href={`/cards/import?sell=${show.slug}`} className="font-bold underline underline-offset-4">Import your collection</Link> once, or write a line about what you brought.</p>
         ) : (
           <>
             {forSale > 0 && !q && (
@@ -150,14 +153,25 @@ function Add({ show, userId, how, q, plan, here }: { show: Show; userId: number;
       <div className="space-y-6">
         <Panel as="section" title="Not in My cards? Write it">
           <ActionForm action={addLineAction.bind(null, show.id)} className="space-y-3">
-            <Input label="What you have" name="line" maxLength={100} placeholder="A binder of Sword and Shield holos" required autoComplete="off" />
-            <Select label="Kind" name="kind" defaultValue="" options={[{ value: "", label: "As it says" }, ...KINDS.map(([value, label]) => ({ value, label }))]} />
-            <SubmitButton variant="secondary" pendingLabel="Finding tables…">Add this line</SubmitButton>
+            <SellLine draft={sellDraft(userId, show.slug)} slug={show.slug} />
           </ActionForm>
         </Panel>
         {total > 0 && <p><Link href={`${here}?add=scan`} className={link}>Scan slabs you have in My cards</Link></p>}
       </div>
     </div>
+  );
+}
+
+/** Only lines are on the list, and cards of theirs are not: whoever saved them since then reads here that they are missing. */
+function NotYet({ show, userId, plan }: { show: Show; userId: number; plan: SellPlan }) {
+  const n = Object.keys(plan.cards).some((k) => k.startsWith("c")) ? 0 : sellableIds(userId).length;
+  return n > 0 && (
+    <Panel className="mt-4 max-w-2xl">
+      <ActionForm action={addCardsAction.bind(null, show.id)} className="space-y-3">
+        <p className="font-bold">{n === 1 ? "The card you saved is" : `The ${n.toLocaleString("en-US")} cards you saved are`} not on this list yet.</p>
+        <SubmitButton name="all" value="yes" block className="h-auto! min-h-12 py-2 whitespace-normal" pendingLabel="Finding tables…">{n === 1 ? "Add it" : `Add all ${n.toLocaleString("en-US")}`}</SubmitButton>
+      </ActionForm>
+    </Panel>
   );
 }
 

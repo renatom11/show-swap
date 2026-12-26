@@ -4,7 +4,7 @@ import type { Question } from "@/lib/importers";
 import type { Fixes } from "@/lib/importers/own-list";
 import type { CardSource, Intent } from "@/lib/types";
 
-export const NO_FIXES: Fixes = { years: {}, boxes: {}, says: {}, brand: null, edits: {}, sports: {}, again: {}, counts: {} };
+export const NO_FIXES: Fixes = { years: {}, boxes: {}, says: {}, brand: null, edits: {}, sports: {}, graders: {}, again: {}, counts: {} };
 
 export type KnownRow = { at: number; id: number; name: string; about: string; have: number; gone: boolean; /** How many the line says. */ says: number; /** Read better with saving. */ old?: true };
 export interface PreviewRow {

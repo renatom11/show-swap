@@ -5,6 +5,7 @@ import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { SportAsk, sportCount, type SportLine } from "@/components/SportAsk";
 import { Badge, Button, Checkbox, Input, Select } from "@/components/ui";
+import { LINE_GRADERS } from "@/lib/tables/line";
 import type { FixedLine, Fixes, LineEdit, OwnLine, SaidBox } from "@/lib/importers/own-list";
 import type { KnownRow, PreviewRow } from "./types";
 
@@ -22,15 +23,15 @@ const Tap = ({ on, busy, onTap, children }: { on?: boolean; busy: boolean; onTap
 interface About { lines: readonly OwnLine[]; bare: readonly FixedLine[]; sports: readonly SportLine[]; counts: readonly KnownRow[]; /** Their boxes by name: those are not asked about again. */ had: readonly string[]; boxes: readonly SaidBox[] }
 export const askedAbout = (a: About): string[] => [
   ...a.lines.filter((l) => l.kind === "box" && !a.had.some((n) => n.toLowerCase() === a.boxes.find((b) => b.said === l.said)?.name.toLowerCase())).map((l) => `box ${l.said}`),
-  ...(a.counts.length ? ["count"] : []), ...(a.lines.some((l) => l.ask) ? ["year"] : []), ...(a.sports.length ? ["sport"] : []), ...(a.bare.length ? ["brand"] : []),
+  ...(a.counts.length ? ["count"] : []), ...(a.lines.some((l) => l.ask) ? ["year"] : []), ...(a.lines.some((l) => l.grade) ? ["grade"] : []), ...(a.sports.length ? ["sport"] : []), ...(a.bare.length ? ["brand"] : []),
 ];
 
-export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, onFix, onSays }: {
-  about: About; steps: readonly string[]; done: readonly string[]; onDone: (done: string[]) => void; fixes: Fixes; maker: string; busy: boolean; onFix: (next: Partial<Fixes>) => Promise<boolean>; onSays: (said: string, says: string) => void;
+export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, seller, onFix, onSays }: {
+  about: About; steps: readonly string[]; done: readonly string[]; onDone: (done: string[]) => void; fixes: Fixes; maker: string; busy: boolean; /** They have no table: a box is a line on what they sell. */ seller: boolean; onFix: (next: Partial<Fixes>) => Promise<boolean>; onSays: (said: string, says: string) => void;
 }) {
   const [picks, setPicks] = useState<ReadonlySet<string> | null>(null), top = useRef<HTMLDivElement>(null);
   const { lines, boxes, bare, sports, counts } = about, now = steps.find((k) => !done.includes(k)), brand = fixes.brand;
-  const numbers = lines.filter((l) => l.ask), years = (yes: boolean, of: readonly OwnLine[]) => void onFix({ years: { ...fixes.years, ...Object.fromEntries(of.map((l) => [l.said, yes])) } });
+  const graded = lines.filter((l) => l.grade), numbers = lines.filter((l) => l.ask), years = (yes: boolean, of: readonly OwnLine[]) => void onFix({ years: { ...fixes.years, ...Object.fromEntries(of.map((l) => [l.said, yes])) } });
   // The next one stands where this one was. Whoever reads it large, or hears it, is taken to its beginning.
   const step = useRef(now);
   useEffect(() => { if (step.current === now) return; step.current = now; top.current?.focus({ preventScroll: true }); top.current?.scrollIntoView({ block: now ? "start" : "nearest" }); }, [now]);
@@ -41,10 +42,11 @@ export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, onFix
   const told = (k: string) => {
     if (k === "count") return `Copies: ${counts.filter((c) => fixes.counts[String(c.at)]).length || "none"} changed`;
     if (k === "year") return `${plural(numbers.filter((l) => fixes.years[l.said]).length, "number")} read as the year`;
+    if (k === "grade") return graded.map((l) => `${fixes.graders[l.said] || "Graded"} ${l.grade}`).join(", ");
     if (k === "sport") return sportCount(sports);
     if (k === "brand") return brand?.lines.length ? `${plural(brand.lines.length, "card")} ${brand.lines.length === 1 ? "is" : "are"} ${brand.name}` : "No brand is added";
     const l = lines.find((x) => k === `box ${x.said}`), b = l && boxes.find((x) => x.said === l.said);
-    return `${b?.name || l?.bare}: ${b ? "a box people dig through" : "a card"}`;
+    return `${b?.name || l?.bare}: ${b ? seller ? "a box" : "a box people dig through" : "a card"}`;
   };
   return (
     <div className="space-y-3">
@@ -61,7 +63,7 @@ export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, onFix
       <div ref={top} tabIndex={-1} className="scroll-mt-20 space-y-3 outline-none">
       {steps.length > 1 && now && <p className="text-sm font-bold text-muted">Question {steps.indexOf(now) + 1} of {steps.length}</p>}
       {box && (
-        <Ask title="Is this a box people dig through?" busy={busy}>
+        <Ask title={seller ? "Is this a whole box?" : "Is this a box people dig through?"} busy={busy}>
           <p className="wrap-anywhere">You wrote: <b>{box.said}</b></p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Tap on={Boolean(as)} busy={busy} onTap={() => void onFix({ boxes: { ...fixes.boxes, [box.said]: true } })}>Yes, a box</Tap>
@@ -69,8 +71,8 @@ export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, onFix
           </div>
           {as && (
             <div className="mt-3 space-y-2">
-              <Input label="What is in it?" value={fixes.says[box.said] ?? as.says} onChange={(e) => onSays(box.said, e.target.value)} maxLength={300} autoComplete="off" placeholder="1970s baseball, Tigers, commons" hint="People search for this. Empty means “Mixed cards”." />
-              <p className="text-sm text-muted wrap-anywhere">It goes with the boxes on your table{as.name && <> as <b>{as.name}</b></>}, not with your cards.{box.priced || as.name !== box.bare ? " A price is left out." : ""}</p>
+              <Input label="What is in it?" value={fixes.says[box.said] ?? as.says} onChange={(e) => onSays(box.said, e.target.value)} maxLength={300} autoComplete="off" placeholder="1970s baseball, Tigers, commons" hint={seller ? "The tables that buy it are found by this." : "People search for this. Empty means “Mixed cards”."} />
+              <p className="text-sm text-muted wrap-anywhere">{seller ? "It is one line on what you sell" : "It goes with the boxes on your table"}{as.name && <> as <b>{as.name}</b></>}, not with your cards.{box.priced || /\b(?:dollars?|quarters?|dimes?|nickels?|penny|bucks?|cents?)\b/i.test(box.said) ? " A price is left out." : ""}</p>
             </div>
           )}
           {next}
@@ -99,6 +101,20 @@ export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, onFix
                 <b className="min-w-[min(9rem,100%)] flex-1 wrap-anywhere">{l.said}</b>
                 <Tap on={fixes.years[l.said] === true} busy={busy} onTap={() => years(true, [l])}>Yes, {l.ask!.year}</Tap>
                 <Tap on={fixes.years[l.said] === false} busy={busy} onTap={() => years(false, [l])}>No</Tap>
+              </li>
+            ))}
+          </ul>
+          {next}
+        </Ask>
+      )}
+      {now === "grade" && (
+        <Ask title={`Who gave ${graded.length === 1 ? "this grade" : "these grades"}?`} busy={busy}>
+          <p className="text-sm text-muted">The company stands on the label, beside the number.</p>
+          <ul className="mt-1 divide-y divide-line">
+            {graded.map((l) => (
+              <li key={l.at} className="py-3">
+                <b className="wrap-anywhere">{l.said}</b>
+                <div className="mt-2 flex flex-wrap gap-2">{[...LINE_GRADERS, ""].map((g) => <Tap key={g} on={(fixes.graders[l.said] ?? "") === g} busy={busy} onTap={() => void onFix({ graders: { ...fixes.graders, [l.said]: g } })}>{g ? `${g} ${l.grade}` : "It does not say"}</Tap>)}</div>
               </li>
             ))}
           </ul>
@@ -193,6 +209,7 @@ export function OwnRows({ rows, lines, busy, onEdit }: { rows: readonly PreviewR
               <b>{r.name}</b>{r.quantity > 1 && ` × ${r.quantity}`}{" "}
               {r.handedOver ? <Badge tone="sold">Handed over</Badge> : r.asked ? <Badge>Same card?</Badge> : (r.same || !r.isNew) && <Badge>Already here</Badge>}
               {about && <span className="block text-sm text-muted">{about}</span>}
+              {r.notes && <span className="block text-sm">Note: {r.notes}</span>}
               {l?.hard && <span className="block text-sm font-bold">No year and no brand or set</span>}
             </div>
             {l && open !== l.at && <Button size="sm" variant="secondary" disabled={busy} onClick={() => setOpen(l.at)}>Change<span className="sr-only"> {r.name}</span></Button>}

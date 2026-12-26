@@ -218,7 +218,8 @@ done" marks the vendor's cards traded. There is no money field: any difference i
 - **Whoever says it first is told to ask for the other tap** while the two stand together (`askThem` in `trades/_lib/state.ts`). Until it comes, "What now?" says so in one line, on that day only (`tradesTheySaid`, `loopsTheySaid`).
 - **When two answers disagree** (the vendor says yes and the visitor no, or the other way round) both read the same panel (`src/components/Disagree.tsx`): what each one said and when, both cert numbers, "ShowSwap counts no trade as long as you do not agree", and what to do now, with the way to the help desk. "I still have it" stands right there (`stillMine`): it takes back one's own answer, the vendor's card is for sale again, and the other side reads that it was taken back. "Report or block" and "Lost something, or a problem?" each have one line that leads there. No verdict, no mark on a profile, and no message to the organizer.
 - **"They have my card"** (`src/lib/data/still-out.ts`): after an agreed trade was stopped by somebody else, one quiet line asks "Do they have your card already?". Said once per trade, until two days after the show, it opens the same panel with the same steps for everybody in it; the other one is told and can answer. Until "I have it back" the card reads "Not with you" in My cards, is on hold in a case, and cannot be promised to anybody else. Whoever stopped the trade is asked nothing, and a plain stop stays quiet.
-- **"This is not the slab we agreed on"** (`notTheCard` and `answersOf`, for three `wrongCard`): beside every yes stands which number the label must have. After a yes, also with the card in My cards and until 14 days after the show (`WRONG_DAYS`), whoever got a card can say that it is another one. It opens the same panel with both numbers, the other side can answer, and "It is settled" ends it. It changes nothing: the trade counts, no card moves, no table has a mark, and only the people in the trade read it.
+- **"This is not the slab we agreed on"** (`notTheCard` and `answersOf`, for three `wrongCard`): beside every yes stands which number the label must have. After a yes, also with the card in My cards and until 14 days after the show (`WRONG_DAYS`), whoever got a card can say that it is another one. It opens the same panel with both numbers, the other side can answer, and "It is settled" ends it. It changes nothing: the trade counts, no card moves, no table has a mark, and only the people in the trade read it. Once the giver says yes to it, both read one sentence on what to do.
+- **Giving a card back** (`giveBack`, `givenBack`, `bothBack` in `trade-happened.ts`): asked first on the passport of a card that a trade brought, because what was given for it does not come back with it. Both read on the trade who gave what back, and when. The trade counts until the other one says that both have their own again.
 - **Deleting an account with an open trade** (`src/lib/data/unsettled.ts`): the account page names it and leads to `/trades/copy`, made to be printed or saved. Nothing stands in the way of deleting. Whoever stays is not asked to wait for somebody who left, but reads what they can do alone.
 - **Easy words in trades:** you "swapped the cards", and a trade is "stopped". Not "changed hands", "called off" or "settle a difference". A passport says "New owner", for sales and swaps. A number from the owner's own file is always followed by "Nobody has checked it."
 - **Two buttons ask once, in place** ("Take this back" on a trade of your own, "Stop this trade" on an agreed one; `ask` in `TradeActions.tsx`). The other side hears nothing before the yes. Without JavaScript they act at once.
@@ -416,6 +417,8 @@ on Trades: the card can go out on the table from there.
   has nothing new; forty cards bought in one go for a table of three hundred are new
 - **Not new**: a card moved from the box to the floor, edited, or imported again. One that was taken out and put back keeps its time
   (`case_out`, one row per case) and its number, and so does one that was deleted and typed again. A vendor who sets up slowly may have a real find missed: the rule prefers that to crying wolf
+- **A number is never used twice** for cards, entries of a case, tables, wants and sets somebody builds (`NUMBERED` in `src/lib/db/schema.ts`, `nextNumber` in
+  `src/lib/db/numbers.ts`): SQLite would give a new card the number of a deleted one, and with it that one's place on a sell list. An INSERT into one of them names the number
 - **Only what can be had**: sold, held, not for sale ("pc") and "Home" cards are left out, and so are tables that were taken down and people
   who blocked each other
 - **When somebody was at a table** comes from what My day reads (`lastVisits` in `src/lib/data/day.ts`): done on the walk, a stamp, a card
@@ -913,6 +916,7 @@ whatever the setting says.
   person's records without a name. A show with other vendors in it stays up, because it is their show too; an owner can take it
   down. `USER_COLUMNS` says what happens to every column that names a person, and a test fails when a new one is missing. "Download my
   cards" (`/account/cards.csv`) is a file that the importer reads again.
+  The name goes out of sentences others read, too (`name-gone.ts`: alerts, ended trades, walks, shared days). A new place that stores a name belongs there.
 - **Who sees what** (`/who-sees-what`, at the foot of every page) says it to visitors: email, searches, want list, cards, walk, holds, messages, children,
   leaving. On top stand two short lists, what a table shows and what nobody sees: what a table's page shows anew goes in there too. A link to one part (`/who-sees-what#children`) opens it (`OpensAtHash`). Every line is a promise, so whoever changes who can see something changes the line too. What a test can try is in its `page.test.ts`.
 
@@ -1358,8 +1362,13 @@ have their year read from the front or the end of the name. Where it could be a 
 page asks and leaves it until somebody says. "67 Topps G" is GD. No brand is made up: one question covers all lines without one. "4 monster boxes $1 each card" goes with the boxes
 people dig through, without the price. Each line has "Change" for name, year, brand and condition. Answers hang on the words of the line, so they hold after "Back". Lines with neither
 year nor brand are named before saving and after. Older cards of that kind are offered once in My case (`read_again_year`).
-The quick table reads such a line with the same function, and asks nothing: "83 Boggs" is 1983 beside other old cards, "99 Wayne Gretzky" stays as typed. The questions stand one after the other,
+The quick table reads such a line with the same function, and asks nothing: "83 Boggs" is 1983 beside other old cards, "99 Wayne Gretzky" stays as typed. "4 of them", "x 4" and "four of these" are copies, "about 20 Topps 1988" is a lot,
+and "in hard case, 7" is a grade: the page asks whose, and without an answer it is a note. What stands behind a comma never takes the place of the brand. The questions stand one after the other,
 and the ones that are answered are one line each with "Change". Saving is possible at any time.
+
+**A list from somebody who has no table** (`/cards/import?sell=<slug>`): several lines pasted under "What you have" on the sell page stay on the phone (`components/sell/SellLine.tsx`) and one tap opens this
+same page, which reads them at once. After saving, "Sell them at <show>" puts these cards on their list there, a box as a line. Whoever comes without `sell` and has a table nowhere gets the
+same button for the shows that are on, or the next one, beside "I have a table". With only written lines on the list, the sell page says how many saved cards are not on it and adds them with one tap.
 
 **"What are these cards?"** (`data/sports.ts`, `components/SportAsk.tsx`): a sheet names no sport, and then "Baseball" does not show the table. The site takes the sport from cards with the same name, the vendor's
 own first and then those in cases, only when all of them agree, never from the brand (OPC made hockey and baseball). It shows the numbers and asks once for the whole list; what nobody knows

@@ -38,7 +38,7 @@ may("goes with \"Take out\", and with \"Undo\", which looks itself", "hold-back:
 may("puts back what they took back a moment ago, and looks whether their account is paused", "reservations:holdAsBefore");
 may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "trades:sayTrade", "trades:setTradeStatus", "loops:finishLoop");
 may("puts a card somebody bought where it belongs",
-  "handover:readHandover", "handover:takeByCode", "handover:holdByCode", "handover:redeemHolds", "handover:claimDeal", "handover:leaveDeal", "handover:offerCards", "handover:takeBack", "handover:giveBack", "lots:claimShare");
+  "handover:readHandover", "handover:takeByCode", "handover:holdByCode", "handover:redeemHolds", "handover:claimDeal", "handover:leaveDeal", "handover:offerCards", "handover:takeBack", "handover:returnCard", "trade-happened:giveBack", "lots:claimShare");
 may("a page that is read, and tidies up on the way",
   "eyes:eyesOnCard", "sets:listMySets", "worth:lookAtShows", "eyes:getEyes", "eyes:myEyes", "eyes:vendorEyes", "eyes:eyesWaiting", "eyes:tidyEyes", "handshake:tablesAt", "loops:loopBoard", "loops:getLoop", "lots:getLotPage", "messages:getThread", "scan:scanDesk", "unsettled:unsettled");
 may("signing in and out, leaving, and keeping somebody away",
@@ -48,12 +48,12 @@ may("nobody else reads it, or it only ends something: their own missing notice",
 may("only an owner can, and an owner cannot be paused", "desk:claimDesk", "desk:decide", "desk:undoDecision", "desk:pausePerson", "desk:unpausePerson", "desk:makeWayBack");
 may("the ways into their own account: a paused person may sign in, and stays paused (ways-in.test.ts)",
   "ways-in:showPhoneCode", "ways-in:answerPhone", "ways-in:askWithPhone", "ways-in:redeemPhone", "ways-in:makeSpareKey", "ways-in:resetWithKey", "ways-in:changePassword", "ways-in:signOutOthers", "ways-in:offerSpareKey", "ways-in:passSpareLine", "desk:resetWithLink");
-may("called by ./ways-in, ./desk and ./leave-account after their own check", "ways-in:newPassword", "own-password:assertPassword");
+may("called by ./ways-in, ./desk and ./leave-account after their own check", "name-gone:forgetName", "ways-in:newPassword", "own-password:assertPassword");
 may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",
   "case-photo:hideCasePhoto", "case-photo:endSpotsOf", "case-photo:partSpots", "case-photo:leavingPhotos", "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "line:lineAtNobody", "line:lastAnswered", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
-  "hold-news:tellHold", "hold-news:holdAgain", "hold-news:tellNotComing", "hold-news:comingAgain", "told-gone:toldGone", "told-gone:knowsItIsThere", "hold-news:tellTogether", "hold-news:tellGone", "hold-news:forgetHold", "hold-news:forgetKey", "hold-news:tellHome", "hold-news:holdsBack", "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
+  "hold-news:tellHold", "hold-news:holdAgain", "hold-news:tellNotComing", "hold-news:comingAgain", "told-gone:toldGone", "told-gone:knowsItIsThere", "hold-news:tellTogether", "hold-news:tellGone", "hold-news:forgetHold", "hold-news:forgetKey", "hold-news:tellHome", "hold-news:holdsBack", "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables", "selling:offSellLists",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:hideTable", "end-show:dropShow", "reports:putBack",

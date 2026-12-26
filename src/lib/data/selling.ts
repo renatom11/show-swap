@@ -448,6 +448,8 @@ function putBack(userId: number, l: SellList, s: Sale): void {
 function dropAsks(userId: number, showId: number): void {
   getDb().prepare("DELETE FROM sell_asks WHERE user_id = ? AND show_vendor_id IN (SELECT id FROM show_vendors WHERE show_id = ?)").run(userId, showId);
 }
+/** One alert for a person and a table, however often they ask. */
+const askKey = (showVendorId: number, userId: number) => `sell-ask:${showVendorId}:${userId}`;
 /** "Shall I bring these over?" The one thing that shows a vendor what somebody has with them: these cards, to this table, with their name. */
 export function askAhead(userId: number, showVendorId: number, keys: readonly string[], at: Clock = new Date()): void {
   assertActive(userId);
@@ -464,7 +466,7 @@ export function askAhead(userId: number, showVendorId: number, keys: readonly st
   if (others >= MAX_ASKS) throw new ValidationError(`You are waiting for ${others} answers already. Take one back first.`);
   getDb().prepare("INSERT OR REPLACE INTO sell_asks (show_vendor_id, user_id, things, created_at) VALUES (?, ?, ?, ?)").run(showVendorId, userId, JSON.stringify(things), nowIso());
   // No names and no value: an alert can be read over somebody's shoulder. One for a person and a table, however often it is taken back.
-  notify(reg.user_id, { kind: "sell", dedupeKey: `sell-ask:${showVendorId}:${userId}`, href: `/my-shows/${show.slug}/buy#asked`, text: `Somebody at ${show.name} has ${things.length === 1 ? "a card" : `${things.length} cards`} to sell and asks if they should bring ${things.length === 1 ? "it" : "them"} over.` });
+  notify(reg.user_id, { kind: "sell", dedupeKey: askKey(showVendorId, userId), href: `/my-shows/${show.slug}/buy#asked`, text: `Somebody at ${show.name} has ${things.length === 1 ? "a card" : `${things.length} cards`} to sell and asks if they should bring ${things.length === 1 ? "it" : "them"} over.` });
 }
 /** From then on the table sees nothing of it. */
 export function takeBackAsk(userId: number, showVendorId: number): void {
@@ -499,6 +501,30 @@ export function answerAhead(vendorUserId: number, askId: number, yes: boolean, a
   assertReach(vendorUserId, a.user_id);
   getDb().prepare("UPDATE sell_asks SET status = ? WHERE id = ? AND status = 'asked'").run(yes ? "yes" : "no", askId);
   notify(a.user_id, { kind: "sell", dedupeKey: `sell-answer:${a.id}@${a.created_at}`, href: `/shows/${show.slug}/sell`, text: yes ? `${a.name}${a.booth ? `, booth ${a.booth}` : ""}, says: bring it over.` : `${a.name} says not today.` });
+}
+/** These cards of theirs are deleted: off their lists, and a question that was about nothing else is over. The table that was asked reads that. */
+export function offSellLists(userId: number, cardIds: readonly number[]): void {
+  const db = getDb(), gone = new Set(cardIds);
+  for (const { show_id } of db.prepare("SELECT show_id FROM selling_lists WHERE user_id = ?").all(userId) as { show_id: number }[]) {
+    const l = read(userId, show_id), show = getShow(show_id);
+    if (!show || !l.cards.some((id) => gone.has(id))) continue;
+    l.cards = l.cards.filter((id) => !gone.has(id));
+    for (const id of gone) delete l.said?.[`c${id}`];
+    save(userId, show, l);
+    const left = new Set([...l.cards.map((id) => `c${id}`), ...l.lines.map((x) => `l${x.k}`)]);
+    const asks = db.prepare("SELECT a.id, a.things, a.status, a.created_at, sv.id AS reg, sv.user_id AS vendor, u.name FROM sell_asks a JOIN show_vendors sv ON sv.id = a.show_vendor_id JOIN users u ON u.id = a.user_id WHERE a.user_id = ? AND sv.show_id = ? AND a.status <> 'no'")
+      .all(userId, show_id) as { id: number; things: string; status: "asked" | "yes"; created_at: string; reg: number; vendor: number; name: string }[];
+    for (const a of asks) {
+      const were = JSON.parse(a.things) as string[], n = were.length;
+      if (!were.some((k) => gone.has(Number(k.slice(1))) && k[0] === "c") || were.some((k) => left.has(k))) continue;
+      db.prepare("DELETE FROM sell_asks WHERE id = ?").run(a.id);
+      if (closedTo(a.vendor).has(userId)) continue;
+      const href = `/my-shows/${show.slug}/buy`, them = n === 1 ? "It is" : "They are";
+      notify(a.vendor, { kind: "sell", dedupeKey: askKey(a.reg, userId), href, text: `Somebody at ${show.name} asked if they should bring ${n === 1 ? "a card" : `${n} cards`} over. ${them} no longer offered.` });
+      // They said yes, and may be waiting for them.
+      if (a.status === "yes") notify(a.vendor, { kind: "sell", dedupeKey: `sell-gone:${a.id}@${a.created_at}`, href, text: `${a.name} is not bringing the ${n === 1 ? "card" : "cards"} over that you said yes to. ${them} no longer offered.` });
+    }
+  }
 }
 /** For the top of their case page. */
 export function asksAheadWaiting(vendorUserId: number, show: Show): number {
