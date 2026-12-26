@@ -152,9 +152,9 @@ and accounts stay, without the notice that says so. The steps are in the README 
 ## The size of the Worker
 
 Cloudflare's free plan takes a Worker of at most 3 MB after compression (3,072
-KiB); Workers Paid takes 10 MB. `npm run cf:deploy` measures it before it
-uploads: it warns above 2,800 KiB and stops above 3,072. To only measure, after
-`npm run cf:build`:
+KiB); Workers Paid takes 10 MB. `npm run cf:build` ends by
+saying how much is left, and fails above 3,040 KiB with the five heaviest parts,
+so nothing is uploaded then. To only measure, after a build:
 
 ```bash
 npm run cf:size
@@ -162,14 +162,21 @@ npm run cf:size
 
 What keeps it small:
 
-- `"minify": true` in `wrangler.jsonc`.
-- The data layer, the prices and the big tables are in it once. Next would put
+- `"minify": true` and `"keep_names": false` in `wrangler.jsonc`. The second
+  saves 90 KB; the price is that functions in an error's stack trace have short
+  names. Set it to `true` for a while if you have to read one.
+- The data layer, the prices, the readers of import files and the big tables are
+  in it once. Next would put
   a copy into the bundle of the pages and one into that of the route handlers,
   next to the one `cf-worker.ts` uses. `src/lib/once` and the aliases in
   `next.config.ts` do this; `src/lib/once/shared.test.ts` guards it.
 - `turbopackChunking` in `next.config.ts` keeps Next from repeating small
   modules in many files.
-- `scripts/slim-worker.mjs`, the last step of `npm run cf:build`, takes out of
+- What is only ever drawn on a phone has an empty stand-in for the Worker, by an
+  alias in `next.config.ts` (the saved copy: `src/app/pocket/none.tsx`). Such a
+  file must be imported from a client component. From a server component the
+  phone gets the stand-in too, and only a try in the browser shows it.
+- `scripts/slim-worker.mjs`, a step of `npm run cf:build`, takes out of
   the finished bundle what is in it twice or never runs (Next's test proxy and
   Preview Mode, the second copy of the loader and of shared files, the list of
   client files per page) and shortens the names of the server's files. It

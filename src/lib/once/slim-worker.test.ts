@@ -6,6 +6,7 @@ interface Slim {
   open(code: string): Bundle;
   unused(b: Bundle): void; runtime(b: Bundle): void; twice(b: Bundle): number; manifests(b: Bundle): number;
   names(code: string): { code: string; names: Record<string, string> };
+  named(code: string): string;
 }
 const load = async () => (await import(pathToFileURL("scripts/slim-worker.mjs").href)) as Slim;
 
@@ -105,5 +106,12 @@ var say=0,ask=require_fast_jwt;try{ask()}catch(e){say=e.message}`;
     expect(run(b.done())).toMatch(/fast-jwt.*left out of the Worker/);
     expect(() => unused(open(code(`let{createSigner:s}=r("${jwt}")`, proxyUse)))).toThrow(/Preview Mode/);
     expect(() => unused(open(code(jwtUse, `${proxyUse}require_server()`)))).toThrow(/another place/);
+  });
+
+  it("the error that OpenNext knows by its class's name keeps it under a short one, or the build stops", async () => {
+    const { named } = await load();
+    const short = named('var NoFallbackError=class extends Error{constructor(){super()}};var say=new NoFallbackError().constructor.name;').replaceAll("NoFallbackError=", "n=").replace("new NoFallbackError", "new n");
+    expect(run(`import x\n${short}`)).toBe("NoFallbackError");
+    expect(() => named("var Other=class extends Error{}")).toThrow(/keep_names/);
   });
 });
