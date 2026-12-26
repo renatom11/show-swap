@@ -64,7 +64,7 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
         )}
         {l.wrong.standing && (
           <div className="mb-5">
-            <Disagree people={size} show={show} me={me} answers={l.wrongAnswers} split wrong={l.wrong} agreed={l.wrong.agreed} left={l.gone} graded={l.certs.some((c) => c.cert !== null)}>
+            <Disagree people={size} show={show} me={me} answers={l.wrongAnswers} split wrong={l.wrong} agreed={l.wrong.agreed} left={l.gone} graded={l.certs.some((c) => c.cert !== null)} back={l.back.standing ? <Back loop={l} /> : undefined} denied={l.back.denied}>
               <Wrong loop={l} get={get} act={act} />
             </Disagree>
           </div>
@@ -160,13 +160,31 @@ function Whose({ loop: { out, people }, act }: { loop: LoopView; act: Parameters
   );
 }
 
+/** "I gave it back": whose it was is asked, and only their yes brings it home. */
+function Back({ loop: { back: { mine, asked } } }: { loop: LoopView }) {
+  return (
+    <span className="block space-y-3">
+      {asked && <span className="block"><b>{asked.who} says that your {asked.title} was given back. Do you have it again?</b> {asked.no ? "You said no. If that was wrong, or it is so by now, say yes here." : "Say yes only with it in your hand. Until then it stays marked traded, and nobody can sell it."}</span>}
+      {mine && <span className="block"><b>You say that you gave {mine.title} back.</b> {mine.no ? `${mine.who} says no.` : mine.left ? "This person has left ShowSwap and cannot answer." : `${mine.who} is asked. Only their yes makes it so.`}</span>}
+      {!asked && !mine && <span className="block">Somebody in this trade says that a card was given back. Whoever gave it is asked whether they have it again.</span>}
+    </span>
+  );
+}
+
 /** After a yes: each speaks of the card they got, and answers for the one they gave. */
-function Wrong({ loop: { wrong, people }, get, act }: { loop: LoopView; get: { name: string; cert: string | null }[]; act: Parameters<typeof ActionForm>[0]["action"] }) {
-  if (!wrong.mine && wrong.asked === null && !wrong.ask) return null;
+function Wrong({ loop: { wrong, people, back }, get, act }: { loop: LoopView; get: { name: string; cert: string | null }[]; act: Parameters<typeof ActionForm>[0]["action"] }) {
+  if (!wrong.mine && wrong.asked === null && !wrong.ask && !back.mine && !back.asked) return null;
   const sure = wrongAsk(get, people.slice(1).map((p) => p.name).join(" and "));
   return (
     <ActionForm action={act} className="space-y-3">
-      {wrong.mine && <SubmitButton name="op" value="settled" variant="secondary">{SETTLED}</SubmitButton>}
+      {back.asked && (
+        <div className="flex flex-wrap gap-2">
+          <SubmitButton name="op" value="have_again" variant="secondary">Yes, I have it again</SubmitButton>
+          {!back.asked.no && <SubmitButton name="op" value="not_again" variant="ghost">No, I do not have it</SubmitButton>}
+        </div>
+      )}
+      {back.mine && <SubmitButton name="op" value="claim_off" variant="secondary">Take back what I said</SubmitButton>}
+      {wrong.mine && !back.mine && <SubmitButton name="op" value="settled" variant="secondary">{SETTLED}</SubmitButton>}
       {wrong.asked !== null && (
         <div>
           {(wrong.mine || people.length > 2) && <p className="mb-1 text-sm">{`Did you give ${people[1].name} another card?`}</p>}

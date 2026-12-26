@@ -37,7 +37,9 @@ import { hushHold } from "./ring";
 import { myBuiltSets } from "./sets";
 import { listedAt } from "./sheets";
 import { getShow } from "./shows";
-import { notTraded } from "./trade-happened";
+import { LEG_OPEN } from "./given-back";
+import { copyDenied, haveItAgain, returnCard } from "./handover";
+import { notTraded, unfreeze } from "./trade-happened";
 import { NOT_OUT, WRONG_DAYS, claimOpen, offSale, onSaleAgain, wrongOf, type Out, type WrongSaid } from "./still-out";
 import { holdsToday, unavailableCollectionCards, wrongWhat, type Said } from "./trades";
 import { cleanIds, nowIso, placeholders, tx } from "./util";
@@ -95,6 +97,8 @@ export interface LoopView {
   out: Out; outAnswers: Said[];
   /** Once somebody has said that the cards went round: whether somebody got another card than agreed, and who said what. */
   wrong: Out; wrongAnswers: Said[];
+  /** Somebody says that they gave the card they got back, and its giver has not said yes. `asked`: the viewer is that giver. */
+  back: LegsBack;
   /** Somebody else in it has deleted their account. */
   gone: boolean;
   /** Somebody said that you swapped, and somebody else that you did not. In the order of `people`, by name. */
@@ -352,18 +356,35 @@ function outOf(loop: LoopRow, legs: readonly LegRow[], viewer: number, at?: Cloc
     outAnswers: said.sort((a, b) => ((a.at || "~") < (b.at || "~") ? -1 : 1)),
   };
 }
+/** Null in both: it is between the others. `title` and `who`: which card, and the other one of the two. */
+export interface LegsBack { standing: boolean; denied: boolean; mine: { title: string; who: string; no: boolean; left: boolean } | null; asked: { title: string; who: string; no: boolean } | null }
+const NONE_BACK: LegsBack = { standing: false, denied: false, mine: null, asked: null };
+function backIn(legs: readonly LegRow[], viewer: number): LegsBack {
+  const open = legs.filter((g) => g.back_open), mine = open.find((g) => g.receiver_id === viewer), asked = open.find((g) => g.giver_id === viewer);
+  return !open.length ? NONE_BACK : {
+    standing: true, denied: open.some((g) => g.back_says === "no"), mine: mine ? { title: mine.title, who: nameOf(mine.giver_id), no: mine.back_says === "no", left: isGoneAccount(mine.giver_id) } : null,
+    asked: asked ? { title: asked.title, who: nameOf(asked.receiver_id), no: asked.back_says === "no" } : null,
+  };
+}
 /** "This is not the card we agreed on": each of the card they were to get, once somebody has said that the cards went round. */
-function wrongIn(loop: LoopRow, legs: readonly LegRow[], viewer: number, at?: Clock): Pick<LoopView, "wrong" | "wrongAnswers"> {
+function wrongIn(loop: LoopRow, legs: readonly LegRow[], viewer: number, at?: Clock): Pick<LoopView, "wrong" | "wrongAnswers" | "back"> {
   const dealt = loop.status === "done" || (loop.status === "agreed" && legs.some(hasGone));
-  if (!dealt) return { wrong: { ...NOT_OUT, agreed: legs.some((g) => g.wrong_at) && legs.every((g) => !g.wrong_at || g.wrong_says === "yes") }, wrongAnswers: [] };
+  const back = backIn(legs, viewer), open = legs.filter((g) => g.back_open);
+  // One page for both: it is open as long as either is. Nobody waits for more once the one who said it has left and the answer is there.
+  const with_ = (w: Out): Out => (back.standing ? { ...w, standing: true, over: (!w.standing || !!w.over) && open.every((g) => g.back_says && isGoneAccount(g.receiver_id)) } : w);
+  if (!dealt && !back.standing) return { back, wrong: { ...NOT_OUT, agreed: legs.some((g) => g.wrong_at) && legs.every((g) => !g.wrong_at || g.wrong_says === "yes") }, wrongAnswers: [] };
   const says = (g?: LegRow): WrongSaid => ({ on: !!g?.wrong_at, answer: g?.wrong_says ?? "", left: !!g?.wrong_at && isGoneAccount(g.receiver_id) }), mine = legs.find((g) => g.receiver_id === viewer), given = legs.find((g) => g.giver_id === viewer);
   const said: Said[] = legs.flatMap((g): Said[] => [
     ...(hasGone(g) ? [{ name: nameOf(g.giver_id), said: "yes" as const, at: g.said_at || g.gone_at || loop.updated_at }] : []),
     ...(g.wrong_at ? [{ name: nameOf(g.receiver_id), said: "wrong" as const, at: g.wrong_at, what: wrongWhat([g.title]) }, g.wrong_says ? { name: nameOf(g.giver_id), said: `wrong_${g.wrong_says}` as const, at: g.wrong_says_at } : { name: nameOf(g.giver_id), said: "" as const, at: "" }] : []),
-    ...(g.back_at ? [{ name: nameOf(g.receiver_id), said: "gave_back" as const, at: g.back_at, what: `${g.title} back` }] : []),
+    // From before anybody was asked: the card had moved with the word.
+    ...(g.back_at && !g.back_open && !g.back_says ? [{ name: nameOf(g.receiver_id), said: "gave_back" as const, at: g.back_at, what: `${g.title} back` }] : []),
+    ...(g.back_at && (g.back_open || g.back_says) ? [{ name: nameOf(g.receiver_id), said: "says_gave" as const, at: g.back_at, what: `${g.title} was given back` },
+      !g.back_says ? { name: nameOf(g.giver_id), said: "" as const, at: "" } : { name: nameOf(g.giver_id), said: g.back_says === "yes" ? "have_again" as const : "not_again" as const, at: g.back_says_at, what: g.back_says === "yes" ? "they have it again" : "they do not have it again" }] : []),
   ]);
   return {
-    wrong: wrongOf(says(mine), says(given), mine !== undefined && claimOpen(showById(loop.show_id), at, WRONG_DAYS), legs.filter((g) => g !== mine && g !== given).map(says)),
+    back,
+    wrong: with_(wrongOf(says(mine), says(given), dealt && mine !== undefined && claimOpen(showById(loop.show_id), at, WRONG_DAYS), legs.filter((g) => g !== mine && g !== given).map(says))),
     wrongAnswers: legs.some((g) => says(g).on || g.back_at) ? said.sort((a, b) => ((a.at || "~") < (b.at || "~") ? -1 : 1)) : [],
   };
 }
@@ -394,7 +415,7 @@ function foundView(show: Show, viewer: number, found: FoundLoop): LoopView {
   const people = toPeople(show, viewer, seats, false);
   return {
     id: null, key: found.key, status: "found", people, balance: balanceOf(people), mine: false, yes: 0, answer_by: "",
-    meet: meetAt(viewer, pickHost(show, seats)?.id ?? null, ""), can_finish: false, says: "", left: [], ended_text: "", certs: [], record: null, out: NOT_OUT, outAnswers: [], wrong: NOT_OUT, wrongAnswers: [], gone: false,
+    meet: meetAt(viewer, pickHost(show, seats)?.id ?? null, ""), can_finish: false, says: "", left: [], ended_text: "", certs: [], record: null, out: NOT_OUT, outAnswers: [], wrong: NOT_OUT, wrongAnswers: [], back: NONE_BACK, gone: false,
   };
 }
 
@@ -515,6 +536,7 @@ export function loopShows(userId: number): { slug: string; name: string; waiting
          -- A yes and a no, as saidOf reads them.
          OR ${DISPUTED} AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = 'yes') AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = '' AND x.answer = 'no')
          OR l.status = 'off' AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = 'has')
+         OR l.status = 'done' AND EXISTS (SELECT 1 FROM loop_legs g WHERE g.loop_id = l.id AND ${LEG_OPEN} AND (g.back_says = '' OR NOT EXISTS (SELECT 1 FROM accounts_off a WHERE a.user_id = g.receiver_id AND a.why = 'gone')))
          OR l.status = 'done' AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.wrong_at <> '' AND (x.wrong_says = '' OR NOT EXISTS (SELECT 1 FROM accounts_off a WHERE a.user_id = x.receiver_id AND a.why = 'gone')))) GROUP BY s.id ORDER BY s.starts_on, s.id`,
     )
     .all(userId, nowIso()) as ReturnType<typeof loopShows>;
@@ -976,7 +998,7 @@ export function wrongCard(userId: number, loopId: number, op: "wrong" | "wrong_y
     } else if (op === "settled") {
       if (!wrong.mine) throw new ValidationError("There is nothing to take back here. Look at the trade again");
       set(got.pos, "wrong_at", "");
-      if (!loopLegs(loopId).some((x) => x.wrong_at)) notApart(legs.map((x) => x.giver_id), of);
+      if (!loopLegs(loopId).some((x) => x.wrong_at || x.back_open)) notApart(legs.map((x) => x.giver_id), of);
     } else {
       const says = op === "wrong_yes" ? "yes" : "no";
       if (wrong.asked === null) throw new ValidationError("Nobody says that you gave another card. Look at the trade again");
@@ -985,6 +1007,46 @@ export function wrongCard(userId: number, loopId: number, op: "wrong" | "wrong_y
       if (isGoneAccount(gave.receiver_id)) notApart([userId], of);
       else notify(gave.receiver_id, { kind: "loop", dedupeKey: notKey(of, loop.show_id, `wrong:${gave.pos}:${says}`), href, text: `${nameOf(userId)} says that ${says === "yes" ? "it was another card" : "you got the card you agreed on"}: ${gave.title}. See what to do now.` });
     }
+    return toView(reload(loopId), userId);
+  });
+}
+/**
+ * "I gave it back" was said of a card (giveBack in ./trade-happened.ts), and its giver is asked. "have_again": it is with them, and only now for sale
+ * as it was. "not_again": the two do not agree, and nothing moves. "claim_off" is of whoever said it, as long as there is no yes.
+ */
+export function legAgain(userId: number, loopId: number, op: "have_again" | "not_again" | "claim_off"): LoopView {
+  if (op !== "claim_off") assertActive(userId);
+  loadLoop(userId, loopId);
+  return tx(() => {
+    const loop = loadLoop(userId, loopId), legs = loopLegs(loopId), db = getDb(), show = showById(loop.show_id), of = `loop:${rowKey(loop)}`, people = legs.map((x) => x.giver_id);
+    const g = legs.find((x) => (op === "claim_off" ? x.receiver_id : x.giver_id) === userId && (x.back_open || (op === "have_again" && x.back_says === "yes")));
+    if (!g) throw new ValidationError(op === "claim_off" ? "There is nothing to take back here. Look at the trade again" : "Nobody says that you have your card again. Look at the trade again");
+    if (!g.back_open || (op === "not_again" && g.back_says === "no")) return toView(loop, userId);
+    const deal = `l:${loopId}:${g.pos}`, copy = db.prepare("SELECT id, new_card_id AS card FROM handovers WHERE deal = ? AND status = 'done' ORDER BY id DESC LIMIT 1").get(deal) as { id: number; card: number | null };
+    const say = (what: string, text: string) => {
+      if (!isGoneAccount(g.receiver_id)) notify(g.receiver_id, { kind: "loop", dedupeKey: notKey(of, loop.show_id, `gave:${what}:${g.pos}`), href: loopHref(show, loopId), text: `${nameOf(userId)} says that they ${text} from your ${tradeName(loop.size)} at ${show.name}.` });
+    };
+    if (op === "claim_off") {
+      db.prepare("UPDATE loop_legs SET back_at = '', back_says = '', back_says_at = '' WHERE loop_id = ? AND pos = ?").run(loopId, g.pos);
+      if (copy.card) unfreeze(copy.card);
+      forgetKey(g.giver_id, notKey(of, loop.show_id, `gave:said:${g.pos}`));
+    } else {
+      db.prepare("UPDATE loop_legs SET back_says = ?, back_says_at = ? WHERE loop_id = ? AND pos = ?").run(op === "have_again" ? "yes" : "no", nowIso(), loopId, g.pos);
+      if (op === "have_again") {
+        if (isGoneAccount(g.receiver_id)) copyDenied(userId, copy.id);
+        else if (copy.card) returnCard(g.receiver_id, copy.card, new Date(), false);
+        else haveItAgain(userId, copy.id);
+        const now = loopLegs(loopId).find((x) => x.pos === g.pos)!;
+        if (!g.from_case) { if (g.card_id !== null) notTraded(userId, g.card_id); }
+        else if (now.show_card_id !== null && now.sc_status === "traded") {
+          const e = setStatus(userId, now.show_card_id, "available");
+          db.prepare("UPDATE loop_legs SET show_card_id = ?, card_id = ? WHERE loop_id = ? AND pos = ?").run(e.id, e.card_id, loopId, g.pos);
+        }
+        say("yes", `have their ${g.title} again,`);
+      } else say("no", `do not have their ${g.title} again,`);
+      notApart([userId], of);
+    }
+    if (!loopLegs(loopId).some((x) => x.wrong_at || x.back_open)) notApart(people.filter((id) => op === "claim_off" || id !== g.receiver_id), of);
     return toView(reload(loopId), userId);
   });
 }
@@ -1000,7 +1062,7 @@ export function loopsToConfirm(userId: number, showId: number): { id: number; wh
 /** Loops where this person has said today that the cards went round, and somebody has not answered. */
 export function loopsTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; who: string; card: string }[] {
   const rows = getDb().prepare("SELECT l.* FROM loops l JOIN loop_legs g ON g.loop_id = l.id WHERE g.giver_id = ? AND l.show_id = ? AND l.status = 'agreed' AND g.says = 'yes' ORDER BY l.id DESC").all(userId, show.id) as LoopRow[];
-  return rows.filter((l) => showToday(show.timezone, l.updated_at) === showToday(show.timezone, at)).flatMap((l) => { const legs = loopLegs(l.id); if (legs.some((g) => g.wrong_at)) return []; const card = legs.find((g) => g.receiver_id === userId)!.title; return told(legs, userId).left.map((who) => ({ id: l.id, who, card })); });
+  return rows.filter((l) => showToday(show.timezone, l.updated_at) === showToday(show.timezone, at)).flatMap((l) => { const legs = loopLegs(l.id); if (legs.some((g) => g.wrong_at || g.back_open)) return []; const card = legs.find((g) => g.receiver_id === userId)!.title; return told(legs, userId).left.map((who) => ({ id: l.id, who, card })); });
 }
 
 // ---- Alerts, walk and packing list ----

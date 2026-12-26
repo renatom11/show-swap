@@ -43,6 +43,7 @@ export function tradeState(t: TradeView): TradeState {
       if (t.out.standing) return { tone: "neutral", label: "Stopped", detail: `${t.out.mine ? `You say that ${t.other_name} has your ${t.give.length > 1 ? "cards" : "card"}.` : `${t.other_name} says that you have their ${t.get.length > 1 ? "cards" : "card"}.`} The trade does not count.` };
       return { tone: "neutral", label: "Stopped", detail: "The cards are no longer held for this trade." };
     case "completed":
+      if (t.gave.standing) return { tone: "reserved", label: "Traded, and given back?", ...(t.gave.asked && !t.gave.asked.no && { short: "Needs your answer" }), detail: t.gave.mine?.no || t.gave.asked?.no ? "You do not agree whether you have your own cards again. Until you do, the trade counts." : t.gave.asked ? `${t.other_name} says so. You can answer below.` : t.gave.mine ? (t.left ? "You say so, and nobody can answer any more." : `You say so. ${t.other_name} has not answered yet.`) : "Not everybody has their own card again." };
       if (t.says === "yes" || t.added) return { tone: "trade", label: "Traded", detail: "You both say you swapped the cards." };
       // Only one of the two has said so.
       return t.i_am_vendor ? { tone: "trade", label: "Traded", detail: `You said you swapped the cards. ${theirs}`.trim() } : { tone: "reserved", label: `${t.vendor_name} says you swapped the cards`, short: "Needs your answer", detail: "Is that right? You can answer below." };
@@ -74,6 +75,12 @@ const EVENT_TEXT: Record<string, string> = {
   gave_back: "gave a card back",
   gave_all: "gave back what they got",
   both_back: "said that you both have your own cards again",
+  says_gave: "said that a card was given back",
+  says_both: "said that you both have your own cards again",
+  have_again: "said yes: they have it again",
+  not_again: "said no to that",
+  claim_off: "took back what they said about the cards",
+  have_own: "said that they have their own card again",
 };
 export function tradeEventText(event: string, who: string): string {
   return `${who} ${EVENT_TEXT[event] ?? "changed the trade"}.`;

@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "@/components/Link";
 import { cx } from "@/components/cx";
 import { YesNo } from "@/components/icons";
@@ -58,23 +58,53 @@ function opsFor(t: TradeView): TradeOp[] {
   }
   if (out.ask) return [{ op: "they_have", label: mine ? THEY_HAVE.many : THEY_HAVE.one }];
   if (t.i_am_vendor) return t.split ? [{ op: "back", label: t.still ? stillHave(t.still) : "We did not swap" }, ...(t.stands ? [] : [{ op: "stands", label: "We did swap", variant: "ghost" } as const])] : [];
-  if (t.added) return [];
+  if (t.added || t.gave.any) return [];
   if (t.status === "completed") return [...(t.unsaid ? [{ op: "did", label: YES_SWAPPED, variant: "primary" } as const] : []), { op: "did_not", label: NOT_SWAPPED, variant: "ghost" }];
   return t.split ? [{ op: "did", label: "We did swap after all", variant: "ghost" }] : [];
 }
 
-const nameAll = (cards: readonly { name: string }[]) => cards.map((c) => c.name).join(" and ");
 /** After a yes, about the card they got. Beside the buttons of the trade: it changes nothing there. */
-function wrongOps({ wrong, gave, get, left, other_name }: TradeView): TradeOp[] {
-  const it = get.length > 1 ? "them" : "it";
+function wrongOps(t: TradeView): TradeOp[] {
+  const { wrong, gave: g, get, give, other_name } = t, it = get.length > 1 ? "them" : "it", own = give.length > 1 ? "them" : "it";
   const yes: TradeOp = { op: "wrong_yes", label: WRONG_YES }, no: TradeOp = { op: "wrong_no", label: WRONG_NO };
+  // What comes home by the yes, and what does not by saying that the other card went back.
+  const theirs = g.out.theirs.length ? `${list(g.out.theirs)} then ${g.out.theirs.length > 1 ? "count" : "counts"} as ${other_name}’s again, not as yours, and the trade counts no more.` : "The trade then counts no more.";
+  const swapped = !t.says && !t.i_am_vendor ? " With this you also say that you swapped the cards." : "", stays = g.out.mine.length ? ` Your ${list(g.out.mine)} ${g.out.mine.length > 1 ? "do" : "does"} not come back with this.` : "";
+  const again: TradeOp | null = g.asked && (g.asked.kind === "both" ? { op: "have_again", label: "Yes, we both have our own", ask: { text: `Say that you both have your own cards again? ${theirs}`, yes: "Yes, we both have", no: "No, leave it" } } : { op: "have_again", label: `Yes, I have ${own} again` });
   return [
-    ...(gave.theirs && !left ? [{ op: "both_back", label: "We both have our own again", ask: { text: `Say that you both have your own cards again?${get.length ? ` ${nameAll(get)} then ${get.length > 1 ? "count" : "counts"} as ${other_name}’s again, not as yours, and this` : " This"} trade counts no more.`, yes: "Yes, we both have", no: "No, leave it" } } as const] : []),
-    ...(wrong.mine ? [{ op: "settled", label: SETTLED } as const] : []),
-    ...(wrong.mine && wrong.agreed && !gave.mine ? [{ op: "gave_back", label: `I gave ${it} back`, ask: { text: `Say that you gave ${nameAll(get)} back? ${other_name} hears it. What you gave stays marked traded until ${other_name} says that you both have your own again.`, yes: `Yes, I gave ${it} back`, no: "No, leave it" } } as const] : []),
-    ...(wrong.asked === null ? [] : wrong.asked === "yes" ? [no] : wrong.asked === "no" ? [yes] : [yes, no]),
+    ...(again ? [again] : []),
+    ...(g.asked && !g.asked.no ? [{ op: "not_again", label: g.asked.kind === "both" ? "No, we do not" : `No, I do not have ${own}` } as const] : []),
+    ...((wrong.mine && !g.mine && !g.asked) || g.can.settle ? [{ op: "settled", label: SETTLED } as const] : []),
+    ...(g.can.own ? [{ op: "have_own", label: `I have my ${list(g.out.mine)} again` } as const] : []),
+    ...(g.can.gave ? [{ op: "gave_back", label: `I gave ${it} back`, ask: { text: `Say that you gave ${list(g.out.theirs)} back?${t.left ? "" : ` ${other_name} is asked whether they have ${it} again.`} Until then nobody can sell ${it}.${stays}${swapped}`, yes: `Yes, I gave ${it} back`, no: "No, leave it" } } as const] : []),
+    ...(g.can.both && !g.asked ? [{ op: "both_back", label: "We both have our own again", ask: { text: `Say that you both have your own cards again? ${other_name} is asked. Only with their yes the trade counts no more.${swapped}`, yes: "Yes, we both have", no: "No, leave it" } } as const] : []),
+    ...(g.mine ? [{ op: "claim_off", label: "Take back what I said", variant: "ghost" } as const] : []),
+    ...(wrong.asked === null || (g.any && wrong.asked) ? [] : wrong.asked === "yes" ? [no] : wrong.asked === "no" ? [yes] : [yes, no]),
     ...(wrong.ask ? [{ op: "wrong", label: notAgreed(get), variant: "ghost", ask: wrongAsk(get, other_name, wrong.last) } as const] : []),
   ];
+}
+const list = (names: readonly string[]) => names.join(" and ");
+/** Whether the cards are back: who says what, and what is asked. Nothing here is a fact before the other one has said yes. */
+function backText(t: TradeView): ReactNode {
+  const { gave: g, other_name: who } = t, mine = list(g.out.mine), theirs = list(g.out.theirs), many = g.out.mine.length > 1, it = many ? "them" : "it";
+  const stays = g.out.mine.length > 0 && !t.left && <> Your {mine} {many ? "stay" : "stays"} marked traded until {who} says that {many ? "they were" : "it was"} given back, and you say yes.</>;
+  if (g.asked) {
+    const cards = list(g.asked.cards), n = g.asked.cards.length;
+    return (
+      <>
+        <b>{g.asked.kind === "gave" ? `${who} says that your ${cards} ${n > 1 ? "were" : "was"} given back.` : n || !g.home.mine ? `${who} says that you both have your own cards again.` : `${who} says that they have their ${theirs} again too.`} {n ? `Do you have your ${cards} again?` : "Is that right?"}</b>{" "}
+        {g.asked.no ? "You said no. If that was wrong, or it is so by now, say yes here." : n > 0 ? `Say yes only with ${n > 1 ? "them" : "it"} in your hand. Until then ${n > 1 ? "they stay" : "it stays"} marked traded, and nobody can sell ${n > 1 ? "them" : "it"}.` : "Until you say yes the trade counts."}
+      </>
+    );
+  }
+  if (g.mine) return (
+    <>
+      <b>{g.mine.kind === "gave" ? `You say that you gave ${theirs} back.` : "You say that you both have your own cards again."}</b>{" "}
+      {g.mine.no ? `${who} says no.` : t.left ? "This person has left ShowSwap and cannot answer." : `${who} is asked. Only their yes makes it so.`}{g.mine.kind === "gave" ? stays : !t.left && " Until then the trade counts."}
+    </>
+  );
+  if (g.home.mine) return <><b>You have your own again.</b> {g.out.theirs.length > 0 && !t.left && <>Did you give {theirs} back too? Then say so here.</>}</>;
+  return <><b>{who} has their own again.</b>{t.left ? "" : ` Do you have your ${mine} again? If you both have your own, say so here, and ${who} is asked.`}{t.left && g.out.mine.length > 0 && ` If you have your ${mine} again, say so here. Then ${it} ${many ? "count" : "counts"} as yours.`}</>;
 }
 
 export interface TradeCardProps {
@@ -116,15 +146,14 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       blocked={!!t.blocker}
     />
   );
-  const back = t.left ? undefined : t.gave.theirs ? <><b>{t.other_name} gave {nameAll(t.give)} back.</b> {t.get.length > 0 && <>Do they have {nameAll(t.get)} again too? </>}If you both have your own cards again, say so here. Until then the trade counts.</>
-    : t.gave.mine ? <><b>You gave {nameAll(t.get)} back.</b> {t.give.length > 0 ? <>Your {nameAll(t.give)} {t.give.length > 1 ? "stay" : "stays"} marked traded until {t.other_name} says here that you both have your own again.</> : `The trade counts until ${t.other_name} says here that you both have your own again.`}</> : undefined;
+  const back = t.gave.standing ? backText(t) : undefined;
   const wrongButtons = wrongOps(t).length > 0 && <TradeActions tradeId={t.id} ops={wrongOps(t)} otherName={t.other_name} blocked={false} />;
   const body = (
     <div className="@container space-y-4 p-4">
       {(panel || t.back) && (
         <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={panel} out={t.out.standing ? t.out : undefined} graded={graded} level={level} left={t.left} agreed={t.split && t.wrong.agreed} still={t.still > 0 && { label: stillHave(t.still), does: `your ${t.still === 1 ? "card is" : "cards are"} on sale again in your case.` }}>{panel && buttons}</Disagree>
       )}
-      {t.wrong.standing && <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split wrong={t.wrong} agreed={t.wrong.agreed} back={back} left={t.left} graded={graded} level={level}>{wrongButtons}</Disagree>}
+      {t.wrong.standing && <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split wrong={t.wrong} agreed={t.wrong.agreed} back={back} denied={!!(t.gave.mine?.no || t.gave.asked?.no)} left={t.left} graded={graded} level={level}>{wrongButtons}</Disagree>}
       <div className="grid gap-5 @xl:grid-cols-2 @xl:gap-6">
         <Side level={level} mine title="You give" cards={t.give} trade={t} values={values} />
         <Side level={level} title="You get" cards={t.get} trade={t} values={values} />
@@ -156,7 +185,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
         <p className="text-sm text-muted">Tap “Trade done” once you have swapped the cards. It marks your {t.give.length === 1 ? "card" : "cards"} as traded.</p>
       )}
       {/* The answer comes first: adding the card would be one that nobody gave. */}
-      {!t.unsaid && !t.gave.mine && <AddDealCard cards={deals} />}
+      {!t.unsaid && <AddDealCard cards={deals} />}
       {gone.length > 0 && (
         <p className="text-sm wrap-anywhere" data-gave-away>
           Marked traded in My cards: {gone.map((c, i) => <Fragment key={c.card_id}>{i > 0 && ", "}<Link href={`/cards/${c.card_id}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{c.name}</Link></Fragment>)}. If you still have one, open it and tap “I still have it”.
@@ -184,7 +213,6 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       {t.left && t.i_am_vendor && t.status === "completed" && !t.says && <LeftDone trade={t} />}
       {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
       {/* A stop before anybody met stays what it was: a few small lines, and one question. */}
-      {!t.wrong.standing && back && <p className="text-sm wrap-anywhere" data-gave>{back}</p>}
       {t.status === "cancelled" && !panel && !t.back && <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={false} graded={graded} />}
       {t.answers.length > 0 && t.status !== "cancelled" && !panel && !t.back && !t.wrong.standing && <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={false} graded={graded} />}
       {t.out.ask && <p className="mb-2 text-sm" data-they-have>{t.give.length > 1 ? THEY_HAVE.askMany : THEY_HAVE.ask}</p>}

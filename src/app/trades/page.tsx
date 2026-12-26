@@ -16,12 +16,13 @@ async function TradesPage() {
   const values = ownValues(trades.flatMap((t) => [...t.give, ...t.get]).flatMap((c) => c.card_id ?? []));
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const next = trades.length ? null : listShows({ upcoming: true }).find((s) => s.card_count > 0);
-  const mine = (t: TradeView) => (t.status === "pending" && !t.i_proposed) || (t.unsaid && !t.show_over);
+  const mine = (t: TradeView) => (t.status === "pending" && !t.i_proposed) || (t.unsaid && !t.show_over) || (!!t.gave.asked && !t.gave.asked.no && !t.gave.over);
   const groups: [string, TradeView[]][] = [
     ["Waiting for your answer", trades.filter(mine)],
     ["You do not agree", trades.filter((t) => t.split)],
     ["A card is not back yet", trades.filter((t) => t.out.standing)],
-    ["Not the card you agreed on?", trades.filter((t) => t.wrong.standing && !t.wrong.over && !mine(t))],
+    ["Has everybody their own card again?", trades.filter((t) => t.gave.standing && !t.wrong.over && !mine(t))],
+    ["Not the card you agreed on?", trades.filter((t) => t.wrong.standing && !t.gave.standing && !t.wrong.over && !mine(t))],
     ["Agreed", trades.filter((t) => t.status === "accepted" && !mine(t) && !t.split && (!t.wrong.standing || t.wrong.over))],
     ["Waiting for the other side", trades.filter((t) => t.status === "pending" && t.i_proposed)],
     ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted" && !mine(t) && !t.split && !t.out.standing && (!t.wrong.standing || t.wrong.over))],

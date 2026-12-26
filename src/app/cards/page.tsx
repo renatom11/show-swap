@@ -12,7 +12,7 @@ import { AlsoNamed, Instead, KindUnsaid } from "@/components/search/Instead";
 import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { noteOff } from "@/lib/sell/kinds";
-import { FILE_LISTS, INTENTS, SOURCES, casesOf, countHere, countHereBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, gotAt, openToday, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf, type CardsHere } from "@/lib/data";
+import { backMarks, FILE_LISTS, INTENTS, SOURCES, casesOf, countHere, countHereBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, gotAt, openToday, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf, type CardsHere } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
 import { NotesFromFiles } from "./_components/NotesFromFiles";
@@ -63,7 +63,7 @@ async function MyCardsPage({ searchParams }: RouteProps) {
   const near = q && matching && !meant ? nearAmongMine(user.id, q) : "";
   const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
   const current = Math.min(page, pages);
-  const mine = listMyCards(user.id, { ...filters, [rest ? "went" : "here"]: true, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }), fileNotes = fileNotesOf(user.id, mine.map((c) => c.id)), went = wentOf(user.id, mine.map((c) => c.id)), promised = promisedBy(user.id), marks = shopMarksOf(user.id, mine.map((c) => c.id));
+  const mine = listMyCards(user.id, { ...filters, [rest ? "went" : "here"]: true, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }), fileNotes = fileNotesOf(user.id, mine.map((c) => c.id)), went = wentOf(user.id, mine.map((c) => c.id)), promised = promisedBy(user.id), backs = backMarks(user.id, mine.map((c) => c.id)), marks = shopMarksOf(user.id, mine.map((c) => c.id));
   const at = only ? casesOf(user.id, mine.map((c) => c.id)) : new Map<number, { show: string }>(), all = only ? listMyCardIds(user.id, filters) : undefined;
   const values = ownValues(mine.map((c) => c.id), user.id);
   const bought = gotAt(user.id, mine.map((c) => c.id));
@@ -73,7 +73,7 @@ async function MyCardsPage({ searchParams }: RouteProps) {
     variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
     image_url: c.image_url, notes: c.notes, noteOff: noteOff(c.notes), intent: c.intent,
     ...(only && { at: at.get(c.id)?.show, unread: only === "look" ? left.look.get(c.id) : undefined }),
-    sourceLabel: SOURCE_LABEL[c.source], fileNote: fileNotes.get(c.id), place: marks.get(c.id)?.place, went: went.get(c.id), promised: promised.get(c.id), bought: bought.get(c.id), ...why.get(c.id),
+    sourceLabel: SOURCE_LABEL[c.source], fileNote: fileNotes.get(c.id), place: marks.get(c.id)?.place, went: went.get(c.id), back: backs.get(c.id), promised: promised.get(c.id), bought: bought.get(c.id), ...why.get(c.id),
   }));
   const today = nowIso();
   const shows = listMyShows(user.id)

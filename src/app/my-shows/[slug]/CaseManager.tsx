@@ -70,6 +70,8 @@ export type CaseItem = CardTileData & {
   of?: { owner: string; cert: string };
   /** Traded: the card that came for it (src/lib/data/took-in.ts). */
   came?: { card_id: number; name: string };
+  /** Whoever got it says that they gave it back, and is waiting for this vendor's yes: in words, and where to answer. */
+  back?: { words: string; href: string };
   /** The same in words, also what came in a trade through the site. */
   got?: string;
   /** Which of the vendor's several tables, "" for not said. Missing for a vendor with one. */
@@ -698,6 +700,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                     </p>
                   )}
                   {card.got && card.status === "traded" && <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4" data-came>{card.name} out, {card.got} in</p>}
+                  {card.back && card.status === "traded" && <p className="px-3 text-sm font-bold md:px-4" data-back><Link href={card.back.href} className="inline-flex min-h-11 items-center underline decoration-2 underline-offset-4 wrap-anywhere">{card.back.words}</Link></p>}
                   {card.of && (
                     <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4" data-not-yours>
                       Not yours: <Link href={`/shows/${showSlug}/lent`} className="underline decoration-2 underline-offset-4">{card.of.owner}</Link>{card.of.cert && <span className="font-normal">, cert ends {card.of.cert}</span>}
@@ -731,7 +734,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       {(room || dealing || !plan) && !isGone(card) && !card.lot && <Button id={at.sold(card.card_id)} size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
                       {!just && last?.id === card.show_card_id && isGone(card) && undo(last)}
                       {kind === "traded" && !card.got && !card.of && inFor !== card.show_card_id && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`What did you get for ${card.name}?`} onClick={() => { setSkipped(null); setTell(card.show_card_id); }}>What did you get?</Button>}
-                      {isGone(card) && !pending && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Hand it over: ${card.name}`} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`}>Hand it over</Button>}
+                      {isGone(card) && !pending && !card.back && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Hand it over: ${card.name}`} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`}>Hand it over</Button>}
                     </div>
                   )}
                   {inFor === card.show_card_id && !just && !cardAsk && <div className="px-3 pb-3 md:px-4"><TookIn id={card.show_card_id} name={card.name} onSkip={() => { setTell(null); setSkipped(card.show_card_id); aloud("", at.tick(card.card_id)); }} /></div>}
@@ -740,7 +743,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                     <div className="px-3 pb-3 md:px-4"><AskPanel ask={cardAsk} onYes={answerYes} onNo={leave} /></div>
                   )}
                   {wide && <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
-                    {(card.status === "sold" || card.status === "traded") && !pending && (
+                    {(card.status === "sold" || card.status === "traded") && !pending && !card.back && (
                       // Not fetched ahead: opening it starts a code.
                       <Link prefetch={false} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`} aria-label={`Hand it over: ${card.name}`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
                         Hand it over

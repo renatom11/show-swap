@@ -19,6 +19,7 @@ import { copyBack, lastCopy } from "./copies";
 import { groupOf, undoSale } from "./playset";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { tookFromTrade } from "./gave-away";
+import { assertHome, assertNotTheirs } from "./given-back";
 import { HANDED, MARKED_GONE, isHandedOver } from "./handed";
 import { notify, rowKey } from "./notifications";
 import { PRIVATE_OWNER, disputeMove, namedInPassports, returnPassport, sendPassport, type Move } from "./passport";
@@ -204,6 +205,7 @@ export function handoverDesk(userId: number, showCardId: number, at: Clock = new
     const done = whole ?? (last?.status === "done" && (e.lent || !isGone(e.status)) ? last : undefined);
     if (done && !(again && !whole)) return { state: "done", handover_id: done.id, can_take_back: canTakeBack(done, now), left: whole || e.lent ? (e.copy_of ? cardById(e.copy_of)!.quantity : 0) : e.quantity };
     if (!isGone(e.status)) throw new ValidationError("Mark the card sold or traded first, then hand it over");
+    assertHome(e.id);
     const known =
       (db
         .prepare(
@@ -372,7 +374,7 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
                 tc.card_id AS card_id, tc.show_card_id AS show_card_id, t.show_id AS show_id, t.updated_at AS at, t.created_at AS since, t.vendor_id AS host_id
          FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id
          -- What the vendor got is theirs to add once the other person has said that it changed hands (./trade-happened.ts).
-         WHERE t.status = 'completed' AND (tc.side = 'vendor' OR t.says = 'yes' AND ${WENT_BY("tc.card_id")}) AND t.updated_at >= ? AND tc.card_id IS NOT NULL
+         WHERE t.status = 'completed' AND (tc.side = 'vendor' OR t.says = 'yes' AND ${WENT_BY("tc.card_id")}) AND t.updated_at >= ? AND tc.card_id IS NOT NULL AND tc.back_at = ''
            AND ((tc.side = 'vendor' AND t.attendee_id = ?) OR (tc.side = 'attendee' AND t.vendor_id = ?))
            -- 'available' on a finished deal: the vendor put the card back on sale afterwards.
            AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.id = tc.reservation_id AND r.outcome = 'available') ORDER BY t.updated_at DESC, tc.id`,
@@ -384,7 +386,7 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
                 g.show_card_id AS show_card_id, l.show_id AS show_id, l.updated_at AS at, l.created_at AS since, CASE g.from_case WHEN 1 THEN g.giver_id END AS host_id
          FROM loop_legs g JOIN loops l ON l.id = g.loop_id
          -- Each giver speaks for their own card (finishLoop in ./loops.ts), also when the others have not answered.
-         WHERE g.receiver_id = ? AND (l.status = 'done' AND g.says = '' OR g.says = 'yes' AND (g.from_case = 1 OR ${WENT_BY("g.card_id")})) AND l.updated_at >= ? AND g.card_id IS NOT NULL
+         WHERE g.receiver_id = ? AND (l.status = 'done' AND g.says = '' OR g.says = 'yes' AND (g.from_case = 1 OR ${WENT_BY("g.card_id")})) AND l.updated_at >= ? AND g.card_id IS NOT NULL AND g.back_at = ''
            AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.id = g.reservation_id AND r.outcome = 'available') ORDER BY l.updated_at DESC`,
       )
       .all(userId, since) as DealRow[]),
@@ -616,6 +618,8 @@ export function takeBack(userId: number, handoverId: number, at: Clock = new Dat
     const h = load(handoverId);
     if (!h || atDesk(h) !== userId) throw new NotFoundError("That handover is not one of yours");
     if (h.status !== "done") throw new ValidationError("There is nothing to take back");
+    if (h.card_id !== null) assertHome(h.card_id);
+    assertNotTheirs(h);
     if (!canTakeBack(h, msOf(at))) throw new ValidationError("It has been in their collection for a while now. Ask them to give it back, or say that you have it again");
     if (h.new_card_id !== null) { getDb().prepare("DELETE FROM cards WHERE id = ?").run(h.new_card_id); if (h.to_id !== null) offSellLists(h.to_id, [h.new_card_id]); }
     restore(h, at);
@@ -629,12 +633,14 @@ export function takeBack(userId: number, handoverId: number, at: Clock = new Dat
  * Giver, at any time: the card is really back with them, or the sale never happened. Theirs counts again at once, because
  * they cannot be kept waiting for somebody else's phone. The other person's entry is theirs, so it stays until they remove it.
  */
-export function haveItAgain(userId: number, handoverId: number, at: Clock = new Date()): { card_id: number | null } {
+export function haveItAgain(userId: number, handoverId: number, at: Clock = new Date(), /** Part of a no to a whole trade, which has checked for itself. */ denied = false): { card_id: number | null } {
   assertActive(userId);
   return tx(() => {
     const h = load(handoverId);
     if (!h || h.from_id !== userId) throw new NotFoundError("That handover is not one of yours");
     if (h.status !== "done") return { card_id: h.card_id };
+    if (h.card_id !== null) assertHome(h.card_id);
+    if (!denied) assertNotTheirs(h);
     const card = restore(h, at);
     if (card && h.show_card_id !== null) lentAgain(h.show_card_id);
     const now = card && h.whole ? relist(card, withIt(h)) : card?.id;
@@ -653,7 +659,7 @@ export function haveItAgain(userId: number, handoverId: number, at: Clock = new 
 export function copyDenied(userId: number, handoverId: number): void {
   const h = load(handoverId)!, clean = untouched(h), db = getDb();
   if (clean) { db.prepare("DELETE FROM cards WHERE id = ?").run(h.new_card_id); if (h.to_id !== null && h.new_card_id !== null) offSellLists(h.to_id, [h.new_card_id]); }
-  haveItAgain(userId, h.id);
+  haveItAgain(userId, h.id, new Date(), true);
   if (clean) for (const o of [h, ...withIt(h)]) db.prepare("DELETE FROM handovers WHERE id = ?").run(o.id);
   else if (h.new_card_id !== null) disputeMove(h, true);
 }
@@ -668,7 +674,8 @@ export function returnCard(userId: number, cardId: number, at: Clock = new Date(
   tx(() => {
     const h = arrivedBy(userId, cardId);
     if (!h) throw new NotFoundError("Nobody handed you that card");
-    const why = keepsIt(h, msOf(at));
+    // What a trade brought may go back at any time: its owner has said yes to it.
+    const why = keepsIt(h, msOf(at), tell);
     if (why) throw new ValidationError(why);
     let card = restore(h, at);
     if (!card) {
@@ -697,10 +704,15 @@ export function cameBy(userId: number, cardId: number): { trade: number; line: n
 }
 const arrivedBy = (userId: number, cardId: number) =>
   getDb().prepare("SELECT h.* FROM handovers h JOIN cards c ON c.id = h.new_card_id WHERE h.new_card_id = ? AND c.owner_id = ? AND h.status = 'done' ORDER BY h.id LIMIT 1").get(cardId, userId) as HandoverRow | undefined;
-function keepsIt(h: HandoverRow, now: number): string | null {
+/** They can say that they gave it back: it is still theirs, and in no case of theirs. */
+export function assertReturnable(userId: number, cardId: number): void {
+  const h = arrivedBy(userId, cardId), why = h && keepsIt(h, Date.now(), false);
+  if (why) throw new ValidationError(why);
+}
+function keepsIt(h: HandoverRow, now: number, aged = true): string | null {
   if (isHandedOver(h.new_card_id!)) return "You have handed this card on, so it is not yours to give back";
-  if (getDb().prepare("SELECT 1 FROM show_cards WHERE card_id = ?").get(h.new_card_id)) return "This card has been in your own case. Hand it over from there instead";
-  return now - Date.parse(h.done_at) < GIVE_BACK_MS ? null : "You have had this card for more than a month, so it can no longer be given back here";
+  if (getDb().prepare("SELECT 1 FROM show_cards WHERE card_id = ?").get(h.new_card_id)) return aged ? "This card has been in your own case. Hand it over from there instead" : `${cardById(h.new_card_id)?.name ?? "This card"} is in your own case. Take it out of the case first`;
+  return !aged || now - Date.parse(h.done_at) < GIVE_BACK_MS ? null : "You have had this card for more than a month, so it can no longer be given back here";
 }
 
 // ---------------------------------------------------------------- the owner's own page

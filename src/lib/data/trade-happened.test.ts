@@ -96,13 +96,16 @@ describe("the end of a trade", () => {
     D.tradeHappened(fan.id, t, false);
     expect([as(kept), as(sold)]).toEqual([null, "sold"]);
   });
-  it("cannot be denied by somebody who has added the card, until they give it back", () => {
+  it("cannot be denied by somebody who has added the card, and giving it back does not bring back their own (VICTOR-31)", () => {
     const mine = card(fan, "Typhlosion"), t = done(mine), got = D.claimDeal(fan.id, D.dealCards(fan.id)[0].deal).card_id;
     expect(tradeState(D.getTrade(vault.id, t)).detail).toBe("You both say you swapped the cards.");
     expect(() => D.tradeHappened(fan.id, t, false)).toThrow(/added Lugia .*Give it back/);
     D.giveBack(fan.id, got);
-    D.tradeHappened(fan.id, t, false);
-    expect(as(mine)).toBeNull();
+    expect(() => D.tradeHappened(fan.id, t, false)).toThrow(/Say on the trade which cards you have/);
+    expect(as(mine)).toBe("traded");
+    D.haveAgain(vault.id, t, true);
+    expect(() => D.tradeHappened(fan.id, t, false)).toThrow(/Say on the trade which cards you have/);
+    expect(as(mine)).toBe("traded");
   });
   it("is not asked about a trade that nobody called done, and a hold of a trade is answered on the trade", () => {
     const t = agree(card(fan, "Typhlosion"));

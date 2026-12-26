@@ -10,7 +10,7 @@ import type { MarketValueData } from "@/components/MarketValue";
 import { Got, dropSale } from "@/components/told/Got";
 import { PaidHere } from "@/components/told/PaidHere";
 import { Button, Input, Notice, Panel, Select } from "@/components/ui";
-import type { BoughtWhere, NoValue, Promised, Went } from "@/lib/data";
+import type { BackMark, BoughtWhere, NoValue, Promised, Went } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, goneAction, lookAgainAction, looksRightAction, oneFewerAction, putBackAction, quickEditCard } from "../actions";
 import { sellPickedAction } from "@/app/shows/[slug]/sell/actions";
@@ -24,7 +24,7 @@ export type CollectionCard = Pick<
   Card,
   | "id" | "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade"
   | "cert_number" | "quantity" | "image_url" | "notes" | "intent"
-> & { /** Where they bought it at a show. */ bought?: BoughtWhere; sourceLabel: string; /** Why buyers do not read the note as it is. */ noteOff?: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Looked at after an import: the show whose case it lies in, and what the file said that nobody could read. */ at?: string; unread?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** In an agreed trade. */ promised?: Promised; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
+> & { /** Where they bought it at a show. */ bought?: BoughtWhere; /** Somebody says that it was given back (src/lib/data/given-back.ts). */ back?: BackMark; sourceLabel: string; /** Why buyers do not read the note as it is. */ noteOff?: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Looked at after an import: the show whose case it lies in, and what the file said that nobody could read. */ at?: string; unread?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** In an agreed trade. */ promised?: Promised; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
 
 export interface CollectionListProps {
   /** Whose cards. */
@@ -135,6 +135,7 @@ export function CollectionList({ who, open, cards, all, more, look, values, list
                   <button type="button" className="flex min-h-11 items-center font-bold text-ink underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink" aria-label={`Change ${card.name}`} onClick={() => setEditing(card.id)}>Change</button>
                   <span className="min-w-0 wrap-anywhere">{[wentWords(card.went, card.quantity) || (card.quantity !== 1 && `Qty ${card.quantity}`), card.place, card.cert_number && `cert ${card.cert_number}`, card.sourceLabel].filter(Boolean).join(" · ")}</span>
                   {card.bought && card.went?.as !== "traded" && <PaidHere who={who} where={card.bought} line sold={card.went?.as ? "all" : card.went?.sold ? "some" : undefined} open={open} />}
+                  {card.back && <Link href={card.back.href} className="flex min-h-11 items-center font-bold text-ink underline decoration-2 underline-offset-4 wrap-anywhere">{card.back.words}</Link>}
                   {card.promised && !card.went?.as && <Link href={card.promised.href} className="flex min-h-11 items-center font-bold text-ink underline decoration-2 underline-offset-4 wrap-anywhere">{promisedWords(card.promised)}</Link>}
                   {card.gap !== undefined && <MissingForValue id={card.id} name={card.name} gap={card.gap} looked={card.looked} />}
                   {card.at && <b className="min-w-0 basis-full pb-1 text-ink wrap-anywhere">In your case at {card.at}</b>}
