@@ -8,8 +8,8 @@ import { sameOrigin } from "@/lib/origin";
 
 const answer = (body: Record<string, unknown>, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 
-/** Bytes: 40 taps, and a phone that has waited for hours sends more. */
-const MAX_BODY = 60_000;
+/** Bytes: 40 taps, each with all that was on the list, and a phone that has waited for hours sends many. */
+const MAX_BODY = 200_000;
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }): Promise<Response> {
   if (!sameOrigin(request.headers)) return answer({ error: "That came from another site" }, 403);
   const user = await getCurrentUser();

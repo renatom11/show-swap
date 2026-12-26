@@ -40,6 +40,8 @@ export interface SellTable {
   onMap: boolean;
   /** They have cards in their case that they would trade. Left out: a copy on the phone from before this was said. */
   trades?: boolean;
+  /** They were done with this table, and all it is here for came on the list after that. */
+  again?: true;
 }
 export interface Sold { at: number; names: string[]; /** Copies. */ count: number }
 export interface SellPlan {
@@ -52,8 +54,8 @@ export interface SellPlan {
   tables: SellTable[];
   /** Not on the round, and they might want some of it too. `want`: as stopSays has it. Left out: none, or an old copy on the phone. */
   others?: { id: number; vendor: string; booth: string; want: string }[];
-  /** Tables they have been to. */
-  done: { id: number; vendor: string; booth: string }[];
+  /** Tables they are done with. `how`: they were there with all of it, or skipped it. Left out: nobody knows, or both. */
+  done: { id: number; vendor: string; booth: string; how?: "been" | "skip" }[];
   /** Somebody would look, but not enough of them for a stop. */
   loose: { key: string; vendor: string; booth: string }[];
   /** Nobody here seems to buy these: they can stay in the bag. */
@@ -102,11 +104,16 @@ export function stopSays(t: Pick<SellTable, "why" | "trades" | "away" | "cards" 
 
 /** What a tap on the round says. Each can arrive twice, late, or out of turn, and does its work once. */
 export type SellOp =
-  | { op: "been" | "back"; table: number }
+  /** `keys`: all that was on the list then. A card that came later was not shown. `skip`: nothing was. */
+  | { op: "been"; table: number; keys?: string[]; skip?: true }
+  | { op: "back"; table: number }
   /** `at` is the sale's own name, in ms: "undo" says it again. `n`: how many of the copies. */
   | { op: "sold"; at: number; things: { key: string; n: number }[] }
-  | { op: "undo"; at: number };
+  | { op: "undo"; at: number }
+  /** They cleared the money of the day: what was sold until then can no longer be undone. */
+  | { op: "forget"; at: number };
 export const MAX_OPS = 40;
+const MAX_KEYS = 500, KEY = /^[cl]\d{1,12}$/;
 /** On top at the table. The rest is there when they ask for more. */
 export const ON_TOP = 6;
 /** Of one person's cards, in a question sent ahead to a table. */
@@ -117,10 +124,11 @@ export function cleanOps(v: unknown): SellOp[] {
   const num = (x: unknown) => typeof x === "number" && Number.isSafeInteger(x) && x > 0;
   return (v as Record<string, unknown>[]).slice(0, MAX_OPS).flatMap((o): SellOp[] => {
     if (!o || typeof o !== "object") return [];
-    if ((o.op === "been" || o.op === "back") && num(o.table)) return [{ op: o.op, table: o.table as number }];
-    if (o.op === "undo" && num(o.at)) return [{ op: "undo", at: o.at as number }];
+    if (o.op === "back" && num(o.table)) return [{ op: "back", table: o.table as number }];
+    if (o.op === "been" && num(o.table)) return [{ op: "been", table: o.table as number, ...(Array.isArray(o.keys) && { keys: (o.keys as unknown[]).filter((k): k is string => typeof k === "string" && KEY.test(k)).slice(0, MAX_KEYS) }), ...(o.skip === true && { skip: true as const }) }];
+    if ((o.op === "undo" || o.op === "forget") && num(o.at)) return [{ op: o.op, at: o.at as number }];
     if (o.op !== "sold" || !num(o.at) || !Array.isArray(o.things)) return [];
-    const things = (o.things as Record<string, unknown>[]).slice(0, 400).filter((t) => t && typeof t.key === "string" && /^[cl]\d{1,12}$/.test(t.key) && num(t.n)).map((t) => ({ key: t.key as string, n: t.n as number }));
+    const things = (o.things as Record<string, unknown>[]).slice(0, 400).filter((t) => t && typeof t.key === "string" && KEY.test(t.key) && num(t.n)).map((t) => ({ key: t.key as string, n: t.n as number }));
     return things.length ? [{ op: "sold", at: o.at as number, things }] : [];
   });
 }
@@ -131,11 +139,12 @@ export function applyOps(plan: SellPlan, ops: readonly SellOp[]): SellPlan {
   for (const o of ops) {
     if (o.op === "been") {
       const t = p.tables.find((x) => x.id === o.table);
-      if (t) p = { ...p, tables: p.tables.filter((x) => x !== t), done: [...p.done, { id: t.id, vendor: t.vendor, booth: t.booth }] };
+      if (t) p = { ...p, tables: p.tables.filter((x) => x !== t), done: [...p.done, { id: t.id, vendor: t.vendor, booth: t.booth, ...(o.skip ? !t.again && { how: "skip" as const } : !t.again && o.keys && { how: "been" as const }) }] };
     } else if (o.op === "back") {
       const t = plan.tables.find((x) => x.id === o.table);
       p = { ...p, done: p.done.filter((d) => d.id !== o.table), tables: t && !p.tables.some((x) => x.id === t.id) ? [t, ...p.tables] : p.tables };
-    } else if (o.op === "sold") {
+    } else if (o.op === "forget") p = { ...p, sold: p.sold.filter((s) => s.at > o.at) };
+    else if (o.op === "sold") {
       if (p.sold.some((s) => s.at === o.at)) continue;
       const some = o.things.filter((t) => p.cards[t.key]).map((t) => ({ ...t, n: Math.min(t.n, p.cards[t.key].count) }));
       if (!some.length) continue;

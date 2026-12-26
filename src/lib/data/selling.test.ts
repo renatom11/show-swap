@@ -3,7 +3,7 @@ import { showToday } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
-  addCardsToCase, addCardsToList, bulkDeleteCards, deleteCard, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, deleteList, getMyCard, getShow, listMyCards, listNotifications, myBuying, notOnSell, peopleSelling,
+  addBought, buyIt, getCase, unbuyIt, addCardsToCase, addCardsToList, bulkDeleteCards, deleteCard, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, deleteList, getMyCard, getShow, listMyCards, listNotifications, myBuying, notOnSell, peopleSelling,
   registerForShow, saveBuying, sayWhatItIs, sellNote, sellOps, sellPlan, sellableIds, sellMine, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell, unsell,
 } from ".";
 import { ANEW, GOES, LINKS, STAYS } from "./card-goes";
@@ -265,10 +265,139 @@ describe("sold", () => {
     sellOps(fan.id, show, [{ op: "been", table: reg }, { op: "been", table: reg }, { op: "been", table: 12345 }]);
     expect(plan().tables.map((t) => t.id)).toEqual([r3]);
     expect(plan().done.map((d) => d.id)).toEqual([reg]);
-    sellOps(fan.id, show, [{ op: "been", table: r3 }]);
+    const keys = Object.keys(plan().cards);
+    sellOps(fan.id, show, [{ op: "been", table: r3, keys }]);
+    // The first page did not say what it had on the list, nor if that was "Skip".
+    expect(plan().bag[0].why).toBe("You have crossed off every table here that might want it");
+    sellOps(fan.id, show, [{ op: "back", table: reg }, { op: "been", table: reg, keys }]);
     expect(plan().bag[0].why).toMatch(/shown it to everybody/);
     sellOps(fan.id, show, [{ op: "back", table: reg }]);
     expect(plan().tables.map((t) => t.id)).toEqual([reg]);
+  });
+});
+
+describe("a table they are done with", () => {
+  const at = (id: number) => plan().tables.find((t) => t.id === id), why = (id: number) => plan().bag.find((b) => b.key === `c${id}`)?.why;
+  const been = (over: object = {}) => sellOps(fan.id, show, [{ op: "been", table: reg, keys: Object.keys(plan().cards), ...over }]);
+  it("is there again for the cards that came on the list later, and for no other", () => {
+    const a = card(fan, "Vaporeon"), b = card(fan, "Jolteon");
+    addToSell(fan.id, show, [a]);
+    been();
+    expect([plan().tables, why(a), plan().done]).toEqual([[], "You have shown it to everybody here who might want it", [{ id: reg, vendor: "Vault", booth: "A1", how: "been" }]]);
+    addToSell(fan.id, show, [b]);
+    expect([at(reg)!.cards, at(reg)!.also, at(reg)!.again, plan().done, why(b)]).toEqual([[`c${b}`], [], true, [], undefined]);
+    addSellLine(fan.id, show, "a binder of WOTC holos");
+    expect(at(reg)!.cards.sort()).toEqual([`c${b}`, "l1"]);
+    been();
+    expect([plan().tables, why(a), why(b), plan().bag.length]).toEqual([[], why(a), why(a), 3]);
+    // Taken off and put on again: they have seen it.
+    takeOffSell(fan.id, show, [`c${a}`]); addToSell(fan.id, show, [a]);
+    expect(at(reg)).toBeUndefined();
+  });
+  it("was not shown a card that the phone did not have yet", () => {
+    const a = card(fan, "Vaporeon"), b = card(fan, "Jolteon");
+    addToSell(fan.id, show, [a, b]);
+    been({ keys: [`c${a}`, "c999", 7] });
+    expect(at(reg)!.cards).toEqual([`c${b}`]);
+  });
+  it("was shown nothing when they skipped it, and says so", () => {
+    const a = card(fan, "Vaporeon"), b = card(fan, "Jolteon");
+    addToSell(fan.id, show, [a]);
+    been({ skip: true });
+    expect([plan().tables, why(a), plan().done[0].how]).toEqual([[], "You skipped every table here that might want it", "skip"]);
+    addToSell(fan.id, show, [b]);
+    expect(at(reg)!.cards).toEqual([`c${b}`]);
+    been();
+    expect([why(a), why(b), plan().done[0].how]).toEqual(["You have crossed off every table here that might want it", "You have shown it to everybody here who might want it", undefined]);
+    sellOps(fan.id, show, [{ op: "back", table: reg }]);
+    expect(at(reg)!.cards).toHaveLength(2);
+  });
+  it("from before visits were written down claims nothing, and still knows what is new", () => {
+    const a = card(fan, "Vaporeon"), b = card(fan, "Jolteon");
+    addToSell(fan.id, show, [a]);
+    getDb().prepare("UPDATE selling_lists SET list = json_set(list, '$.been', json(?))").run(`[${reg}]`);
+    expect([plan().tables, why(a), plan().done]).toEqual([[], "You have crossed off every table here that might want it", [{ id: reg, vendor: "Vault", booth: "A1" }]]);
+    addToSell(fan.id, show, [b]);
+    expect(at(reg)!.cards).toEqual([`c${b}`]);
+  });
+  it("sees a card whose sale fell through, if it was sold when they were there", () => {
+    const a = card(fan, "Vaporeon"), b = card(fan, "Jolteon"), r3 = registerForShow(makeUser("Third").id, show, "D1").id;
+    addToSell(fan.id, show, [a, b]);
+    const keys = Object.keys(plan().cards);
+    sellOps(fan.id, show, [{ op: "sold", at: 1, things: [{ key: `c${a}`, n: 1 }] }, { op: "been", table: r3, keys }]);
+    been();
+    sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
+    expect(at(reg)!.cards).toEqual([`c${a}`]);
+  });
+});
+
+describe("a sale that is over and done with", () => {
+  const TAPS = ["abcdefgh0001", "abcdefgh0002"];
+  /** Two cards bought here, added to My cards, and sold together with one of their own. */
+  const soldTogether = () => {
+    const ids = TAPS.map((tap, i) => {
+      buyIt(fan.id, getCase(reg)[i].show_card_id, { tap });
+      return addBought(fan.id, tap);
+    }), own = card(fan, "Vaporeon");
+    addToSell(fan.id, show, [...ids, own]);
+    sellOps(fan.id, show, [{ op: "sold", at: 5, things: [...ids, own].map((id) => ({ key: `c${id}`, n: 1 })) }]);
+    return ids;
+  };
+  const undo = () => sellOps(fan.id, show, [{ op: "undo", at: 5 }, { op: "undo", at: 5 }]), mine = () => listMyCards(fan.id).map((c) => c.name).sort();
+  it("is undone as before while the purchases stand, once", () => {
+    const [a] = soldTogether();
+    expect(mine()).toEqual([]);
+    expect([undo(), undo(), mine()]).toEqual(["", "", ["Old 0", "Old 1", "Vaporeon"]]);
+    expect(addBought(fan.id, TAPS[0])).toBe(a);
+  });
+  it("goes with a purchase that is taken back, card by card", () => {
+    soldTogether();
+    unbuyIt(fan.id, TAPS[0]);
+    expect(plan().sold).toEqual([{ at: 5, names: ["Old 1", "Vaporeon"], count: 2 }]);
+    unbuyIt(fan.id, TAPS[1]);
+    expect(plan().sold.map((s) => s.names)).toEqual([["Vaporeon"]]);
+    // From a page that still shows all three.
+    undo(); undo();
+    expect(mine()).toEqual(["Vaporeon"]);
+  });
+  it("goes with a purchase of several, of which one was sold", () => {
+    buyIt(fan.id, getCase(reg)[0].show_card_id, { tap: TAPS[0], n: 3 });
+    const id = addBought(fan.id, TAPS[0]), n = getMyCard(fan.id, id).quantity;
+    getDb().prepare("UPDATE cards SET quantity = 3 WHERE id = ?").run(id);
+    addToSell(fan.id, show, [id]);
+    sellOps(fan.id, show, [{ op: "sold", at: 5, things: [{ key: `c${id}`, n: 1 }] }]);
+    unbuyIt(fan.id, TAPS[0]);
+    expect([n > 0, plan().sold]).toEqual([true, []]);
+    undo();
+    expect(getMyCard(fan.id, id).quantity).toBe(2);
+  });
+  it("goes when they clear the money of the day, and a later one stays", () => {
+    const own = card(fan, "Jolteon");
+    soldTogether();
+    addToSell(fan.id, show, [own]);
+    sellOps(fan.id, show, [{ op: "sold", at: 9, things: [{ key: `c${own}`, n: 1 }] }, { op: "forget", at: 8 }]);
+    expect(plan().sold.map((s) => s.at)).toEqual([9]);
+    undo();
+    expect(mine()).toEqual([]);
+  });
+  it("goes when they clear the whole list", () => {
+    soldTogether();
+    takeOffSell(fan.id, show, null);
+    expect(plan().sold).toEqual([]);
+    undo();
+    expect(mine()).toEqual([]);
+  });
+  it("gives no card a second time that they have added again since, and says so", () => {
+    soldTogether();
+    addBought(fan.id, TAPS[0]);
+    expect(undo()).toBe("Not put back: Old 0. That is in My cards again already, or you took the purchase back.");
+    expect(mine()).toEqual(["Old 0", "Old 1", "Vaporeon"]);
+    // A list from before a purchase took its sale along.
+    unbuyIt(fan.id, TAPS[1]);
+    getDb().prepare("UPDATE selling_lists SET list = json_set(list, '$.sales', json(?))").run(JSON.stringify([{ at: 5, lines: [], cards: [{ id: 9999, n: 1, name: "Old 1", back: { row: { ...getMyCard(fan.id, card(fan, "Other")), id: 9999, name: "Old 1" }, links: { bought: [TAPS[1]] } } }] }]));
+    const before = mine();
+    undo();
+    expect(mine()).toEqual(before);
   });
 });
 

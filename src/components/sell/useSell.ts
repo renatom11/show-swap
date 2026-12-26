@@ -63,11 +63,16 @@ export class Keeper {
 }
 const keepers = new Map<string, Keeper>();
 const nothing = () => () => {};
+function keeperOf(who: number, slug: string): Keeper | undefined {
+  const key = `${who}:${slug}`;
+  if (!keepers.has(key) && typeof window !== "undefined") keepers.set(key, new Keeper(who, slug));
+  return keepers.get(key);
+}
+/** They cleared the money of the day (src/components/told/Notebook.tsx): its old sales and their "Undo" go with it. Only that is said, and no amount. */
+export const forgetSales = (who: number, slug: string): void => { if (who) keeperOf(who, slug)?.tap({ op: "forget", at: Date.now() }); };
 /** `server`: the plan this page was made with. Null: there is no signal, and the last one is used. */
 export function useSell(who: number, slug: string, server: SellPlan | null) {
-  const key = `${who}:${slug}`;
-  let keeper = keepers.get(key);
-  if (!keeper && typeof window !== "undefined") keepers.set(key, (keeper = new Keeper(who, slug)));
+  const keeper = keeperOf(who, slug);
   const state = useSyncExternalStore(keeper?.subscribe ?? nothing, keeper?.get ?? (() => NONE), () => NONE);
   useEffect(() => { if (server) keeper?.learn(server); }, [keeper, server]);
   const base = state.plan ?? server;

@@ -76,9 +76,10 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
       // On this phone alone, and only where one of them is noted there as bought: a place for what they got.
       noteRound(who, slug, plan.showName, at, things.map(({ key, n }) => ({ card: plan.cards[key]?.face ? Number(key.slice(1)) : null, n, name: plan.cards[key] ? short(plan.cards[key]) : "" })));
     }
-    tap?.({ op: "been", table: t.id });
+    tap?.({ op: "been", table: t.id, keys: Object.keys(plan.cards) });
     close();
   };
+  const been = plan.done.every((d) => d.how === "been");
   const all = n + lines, asks = plan.asks ?? [], others = plan.others ?? [];
   const sure = plan.tables.filter((t) => wantedAt(t) !== "none");
   const stops = plan.tables.flatMap((t, i) => (t.onMap ? [{ number: i + 1, booth: t.booth, path: t.path }] : []));
@@ -86,7 +87,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
     <div className="space-y-6" data-sell>
       {all > 0 && (
         <p className="text-lg leading-snug font-bold" aria-live="polite">
-          {plan.tables.length === 0 ? (asks.length ? "One question first, then your tables." : plan.done.length ? "You have been to every table that might want these." : "No table here stands out for these.")
+          {plan.tables.length === 0 ? (asks.length ? "One question first, then your tables." : plan.done.length ? been ? "You have been to every table that might want these." : "You have crossed off every table that might want these." : "No table here stands out for these.")
             : `${plural(plan.tables.length, "table")} to go to${plan.done.length ? " still" : ""} with ${[n ? plural(n, "card") : "", lines ? `${plural(lines, "line")} you wrote` : ""].filter(Boolean).join(" and ")}.`}
         </p>
       )}
@@ -110,7 +111,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
         <div className="space-y-5 empty:hidden">
         {plan.tables.length > 0 && <ol className="space-y-5">
           {plan.tables.map((t, i) => (
-            <li key={t.id}><Table t={t} number={i + 1} first={i === 0} live={live} plan={plan} acts={acts} ticked={tickedAt(t)} onTick={(keys) => setTicks({ ...ticks, [t.id]: keys })} onShow={() => open(t)} onBeen={() => tap?.({ op: "been", table: t.id })} /></li>
+            <li key={t.id}><Table t={t} number={i + 1} first={i === 0} live={live} plan={plan} acts={acts} ticked={tickedAt(t)} onTick={(keys) => setTicks({ ...ticks, [t.id]: keys })} onShow={() => open(t)} onBeen={() => tap?.({ op: "been", table: t.id, keys: Object.keys(plan.cards), skip: true })} /></li>
           ))}
         </ol>}
         {others.length > 0 && (
@@ -147,10 +148,10 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
       )}
       {plan.done.length > 0 && (
         <section aria-labelledby="sell-done">
-          <h2 id="sell-done" className="type-title text-xl">You have been to</h2>
+          <h2 id="sell-done" className="type-title text-xl">{been ? "You have been to" : "Been to or skipped"}</h2>
           <ul className="mt-2 divide-y divide-line rounded-xl border border-line bg-surface">
             {plan.done.map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center gap-x-3 px-4 py-1"><BoothTag booth={d.booth} /><b className="min-w-0 flex-1 wrap-anywhere">{d.vendor}</b><button type="button" className={`min-h-11 ${LINK}`} onClick={() => tap?.({ op: "back", table: d.id })}>Put back<span className="sr-only"> {d.vendor}</span></button></li>
+              <li key={d.id} className="flex flex-wrap items-center gap-x-3 px-4 py-1"><BoothTag booth={d.booth} /><span className="min-w-0 flex-1 wrap-anywhere"><b>{d.vendor}</b>{d.how === "skip" && <span className="text-muted">, skipped</span>}</span><button type="button" className={`min-h-11 ${LINK}`} onClick={() => tap?.({ op: "back", table: d.id })}>Put back<span className="sr-only"> {d.vendor}</span></button></li>
             ))}
           </ul>
         </section>
@@ -216,6 +217,7 @@ function Table({ t, number, first, live, plan, acts, ticked, onTick, onShow, onB
           </div>
         </div>
         <p className="mt-3 leading-snug wrap-anywhere" data-stop-says><b>{says.want}</b>{says.trade && ` ${says.trade}`}{says.back && ` ${says.back}`}</p>
+        {t.again && <p className="mt-1.5 leading-snug" data-again>You were done with this table. {t.cards.length + t.also.length === 1 ? "This card was" : "These cards were"} not on your list then.</p>}
         {t.quote && <p className="mt-3 text-lg leading-snug wrap-anywhere">“{t.quote}”</p>}
         {t.reason && <p className={t.quote ? "mt-1 text-sm text-muted wrap-anywhere" : "mt-3 leading-snug wrap-anywhere"}>{t.reason}.</p>}
         {t.timing && <p className="mt-1.5 font-bold">{t.timing}</p>}
