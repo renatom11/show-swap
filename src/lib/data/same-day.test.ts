@@ -167,6 +167,115 @@ describe("what somebody was promised", () => {
   });
 });
 
+describe("no copy twice, and none lost", () => {
+  const sc = (c: Case, id: number) => entry(c, id)!.show_card_id;
+  const asks = (c: Case, id: number, who = jo, n = 1) => D.requestReservation(who.id, sc(c, id), "", "", false, false, n).id;
+  const hold = (c: Case, id: number, who = jo, n = 1) => { const r = asks(c, id, who, n); D.confirmReservation(v.id, r); return r; };
+  const both = (n = 1) => { const m = card("Mew", n); put(lakes, [m]); put(toledo, [m], { do: "later" }); return m; };
+  const apart = (n: number, along: number) => { const m = card("Mew", n); put(lakes, [m]); put(toledo, [m], { do: "here", along: { [m]: along } }); return m; };
+  const over = (c: Case) => getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?").run(day(-3), day(-3), c.id);
+  const says = (c: Case, id: number) => { const e = entry(c, id)!; return holdsFor(v.id, [{ show_card_id: e.show_card_id, card_id: id, quantity: e.quantity, held: D.asideOf(e.show_card_id), part: e.part, away: e.away }]).get(e.show_card_id)!; };
+
+  it("the other show is over, or its table is gone: this case has every copy again, and the old one says what stood there", () => {
+    const m = apart(2, 1);
+    over(toledo); D.sweepHeldOver();
+    expect([has(lakes), has(toledo)]).toEqual([[["Mew", 2, "available"]], [["Mew", 1, "available"]]]);
+    const third = show("Third", 20), k = card("Kobe", 3);
+    put(lakes, [k]); put(third, [k], { do: "here", along: { [k]: 1 } });
+    D.leaveShow(v.id, third.id); D.sweepHeldOver();
+    expect([entry(lakes, k)!.quantity, entry(lakes, m)!.quantity]).toEqual([3, 2]);
+  });
+  it("more copies than the two cases show together: it is asked where they are", () => {
+    const m = apart(2, 1);
+    D.updateCard(v.id, m, { quantity: 3 });
+    expect([has(lakes), has(toledo), at(lakes)]).toEqual([[["Mew", 3, "available"]], [["Mew", 3, "available"]], [["Toledo Swap", 1]]]);
+    // A copy more or less moves the hold of the other show too.
+    const d = both(); hold(toledo, d);
+    D.updateCard(v.id, d, { quantity: 2 });
+    expect([entry(lakes, d)!.status, entry(lakes, d)!.away]).toEqual(["available", 0]);
+    D.updateCard(v.id, d, { quantity: 1 });
+    expect([entry(lakes, d)!.status, entry(lakes, d)!.away]).toEqual(["reserved", 1]);
+  });
+  it("one held at each show: the third person is not promised one", () => {
+    const m = both(2), sam = makeUser("Sam"), kim = makeUser("Kim");
+    hold(lakes, m); hold(toledo, m, sam);
+    const r = asks(lakes, m, kim);
+    expect(() => D.confirmReservation(v.id, r)).toThrow("You are holding it for Sam at Toledo Swap. Let go of it there first");
+    // "Available" lets go of the one here. That works, though the other stays promised.
+    D.setStatus(v.id, sc(lakes, m), "available");
+    expect(D.confirmReservation(v.id, r).status).toBe("confirmed");
+  });
+  it("a copy that is promised at the other show is not offered, not put aside and not counted as free", () => {
+    const m = both(3), sam = makeUser("Sam");
+    hold(toledo, m, jo, 2);
+    const r = asks(lakes, m, sam, 3);
+    expect(D.stockFor(D.getReservation(r)!)).toMatchObject({ free: 1, offer: 1 });
+    expect(() => D.confirmReservation(v.id, r, false, 2)).toThrow("Only 1 of them is free. The others are promised already");
+    expect(() => D.setAside(v.id, sc(lakes, m), 2)).toThrow("on hold already");
+    D.setAside(v.id, sc(lakes, m), 1);
+    expect([entry(lakes, m)!.status, entry(toledo, m)!.status]).toEqual(["reserved", "reserved"]);
+  });
+  it("more are here than the list says: the copies of the other case stay counted", () => {
+    const m = apart(3, 1), r = hold(toledo, m);
+    D.completeReservation(v.id, r, "sold", false, 2);
+    expect(has(lakes)).toEqual([["Mew", 2, "available"]]);
+    const k = apart(2, 1), sam = makeUser("Sam");
+    hold(lakes, k);
+    D.confirmReservation(v.id, asks(toledo, k, sam, 4), false, 4);
+    expect([D.getMyCard(v.id, k).quantity, entry(lakes, k)!.quantity, entry(toledo, k)!.quantity]).toEqual([5, 1, 4]);
+  });
+  it("a sale at one show ends a hold at the other as a no, not as bought there, and Undo gives it back", () => {
+    const m = both(2), sam = makeUser("Sam"), r = [hold(toledo, m), hold(toledo, m, sam)], state = () => r.map((id) => D.getReservation(id)!.status);
+    expect(holdEffect([says(lakes, m)], "sold")).toBe("You are holding 2 of these for people at your other shows.");
+    const sold = D.setStatus(v.id, sc(lakes, m), "sold");
+    expect(state()).toEqual(["confirmed", "declined"]);
+    D.setStatus(v.id, sold.id, "available");
+    expect([state(), entry(toledo, m)!.status, entry(lakes, m)!.away]).toEqual([["confirmed", "confirmed"], "reserved", 1]);
+  });
+  it("one held at each show, and somebody else buys one here: the hold here ends, and is said before", () => {
+    const m = both(2), sam = makeUser("Sam"), here = hold(lakes, m), there = hold(toledo, m, sam);
+    expect(holdEffect([says(lakes, m)], "sold")).toBe("1 hold will be marked completed.");
+    D.setStatus(v.id, sc(lakes, m), "sold", undefined, false, undefined, false, true);
+    expect([here, there].map((id) => D.getReservation(id)!.status)).toEqual(["declined", "confirmed"]);
+    expect(entry(lakes, m)).toMatchObject({ status: "reserved", away: 1 });
+  });
+  it("a copy that was put aside comes back aside, and the case is on hold again", () => {
+    const m = apart(4, 2);
+    D.setAside(v.id, sc(toledo, m), 1); hold(toledo, m);
+    const sold = D.setStatus(v.id, sc(toledo, m), "sold", undefined, false, undefined, true);
+    D.setStatus(v.id, sold.id, "available");
+    expect([has(lakes), has(toledo)]).toEqual([[["Mew", 2, "available"]], [["Mew", 2, "reserved"]]]);
+  });
+  it("many cards are put on sale at once, and one that is promised elsewhere does not stop them", () => {
+    const d = both(), k = card("Kobe");
+    put(lakes, [k]); hold(toledo, d);
+    D.setStatus(v.id, sc(lakes, k), "reserved");
+    expect(D.bulkUpdateCase(v.id, [sc(lakes, d), sc(lakes, k)], { status: "available" })).toBe(1);
+    expect([entry(lakes, d)!.status, entry(lakes, k)!.status]).toEqual(["reserved", "available"]);
+    expect(() => D.bulkUpdateCase(v.id, [sc(lakes, d)], { status: "available" })).toThrow("for Jo at Toledo Swap");
+  });
+  it("none of its copies goes along: it was not added, and nobody hears of it", () => {
+    const m = card("Mew", 2);
+    put(lakes, [m]);
+    expect(put(toledo, [m], { do: "here", along: { [m]: 0 } })).toMatchObject({ added: 0, stay: 1 });
+    expect([has(lakes), has(toledo)]).toEqual([[["Mew", 2, "available"]], []]);
+  });
+  it("a hold at a show that is over is no promise", () => {
+    const d = both();
+    hold(toledo, d); over(toledo); D.sweepHeldOver();
+    expect(entry(lakes, d)!.status).toBe("available");
+    expect(holdEffect([says(lakes, d)].filter(Boolean), "sold")).toBe("");
+    // Nor is it the one that is named.
+    const third = show("Third", 20), sam = makeUser("Sam");
+    put(third, [d], { do: "later" }); hold(third, d, sam);
+    expect(() => D.setStatus(v.id, sc(lakes, d), "available")).toThrow("for Sam at Third");
+  });
+  it("three shows on one day are not “both”", () => {
+    const d = both(), third = show("Third", 21);
+    expect(sameSays(ask(() => put(third, [d])))).toMatch(/It can’t be at all of them on the same day\.$/);
+  });
+});
+
 describe("every way in", () => {
   it("the packing list asks with the tick, and takes the answer with it", () => {
     const d = card("Dragonair"), tick = { cardId: d, do: "floor" as const, device: "x", clock: 1, ageMs: 0 };
@@ -191,6 +300,18 @@ describe("every way in", () => {
     ask(() => D.answerAsk(v.id, toledo.id, d, "on_floor"));
     ask(() => D.bringToNext(v.id, toledo.id, d));
     expect(has(toledo)).toEqual([]);
+  });
+  it("a card that was to stay at home comes along after all: “Bring it” and the packing list ask as well", () => {
+    const d = card("Dragonair"), tick = { cardId: d, do: "floor" as const, device: "x", clock: 1, ageMs: 0 };
+    D.addCardsToCase(v.id, toledo.id, [d], "off_site");
+    put(lakes, [d]);
+    ask(() => D.bringToNext(v.id, toledo.id, d));
+    expect(D.applyPackTicks(v.id, toledo.id, [tick])[0]).toMatchObject({ outcome: "failed", asks: { n: 1 } });
+    expect(entry(toledo, d)!.location).toBe("off_site");
+    expect(D.applyPackTicks(v.id, toledo.id, [{ ...tick, clock: 2, where: { do: "there" } }])[0].outcome).toBe("stale");
+    expect([entry(toledo, d)!.location, has(lakes).length]).toEqual(["off_site", 1]);
+    D.saying({ do: "here" }, () => D.bringToNext(v.id, toledo.id, d));
+    expect([has(lakes), entry(toledo, d)!.location]).toEqual([[], "on_floor"]);
   });
   it("one more that was bought at a table is that table's, where the copies are divided", () => {
     const m = card("Mew", 2), line = { key: "b-zz-0001", text: "Mew", one: true };

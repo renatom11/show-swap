@@ -26,7 +26,7 @@ import { slotWriter } from "@/lib/db/setup";
 import "@/lib/search/all";
 import { searchNeedles, tokenize } from "@/lib/search/match";
 import { shownOf } from "./part";
-import { heldAway } from "./same-day";
+import { heldAway, leftHere } from "./same-day";
 
 export { normalizeText, tokenize };
 /** The same card, whatever its grade. */
@@ -204,7 +204,7 @@ export function applyShowCardStatus(
   if (!cur) return showCardId;
   const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
   // The one copy that is left is promised at another show on the same day (./same-day.ts).
-  if (cur.away && status === "available" && cur.status === "reserved") throw new ValidationError(`You are holding it ${heldAway(showCardId) ?? "at another show"}. Let go of it there first`);
+  if (cur.away && status === "available" && cur.status === "reserved" && leftHere(showCardId) < 1) throw new ValidationError(`You are holding it ${heldAway(showCardId) ?? "at another show"}. Let go of it there first`);
   lentAllows({ id: showCardId, ...cur }, status, cur.status);
   if (cur.quantity > 1 && !cur.lent) {
     if (isGone(status) && !isGone(cur.status)) {
@@ -226,7 +226,8 @@ export function applyShowCardStatus(
     saleUndone(showCardId, cur.card_id, true);
     const theirs = db.prepare("SELECT id FROM reservations WHERE show_card_id = ? AND was = 'confirmed'").get(showCardId) as { id: number } | undefined, line = copyBack(showCardId, cur.card_id, cur.copy_of);
     if (line !== null) {
-      if (opts.holdsToo) holdsBack([line], theirs?.id);
+      // Those at the vendor's other shows lost theirs with it too.
+      if (opts.holdsToo) holdsBack([line, ...(db.prepare("SELECT id FROM show_cards WHERE card_id = ? AND id <> ?").all(cur.copy_of, line) as { id: number }[]).map((r) => r.id)], theirs?.id);
       settleLoops([cur.copy_of]);
       return line;
     }

@@ -1,7 +1,7 @@
 // The packing list: what goes in the car for one show, and afterwards what goes back home.
 // Ranked by what people are waiting for, not by name or value. show_cards.location stays the one truth about where a card
 // is, so a tick here goes through setLocation / setStatus / addCardsToCase and the public case follows.
-import { SameDayError, saying } from "./same-day";
+import { SameDayError, comesAlong, saying } from "./same-day";
 import type { SameAnswer, SameAsk } from "@/lib/same-day";
 import { copiesGone, lastCopy } from "./copies";
 import { getDb } from "@/lib/db";
@@ -353,7 +353,10 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
     case "behind":
       decision = "packed";
       backDay = "";
-      if (sc.location !== to) setLocation(userId, sc.id, to);
+      if (sc.location === "off_site") {
+        const { id } = sc;
+        if (!saying(tick.where, () => comesAlong(userId, show.id, tick.cardId, () => void setLocation(userId, id, to)))) return done("stale", "It stays at your other show.");
+      } else if (sc.location !== to) setLocation(userId, sc.id, to);
       else settleBring([sc.id]);
       tellHome([sc.id], true);
       break;

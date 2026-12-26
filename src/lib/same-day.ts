@@ -32,7 +32,7 @@ export function sameSays(a: SameAsk): string {
   const one = a.n === 1, [c] = a.cases;
   const who = one ? (a.name ? `${a.name} is` : a.of === 1 ? "This card is" : "1 of these is") : a.n === a.of ? `These ${a.n.toLocaleString("en-US")} cards are` : `${a.n.toLocaleString("en-US")} of these are`;
   const where = a.cases.length === 1 ? `in ${caseOf(c)} too, ${daysWords(c.starts_on, c.ends_on)}` : `in other cases of yours too: ${and(a.cases.map((x) => `${one ? "" : `${x.n} in `}${caseOf(x)}, ${daysWords(x.starts_on, x.ends_on)}`))}`;
-  return `${who} ${where}. ${one ? "It" : "They"} can’t be at both on the same day.`;
+  return `${who} ${where}. ${one ? "It" : "They"} can’t be at ${a.cases.length === 1 ? "both" : "all of them"} on the same day.`;
 }
 /** Who is waiting there, before anything is taken away from them. */
 export const sameWaits = (a: SameAsk): string[] => a.cases.flatMap((c) => [

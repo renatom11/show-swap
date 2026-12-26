@@ -29,7 +29,7 @@ import {
   nowIso, placeholders, showTodaySql, shownClauses, tx,
 } from "./util";
 import { assertActive } from "./standing";
-import { onTheWay, saying } from "./same-day";
+import { leftHere, onTheWay, saying } from "./same-day";
 import { placeNew } from "./which-table";
 
 /** SELECT producing CaseEntry rows. Aliases: sc show_cards, sv show_vendors, c cards, u users (vendor). */
@@ -260,7 +260,9 @@ export function bulkUpdateCase(
       assertLoose(ids, true);
       // One that is in a buyer's collection by now does not hold up the rest.
       const kept = status === "sold" || status === "traded" ? new Set<number>() : handedOverIds(moved);
-      const free = ids.filter((_, i) => !kept.has(moved[i]));
+      // Nor does one that is promised at another show on the same day.
+      const away = new Set(status === "available" && ids.length > 1 ? (db.prepare("SELECT sc.id AS id FROM json_each(?) j CROSS JOIN show_cards sc ON sc.id = j.value WHERE sc.away = 1 AND sc.status = 'reserved'").all(JSON.stringify(ids)) as { id: number }[]).map((r) => r.id).filter((id) => leftHere(id) < 1) : []);
+      const free = ids.filter((id, i) => !kept.has(moved[i]) && (away.size === ids.length || !away.has(id)));
       const holds = db.prepare("SELECT r.id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.show_card_id = ? AND r.status = 'confirmed' AND sc.status IN ('available','reserved')");
       for (const id of free) {
         const held = patch.to === "holder" && (status === "sold" || status === "traded") ? (holds.all(id) as { id: number }[]) : [];

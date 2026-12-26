@@ -8,7 +8,7 @@ import type { Show, User } from "@/lib/types";
 import {
   HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, addCardsToCase, answerHelp, behindTables, blockPerson, changeBoxes, confirmReservation, createShow, createUser, deleteAccount, getCase, getCaseEntry, getRegistration, getReservation, handoverDesk, helpAct, helpDesk,
   helpGive, helpNews, helpingAt, helpsAt, helpingNews, isOwnHelpCode, joinHelp, leaveShow, listForRequester, listNotifications, makeLot, myAway, myHelp, openHelp, peekHelp, pocketMine, proposeTrade, acceptTrade, registerForShow, removeFromCase, requestReservation, saveImport, setLocation,
-  setStatus, stopHelp, takeByCode, tapAway, moveToTable, updateRegistration, getOrCreateThread, getThread, sendMessage,
+  saying, setStatus, stopHelp, takeByCode, tapAway, moveToTable, updateRegistration, getOrCreateThread, getThread, sendMessage,
 } from ".";
 import { sweepHelp } from "./helping";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -48,6 +48,24 @@ beforeEach(() => {
   db().prepare("UPDATE show_cards SET updated_at = ?").run(new Date(start.getTime() - 60 * MIN).toISOString());
   id = Object.fromEntries(getCase(reg).map((e) => [e.name, e.show_card_id]));
   help = join(sam);
+});
+
+describe("a card that is in two cases of the vendor on the same day", () => {
+  it("one copy of three is here: the helper sells it, and does not read who has the last one at the other show", () => {
+    const other = createShow(makeUser("Org 2").id, { name: "Toledo Swap", starts_on: day, ends_on: day, timezone: ZONE }), there = registerForShow(dana.id, other.id, "").id;
+    const cards = getCase(reg), mew = cards.find((c) => c.name === "Mew")!, abra = cards.find((c) => c.name === "Abra")!;
+    db().prepare("UPDATE cards SET quantity = 3 WHERE id = ?").run(mew.id);
+    saying({ do: "here", along: { [mew.id]: 2 } }, () => addCardsToCase(dana.id, other.id, [mew.id]));
+    expect(card("Mew").quantity).toBe(1);
+    tap("sold", id.Mew, { say: "1" });
+    expect(getCase(there).map((c) => [c.name, c.quantity])).toEqual([["Mew", 2]]);
+
+    saying({ do: "later" }, () => addCardsToCase(dana.id, other.id, [abra.id]));
+    const here = requestReservation(lee.id, id.Abra, "").id;
+    confirmReservation(dana.id, requestReservation(casey.id, getCase(there).find((c) => c.name === "Abra")!.show_card_id, "").id);
+    expect(() => tap("hold", here, { say: "yes" })).toThrow("Dana has put Abra aside. Ask first");
+    expect(JSON.stringify(helpDesk(sam.id, show.id))).not.toMatch(/Toledo|Casey/);
+  });
 });
 
 describe("which tables somebody stands behind", () => {

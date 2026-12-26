@@ -125,7 +125,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */
-export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS show_cards_away ON show_cards(card_id) WHERE away = 1; CREATE INDEX IF NOT EXISTS line_places_unheard ON line_places(day) WHERE unheard = 1; CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top); CREATE INDEX IF NOT EXISTS organizer_notes_all ON organizer_notes(until) WHERE until <> ''";
+export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS show_cards_away ON show_cards(card_id) WHERE away = 1; CREATE INDEX IF NOT EXISTS show_cards_part ON show_cards(card_id) WHERE part > 0 AND status IN ('available','reserved'); CREATE INDEX IF NOT EXISTS line_places_unheard ON line_places(day) WHERE unheard = 1; CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top); CREATE INDEX IF NOT EXISTS organizer_notes_all ON organizer_notes(until) WHERE until <> ''";
 
 const GONE_BEFORE = 1000;
 function migrate(db: Db): void {

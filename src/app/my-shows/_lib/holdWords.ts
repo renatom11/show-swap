@@ -43,7 +43,9 @@ function total(holds: readonly CardHolds[]): CardHolds {
 /** Of several copies only the holds change that no copy is left for. */
 function touched(h: CardHolds, change: ShowCardStatus): CardHolds {
   if (!h.copies || h.copies < 2) return h;
-  if (keptFor(h) + (h.aside ?? 0) < h.copies) return NO_HOLDS;
+  // Every copy that is left is promised at another show.
+  if (h.away && !keptFor(h) && !h.aside) return change === "available" ? NO_HOLDS : { ...NO_HOLDS, there: h.there };
+  if (!h.away && keptFor(h) + (h.aside ?? 0) < h.copies) return NO_HOLDS;
   return change === "available" ? h : h.aside ? NO_HOLDS : { ...NO_HOLDS, confirmed: 1 };
 }
 function holdsPhrase(t: CardHolds): string {

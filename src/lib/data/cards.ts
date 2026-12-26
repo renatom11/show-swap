@@ -14,6 +14,7 @@ import { fileListsOf, type FileList } from "./file-lists";
 import { countsIn, noneLeft, soldWords, type SalesSaid, type Uncounted } from "./import-counts";
 import { cardsByNote, noteKeeper } from "./file-notes";
 import { NO_PRICES, namesPrice } from "@/lib/sell/kinds";
+import { holdsAcross } from "./same-day";
 import { cardsByPlace, cardsBySku, markKeeper } from "./shop-marks";
 import { followPlaces } from "./which-table";
 import { slabKey } from "@/lib/scan/missing";
@@ -264,7 +265,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
     getDb().prepare(`UPDATE cards SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, nowIso(), cardId);
     if (other) settleMissing([cardId]);
     if (patch.quantity !== undefined) getDb().prepare("DELETE FROM sales_kept WHERE card_id = ? AND show_id IS NULL AND status = 'traded'").run(cardId); // ./gave-away.ts
-    if (patch.quantity !== undefined && patch.quantity !== before.quantity) holdsFor(cardId, before.quantity, patch.quantity);
+    if (patch.quantity !== undefined && patch.quantity !== before.quantity) { holdsFor(cardId, before.quantity, patch.quantity); holdsAcross([cardId]); }
     indexCard(cardId);
     if (patch.image_url) dropPhotos(userId);
     settleLoopsOf(userId);
@@ -416,7 +417,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
     const cardIds: number[] = [];
     const seen = new Set<number>();
     const leftOut: LeftOut[] = [], doubts = new Map<number, string>(), sales = new Map<number, Uncounted>();
-    const relabelled: number[] = [];
+    const relabelled: number[] = [], recounted: number[] = [];
     const keyed = importedCards.map((c) => ({ ...c, dedupe_key: (c.dedupe_key ?? "").trim() || fallbackKey(c) }));
     const matched = matchImport(owned, keyed, typed), counts = countsIn(userId, source, owned, matched), caught: number[] = [], none: { id: number; left: number }[] = [];
     for (const c of matched) {
@@ -477,6 +478,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         }
         update.run({ ...row, id, now: nowIso(), unpriced: c.unpriced ? 1 : 0 }); // the statement has no notes or intent: those stay as set
         if (existing.quantity! > 1 || row.quantity > 1) holdsFor(id, existing.quantity!, row.quantity);
+        if (existing.quantity !== row.quantity) recounted.push(id);
         if ((row.cert_number && row.cert_number !== existing.cert_number) || (row.grader && row.grader !== existing.grader)) relabelled.push(id);
         // Usually only the value changed. Fields the file leaves empty kept their old text, so the row is read again.
         if (INDEXED.some((f) => row[f] !== "" && row[f] !== null && row[f] !== existing[f])) {
@@ -505,6 +507,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
     noneLeft(userId, none, false);
     dropPhotos(userId);
     settleMissing(relabelled);
+    holdsAcross(recounted);
     followPlaces(userId, moved);
     return { created, updated, cardIds, leftOut, doubts, sales };
   });

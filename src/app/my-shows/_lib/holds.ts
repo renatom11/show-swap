@@ -1,5 +1,6 @@
 // Server only (imports the data layer).
 import { asideOf, getCaseEntry, listForVendor } from "@/lib/data";
+import { showPhase } from "@/lib/format";
 import type { CardHolds } from "./holdWords";
 
 export interface HoldTarget {
@@ -34,7 +35,9 @@ export function holdsFor(userId: number, entries: readonly HoldTarget[]): Map<nu
         } else {
           h.pending++;
         }
-      } else if (r.card_id === e.card_id && e.quantity <= 1 && !e.part) {
+      } else if (r.card_id === e.card_id && (e.away || (e.quantity <= 1 && !e.part))) {
+        // What was on hold at a show that is over is promised to nobody.
+        if (r.status === "confirmed" && showPhase(r) === "past") continue;
         if (r.status === "confirmed") (h.there ??= []).push({ name: r.requester_name, show: r.show_name });
         else h.elsewhere++;
       }
