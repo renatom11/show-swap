@@ -9,6 +9,7 @@ import { Button, Notice } from "@/components/ui";
 import { choices, drawLot, nextStep, readPlace, stepsFor, toggled, writePlace, type FoundHall, type Place } from "@/lib/found/box";
 import { TICK_ONE, choiceWords, question } from "@/lib/found/words";
 import { AnswerIcon, Hint, hasIcon } from "./Drawings";
+import { beforeWord, useKeptRound } from "./kept";
 import type { RouteProps } from "./Route";
 
 type Parts = { Route: ComponentType<RouteProps>; Slip: ComponentType<{ a: RouteProps["a"]; onClose: () => void }> };
@@ -22,7 +23,7 @@ const LINK = "inline-flex min-h-11 text-left items-center font-bold underline de
 
 export function FoundBox({ hall }: { hall: FoundHall }) {
   const hash = useSyncExternalStore(onHash, () => location.hash, () => ""), place = useMemo(() => readPlace(hash), [hash]);
-  const { answers: a, draw, ticks = [] } = place, step = nextStep(a), at = `${step}${Object.keys(a).length}`;
+  const { answers: a, draw, ticks = [] } = place, step = nextStep(a), kept = useKeptRound(hall.slug), at = `${step}${Object.keys(a).length}`;
   // The half with the tables is large and only for the phone, so it comes by itself while the questions are answered.
   const [parts, setParts] = useState<Parts | null>(null), [lost, setLost] = useState(false);
   // Asked this way, the build leaves the route and its words out of the Worker: only the phone ever works it out.
@@ -94,6 +95,12 @@ export function FoundBox({ hall }: { hall: FoundHall }) {
           <h1 className="type-display text-heading md:text-4xl">Found a box of cards?</h1>
           <p className="mt-3 text-lg leading-snug">Answer a few questions by looking at them. You get a short round of the tables here that buy or know such cards, and what to say there.</p>
           <p className="mt-2 leading-snug text-muted">No account. Your answers stay on this phone.</p>
+          {kept && (
+            <div className="mt-5" data-found-before>
+              <Button size="lg" variant="secondary" block onClick={() => go(readPlace(kept.hash))}>{beforeWord(kept.tables)}</Button>
+              <p className="mt-3 text-lg leading-snug">Or start again:</p>
+            </div>
+          )}
         </>
       )}
       <Ask ref={top} tabIndex={-1} id="found-ask" className={first ? "type-title mt-7 text-2xl outline-none" : "type-display text-heading outline-none md:text-4xl"}>{ask}</Ask>

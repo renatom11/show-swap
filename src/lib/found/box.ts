@@ -189,17 +189,18 @@ function withNeeded(chosen: readonly number[], needed: readonly ReadonlySet<numb
 }
 /**
  * For several kinds: each at one table, then each at two, and no more tables than that takes (three opinions there are in any case). So one that takes
- * several of the kinds comes first. `each`: who takes which kind. One table after the other, then changed for another for as long as that is better.
+ * several of the kinds comes first. `each`: who takes which kind. `apt`: whose words name the years of the box, who comes before a table for all years, and before the
+ * second for another kind, which the page then names below the round. `game`: with sports in the box, the second for a game makes room first. One table after the other, then changed for another for as long as that is better.
  */
-function roundFor(each: readonly ReadonlySet<number>[], needed: readonly ReadonlySet<number>[], says: (id: number) => boolean, sum: (id: number) => number, most: number): number[] {
+function roundFor(each: readonly ReadonlySet<number>[], apt: readonly ReadonlySet<number>[], game: readonly boolean[], needed: readonly ReadonlySet<number>[], says: (id: number) => boolean, sum: (id: number) => number, most: number): number[] {
   const some = [...new Set(each.flatMap((e) => [...e]))].sort((x, y) => x - y);
   const worth = (ids: readonly number[]) => {
     let n = -10 * Math.max(0, ids.length - 3);
     for (const all of needed) if (ids.some((id) => all.has(id))) n += 200;
-    for (const e of each) {
+    for (const [i, e] of each.entries()) {
       const at = ids.filter((id) => e.has(id)), say = at.filter(says).length;
       // Of two who take it, those who say so themselves are worth one more stop.
-      n += (at.length ? 100 : 0) + (at.length > 1 ? 40 : 0) + 12 * Math.min(2, say);
+      n += (at.length ? 100 : 0) + (at.length > 1 ? (game[i] ? 36 : 40) : 0) + 12 * Math.min(2, say) + (at.some((id) => apt[i].has(id)) ? 60 : 0);
     }
     return n + ids.reduce((m, id) => m + sum(id), 0);
   };
@@ -228,19 +229,26 @@ export function routeFor(hall: FoundHall, a: Answers, draw: number): FoundRoute 
     return f;
   };
   const small = (d: Dealer, t: Thing) => sorted[d.id].narrow?.includes(main(t) + year) === true, spare = new Map<string, Set<number>>();
+  // With sports in the box the year is asked as for sports, and "before 2000" is old for Pokemon. Here are tables that take only newer ones.
+  const early = !isGameYear(a) && (a.year === "old" || a.year === "mid"), later = (d: Dealer, t: Thing) => early && t.kinds[0] === "pokemon" && !(d.says ? d.says.kinds.some((k) => k === "pokemon:old" || k === "pokemon") : d.kinds.has("pokemon:old") || d.kinds.has("pokemon"));
+  /** Not for these years, by their own words or by what they have. */
+  const wrongYear = (d: Dealer, t: Thing) => later(d, t) || (year !== "" && small(d, t) && sorted[d.id].narrow!.filter((k) => k.startsWith(`${main(t)}/`)).length < 3);
+  /** "Football before 2000", and the box is from before 2000. */
+  const itsYears = (d: Dealer, t: Thing) => year !== "" && sorted[d.id].narrow?.includes(main(t)) === true && !small(d, t);
   for (const kind of new Set(things.map(main))) {
-    const of = things.filter((t) => main(t) === kind), [few, wide] = [true, false].map((is) => dealers.filter((d) => !d.full && small(d, of[0]) === is && of.some((t) => fitWords(d, t))));
+    const of = things.filter((t) => main(t) === kind), [few, wide] = [true, false].map((is) => dealers.filter((d) => !d.full && (small(d, of[0]) || later(d, of[0])) === is && of.some((t) => fitWords(d, t))));
     // "Detroit baseball" may be in a box from the nineties, "2018 and up" is not. In a box of all years it is the other way round.
+    const right = year ? few.filter((d) => !wrongYear(d, of[0])) : few, others = right.length + wide.length;
     const byYear = (d: Dealer) => sorted[d.id].narrow!.filter((k) => k.startsWith(`${kind}/`)).length < 3;
-    spare.set(kind, new Set(few.sort((x, y) => (Number(byYear(x)) - Number(byYear(y))) * (year ? 1 : -1) || x.id - y.id).slice(0, Math.max(0, 2 - wide.length)).map((d) => d.id)));
+    spare.set(kind, new Set((others ? right : few).sort((x, y) => (Number(byYear(x)) - Number(byYear(y))) * (year ? 1 : -1) || x.id - y.id).slice(0, Math.max(0, 2 - wide.length)).map((d) => d.id)));
   }
-  const fitHere: FitIn = (d, t) => { const f = fitWords(d, t); return !f || !small(d, t) ? f : spare.get(main(t))!.has(d.id) || d.full ? { ...f, f: 0.5 } : null; };
+  const fitHere: FitIn = (d, t) => { const f = fitWords(d, t); return !f || !(small(d, t) || later(d, t)) ? f && itsYears(d, t) ? { ...f, f: f.f + 0.5 } : f : spare.get(main(t))!.has(d.id) || d.full ? { ...f, f: 0.5 } : null; };
   const ticks = isGuess(a) ? [] : ticked(a), several = ticks.length > 1, choice = several ? null : chooseTables(things, dealers, most, fitHere);
   /** Who takes each kind, those who are full for today included. */
   const takers = ticks.map((t) => { const of = thingsOf(a, t); return dealers.filter((d) => of.some((x) => fitHere(d, x))); }), each = takers.map((l) => new Set(l.filter((d) => !d.full).map((d) => d.id)));
   const sums = dealers.map((d) => things.reduce((n, t) => n + (fitHere(d, t)?.f ?? 0), 0)), sum = (id: number) => sums[id], needed = needs(things, dealers, fitHere);
   // What it takes well decides only between rounds that are the same otherwise.
-  const ids = choice ? withNeeded(choice.stops.map((s) => s.id), needed, sum, most) : roundFor(each, needed, (id) => dealers[id].says !== null, (id) => sum(id) / things.length, most), chosen = ids.map((id) => sorted[id]);
+  const ids = choice ? withNeeded(choice.stops.map((s) => s.id), needed, sum, most) : roundFor(each, takers.map((l, i) => new Set(l.filter((d) => itsYears(d, thingsOf(a, ticks[i])[0])).map((d) => d.id))), ticks.map((t) => t === "pokemon" || t === "magic" || t === "game"), needed, (id) => dealers[id].says !== null, (id) => sum(id) / things.length, most), chosen = ids.map((id) => sorted[id]);
   const { map } = hall, route = map && chosen.length ? planRoute({
     map, here: null, now: hall.now, last: chosen.filter((t) => t.late).map((t) => t.id), stops: chosen.map((t) => ({ id: t.id, booths: labels(map, t.booth), back: t.away?.minute ?? null })),
   }) : null;

@@ -160,8 +160,8 @@ describe("what the number on a card's page is for", () => {
 });
 
 describe("when a sum is named", () => {
-  it("the search opens the four sentences, signed out", async () => {
-    for (const q of ["somebody offered me money", "is this a fair offer", "what to say"]) for (const page of [await html(ShowPage, null, { q }), await html(SearchPage, null, { q })]) for (const line of SUM) expect(inSight(page), q).toContain(line);
+  it("the search opens the six sentences, signed out", async () => {
+    for (const q of ["somebody offered me money", "is this a fair offer", "what to say", "two different offers"]) for (const page of [await html(ShowPage, null, { q }), await html(SearchPage, null, { q })]) for (const line of SUM) expect(inSight(page), q).toContain(line);
     const worth = await html(ShowPage, null, { q: "what is it worth" });
     expect(inSight(worth)).toContain("What is a card worth?");
     expect(text(worth)).toContain("If somebody names a sum");
