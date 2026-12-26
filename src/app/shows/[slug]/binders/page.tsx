@@ -15,6 +15,7 @@ import { MissingNote } from "@/components/missing/MissingNote";
 import { PutOut } from "@/components/passport/PutOut";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, Input, Notice, Panel, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { balanceWords } from "@/lib/binders/suggest";
 import { isOwn } from "@/lib/pricing/types";
@@ -37,7 +38,7 @@ function Move({ action, children, ...rest }: { action: Action; children: string 
   return <HallForm action={action}><SubmitButton pendingLabel="One moment…" {...rest}>{children}</SubmitButton></HallForm>;
 }
 
-export default async function BindersPage({ params, searchParams }: Props) {
+async function BindersPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser();
@@ -304,3 +305,5 @@ function Done({ view: { got, gave, other }, showId, userId }: { view: Extract<Bi
     </>
   );
 }
+
+export default withWord(BindersPage);

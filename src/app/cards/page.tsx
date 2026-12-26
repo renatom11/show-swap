@@ -9,6 +9,7 @@ import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { kindAsked } from "@/lib/search/spoken";
 import { AlsoNamed, Instead, KindUnsaid } from "@/components/search/Instead";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { noteOff } from "@/lib/sell/kinds";
 import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
@@ -33,7 +34,7 @@ function first(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v) ?? "";
 }
 
-export default async function MyCardsPage({ searchParams }: RouteProps) {
+async function MyCardsPage({ searchParams }: RouteProps) {
   const user = await requireUser("/cards");
   const sp = await searchParams;
   const q = first(sp.q).trim().slice(0, 200);
@@ -198,3 +199,5 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
     </div>
   );
 }
+
+export default withWord(MyCardsPage);

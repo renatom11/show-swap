@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "@/components/Link";
 import { Suspense } from "react";
 import { Aloud } from "@/components/aloud";
@@ -10,6 +10,7 @@ import { LineStrip } from "@/components/line/LineStrip";
 import { SignalStrip } from "@/components/signal/SignalStrip";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { WordLine } from "@/components/word/WordLine";
 import { StoryStrip } from "@/components/story/StoryStrip";
 import { getCurrentUser } from "@/lib/auth";
 import { newsOf, pauseOf, pendingCountForVendor } from "@/lib/data";
@@ -17,6 +18,7 @@ import { isDemoSite, usableDemoPassword } from "@/lib/demo/site";
 import { storyFor } from "@/lib/demo/story";
 import { SHELL_HEADER } from "@/lib/pocket/names";
 import { offlineEnabled } from "@/lib/pocket/worker";
+import { OK_COOKIE, readOk } from "@/lib/word";
 import { signOutAction } from "./account/actions";
 import "./globals.css";
 
@@ -54,6 +56,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const shell = (await headers()).has(SHELL_HEADER);
   const user = shell ? null : await getCurrentUser();
   const news = user && newsOf(user.id), unread = news?.unread ?? 0, alerts = news?.alerts ?? 0;
+  const word = news?.word && !readOk((await cookies()).get(OK_COOKIE)?.value).includes(news.word.id) ? news.word : null;
   const requests = user ? pendingCountForVendor(user.id) : 0;
   const story = storyFor(user?.email), told = story && { story: story.key, who: story.who, steps: story.steps };
   return (
@@ -66,6 +69,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {!shell && <Suspense><GoingBar /></Suspense>}
         <SignalStrip who={shell ? undefined : user?.id ?? null} />
         {user && news && <LineStrip who={user.id} news={news} />}
+        {user && <Suspense><WordLine of={null} first={word} /></Suspense>}
         {user && pauseOf(user.id) && (
           <p className="border-b border-line bg-reserved-bg px-4 py-2 text-center text-sm text-reserved-fg">
             <strong>Your account is paused.</strong> <Link href="/account" className="font-bold underline underline-offset-4">What that means</Link>

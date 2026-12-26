@@ -6,6 +6,7 @@ import { SendDug } from "@/components/dig/SendDug";
 import { DigHereList } from "@/components/dig/DigTables";
 import { MissingList } from "@/components/dig/MissingList";
 import { Button, EmptyState, PageHeader, Panel, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { digsFor, getMyBring, getRoom, listMySets, noteSaid, showsForSets, walkOverview, type BuiltSet, type FoundSet } from "@/lib/data";
 import { one } from "../_lib/form";
@@ -18,7 +19,7 @@ import { RoomBooths, RoomSummary, ShowChips, chooseShow } from "./_components/Ro
 
 export const metadata: Metadata = { title: "My sets" };
 
-export default async function SetsPage({ searchParams }: RouteProps) {
+async function SetsPage({ searchParams }: RouteProps) {
   const user = await requireUser("/sets");
   const sp = await searchParams;
   const slug = one(sp.show);
@@ -145,3 +146,5 @@ function SetPanel({ set, here, show }: { set: BuiltSet; here: ReadonlySet<string
     </Panel>
   );
 }
+
+export default withWord(SetsPage);

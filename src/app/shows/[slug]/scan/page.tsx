@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
+import { withWord } from "@/components/word/with-word";
 import { notFound } from "next/navigation";
 import { getShowBySlug } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -12,7 +13,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: show ? `Scan a slab at ${show.name}` : "Show not found", robots: { index: false } };
 }
 
-export default async function ShowScanPage({ params }: Props) {
+async function ShowScanPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const over = showPhase(show) === "past";
@@ -25,3 +26,5 @@ export default async function ShowScanPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWord(ShowScanPage);

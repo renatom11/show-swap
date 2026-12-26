@@ -4,6 +4,7 @@ import { ROUTES } from "@/components/routes";
 import { SearchForm } from "@/components/SearchForm";
 import { ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { chooseShow, justListed, listMyShows, listShows, listedApart, sameNamed, worthOf, type ShowWithStats, type Worth } from "@/lib/data";
 import { showPhase, nowIso } from "@/lib/format";
@@ -59,7 +60,7 @@ function Shows({ shows, today, mine }: Omit<ShowListProps, "title">) {
   );
 }
 
-export default async function ShowsPage({ searchParams }: Props) {
+async function ShowsPage({ searchParams }: Props) {
   const sp = await searchParams, q = one(sp.q).trim().slice(0, 100);
   const today = nowIso();
   const coming = listShows({ upcoming: true, today, calledOff: true }), over = listShows({ upcoming: false, today });
@@ -132,3 +133,5 @@ export default async function ShowsPage({ searchParams }: Props) {
     </div>
   );
 }
+
+export default withWord(ShowsPage);

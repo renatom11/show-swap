@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { LineTakenError, TakenError, addLine, changeLine, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sameVendor, notThem, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff } from "@/lib/data";
+import { AlarmError, LineTakenError, TakenError, addLine, changeLine, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sameVendor, notThem, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff, takeWordBack, wordToAll } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -19,6 +19,7 @@ async function run(form: FormData, work: (me: number) => string): Promise<FormSt
       const both = { op: `both ${e.booth}`, label: `Keep both at ${e.booth}`, note: e.swap ? "" : "They then share that booth on your list." };
       return { error: e.message, values: typedValues(form), way: e.swap ? { op: `swap ${e.swap.with}`, label: "Swap the two", note: e.swap.note, or: both } : both };
     }
+    if (e instanceof AlarmError) return { error: e.message, values: typedValues(form), way: { op: "sure", label: "Send it now", note: "Raise the alarm first. Then send this too, if it helps." } };
     return { error: failure(e).message, values: typedValues(form), ...(swap && { way: { op: `swap ${swap.id} ${swap.booth}`, label: "Swap the two", note: swap.note } }) };
   }
   revalidatePath("/shows", "layout");
@@ -54,9 +55,13 @@ export async function freeTableAction(showId: number, stopId: number, _prev: For
 }
 export async function noteAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => {
+    if (form.get("who") === "all") return `It is on your show’s pages until ${wordToAll(me, toId(showId) ?? 0, str(form.get("note"), 1000), str(form.get("for"), 10), form.get("op") === "sure")}. Not everybody will see it.`;
     const n = noteToVendors(me, toId(showId) ?? 0, str(form.get("note"), 1000));
     return n ? `It is in the alerts of ${plural(n, "vendor")}.` : "Saved, but no vendor of this show gets these notes.";
   });
+}
+export async function takeWordBackAction(noteId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  return run(form, (me) => (takeWordBack(me, toId(noteId) ?? 0), "It is off every page. A phone without signal can still show it."));
 }
 /** Their own list of who has which table. */
 export async function paperAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {

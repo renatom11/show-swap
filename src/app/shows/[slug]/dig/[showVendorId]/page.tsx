@@ -10,6 +10,7 @@ import { MissingList } from "@/components/dig/MissingList";
 import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { Button, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { digTableAt, digTables, getShowBySlug } from "@/lib/data";
 import { askFor, saysWords, sortWords } from "@/lib/dig/boxes";
@@ -20,7 +21,7 @@ type Props = { params: Promise<{ slug: string; showVendorId: string }>; searchPa
 
 export const metadata: Metadata = { title: "Dig here", robots: { index: false } };
 
-export default async function DigPage({ params, searchParams }: Props) {
+async function DigPage({ params, searchParams }: Props) {
   const { slug, showVendorId } = await params, set = one((await searchParams).set).slice(0, 80);
   const show = getShowBySlug(slug), here = show && digTableAt(show.id, toId(showVendorId) ?? 0);
   if (!show || !here || showPhase(show) === "past") notFound();
@@ -65,3 +66,5 @@ export default async function DigPage({ params, searchParams }: Props) {
     </div>
   );
 }
+
+export default withWord(DigPage);

@@ -8,6 +8,7 @@ import { SharedList } from "@/components/table/SharedList";
 import { TableWatch } from "@/components/table/TableWatch";
 import { BoothTag } from "@/components/BoothTag";
 import { Button, EmptyState } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { askedEnough, MAX_TOGETHER, TABLE_MINUTES, getOverlap, getVendorCase, myTable, roomToAsk, tableVersion } from "@/lib/data";
 
@@ -16,7 +17,7 @@ type Props = { params: Promise<{ slug: string; showVendorId: string }>; searchPa
 export const metadata: Metadata = { title: "Show them", robots: { index: false } };
 
 /** The visitor's side of the handshake: first what will be shown, then the list both look at. */
-export default async function TablePage({ params, searchParams }: Props) {
+async function TablePage({ params, searchParams }: Props) {
   const { slug, showVendorId } = await params;
   const id = toId(showVendorId) ?? 0;
   const found = getVendorCase(id);
@@ -97,3 +98,5 @@ export default async function TablePage({ params, searchParams }: Props) {
     </div>
   );
 }
+
+export default withWord(TablePage);

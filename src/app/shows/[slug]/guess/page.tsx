@@ -7,6 +7,7 @@ import { plural } from "@/components/format";
 import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Panel } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { getShowBySlug, guessTables } from "@/lib/data";
 import { eyeWords } from "@/lib/guess/eye";
@@ -14,7 +15,7 @@ import { eyeWords } from "@/lib/guess/eye";
 type Props = { params: Promise<{ slug: string }> };
 export const metadata: Metadata = { title: "Guess the grade", robots: { index: false } };
 
-export default async function GuessPage({ params }: Props) {
+async function GuessPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser(), mine = await myGuesses(user), done = new Set(mine.map((g) => g.key)), base = `/shows/${show.slug}`;
@@ -45,3 +46,5 @@ export default async function GuessPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWord(GuessPage);

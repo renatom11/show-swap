@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { MAX_LOOP_OFFERS, getRegistration, getShowBySlug, loopOptions } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -13,7 +14,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export const metadata: Metadata = { title: "Cards I’d trade at this show" };
 
-export default async function LoopCardsPage({ params }: Props) {
+async function LoopCardsPage({ params }: Props) {
   const { slug } = await params;
   const show = getShowBySlug(slug);
   if (!show) notFound();
@@ -36,3 +37,5 @@ export default async function LoopCardsPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWord(LoopCardsPage);

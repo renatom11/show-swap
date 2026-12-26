@@ -6,6 +6,7 @@ import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { FullFace } from "@/components/signs/Sign";
 import { Button } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { doorsNow, homeHall, homeShowFor, homeShows, onlyVisits } from "@/lib/data";
 import { isDemoSite } from "@/lib/demo/site";
@@ -65,7 +66,7 @@ function FoundLine() {
   return <p className="mt-3 leading-snug"><Link href={box} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Found or inherited cards? See which tables to ask.</Link></p>;
 }
 
-export default async function Home({ searchParams }: Props) {
+async function Home({ searchParams }: Props) {
   const sp = await searchParams;
   const user = await getCurrentUser();
   const q = one(sp.q).trim().slice(0, 60);
@@ -149,3 +150,5 @@ export default async function Home({ searchParams }: Props) {
     </>
   );
 }
+
+export default withWord(Home);

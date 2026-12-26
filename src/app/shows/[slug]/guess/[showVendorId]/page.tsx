@@ -7,6 +7,7 @@ import { toId } from "@/app/cards/_lib/options";
 import { GuessGame } from "@/components/guess/GuessGame";
 import Link from "@/components/Link";
 import { Button, EmptyState } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { answerTo, getShowBySlug, tableToGuess } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -14,7 +15,7 @@ import { showPhase } from "@/lib/format";
 type Props = { params: Promise<{ slug: string; showVendorId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 export const metadata: Metadata = { title: "Guess the grade", robots: { index: false } };
 
-export default async function GuessTablePage({ params, searchParams }: Props) {
+async function GuessTablePage({ params, searchParams }: Props) {
   const { slug, showVendorId } = await params, show = getShowBySlug(slug), id = toId(showVendorId);
   if (!show || !id) notFound();
   const user = await getCurrentUser(), table = tableToGuess(show, id, user?.id ?? null);
@@ -60,3 +61,5 @@ export default async function GuessTablePage({ params, searchParams }: Props) {
     </div>
   );
 }
+
+export default withWord(GuessTablePage);

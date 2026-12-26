@@ -8,6 +8,7 @@ import { formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { Stamp, StampGap, postmark } from "@/components/trail/Stamp";
 import { Button, EmptyState, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { getShowBySlug } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: show ? `Your stamp card for ${show.name}` : "Show not found" };
 }
 
-export default async function StampCardPage({ params }: Props) {
+async function StampCardPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const trail = `/shows/${show.slug}/trail`;
@@ -118,3 +119,5 @@ function Named({ href, label, children }: { href: string | null | 0; label: stri
   if (!href) return <><span className="sr-only">{label}</span>{children}</>;
   return <Link href={href} aria-label={label} className="block rounded-sm transition-transform hover:-translate-y-0.5">{children}</Link>;
 }
+
+export default withWord(StampCardPage);

@@ -12,6 +12,7 @@ import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { Button, EmptyState } from "@/components/ui";
 import { buttonClass } from "@/components/ui/Button";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import { checksFor, ownPart } from "@/lib/beside/checks";
 import { besideAt, besidePicks, besideSubject, doorsNow, getCard, getShowBySlug, hallOf, meantAtShow, subjectWords, type BesideTable, type Pick, type Subject } from "@/lib/data";
@@ -26,7 +27,7 @@ const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2
 /** Shown when the address ends in its name: the answer to a tap, without a script and without telling anybody. */
 const ANSWER = "mt-3 hidden scroll-mt-20 rounded-xl border-2 border-line-strong bg-surface p-4 outline-none target:block";
 
-export default async function BesidePage({ params, searchParams }: Props) {
+async function BesidePage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const sp = await searchParams, mine = toId(one(sp.card)), user = mine ? await requireUser(`/shows/${show.slug}/beside?card=${mine}`) : await getCurrentUser(), base = `/shows/${show.slug}`, here = `${base}/beside`;
@@ -170,3 +171,5 @@ function Table({ t, big }: { t: BesideTable; big?: boolean }) {
     </>
   );
 }
+
+export default withWord(BesidePage);

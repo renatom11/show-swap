@@ -15,6 +15,7 @@ import { TakeBackAll } from "./_components/TakeBackAll";
 import { FromOne } from "./_components/FromOne";
 import { AsideFor } from "@/app/my-shows/_components/AsideFor";
 import Link from "@/components/Link";
+import { withWord } from "@/components/word/with-word";
 import { SayBooth } from "./_components/SayBooth";
 import { Together } from "./_components/Together";
 import { askSays, holdNot, otherHolder, ReservationCard } from "./_components/ReservationCard";
@@ -24,7 +25,7 @@ import { isGone, isOpen, tabFor, type Side } from "./_lib/state";
 
 export const metadata: Metadata = { title: "Holds" };
 
-export default async function ReservationsPage({ searchParams }: PageProps<"/reservations">) {
+async function ReservationsPage({ searchParams }: PageProps<"/reservations">) {
   const asked = (await searchParams).tab;
   const user = await requireUser(asked === "requests" ? "/reservations?tab=requests" : "/reservations");
   const readAt = new Date().getTime();
@@ -183,3 +184,5 @@ function Group({ title, list, all, side, values, deals, places, marks, people }:
     </section>
   );
 }
+
+export default withWord(ReservationsPage);

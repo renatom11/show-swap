@@ -4,14 +4,14 @@
 import { getDb } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
-import { blamesAll, claimsShow, pointsAt, saysThisOff, similarVendorName, speaksOf, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
-import { NO_PRICES } from "@/lib/sell/kinds";
+import { blamesAll, blamesSome, claimsShow, pointsAt, saysShowSwap, saysThisOff, similarVendorName, speaksOf, swears, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
+import { NO_PRICES, namesPrice } from "@/lib/sell/kinds";
 import { noCards } from "@/lib/tables/none";
 import type { Show } from "@/lib/types";
 import { NameTakenError, OtherTableError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
-import { assertKindName, assertNotPosing, lineOff, sameShop } from "./old-names";
+import { assertKindName, assertNotPosing, lineOff, sameShop, titleAsk, titleWords } from "./old-names";
 import { onPaper } from "./paper-list";
 import { listedCases, openCases } from "./sheets";
 import { assertActive } from "./standing";
@@ -104,6 +104,20 @@ export function assertOwnLine(userId: number, showId: number, booth: string, lin
   // The field for the number can hold words too. Two vendors at one table both write its number, so only what is said about somebody counts.
   const about = speaksOf(line, hall, true, onCards) ?? speaksOf(booth.replace(/\b(?:at|booths?|tables?|stands?)\b/gi, " "), { ...hall, booth: "" }, false, onCards);
   if (about) throw new ValidationError(why(about, "this show"));
+}
+const WARES = /\b(?:deals?|bargains?|sales?|sells?|selling|buy(?:s|ing)?|sold|cheap(?:er|est)?|singles|slabs|wax|boxes|packs|inventory|half off|discounts?|giveaways?|best|great|huge)\b/i;
+/**
+ * The organizer's word to everybody (./organizer): about the show, and for all of it. No price, no bad word about anybody, and no advertising for one table: the name
+ * of a vendor is never in it, their own neither, and a booth only as a place ("The raffle is at booth 12").
+ */
+export function assertForAll(show: Show, words: string): void {
+  if (namesPrice(words)) throw new ValidationError("Leave out prices and percentages");
+  const bad = titleAsk(show.organizer_id, { name: "", venue: "", city: "", description: words });
+  if (bad) throw new ValidationError(titleWords(bad));
+  if (swears(words) || blamesSome(words)) throw new ValidationError("This speaks badly of people");
+  if (saysShowSwap(words)) throw new ValidationError("This comes from you, the organizer. Leave out ShowSwap");
+  const about = speaksOf(words, { ...hallOf(show.id, 0, "", ""), booth: "", name: show.name }, true, onCards);
+  if (about?.kind === "name" || WARES.test(words) && (about || /\b(?:booth|table|stand)\s*#?\s*\w{0,2}\d|\b(?:my|our) (?:booth|table|stand)\b/i.test(words))) throw new ValidationError(`Everybody reads this, so it is about the show and not about one table${about?.kind === "name" ? ` (${about.what})` : ""}`);
 }
 /** Before a table is public: the name and the profile that come with it. */
 export function assertOwnProfile(userId: number, showId: number, booth: string): void {

@@ -15,6 +15,7 @@ import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { Steps } from "@/components/route/Steps";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Panel } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { breaksAt, canWarmUp, getLastCall, getShowBySlug, hasNoWants, marketValues, opensOn, type BoothBreak, type LastCall, type LastCallBooth, type LastCallCard, type MarketValues } from "@/lib/data";
 import { hoursText, shortTime } from "@/lib/hours";
@@ -40,7 +41,7 @@ function loopText(call: LastCall): string {
   return `These ${n} booths are on one short loop, ${walking}.`;
 }
 
-export default async function LastCallPage({ params }: Props) {
+async function LastCallPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`;
@@ -187,3 +188,5 @@ function CalledRow({ item: { card, why }, base, value }: { item: LastCallCard; b
     </li>
   );
 }
+
+export default withWord(LastCallPage);

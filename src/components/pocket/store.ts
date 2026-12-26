@@ -9,9 +9,11 @@ import { dropQuickOfOthers } from "@/components/quick/kept";
 import { dropSellOfOthers } from "@/components/sell/kept";
 import { dropToldOfOthers } from "@/components/told/kept";
 import { dropTicksOfOthers } from "@/components/walk/ticks";
+import { wordOfCopy } from "@/components/word/heard";
 import { showPhase } from "@/lib/format";
 import { MINE_VERSION, applyUpdate, unpack, type Parts, type PocketMine, type PocketShow, type PocketUpdate } from "@/lib/pocket/format";
 import { AGE_HEADER, CACHE_PREFIX, MINE_CACHE, SHOWS_CACHE, mineUrl, showUrl } from "@/lib/pocket/names";
+import type { Word } from "@/lib/word";
 
 interface SavedShow {
   token: string;
@@ -91,6 +93,7 @@ export async function syncShow(slug: string): Promise<boolean> {
     } else if (res.status !== 204) return false;
     if (!next) return false;
     const age = Number(res.headers.get(AGE_HEADER)) || 0;
+    wordOfCopy(slug, (next.parts.hall as { word?: Word }).word);
     await (await caches.open(SHOWS_CACHE)).put(showUrl(slug), json({ ...next, savedAt: Date.now() - age * 1000 } satisfies SavedShow));
     news.dispatchEvent(new Event("saved"));
     return true;

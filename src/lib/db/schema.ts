@@ -194,13 +194,15 @@ CREATE TABLE IF NOT EXISTS table_stops (
   at             TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS table_stops_show ON table_stops(show_id);
--- A short word of the organizer to every vendor of the show. It goes to their alerts.
+-- A short word of the organizer: to every vendor of the show, in their alerts, or to everybody there, as a line on the pages of the show (src/lib/data/word.ts).
 CREATE TABLE IF NOT EXISTS organizer_notes (
   id      INTEGER PRIMARY KEY AUTOINCREMENT,
   show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
   day     TEXT NOT NULL,
   text    TEXT NOT NULL,
-  at      TEXT NOT NULL
+  at      TEXT NOT NULL,
+  until   TEXT NOT NULL DEFAULT '',            -- to everybody, until then. '' = to the vendors
+  off     TEXT NOT NULL DEFAULT ''             -- since when it is on no page any more: taken back by the organizer, or taken down
 );
 CREATE INDEX IF NOT EXISTS organizer_notes_show ON organizer_notes(show_id, day);
 -- The organizer's own list of tables, for their eyes only (src/lib/data/paper-list.ts). Never read for a page somebody else can open.

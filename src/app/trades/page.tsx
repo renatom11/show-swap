@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { dealCards, listShows, listTrades, loopShows, ownValues, type DealCard, type MarketValues, type TradeView } from "@/lib/data";
 import { TradeCard } from "./_components/TradeCard";
@@ -9,7 +10,7 @@ import { ReferenceNote } from "./_components/TradeSide";
 
 export const metadata: Metadata = { title: "Trades" };
 
-export default async function TradesPage() {
+async function TradesPage() {
   const user = await requireUser("/trades");
   const trades = listTrades(user.id);
   const values = ownValues(trades.flatMap((t) => [...t.give, ...t.get]).flatMap((c) => c.card_id ?? []));
@@ -64,3 +65,5 @@ function Group({ title, list, me, values, deals }: { deals: DealCard[]; me: numb
     </section>
   );
 }
+
+export default withWord(TradesPage);

@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { getNight, getNightBinder, getShowBySlug, MAX_NIGHT_CARDS } from "@/lib/data";
 import { binderAction } from "../actions";
@@ -11,7 +12,7 @@ import { BinderPicker } from "./BinderPicker";
 type Props = { params: Promise<{ slug: string }> };
 export const metadata: Metadata = { title: "Cards for the trade night", robots: { index: false } };
 
-export default async function NightCardsPage({ params }: Props) {
+async function NightCardsPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const back = `/shows/${show.slug}/trade-night`;
@@ -35,3 +36,5 @@ export default async function NightCardsPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWord(NightCardsPage);

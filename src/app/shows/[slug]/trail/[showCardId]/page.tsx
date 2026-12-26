@@ -11,6 +11,7 @@ import { FindBooth } from "@/components/floormap/FindBooth";
 import { Placard } from "@/components/trail/Placard";
 import { Stamp, StampGap, postmark } from "@/components/trail/Stamp";
 import { Button, Notice } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { getCaseEntry, getShowBySlug, getShowMap, getStories, onTrail, seenLine, stampsClosed } from "@/lib/data";
 import { cardTitle, showPhase } from "@/lib/format";
@@ -44,7 +45,7 @@ const REFUSED: Record<string, string> = {
 
 const link = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
-export default async function ExhibitPage({ params, searchParams }: Props) {
+async function ExhibitPage({ params, searchParams }: Props) {
   const { slug, showCardId } = await params;
   const found = load(slug, showCardId);
   if (!found) notFound();
@@ -162,3 +163,5 @@ function Step({ to, label, name, end }: { to: string; label: string; name: strin
     </Link>
   );
 }
+
+export default withWord(ExhibitPage);

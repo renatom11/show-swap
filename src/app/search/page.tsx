@@ -16,6 +16,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { copiesSay, copiesShown, askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, marketValues, myHolds, sightingsOf, watchedAsk } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
@@ -46,7 +47,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   };
 }
 
-export default async function SearchPage({ searchParams }: Props) {
+async function SearchPage({ searchParams }: Props) {
   const sp = await searchParams;
   const literal = one(sp.exact) === "1";
   const typed = literal ? searchText(one(sp.q)) : withoutArticle(searchText(one(sp.q)));
@@ -227,3 +228,5 @@ export default async function SearchPage({ searchParams }: Props) {
     </div>
   );
 }
+
+export default withWord(SearchPage);

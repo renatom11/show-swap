@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { RoomScreen } from "@/components/trade-night/RoomScreen";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { getNight, getNightRoom, getShowBySlug } from "@/lib/data";
 import { siteOrigin } from "@/lib/origin";
@@ -11,7 +12,7 @@ type Props = { params: Promise<{ slug: string }> };
 export const metadata: Metadata = { title: "Trade night, big screen", robots: { index: false } };
 
 /** For a television or a projector in the room. The organizer's own page: it has the buttons, and names only of those who agreed. */
-export default async function RoomPage({ params }: Props) {
+async function RoomPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const here = `/shows/${show.slug}/trade-night`;
@@ -27,3 +28,5 @@ export default async function RoomPage({ params }: Props) {
     />
   );
 }
+
+export default withWord(RoomPage);

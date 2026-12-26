@@ -9,6 +9,7 @@ import { cardSetLine, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { Stamp, postmark } from "@/components/trail/Stamp";
 import { Button, EmptyState, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { getShowBySlug, seenLine, trailAtHome, type Exhibit } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     : { title: "Show not found" };
 }
 
-export default async function TrailPage({ params }: Props) {
+async function TrailPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`;
@@ -146,3 +147,5 @@ function Hung({ exhibit: e, href, stamp, mine }: { exhibit: Exhibit; href: strin
     </article>
   );
 }
+
+export default withWord(TrailPage);

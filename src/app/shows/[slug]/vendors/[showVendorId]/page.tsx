@@ -46,6 +46,7 @@ import { RestToday } from "@/components/FirstFrom";
 import { noNewWords } from "@/lib/strangers";
 import { hasBlocked, isNewTo, mySaid, nameTwins, otherWay } from "@/lib/data";
 import { FromPost } from "@/components/post/FromPost";
+import { withWord } from "@/components/word/with-word";
 import { linkPreview } from "../../../../_lib/preview";
 import { boothIndex, matchBooths } from "@/lib/floormap";
 import { isOwn } from "@/lib/pricing/types";
@@ -105,7 +106,7 @@ const sentence = (parts: (string | false | null | undefined)[]) => {
   return said[0].toUpperCase() + said.slice(1);
 };
 
-export default async function VendorCasePage({ params, searchParams }: Props) {
+async function VendorCasePage({ params, searchParams }: Props) {
   const { slug, showVendorId } = await params;
   const found = load(slug, showVendorId);
   if (!found) notFound();
@@ -391,3 +392,5 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
     </div>
   );
 }
+
+export default withWord(VendorCasePage);

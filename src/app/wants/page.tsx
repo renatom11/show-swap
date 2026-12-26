@@ -17,6 +17,7 @@ import { LONG_LIST, isWhom } from "@/lib/wants/words";
 import { Paste } from "@/components/wants/Paste";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
+import { withWord } from "@/components/word/with-word";
 import { one } from "../_lib/form";
 import { tasteFor } from "../_lib/taste";
 import { ActionForm } from "../cards/_components/ActionForm";
@@ -33,7 +34,7 @@ const FIRST = 2;
 const FEW = 2;
 const GRADES = Array.from({ length: 19 }, (_, i) => String(10 - i / 2));
 
-export default async function WantsPage({ searchParams }: RouteProps) {
+async function WantsPage({ searchParams }: RouteProps) {
   const sp = await searchParams;
   // Never cut inside of a word: what is left would be another card.
   const asked = one(sp.q).replace(/\s+/g, " ").trim(), q = asked.length > MAX_WANT_LENGTH ? asked.slice(0, MAX_WANT_LENGTH + 1).replace(/\s?\S*$/, "") : asked;
@@ -327,3 +328,5 @@ function Matches({ entries, values, holds, several }: { several: ReturnType<type
     </ul>
   );
 }
+
+export default withWord(WantsPage);

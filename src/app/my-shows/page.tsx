@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { BoothTag } from "@/components/BoothTag";
 import { PhasePill, ShowCard as ShowSummary } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { helpingAt, justListed, listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
@@ -37,7 +38,7 @@ function MyShowRow({ show, today, looking }: { show: MyShow; today: string; look
   );
 }
 
-export default async function MyShowsPage({ searchParams }: RouteProps) {
+async function MyShowsPage({ searchParams }: RouteProps) {
   const user = await requireUser("/my-shows");
   const { left } = await searchParams;
   const today = nowIso();
@@ -106,3 +107,5 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
     </div>
   );
 }
+
+export default withWord(MyShowsPage);

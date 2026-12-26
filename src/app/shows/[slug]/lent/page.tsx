@@ -13,6 +13,7 @@ import { ROUTES } from "@/components/routes";
 import { HallForm } from "@/components/shopping/HallForm";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, Input, Notice, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { MAX_LENT, getShowBySlug, lentNews, lentOptions, lentPage, type LentCard, type LentOffer } from "@/lib/data";
 import { lentStory, ownerWords, vendorWords, type LentLine, waitWords } from "@/lib/lent/words";
@@ -34,7 +35,7 @@ const LIST = "divide-y divide-line overflow-hidden rounded-xl border border-line
 const AGREE = "Before you hand them over, agree in person on what you want for them and what the vendor gets. Write it down together, on paper or in a message. ShowSwap does not ask, takes no payment, and is no contract.";
 
 /** One page for both sides: my cards in somebody's case, and at my table the cards that are not mine. */
-export default async function LentPageView({ params, searchParams }: Props) {
+async function LentPageView({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser(), sp = await searchParams, base = `/shows/${show.slug}`, here = `${base}/lent`, code = one(sp.code).slice(0, 40);
@@ -232,3 +233,5 @@ function Line({ l, owner, act, slug }: { l: LentLine; owner: boolean; act: Act; 
     </li>
   );
 }
+
+export default withWord(LentPageView);

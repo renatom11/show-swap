@@ -11,6 +11,7 @@ import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { AutoRefresh } from "./_components/AutoRefresh";
 import { RunsShow } from "./_components/RunsShow";
 import { NotWho } from "@/components/NotWho";
+import { withWord } from "@/components/word/with-word";
 import { aboutFees, notOrganizer, notWho } from "@/lib/look-alike";
 import { whichOfMine } from "@/lib/booths";
 import { showPhase } from "@/lib/format";
@@ -18,7 +19,7 @@ import { timeAgo } from "./_lib/time";
 
 export const metadata: Metadata = { title: "Inbox" };
 
-export default async function InboxPage() {
+async function InboxPage() {
   const user = await requireUser("/inbox");
   // A conversation starts with its first message. One that was only opened is not worth a line.
   const threads = listThreads(user.id).filter((t) => t.last_at !== null);
@@ -79,3 +80,5 @@ function ThreadRow({ thread: t, me, which, late }: { thread: ThreadSummary; me: 
     </Link>
   );
 }
+
+export default withWord(InboxPage);

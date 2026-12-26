@@ -7,6 +7,7 @@ import { parseId } from "@/app/reservations/_lib/forms";
 import { BestRound } from "@/components/best/BestRound";
 import { cardSetLine } from "@/components/format";
 import { EmptyState } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { bestRound, getCaseEntry, getShowBySlug, myLooks } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -14,7 +15,7 @@ import { goBackAction, holdCopyAction, restToWalkAction } from "./actions";
 
 export const metadata: Metadata = { title: "The best copy", robots: { index: false } };
 
-export default async function CopiesPage({ params }: RouteProps<"slug" | "showCardId">) {
+async function CopiesPage({ params }: RouteProps<"slug" | "showCardId">) {
   const { slug, showCardId } = await params;
   const id = parseId(showCardId), show = getShowBySlug(slug), entry = id === null ? null : getCaseEntry(id);
   if (!show || !entry || entry.show_id !== show.id) notFound();
@@ -32,3 +33,5 @@ export default async function CopiesPage({ params }: RouteProps<"slug" | "showCa
     </div>
   );
 }
+
+export default withWord(CopiesPage);

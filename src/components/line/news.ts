@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { HoldLine, News } from "@/lib/data";
 import { aloudNews } from "../aloud";
 import { ourAnswer } from "../answer";
+import { wordAlong } from "../word/heard";
 
 /** `came`: it arrived while the page with this address was open. */
 export type Hold = HoldLine & { came?: string };
@@ -34,6 +35,7 @@ export function hearNews(news: News | null | undefined): void {
   if (news === undefined || !now) return;
   at = Date.now();
   if (!news || older(news.v, now.v)) return;
+  wordAlong(news.word ?? null);
   const had = new Map(now.holds.map((h) => [h.key, h])), came = news.holds.filter((h) => !had.has(h.key)), wrote = news.wrote && news.wrote.id > (now.wrote?.id ?? 0) ? news.wrote : null;
   const done = news.done && news.done.key !== now.done?.key && !location.pathname.startsWith(news.done.href.split("#")[0]) ? news.done : undefined;
   // What became of a trade is said in full, and not once more as "wrote to you".

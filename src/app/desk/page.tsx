@@ -13,7 +13,7 @@ import { decideAction, pauseAction, undoAction, unpauseAction } from "./actions"
 export const metadata: Metadata = { title: "Owner’s desk", robots: { index: false } };
 
 const KIND: Record<ReportKind, string> = {
-  eyes_answer: "Second look: an answer", eyes_question: "Second look: a question", message: "Message", hold_note: "Words with a hold", vendor: "Case and profile", photo: "Card photo", story: "Card story", show: "Show", missing: "Missing notice", night_person: "Somebody at a trade night", day: "Shared day", case_photo: "Photo of a case",
+  eyes_answer: "Second look: an answer", eyes_question: "Second look: a question", message: "Message", hold_note: "Words with a hold", vendor: "Case and profile", photo: "Card photo", story: "Card story", show: "Show", missing: "Missing notice", night_person: "Somebody at a trade night", day: "Shared day", case_photo: "Photo of a case", show_word: "Word to everybody at a show",
 };
 /** What "Take it down" does, so that nobody has to guess. */
 const DOWN: Record<ReportKind, string> = {
@@ -23,6 +23,7 @@ const DOWN: Record<ReportKind, string> = {
   show: "The show and every case at it leave the site.",
   day: "The link stops working, and they cannot make another one for that day.",
   case_photo: "The photo and the dots on it go from every page. The case stays.",
+  show_word: "The line goes from every page. The organizer can write another one.",
   missing: "Everybody who was told hears that it is over, and its owner cannot put up another for this slab for 90 days. Leaving it up shows a paused one again.",
   night_person: "They lose their chair and the name they used, and cannot join that evening again. For more than that, pause the account.",
 };

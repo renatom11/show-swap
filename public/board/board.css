@@ -135,8 +135,8 @@ body::before { content: ""; position: fixed; top: 0; right: 0; bottom: 0; left: 
 .card h2 { order: 0; }
 .card .qr { order: 1; flex: none; width: calc(24.8 * var(--u)); height: calc(24.8 * var(--u)); margin: calc(1.7 * var(--u)) 0 calc(1.2 * var(--u)); }
 .card .qr svg { display: block; width: 100%; height: 100%; }
-.card .say { font-size: calc(2.15 * var(--u)); font-weight: 650; line-height: 1.16; margin-top: auto; order: 2; }
-.card .say .num { font-size: 1.32em; }
+.card .say { font-size: calc(1.8 * var(--u)); font-weight: 650; line-height: 1.16; margin-top: auto; order: 2; }
+.card .say .num { font-size: 1.2em; line-height: 1; }
 
 /* ---- an old 4:3 screen: the card keeps its shape ---- */
 @media (max-aspect-ratio: 3/2) { .pair { flex: none; height: calc(44.4 * var(--u)); } }
@@ -160,7 +160,7 @@ body::before { content: ""; position: fixed; top: 0; right: 0; bottom: 0; left: 
   .card { flex-direction: row; flex-wrap: nowrap; padding: calc(1.6 * var(--u)); }
   .card .qr { order: -1; width: calc(20.4 * var(--u)); height: calc(20.4 * var(--u)); margin: 0 calc(2 * var(--u)) 0 0; }
   .card .words { display: block; flex: 1; min-width: 0; align-self: center; }
-  .card .say { margin-top: calc(1.4 * var(--u)); font-size: calc(2.5 * var(--u)); }
+  .card .say { margin-top: calc(1 * var(--u)); font-size: calc(1.95 * var(--u)); }
   .card h2 { font-size: calc(4.6 * var(--u)); }
   .slot { max-height: calc(7.4 * var(--u)); }
   .time { width: calc(7 * var(--u)); font-size: calc(2.6 * var(--u)); }

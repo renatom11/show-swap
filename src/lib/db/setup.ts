@@ -65,6 +65,8 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "cards", column: "market_from", ddl: "ALTER TABLE cards ADD COLUMN market_from TEXT NOT NULL DEFAULT ''" },
   { table: "shows", column: "called_off", ddl: "ALTER TABLE shows ADD COLUMN called_off TEXT NOT NULL DEFAULT ''" },
   { table: "shows", column: "back_on", ddl: "ALTER TABLE shows ADD COLUMN back_on TEXT NOT NULL DEFAULT ''" },
+  { table: "organizer_notes", column: "until", ddl: "ALTER TABLE organizer_notes ADD COLUMN until TEXT NOT NULL DEFAULT ''" },
+  { table: "organizer_notes", column: "off", ddl: "ALTER TABLE organizer_notes ADD COLUMN off TEXT NOT NULL DEFAULT ''" },
   { table: "show_cards", column: "at_table", ddl: "ALTER TABLE show_cards ADD COLUMN at_table TEXT NOT NULL DEFAULT ''" },
   { table: "walk_skips", column: "stops", ddl: "ALTER TABLE walk_skips ADD COLUMN stops TEXT NOT NULL DEFAULT ''" },
   // "On hold" used to be about every copy there is, and stays so for the lines it was tapped on.
@@ -114,7 +116,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */
-export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS line_places_unheard ON line_places(day) WHERE unheard = 1; CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top)";
+export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS line_places_unheard ON line_places(day) WHERE unheard = 1; CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top); CREATE INDEX IF NOT EXISTS organizer_notes_all ON organizer_notes(until) WHERE until <> ''";
 
 function migrate(db: Db): void {
   for (const m of MIGRATIONS) {

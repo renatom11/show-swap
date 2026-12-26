@@ -23,8 +23,8 @@ import { takeOut, type PersonRow } from "./trade-night-seat";
 import { chunks, offByOrganizer, placeholders, tx } from "./util";
 import { getVendor } from "./vendors";
 
-/** What can be reported. The id is the row's own: an answer, a request, a message, a hold (what the person who asked wrote with it), a show_vendor, a card (twice), a show, a missing notice, somebody at a trade night, a day_shares, a case_photos. */
-export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "hold_note", "vendor", "photo", "story", "show", "missing", "night_person", "day", "case_photo"] as const;
+/** What can be reported. The id is the row's own: an answer, a request, a message, a hold (what the person who asked wrote with it), a show_vendor, a card (twice), a show, a missing notice, somebody at a trade night, a day_shares, a case_photos, an organizer_notes to everybody. */
+export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "hold_note", "vendor", "photo", "story", "show", "missing", "night_person", "day", "case_photo", "show_word"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const MAX_REPORT_WORDS = 300;
@@ -133,6 +133,11 @@ function find(userId: number, kind: ReportKind, id: number): Target {
     if (!p) throw gone();
     return { about: p.user_id, show: p.show, shown: { title: p.name, where: `A photo of their case at ${p.show.name}`, text: "", href: `/shows/${p.show.slug}/vendors/${p.reg}` } };
   }
+  if (kind === "show_word") {
+    const w = row<{ show_id: number; text: string }>("SELECT show_id, text FROM organizer_notes WHERE id = ? AND until <> '' AND off = ''", id), s = w && getShow(w.show_id);
+    if (!w || !s) throw gone();
+    return { about: s.organizer_id, shown: { title: "A word to everybody", where: `From the organizer of ${s.name}`, text: w.text, href: `/shows/${s.slug}/help` } };
+  }
   if (kind === "missing") {
     const t = missingTarget(userId, id);
     if (!t) throw gone();
@@ -228,6 +233,7 @@ const WHAT: Record<ReportKind, (s: Shown) => string> = {
   show: (s) => `The show ${s.title}`,
   day: (s) => `Your link to ${s.title.replace(/^A /, "a ")}`,
   case_photo: (s) => `${s.where.replace(/^A photo of their/, "The photo of your")}`,
+  show_word: () => "Your word to everybody at your show",
   missing: (s) => `Your notice about ${s.title}`,
   night_person: () => "Your place at the trade night, with the name you used there,",
 };
@@ -285,6 +291,9 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     keep({});
   } else if (kind === "case_photo") {
     if (!hideCasePhoto(id, now)) return false;
+    keep({});
+  } else if (kind === "show_word") {
+    if (!db.prepare("UPDATE organizer_notes SET off = ? WHERE id = ? AND off = ''").run(now, id).changes) return false;
     keep({});
   } else if (kind === "missing") {
     const m = missingById(id);
@@ -358,6 +367,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
     if (o.channel) db.prepare("UPDATE users SET channel = ? WHERE id = ? AND channel = ''").run(o.channel, about);
     if (o.boxes) db.prepare("INSERT INTO dig_boxes (user_id, boxes, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING").run(about, o.boxes, nowIso());
   }
+  if (down && kind === "show_word") db.prepare("UPDATE organizer_notes SET off = '' WHERE id = ?").run(id);
   if (down && kind === "case_photo") back = hideCasePhoto(id, "");
   if (down && kind === "day") db.prepare("UPDATE day_shares SET removed_at = '' WHERE id = ?").run(id);
   if (down && kind === "show") {

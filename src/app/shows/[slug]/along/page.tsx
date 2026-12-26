@@ -16,6 +16,7 @@ import { PhotoLink } from "@/components/PhotoLink";
 import { ROUTES } from "@/components/routes";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, Notice, SubmitButton } from "@/components/ui";
+import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { ALONG_LINK_OFF, alongNews, getAlong, getShowBySlug, knowsAlong, peekAlong, type AlongEntry, type CarriedList, type SentCard, type SentList } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -49,7 +50,7 @@ function Entry({ entry, note }: { entry: AlongEntry; note?: string }) {
   );
 }
 
-export default async function AlongPage({ params, searchParams }: Props) {
+async function AlongPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser(), phase = showPhase(show);
@@ -237,3 +238,5 @@ function Carrying({ list, show, who, base, heading }: { list: CarriedList; show:
     </section>
   );
 }
+
+export default withWord(AlongPage);
