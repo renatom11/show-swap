@@ -56,9 +56,9 @@ const STAYED: Record<string, string> = {
   trade: " AND trade_cards.id = o.ref AND trade_cards.show_card_id IS NULL AND EXISTS (SELECT 1 FROM trades t WHERE t.id = trade_cards.trade_id AND t.status = 'pending' AND t.attendee_id = o.user_id)",
   hunt: " AND EXISTS (SELECT 1 FROM hunt_groups g WHERE g.id = o.ref)",
 };
-/** A number for a new entry. Never that of a card which is out for a while: it would open under the other one's address, and be on their walks. */
+/** A number for a new entry. Never one that another card had, here or gone: it would open under the other one's address, and "sold" would be said of the wrong card on a walk. */
 export const nextEntry = (): number =>
-  (getDb().prepare("SELECT MAX(COALESCE((SELECT MAX(id) FROM show_cards), 0), COALESCE((SELECT MAX(top) FROM case_out), 0)) + 1 AS id").get() as { id: number }).id;
+  (getDb().prepare("SELECT MAX(COALESCE((SELECT MAX(id) FROM show_cards), 0), COALESCE((SELECT MAX(top) FROM case_out), 0), COALESCE((SELECT top FROM numbers_used WHERE what = 'show_cards'), 0)) + 1 AS id").get() as { id: number }).id;
 /** These are about to go from their case, and may be back in a minute. */
 export function noteTakenOut(showCardIds: readonly number[]): void {
   const db = getDb(), ids = JSON.stringify(showCardIds);

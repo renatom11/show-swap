@@ -351,7 +351,7 @@ describe("taps that come late or from two phones", () => {
     const card = (i: number) => (getDb().prepare("SELECT card_id FROM show_cards WHERE id = ?").get(cards[i]) as { card_id: number }).card_id, was = card(4);
     removeFromCase(vendor.id, cards[4]);
     // As when it was taken out before numbers were kept: now no other card gets the number of one that is out.
-    getDb().prepare("DELETE FROM case_out").run();
+    for (const t of ["case_out", "numbers_used"]) getDb().prepare(`DELETE FROM ${t}`).run();
     const [other] = saveImport(vendor.id, "generic", [imported({ name: "Jynx" })]).cardIds;
     addCardsToCase(vendor.id, show.id, [other]);
     expect(card(4)).toBe(other);

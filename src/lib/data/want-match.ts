@@ -2,7 +2,7 @@
 // person's wants against every card on show. Kept apart from wants.ts so case.ts can import it without a cycle.
 import { getDb, kept } from "@/lib/db";
 import { normalizeText } from "@/lib/db/text";
-import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
+import { cardTitle, showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
 import { codeIn, deckSearches } from "@/lib/search/deck";
 import { gradeIn, partsOfLine, saysRookie, saysWhich, withoutRookie } from "@/lib/search/line";
@@ -13,6 +13,7 @@ import { sameNumber } from "@/lib/pricing/cardtext";
 import { saidSet } from "@/lib/sets/said";
 import { notify, rowKey } from "./notifications";
 import { nameAt } from "./old-names";
+import { areBack, backKey, cardsOfKey, thereNow } from "./still-true";
 import { isOneOf, shownLookup, shownWith } from "./shown";
 import { goneFor, knowsItIsThere } from "./told-gone";
 import { chunks, placeholders, sameCardKey, tx } from "./util";
@@ -216,11 +217,29 @@ function whereText(location: CardLocation, showName: string, live: boolean, plac
 interface NewCard extends Card, MatchableCard { show_card_id: number; at_table: string; location: CardLocation; intent: Intent }
 interface Booth { id: number; booth: string; user_id: number; vendor: string }
 
+/** A vendor who leaves and comes back within minutes, once or five times, is one piece of news: for this long the alert about it is put right instead. */
+export const FEW_HOURS_MS = 3 * 3600_000;
+/** These cards are there again. One alert for all of them from one vendor. An older one goes, or, from the last few hours, takes the new cards in and is no news. */
+function tellBack(userId: number, vendorId: number, show: Show, live: boolean, place: string, vendorHref: string, cards: readonly { key: string; title: string; text: string; href: string }[]): boolean {
+  const db = getDb(), own = `:show:${show.id}:`;
+  const old = (db.prepare("SELECT id, dedupe_key AS key, created_at AS at FROM notifications WHERE user_id = ? AND dedupe_key > 'back:' AND dedupe_key < 'back;' ORDER BY id DESC").all(userId) as { id: number; key: string; at: string }[]).filter((o) => o.key.includes(own));
+  const now = old.find((o) => o.key.endsWith(`${own}by:${vendorId}`) && Date.now() - Date.parse(o.at) < FEW_HOURS_MS), here = new Set(cards.map((c) => c.key));
+  const before = now ? cardsOfKey(now.key)!.cards.filter((k) => !here.has(k)) : [], still = new Set(thereNow(before.map((card) => ({ show: show.id, card }))).map((t) => t.card));
+  const kept = before.filter((k) => still.has(k)), named = db.prepare("SELECT * FROM cards WHERE id = ?");
+  const all = [...kept.map((key) => ({ key, title: cardTitle(named.get(Number(key.split("@")[0])) as Card), text: "", href: "" })), ...cards];
+  const text = all.length === 1 ? `Back again: ${all[0].text}` : areBack(all.length, live, show.name, place, all.map((c) => c.title)), href = all.length === 1 ? all[0].href : vendorHref, key = backKey(all.map((c) => c.key), show.id, vendorId);
+  // What an older one says of these cards is said here.
+  const drop = db.prepare("DELETE FROM notifications WHERE id = ?"), said = new Set(all.map((c) => c.key));
+  for (const o of old) if (o !== now && cardsOfKey(o.key)!.cards.every((k) => said.has(k))) drop.run(o.id);
+  if (now) db.prepare("UPDATE notifications SET dedupe_key = ? WHERE id = ?").run(key, now.id);
+  return notify(userId, { kind: "want", text, href, dedupeKey: key });
+}
+
 /**
  * Tell people that cards they want have just gone into a case. Call it with the card ids that are new in it.
  * Nothing is sent for a show that has ended. A person hears about a card at a show once per want, even if the vendor
- * takes it out and puts it back. Only when they were told in between that it is gone (./told-gone) they hear that it is there again: once per card and day,
- * however many of their wants mean it. A want that stands on their list twice (./want-twins) is one. Never throws: adding cards must work whatever happens here.
+ * takes it out and puts it back. Only when they were told in between that it is gone (./told-gone) they hear that it is there again: once for all of them
+ * and at most every few hours, however many of their wants mean it. A want that stands on their list twice (./want-twins) is one. Never throws: adding cards must work whatever happens here.
  * `arrived`: the cards were listed as not at the show and are at the booth now. That is news of its own, once per want.
  * `only`: tell nobody but these people (the demo data uses it).
  * `oneByOne`: cards that a vendor buys over the table come in one at a time, a stack of forty within minutes. A want that has had its
@@ -264,7 +283,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
     }
     const believed = goneFor(show.id), cardKeys = new Map(cards.map((c) => [c, sameCardKey(c)])), isBack = (want: Want, c: NewCard) => believed.has(`${want.user_id}:${cardKeys.get(c)}`);
     if (backOnly && !believed.size) return 0;
-    const matches = wantMatcher(cards), day = showToday(show.timezone, at);
+    const matches = wantMatcher(cards);
     const live = showPhase(show, at) === "live";
     const whereAt = (booth: string) => [reg.vendor, booth && `booth ${booth}`].filter(Boolean).join(", "), place = whereAt(reg.booth);
     const hrefOf = (c: NewCard) => `/shows/${show.slug}/cards/${c.show_card_id}`;
@@ -285,17 +304,18 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
           dedupeKey: `wants:${user}:show:${show.id}:${arrived ? "more-here" : "more"}:${rowKey(l[0].found[0])}`,
         }));
       }
-      const had = db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?"), told = new Set<string>();
+      const had = db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?"), told = new Set<string>(), backs = new Map<number, { key: string; title: string; text: string; href: string }[]>();
       for (const { want, found } of met) {
         if (rest.has(want)) continue;
         const key = `want:${rowKey(want)}:show:${show.id}`, keyOf = (c: NewCard) => `${key}:${arrived ? "here" : "card"}:${rowKey(c)}`;
         // They had an alert about it, and then heard that it is gone.
         const again = found.filter((c) => isBack(want, c) && (backOnly || had.get(want.user_id, keyOf(c)) !== undefined));
-        for (const c of again.slice(0, ALERTS_PER_BATCH + 1)) {
+        for (const c of again) {
           const known = `${want.user_id}:${cardKeys.get(c)}`;
           if (told.has(known)) continue;
           told.add(known);
-          sent += Number(notify(want.user_id, { kind: "want", text: `Back again: ${say(want, c)}`, href: hrefOf(c), dedupeKey: `back:${rowKey(c)}:show:${show.id}:${day}` }));
+          const l = backs.get(want.user_id), b = { key: rowKey(c), title: cardTitle(c), text: say(want, c), href: hrefOf(c) };
+          if (l) l.push(b); else backs.set(want.user_id, [b]);
         }
         if (backOnly) continue;
         if (oneByOne) {
@@ -326,6 +346,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
           told.add(`${want.user_id}:${cardKeys.get(c)}`);
         }
       }
+      for (const [user, l] of backs) sent += Number(tellBack(user, reg.user_id, show, live, place, `/shows/${show.slug}/vendors/${reg.id}`, l));
       for (const known of told) { const at = known.indexOf(":"); if (believed.has(known)) knowsItIsThere(Number(known.slice(0, at)), show.id, known.slice(at + 1)); }
       return sent;
     });

@@ -6,6 +6,7 @@ import {
   addCardsToCase, createWant, getRegistration, hashPassword, NotAllowedError, NotFoundError, saveImport, setWantPaused, todayIso, ValidationError, type WantInput,
 } from "@/lib/data";
 import { cardIndexer, chunks, placeholders, tx } from "@/lib/data/util";
+import { nextEntry } from "@/lib/data/case-out";
 import { touchShown } from "@/lib/data/shown";
 import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
@@ -182,11 +183,11 @@ export class Demo {
   }
   /** Puts new cards in a case without telling anybody: nobody wants a hundred alerts because the demo has grown. */
   fill(showVendorId: number, cards: readonly { card: number; location: CardLocation; sold: boolean }[], put = new Date()): void {
-    const add = this.db.prepare("INSERT INTO show_cards (show_vendor_id, card_id, location, status, updated_at, added_at) VALUES (?, ?, ?, ?, ?, ?)");
+    const add = this.db.prepare("INSERT INTO show_cards (id, show_vendor_id, card_id, location, status, updated_at, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)"), first = nextEntry();
     cards.forEach((c, i) => {
       // Sold over the last few hours, not all at once.
       const when = new Date(put.getTime() - (c.sold ? (10 + ((i * 53) % 290)) * 60_000 : 0)).toISOString();
-      add.run(showVendorId, c.card, c.location, c.sold ? (i % 5 ? "sold" : "traded") : "available", when, put.toISOString());
+      add.run(first + i, showVendorId, c.card, c.location, c.sold ? (i % 5 ? "sold" : "traded") : "available", when, put.toISOString());
       touchShown(c.card);
     });
   }

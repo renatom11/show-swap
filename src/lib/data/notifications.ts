@@ -1,6 +1,7 @@
 import { getDb, keptHere } from "@/lib/db";
 import type { Notification } from "@/lib/types";
 import { stir } from "./news";
+import { asItIsNow } from "./still-true";
 import { chunks, clampLimit, cleanIds, nowIso, placeholders } from "./util";
 
 export interface NotifyInput {
@@ -80,9 +81,9 @@ export function notify(userId: number, { kind, text, href, dedupeKey }: NotifyIn
 
 /** Your alerts, newest first. For the next page pass the last id you have as `before`. */
 export function listNotifications(userId: number, opts: { limit?: number; before?: number } = {}): Notification[] {
-  const db = getDb(), rows = (db
+  const db = getDb(), rows = asItIsNow((db
     .prepare("SELECT * FROM notifications WHERE user_id = ? AND id < ? ORDER BY id DESC LIMIT ?")
-    .all(userId, opts.before ?? Number.MAX_SAFE_INTEGER, clampLimit(opts.limit, 50, 200)) as Notification[]).map((n) => ({ ...n, text: inTodaysWords(n.text) }));
+    .all(userId, opts.before ?? Number.MAX_SAFE_INTEGER, clampLimit(opts.limit, 50, 200)) as Notification[]).map((n) => ({ ...n, text: inTodaysWords(n.text) })));
   // The page of a show that was taken down or deleted since is "not found". What happened is still true, so only the link goes.
   const slugs = [...new Set(rows.flatMap((n) => slugIn(n.href) ?? []))];
   if (!slugs.length) return rows;

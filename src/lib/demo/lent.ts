@@ -3,6 +3,7 @@
 // row, the entry in the case and the record.
 import { cardTitle, nowIso } from "@/lib/format";
 import { getRegistration, saveImport } from "@/lib/data";
+import { nextEntry } from "@/lib/data/case-out";
 import { touchShown } from "@/lib/data/shown";
 import type { Card } from "@/lib/types";
 import type { Demo } from "./kit";
@@ -18,7 +19,7 @@ export function shownForCasey(d: Demo): void {
     d.db.prepare("UPDATE cards SET intent = 'sale_or_trade' WHERE id = ?").run(id);
     const card = d.db.prepare("SELECT * FROM cards WHERE id = ?").get(id) as Card, now = nowIso();
     const lent = Number(d.db.prepare("INSERT INTO lent_cards (show_id, owner_id, vendor_id, card_id, title, booth, at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(d.live.id, fan, vintage, id, cardTitle(card), reg.booth, now).lastInsertRowid);
-    const entry = Number(d.db.prepare("INSERT INTO show_cards (show_vendor_id, card_id, location, added_at, updated_at, lent) VALUES (?, ?, 'on_floor', ?, ?, ?)").run(reg.id, id, now, now, lent).lastInsertRowid);
+    const entry = Number(d.db.prepare("INSERT INTO show_cards (id, show_vendor_id, card_id, location, added_at, updated_at, lent) VALUES (?, ?, ?, 'on_floor', ?, ?, ?)").run(nextEntry(), reg.id, id, now, now, lent).lastInsertRowid);
     d.db.prepare("UPDATE lent_cards SET show_card_id = ? WHERE id = ?").run(entry, lent);
     touchShown(id);
   });

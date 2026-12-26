@@ -204,7 +204,7 @@ describe("two phones, and a phone that was away", () => {
     const id = sc("Ditto"), was = getCase(reg).find((c) => c.name === "Ditto")!.id;
     removeFromCase(vendor.id, id);
     // As when it was taken out before numbers were kept: now no other card gets the number of one that is out.
-    getDb().prepare("DELETE FROM case_out").run();
+    for (const t of ["case_out", "numbers_used"]) getDb().prepare(`DELETE FROM ${t}`).run();
     const [other] = saveImport(vendor.id, "generic", [imported({ name: "Paras" })]).cardIds;
     addCardsToCase(vendor.id, show.id, [other]);
     expect(sc("Paras")).toBe(id);

@@ -234,6 +234,12 @@ CREATE TABLE IF NOT EXISTS case_out (
   cards          TEXT NOT NULL DEFAULT '[]',   -- JSON: [cards.id, show_cards.added_at, location, at_table, show_cards.id, cards.created_at][]. Older ones end sooner
   top            INTEGER NOT NULL DEFAULT 0    -- the highest show_cards.id in there: a new entry gets a higher one, so that this card can have its own again
 );
+-- The highest number a row of a table ever had that is gone now: the next one gets a higher one. Without it a sold card got the number of another
+-- one of the same table, on people's walks and in links, when its vendor had left the show and come back (nextEntry in src/lib/data/case-out.ts).
+CREATE TABLE IF NOT EXISTS numbers_used (
+  what TEXT PRIMARY KEY,                       -- 'show_cards'
+  top  INTEGER NOT NULL
+);
 -- What was about such a card and went with its entry, until it is put back: other people's walks, conversations and lists. LINKS in case-out.ts.
 CREATE TABLE IF NOT EXISTS out_links (
   show_card_id INTEGER NOT NULL,               -- no reference: there is no entry at the moment
@@ -1249,6 +1255,7 @@ CREATE TABLE IF NOT EXISTS show_looks (
   told    TEXT NOT NULL DEFAULT '',           -- the day of the last alert that there is less. '': none
   said    INTEGER NOT NULL DEFAULT -1,        -- how many it named, until they look. -1: none
   less    TEXT NOT NULL DEFAULT '[]',         -- what that alert counted from: the page it leads to names what of this is gone
+  back    INTEGER NOT NULL DEFAULT 0,         -- 1: some of that was there again since the alert. If it goes once more, that is news
   PRIMARY KEY (user_id, show_id)
 );
 CREATE INDEX IF NOT EXISTS show_looks_show ON show_looks(show_id);
@@ -1940,6 +1947,11 @@ const TRIGGERS = [
 CREATE TRIGGER IF NOT EXISTS aside_over AFTER UPDATE OF status, held ON show_cards BEGIN
   DELETE FROM aside_words WHERE show_card_id = NEW.id AND id NOT IN (SELECT id FROM aside_words WHERE show_card_id = NEW.id ORDER BY word <> '' DESC, id DESC
     LIMIT CASE WHEN NEW.status IN ('sold','traded') THEN 0 WHEN NEW.status = 'reserved' THEN MAX(NEW.held, 1) ELSE NEW.held END);
+END;`,
+  // By whatever way an entry goes, also with its vendor's row.
+  `
+CREATE TRIGGER IF NOT EXISTS entry_number_used AFTER DELETE ON show_cards BEGIN
+  INSERT INTO numbers_used (what, top) VALUES ('show_cards', OLD.id) ON CONFLICT (what) DO UPDATE SET top = excluded.top WHERE excluded.top > numbers_used.top;
 END;`,
   trigger("users_print", "UPDATE OF name, bio ON users", "'users~'"),
 ].join("");

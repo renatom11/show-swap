@@ -46,7 +46,7 @@ function others(r: Row): number {
 const OUT = "It is no longer in their case, ", ENDED = "so your hold has ended.", NOBODY = "so nobody is holding it for you.";
 function words(r: Row, how: HoldNews): { text: string; href: string } {
   const it = titled(r), got = keptOf(r), had = r.status === "confirmed", card = `/shows/${r.slug}/cards/${r.entry}`;
-  const was = had ? `${r.vendor} was holding ${it} for you at ${r.show}.` : `You asked ${r.vendor} to hold ${it} at ${r.show}.`, so = had ? ENDED : NOBODY;
+  const was = had ? hadIt(r) : askedIt(r), so = had ? ENDED : NOBODY;
   switch (how) {
     case "yes": return { text: `${r.vendor} is holding ${got} for you: ${whereWhen(r.show, r)}.${r.location === "off_site" && showPhase(r) === "live" ? " It is not at the show now, so message them before you walk over." : ""}`, href: card };
     case "again": return { text: had ? `${r.vendor} is holding ${got} for you after all: ${whereWhen(r.show, r)}.` : `${it} is not gone after all. ${r.vendor} has your question about it again: ${whereWhen(r.show, r)}.`, href: card };
@@ -75,6 +75,7 @@ export function tellTogether(yes: readonly number[], no: readonly number[]): voi
   const can = rowsOf("r.id", yes), not = rowsOf("r.id", no), [r] = [...can, ...not];
   if (!r || showPhase(r) === "past") return;
   if (!r.asked_with) return tellHold(r.id, can.length ? "yes" : "no");
+  holdAgain(can);
   const names = both(not.map(titled));
   notify(r.person, {
     kind: "hold", href: "/reservations?tab=mine", dedupeKey: keyTogether(r),
@@ -90,12 +91,22 @@ function lessTogether(r: { id: number; asked_with: number; show_id: number; pers
   getDb().prepare("UPDATE notifications SET text = ? WHERE user_id = ? AND dedupe_key = ?").run(held(left), r.person, key);
   stir(r.person);
 }
+const hadIt = (r: Row) => `${r.vendor} was holding ${titled(r)} for you at ${r.show}.`, askedIt = (r: Row) => `You asked ${r.vendor} to hold ${titled(r)} at ${r.show}.`;
+/** They have a hold on this card again: that an older one on it had ended is no news any more. That one went with its entry, so its words say which card it was. */
+export function holdAgain(rows: readonly Pick<Row, "id">[]): void {
+  for (const r of rowsOf("r.id", rows.map((x) => x.id))) {
+    const own = keyFor(r), old = getDb().prepare("SELECT dedupe_key AS key FROM notifications WHERE user_id = ? AND kind = 'hold' AND dedupe_key > 'hold:' AND dedupe_key < 'hold;' AND instr(dedupe_key, ?) > 0 AND dedupe_key <> ? AND (instr(text, ?) = 1 OR instr(text, ?) = 1)")
+      .all(r.person, `:show:${r.show_id}:`, own, hadIt(r), askedIt(r)) as { key: string }[];
+    for (const o of old) forgetKey(r.person, o.key);
+  }
+}
 const GONE: ReadonlySet<HoldNews> = new Set(["sold", "traded", "out", "left"]);
 function say(r: Row, how: HoldNews): void {
   if (showPhase(r) === "past") return;
   const it = cardOfEntry(r.entry);
   if (it && GONE.has(how)) toldGone(r.person, it.show_id, [it.card]);
   else if (it && how !== "no" && how !== "released") knowsItIsThere(r.person, it.show_id, it.card);
+  if (how === "yes" || how === "again" || how === "back") holdAgain([r]);
   lessTogether(r);
   const { text, href } = words(r, how), key = keyFor(r);
   const had = getDb().prepare("SELECT text FROM notifications WHERE user_id = ? AND dedupe_key = ?").get(r.person, key) as { text: string } | undefined;

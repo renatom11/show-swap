@@ -14,6 +14,7 @@ import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import type { Show, Want } from "@/lib/types";
 import { LONG_LIST, isWhom } from "@/lib/wants/words";
+import { stillThere } from "@/lib/worth/words";
 import { Paste } from "@/components/wants/Paste";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
@@ -24,7 +25,7 @@ import { ActionForm } from "../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../cards/_lib/options";
 import { alongAction } from "../shows/[slug]/along/actions";
 import { changeWantAction, saveWantAction } from "./actions";
-import { LongList, WhomChips } from "./LongList";
+import { linesAt, LongList, WhomChips } from "./LongList";
 
 export const metadata: Metadata = { title: "Want list" };
 
@@ -89,9 +90,9 @@ async function WantsPage({ searchParams }: RouteProps) {
       />
       {since.length > 0 && (
         <div id="gone" className="mb-8 scroll-mt-20 space-y-4">
-          {since.map(({ show, cards, left }) => (
+          {since.map(({ show, cards, left, sets }) => (
             <Panel key={show.id} title="Gone since you last looked" data-gone>
-              <p className="mb-2 leading-snug wrap-anywhere"><Link href={`/shows/${show.slug}`} className="font-bold underline decoration-2 underline-offset-4">{show.name}</Link>: {left ? `${plural(left, "card")} for you ${left === 1 ? "is" : "are"} still there.` : "nothing for you is left there."}</p>
+              <p className="mb-2 leading-snug wrap-anywhere"><Link href={`/shows/${show.slug}`} className="font-bold underline decoration-2 underline-offset-4">{show.name}</Link>: {stillThere(left, sets, linesAt(wantLines(all, now, show.slug), show.id))}</p>
               <ul className="divide-y divide-line border-t border-line">
                 {cards.slice(0, GONE).map((c, i) => <li key={i} className="py-2 leading-snug wrap-anywhere"><b>{c.title}</b> <span className="text-muted">· {c.why}</span></li>)}
               </ul>
