@@ -4,7 +4,7 @@ import { labels } from "@/lib/best/round";
 import { rowOf, type FloorMap } from "@/lib/floormap";
 import { planRoute } from "@/lib/route";
 import { gridOf } from "@/lib/route/grid";
-import { againOffer, offersOf, pokemonOn, type Group, type HuntItem, type Offer } from "./tasks";
+import { againOffer, look, offersOf, pokemonOn, type Group, type HuntItem, type Offer } from "./tasks";
 import type { HuntStop, HuntTask, Length, Level } from "./types";
 
 export interface HuntTable {
@@ -23,6 +23,8 @@ export interface MakeInput {
   /** This year, where the show is. */
   year: number;
   rand: () => number;
+  /** "Mostly Pokémon". */
+  pokemon?: boolean;
 }
 export type Picked = Omit<HuntTask, "card"> & { card: number };
 export interface Made { stops: HuntStop[]; tasks: Picked[]; start: ReturnType<typeof planRoute>["start"] }
@@ -37,7 +39,10 @@ const EASY_ENOUGH: Record<Level, { n: number; share: number; plenty: number }> =
 /** Squares of walking that a table glad to see kids is worth, and what a busy aisle costs. */
 const WELCOME = 14, BUSY = 25;
 
-interface Table extends HuntTable { labels: string[]; offers: Offer[]; pokemon: Map<number, HuntItem>; full: number }
+/** In a hunt that is mostly Pokémon: so many other things, when there are not enough without. Never one about a time before Pokémon, or a team. */
+const MOST_OTHER = 1, NOT_FOR_FANS = ["before", "lions"];
+
+interface Table extends HuntTable { labels: string[]; offers: Offer[]; others: Offer[]; pokemon: Map<number, HuntItem>; full: number }
 
 const kept = new WeakMap<readonly HuntItem[], { year: number; offers: Offer[]; pokemon: Map<number, HuntItem> }>();
 /** Going through a case takes longest, and it is the same until something in it changes. */
@@ -45,6 +50,12 @@ function read(cards: readonly HuntItem[], year: number) {
   let k = kept.get(cards);
   if (k?.year !== year) kept.set(cards, (k = { year, offers: offersOf(cards, year), pokemon: pokemonOn(cards) }));
   return k;
+}
+const fans = new WeakMap<readonly HuntItem[], HuntItem[]>();
+function pokemonOf(cards: readonly HuntItem[]): HuntItem[] {
+  let p = fans.get(cards);
+  if (!p) fans.set(cards, (p = cards.filter((c) => look(c).game === "pokemon")));
+  return p;
 }
 const good = (o: Offer, level: Level, strict: boolean) => {
   const e = EASY_ENOUGH[level];
@@ -54,20 +65,24 @@ const good = (o: Offer, level: Level, strict: boolean) => {
 
 /** Null: there is not enough on the tables for a fair one. */
 export function makeHunt(input: MakeInput): Made | null {
-  return build(input, true) ?? build(input, false);
+  if (!input.pokemon) return build(input, true) ?? build(input, false);
+  // The same hunt, as if nothing else lay on the tables.
+  const only = { ...input, tables: input.tables.map((t) => ({ ...t, cards: pokemonOf(t.cards) })) };
+  return build(only, true) ?? build(only, false) ?? build(only, false, new Map(input.tables.map((t) => [t.id, t.cards])));
 }
-function build({ tables, map, busy, level, minutes, year, rand }: MakeInput, strict: boolean): Made | null {
+function build({ tables, map, busy, level, minutes, year, rand }: MakeInput, strict: boolean, /** Everything on each table, for the one thing that is no Pokémon. */ all?: ReadonlyMap<number, readonly HuntItem[]>): Made | null {
   const grid = map && gridOf(map), { tasks: want, tables: most } = SIZE[minutes];
-  const all = tables.flatMap((t): Table[] => {
-    const { offers, pokemon } = read(t.cards, year), mine = offers.filter((o) => good(o, level, strict));
-    if (!mine.length) return [];
+  const some = tables.flatMap((t): Table[] => {
+    const { offers, pokemon } = read(t.cards, year), mine = offers.filter((o) => good(o, level, strict)), have = new Set(mine.map((o) => o.task.key));
+    const others = all ? read(all.get(t.id)!, year).offers.filter((o) => good(o, level, strict) && !have.has(o.task.key) && !NOT_FOR_FANS.includes(o.task.key)) : [];
+    if (!mine.length && !others.length) return [];
     const at = map ? labels(map, t.booth).filter((l) => grid!.approaches(l).length) : [];
     const full = Math.min(...at.map((l) => Math.max(0, ...grid!.approaches(l).map((a) => { const c = grid!.cell(a.at); return busy?.get(`${c.x},${c.y}`) ?? 0; }))), 3);
-    return [{ ...t, labels: at, offers: mine, pokemon, full: at.length ? full : 0 }];
+    return [{ ...t, labels: at, offers: mine, others, pokemon, full: at.length ? full : 0 }];
   });
   // A table nobody can find is only gone to when the others are not enough.
-  const placed = map ? all.filter((t) => t.labels.length) : all.filter((t) => t.booth.trim());
-  const pool = placed.length >= Math.min(most, all.length) ? placed : all, calm = pool.filter((t) => t.full < 3), from = calm.length >= 2 ? calm : pool;
+  const placed = map ? some.filter((t) => t.labels.length) : some.filter((t) => t.booth.trim());
+  const pool = placed.length >= Math.min(most, some.length) ? placed : some, calm = pool.filter((t) => t.full < 3), from = calm.length >= 2 ? calm : pool;
   if (!from.length) return null;
 
   const kind = from.filter((t) => t.kids), ends = kind.length ? kind : from;
@@ -110,12 +125,15 @@ function build({ tables, map, busy, level, minutes, year, rand }: MakeInput, str
 function pick(order: readonly Table[], want: number, level: Level, strict: boolean, rand: () => number): Offer[][] {
   const out = order.map((): Offer[] => []), used = new Set<string>(), groups = new Map<Group, number>();
   const each = Math.max(2, Math.ceil(want / order.length));
+  let other = 0;
   const open = (i: number): Offer[] => {
     const t = order[i], again = level > 1 && i > 0 ? againOffer(t.pokemon, order.slice(0, i).map((x) => x.pokemon)) : null;
-    return [...t.offers, ...(again && good(again, level, false) ? [again] : [])].filter((o) => !used.has(o.task.key) && (groups.get(o.task.group) ?? 0) < MOST[o.task.group] + (!strict && o.task.group === "letter" ? 2 : 0)
+    const fits = (o: Offer) => !used.has(o.task.key) && (groups.get(o.task.group) ?? 0) < MOST[o.task.group] + (!strict && o.task.group === "letter" ? 2 : 0)
       && !(out[i].some((x) => x.task.group === o.task.group && o.task.group !== "see" && (strict || o.task.group !== "letter")))
       // Charizard after a dragon, or a mouse after Pikachu, is the same find twice.
-      && ![...used].some((k) => ALIKE.some((set) => set.includes(k) && set.includes(o.task.key))));
+      && ![...used].some((k) => ALIKE.some((set) => set.includes(k) && set.includes(o.task.key)));
+    const mine = [...t.offers, ...(again && good(again, level, false) ? [again] : [])].filter(fits);
+    return mine.length || other >= MOST_OTHER ? mine : t.others.filter(fits);
   };
   const take = (i: number): boolean => {
     const from = open(i);
@@ -125,6 +143,7 @@ function pick(order: readonly Table[], want: number, level: Level, strict: boole
     const weight = (o: Offer) => o.task.fun ** 2 / (1 + (groups.get(o.task.group) ?? 0)) / (o.task.group === "letter" ? letters : 1);
     let at = rand() * from.reduce((n, o) => n + weight(o), 0), chosen = from[from.length - 1];
     for (const o of from) { at -= weight(o); if (at <= 0) { chosen = o; break; } }
+    if (order[i].others.includes(chosen)) other++;
     out[i].push(chosen); used.add(chosen.task.key); groups.set(chosen.task.group, (groups.get(chosen.task.group) ?? 0) + 1);
     return true;
   };

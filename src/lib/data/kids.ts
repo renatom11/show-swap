@@ -1,8 +1,8 @@
 // "Kids' hunt": five to eight things for a family to spot at real tables. Making one is a single question from a phone; everything after
 // that happens on the phone, without signal too. The hunt itself: src/lib/kids.
 //
-// NOTHING IS KNOWN ABOUT A CHILD, AND NOTHING IS KEPT. The question holds two numbers: how hard, 1 to 3, and how many minutes. Neither is
-// written down, not in a table and not in a log. No account is looked at. The name on the certificate never leaves the phone.
+// NOTHING IS KNOWN ABOUT A CHILD, AND NOTHING IS KEPT. The question holds two numbers, how hard, 1 to 3, and how many minutes, and whether it
+// is to be mostly Pokémon. None of it is written down, not in a table and not in a log. No account is looked at. The name on the certificate never leaves the phone.
 //
 // WHAT IS WRITTEN: for a table that says it is glad to see kids, that one more hunt led past it. One row for the whole show, no times.
 // The vendor reads the number from three up. It counts hunts, not people: whoever makes two is counted twice.
@@ -10,7 +10,7 @@ import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { makeHunt } from "@/lib/kids/make";
 import type { HuntItem } from "@/lib/kids/tasks";
-import { KIDS_LINES, MAX_KIDS_LINE, NO_KIDS, forTrade, kidsLine, type Hunt, type HuntCard, type KindTable, type Length, type Level } from "@/lib/kids/types";
+import { KIDS_LINES, LEVELS, MAX_KIDS_LINE, NO_KIDS, forTrade, kidsLine, type Hunt, type HuntCard, type KindTable, type Length, type Level } from "@/lib/kids/types";
 import type { Show } from "@/lib/types";
 import { unfitWords } from "./ask-text";
 import { breaksAt } from "./away";
@@ -74,17 +74,28 @@ function onTable(c: OpenCase): HuntItem[] {
   return items;
 }
 
+/** Tables that hunts lead to, with what lies on them. */
+const huntTables = (show: Show, at: Clock) => {
+  const away = breaksAt(show, at);
+  return openCases(show.id).filter((c) => c.kids !== NO_KIDS && !away.has(c.id)).map((c) => ({ id: c.id, name: c.name, booth: c.booth, kids: lineOf(c), cards: onTable(c) }));
+};
+/** Whether "Mostly Pokémon" is a choice here: there is a hunt of it for every age. */
+export function pokemonHunts(show: Show, at: Clock = new Date()): boolean {
+  if (kidsState(show, at).state !== "open") return false;
+  const tables = huntTables(show, at), year = Number(showToday(show.timezone, at).slice(0, 4));
+  return LEVELS.every((level) => makeHunt({ tables, map: null, level, minutes: 30, year, rand: () => 0.5, pokemon: true }));
+}
+
 /** Null: the doors are not open, or there is not enough on the tables for a fair one. */
-export function kidsHunt(showId: number, level: Level, minutes: Length, at: Clock = new Date(), rand: () => number = Math.random): Hunt | null {
+export function kidsHunt(showId: number, level: Level, minutes: Length, at: Clock = new Date(), rand: () => number = Math.random, pokemon = false): Hunt | null {
   const show = getShow(showId);
   if (!show) throw new NotFoundError("That show is no longer listed");
   if (kidsState(show, at).state !== "open") return null;
-  const map = getShowMap(show.id), away = breaksAt(show, at), today = showToday(show.timezone, at);
+  const map = getShowMap(show.id), today = showToday(show.timezone, at);
   const busy = new Map<string, number>();
   for (const a of crowdOn(show, map, at)?.areas ?? []) for (const [x, y] of a.cells) busy.set(`${x},${y}`, Math.max(busy.get(`${x},${y}`) ?? 0, a.level));
   const made = makeHunt({
-    tables: openCases(show.id).filter((c) => c.kids !== NO_KIDS && !away.has(c.id)).map((c) => ({ id: c.id, name: c.name, booth: c.booth, kids: lineOf(c), cards: onTable(c) })),
-    map, busy, level, minutes, year: Number(today.slice(0, 4)), rand,
+    tables: huntTables(show, at), map, busy, level, minutes, year: Number(today.slice(0, 4)), rand, pokemon,
   });
   if (!made) return null;
   const ids = made.tasks.map((t) => t.card);

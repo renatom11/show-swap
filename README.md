@@ -747,10 +747,10 @@ details (`src/lib/stamp-art`), so the same card always has the same stamp.
 (names, kinds of Pokemon, sets, years, numbers, slabs), needs two answers on its table right now, and its line has to be true
 whatever card was found: look a fact up before adding it. A parent with little English reads them out to a child of 7, so the words are easy ones, and
 "slab" is "a hard plastic case", with a picture (`HardCase`, the one from "I found a box"); `tasks.test.ts` watches that. `make.ts` picks tables near each other, keeps out of full aisles, and
-ends at a table that welcomes kids. Kinds of Pokemon come from `species-data.ts` (`npx tsx scripts/kids-species.ts <PokeAPI csv dir>`).
+ends at a table that welcomes kids. "Mostly Pokemon" makes the same hunt as if only Pokemon cards lay on the tables; when that is not enough, one other thing may come in, and where not even that works for every age the choice is not shown (`pokemonHunts`). Kinds of Pokemon come from `species-data.ts` (`npx tsx scripts/kids-species.ts <PokeAPI csv dir>`).
 
-Nothing about a child is kept or logged. The one request, `POST /api/kids/<slug>`, holds `{d, m}`: how hard, 1 to 3, and how many
-minutes. After it nothing is sent, so a hunt goes on without signal (`src/components/kids/kept.ts`), and the name on the certificate
+Nothing about a child is kept or logged. The one request, `POST /api/kids/<slug>`, holds `{d, m, p}`: how hard, 1 to 3, how many
+minutes, and whether it is to be mostly Pokemon. After it nothing is sent, so a hunt goes on without signal (`src/components/kids/kept.ts`), and the name on the certificate
 never leaves the page that draws it. What a table says to kids is `show_vendors.kids`, chosen in the booth details; `-` leaves the
 table out. `/kids?tables=1` is the list of those tables on its own, with how many cards each has for trade. Its vendor reads how many hunts led past it, from three up (`kids_hunts`, one row for a show, one written row a hunt).
 

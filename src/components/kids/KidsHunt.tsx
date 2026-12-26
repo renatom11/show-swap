@@ -13,7 +13,7 @@ import { KindList } from "./KindList";
 import { begin, find, keepHunt, next, useHunt, type KeptHunt } from "./kept";
 
 /** `saved`: opened without signal on a phone that has no copy of the show. */
-export function KidsHunt({ slug, show, welcome, not = "", saved }: { slug: string; show: string; welcome: KindTable[]; /** Why no hunt can be made now. */ not?: string; saved?: boolean }) {
+export function KidsHunt({ slug, show, welcome, not = "", pokemon = false, saved }: { slug: string; show: string; welcome: KindTable[]; /** Why no hunt can be made now. */ not?: string; /** "Mostly Pokémon" can be chosen. */ pokemon?: boolean; saved?: boolean }) {
   const kept = useHunt(slug);
   const top = useRef<HTMLHeadingElement>(null), step = kept ? `${kept.at}${kept.told}` : "", was = useRef<string | null>(null);
   // Every screen starts at its top, for eyes and for screen readers.
@@ -32,7 +32,7 @@ export function KidsHunt({ slug, show, welcome, not = "", saved }: { slug: strin
   };
   const back = !saved && <p className="mb-1"><Link href={`/shows/${slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show || kept?.hunt.show}</Link></p>;
   if (kept === undefined) return <>{back}<h1 className="type-display text-heading md:text-4xl">Kids’ hunt</h1><p className="mt-3 text-muted">One moment…</p></>;
-  if (!kept) return <>{back}<h1 ref={top} tabIndex={-1} className="type-display text-heading outline-none md:text-4xl">Kids’ hunt</h1><Setup slug={slug} not={not} welcome={welcome} onHunt={(h) => { since.current = Date.now(); keepHunt(begin(h)); }} /></>;
+  if (!kept) return <>{back}<h1 ref={top} tabIndex={-1} className="type-display text-heading outline-none md:text-4xl">Kids’ hunt</h1><Setup slug={slug} not={not} pokemon={pokemon} welcome={welcome} onHunt={(h) => { since.current = Date.now(); keepHunt(begin(h)); }} /></>;
 
   const { hunt, at, told, found } = kept, task = hunt.tasks[at], stop = task && hunt.stops[task.stop];
   if (!task) return <>{back}<End heading={top} kept={kept} onNew={() => go(null)} /></>;
@@ -59,7 +59,7 @@ const Says = ({ stop }: { stop: HuntStop }) => (
   <p className="mt-6 rounded-xl border-2 border-line-strong bg-surface p-4 text-lg leading-snug"><b>{stop.name}</b>{stop.booth && <>, table <b className="type-number">{stop.booth}</b></>}, says: “{stop.kids}”</p>
 );
 
-function Setup({ slug, not, welcome, onHunt }: { slug: string; not: string; welcome: KindTable[]; onHunt: (h: Hunt) => void }) {
+function Setup({ slug, not, pokemon, welcome, onHunt }: { slug: string; not: string; pokemon: boolean; welcome: KindTable[]; onHunt: (h: Hunt) => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), asking = useRef(false);
   const start = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -68,7 +68,7 @@ function Setup({ slug, not, welcome, onHunt }: { slug: string; not: string; welc
     asking.current = true;
     setBusy(true); setError("");
     try {
-      const r = await fetch(`/api/kids/${slug}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ d: Number(f.get("d")), m: Number(f.get("m")) }) });
+      const r = await fetch(`/api/kids/${slug}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ d: Number(f.get("d")), m: Number(f.get("m")), p: f.get("p") === "1" }) });
       const a = (await r.json()) as { hunt?: Hunt; error?: string };
       if (a.hunt) return onHunt(a.hunt);
       setError(a.error ?? "That did not work. Try again.");
@@ -84,6 +84,12 @@ function Setup({ slug, not, welcome, onHunt }: { slug: string; not: string; welc
           <legend className="type-title mb-1 text-xl">How old is your child?</legend>
           <Radio name="d" value="1" label="About 4 to 6" /><Radio name="d" value="2" label="7 to 9" defaultChecked /><Radio name="d" value="3" label="10 and up" />
         </fieldset>
+        {pokemon && (
+          <fieldset>
+            <legend className="type-title mb-1 text-xl">What do they like?</legend>
+            <Radio name="p" value="" label="A bit of everything" defaultChecked /><Radio name="p" value="1" label="Mostly Pokémon" />
+          </fieldset>
+        )}
         <fieldset>
           <legend className="type-title mb-1 text-xl">How long?</legend>
           <Radio name="m" value="30" label="About 30 minutes" defaultChecked /><Radio name="m" value="60" label="About an hour" />
@@ -91,7 +97,7 @@ function Setup({ slug, not, welcome, onHunt }: { slug: string; not: string; welc
         {error && <Notice tone="error">{error}</Notice>}
         <Button type="submit" size="lg" block aria-disabled={busy}>{busy ? "Looking at the tables…" : "Start the hunt"}</Button>
       </form>
-      <p className="mt-4 text-sm text-muted">We keep nothing about your child. The age only makes the hunt easier or harder. At the end you can put a name on a paper. The name stays on this phone.</p></>}
+      <p className="mt-4 text-sm text-muted">We keep nothing about your child. {pokemon ? "The age and what they like only change the hunt." : "The age only makes the hunt easier or harder."} At the end you can put a name on a paper. The name stays on this phone.</p></>}
       {welcome.length > 0 && (
         <details className="mt-6">
           <summary className="min-h-11 py-2 font-bold">Tables that are glad to see kids</summary>

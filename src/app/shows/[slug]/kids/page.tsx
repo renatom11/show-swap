@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { KidsHunt } from "@/components/kids/KidsHunt";
 import { KindPage } from "@/components/kids/KindList";
 import Link from "@/components/Link";
-import { getShowBySlug, kidsState, kindTables } from "@/lib/data";
+import { getShowBySlug, kidsState, kindTables, pokemonHunts } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -27,5 +27,5 @@ export default async function KidsPage({ params, searchParams }: Props) {
   }
   const { state } = kidsState(show), phase = showPhase(show);
   const not = state === "open" ? "" : phase === "past" ? "This show is over." : state === "closed" ? "The doors are closed. You can start a hunt while the show is open." : "You can start a hunt on the morning of the show, when the cards are on the tables.";
-  return <div className="page max-w-2xl!"><KidsHunt slug={show.slug} show={show.name} not={not} welcome={state === "off" ? [] : kindTables(show)} /></div>;
+  return <div className="page max-w-2xl!"><KidsHunt slug={show.slug} show={show.name} not={not} pokemon={!not && pokemonHunts(show)} welcome={state === "off" ? [] : kindTables(show)} /></div>;
 }
