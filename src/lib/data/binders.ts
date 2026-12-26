@@ -323,6 +323,7 @@ function freeOf(showId: number, all: readonly Kept[], owner: number, other: numb
 
 /** Its owner: "show them too". Only cards they were asked about, and only those on their screen. */
 export function showSaleCards(userId: number, id: number, cardIds: readonly number[], when: Clock = new Date()): void {
+  assertActive(userId);
   tx(() => {
     const r = at(userId, id, "open", ms(when)), all = JSON.parse(r.cards) as Kept[];
     const now = freeOf(r.show_id, all, userId, otherOf(r, userId), saleOnly).map((x) => x.k).filter((k) => cardIds.includes(k.id));
@@ -333,6 +334,7 @@ export function showSaleCards(userId: number, id: number, cardIds: readonly numb
 }
 /** "Undo": for sale only again, and off the other phone. */
 export function hideSaleCards(userId: number, id: number, when: Clock = new Date()): void {
+  assertActive(userId);
   tx(() => {
     const r = at(userId, id, "open", ms(when)), all = JSON.parse(r.cards) as Kept[], back = markedHere(all, userId), was = back.some((x) => x.k.in);
     bulkSetIntent(userId, back.map((x) => x.k.id), "for_sale");

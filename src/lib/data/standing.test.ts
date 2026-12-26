@@ -83,6 +83,7 @@ may("says no to an invitation, or to all of them; and what ./ending and time do 
 may("called by ./walk, ./hunt and ./ending after their own check, or tidies up after a show", "hunt-share:huntWalked", "hunt-share:unshareWant", "hunt-share:takeOutOfHunt", "hunt-share:partHunts", "hunt-share:sweepHunts");
 
 may("closes what two people had open; and tidies up", "binders:closeBinders", "binders:sweepBinders");
+may("a page and its question: writes down what turned up in one that is open, and a pause ends that one (partBinders)", "binders:getBinders", "binders:binderNews");
 may("called by ./ending; and by ./binders after its own check, when both have said yes", "binders:partBinders", "handover:handAcross");
 
 may("takes back a list of their own, or stops looking for somebody else", "along:takeBackAlong", "along:quitAlong");

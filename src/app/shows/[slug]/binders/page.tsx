@@ -186,7 +186,7 @@ function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "op
     <>
       <p className="mt-3 text-lg leading-snug wrap-anywhere">
         {mine.length ? <>{other} is looking for <b>{plural(mine.length, "card")}</b> that you show for trade.</> : !view.offer.length && noneOfYours(other)}{" "}
-        {theirs.length ? <>You are looking for <b>{plural(theirs.length, "card")}</b> that they show for trade.</> : NONE_OF_THEIRS}
+        {theirs.length ? <>You are looking for <b>{plural(theirs.length, "card")}</b> that {other} shows for trade.</> : NONE_OF_THEIRS}
       </p>
       {sale}
       <section aria-live="polite" className="felt mt-4 rounded-2xl p-5 md:p-6">
