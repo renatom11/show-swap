@@ -5,7 +5,7 @@ import { sightingText } from "@/lib/worth/words";
 import {
   addCardsToCase, addMissingList, askFromSighting, backIntoCase, removeFromCase, removeManyFromCase, setStatus, blockPerson, chooseShow, createCard, createShow, createWant, deleteAccount, leaveShow, listNotifications, packList, peopleLooking,
   planShow, registerForShow, requestReservation, confirmReservation, setWantPaused, showPlans, sightingsOf, startSet, sweepWorth, correctMyWorth, lookAtShows, withdrawSightingAsks, worthOf,
-  updateWant, deleteWant, type CardInput, MAX_SIGHTING_ASKS, noteWorth, completeReservation,
+  updateWant, deleteWant, type CardInput, MAX_SIGHTING_ASKS, noteWorth, completeReservation, markNotificationsRead,
 } from "./index";
 import { comingTo } from "./set-room";
 import { freshDb, makeUser } from "./testkit";
@@ -324,16 +324,30 @@ describe("cards for somebody that go again", () => {
     it("says once how many are left, and no alert says anything that is not so", () => {
       gone(0, 1, 2);
       expect(sweepWorth(s.id, at(1))).toBe(1);
-      expect(texts().sort()).toEqual(["3 cards you want are gone from Grand Rapids, 1 is left. See what changed.", expect.stringMatching(/^Grand Rapids had enough .*no longer so\.$/)]);
+      // One line. Nobody had read that it was worth the drive, so it does not say that this is over.
+      expect(texts()).toEqual(["3 cards you want are gone from Grand Rapids, 1 is left. See what changed."]);
       expect(alerts(fan, "worth").find((n) => /See what/.test(n.text))!.href).toBe("/wants?at=grand-rapids#gone");
       expect(sweepWorth(s.id, at(1, 1))).toBe(0);
       // The last one goes too: the same one line, New again.
       gone(3);
       expect(sweepWorth(s.id, at(2))).toBe(1);
       expect(said()).toEqual(["All 4 cards you want are gone from Grand Rapids. See what changed."]);
-      expect(texts()).toHaveLength(2);
+      expect(texts()).toHaveLength(1);
     });
-    it("says so on the day before if there is less than they were told, once, and never on the day itself", () => {
+    it("says in the same line that it is not worth the drive any more, only to whoever has read that it was", () => {
+      markNotificationsRead(fan.id);
+      const cards = entries.map((id) => (getDb().prepare("SELECT card_id AS id FROM show_cards WHERE id = ?").get(id) as { id: number }).id);
+      gone(0, 1, 2);
+      expect(sweepWorth(s.id, at(1))).toBe(1);
+      expect(texts()).toEqual(["3 cards you want are gone from Grand Rapids, 1 is left. It no longer looks worth the drive. See what changed."]);
+      markNotificationsRead(fan.id);
+      for (const n of alerts(fan, "want")) getDb().prepare("DELETE FROM notifications WHERE id = ?").run(n.id);
+      getDb().prepare("DELETE FROM told_gone").run();
+      addCardsToCase(vault.id, s.id, cards.slice(0, 3));
+      expect(sweepWorth(s.id, at(2))).toBe(1);
+      expect(texts()).toEqual([expect.stringMatching(/^Grand Rapids: 4 cards for you there now, no fewer than before\. It looks worth the drive again\. /)]);
+    });
+    it("says so on the day before if there is less than they were told, once, and New again on the day itself until the doors close", () => {
       gone(0, 1); sweepWorth(s.id, at(1));
       expect(said()).toEqual(["2 cards you want are gone from Grand Rapids, 2 are left. See what changed."]);
       // Told, and nothing has changed since.
@@ -343,8 +357,12 @@ describe("cards for somebody that go again", () => {
       expect(said()).toEqual(["Grand Rapids is tomorrow. 3 cards you want are gone, 1 is left. See what changed."]);
       expect(sweepWorth(s.id, at(EVE, 2))).toBe(0);
       gone(3);
-      expect(sweepWorth(s.id, at(EVE + 1))).toBe(0);
-      expect(said()).toHaveLength(1);
+      // Noon at the show, then five in the afternoon: tables are packed up.
+      expect(sweepWorth(s.id, at(EVE + 1))).toBe(1);
+      expect(said()).toEqual(["Grand Rapids is today. All 4 cards you want are gone. See what changed."]);
+      correctMyWorth(fan.id, at(EVE + 1, 5));
+      expect(texts()).toEqual(["Grand Rapids: All 4 cards you want are gone. See what changed."]);
+      expect(sweepWorth(s.id, at(EVE + 1, 5))).toBe(0);
     });
     it("says so in the evening and at night too: it stands under the bell and rings no phone", () => {
       gone(0, 1, 2);
@@ -380,7 +398,7 @@ describe("cards for somebody that go again", () => {
     // Half is not more than half, but no Gengar is left there.
     expect(sweepWorth(s.id, at(1))).toBe(1);
     expect(sweepWorth(s.id, at(EVE))).toBe(0);
-    expect(texts()).toEqual(["1 card you want is gone from Grand Rapids, 1 is left. See what changed."]);
+    expect(texts()).toEqual(["Grand Rapids is tomorrow. 1 card you want is gone, 1 is left. See what changed."]);
   });
   it("waits for the day before when others for the same want are left, and the page of the alerts says so", () => {
     fill("Gengar", "Gengar ex", "Dark Gengar", "Gengar Prime"); sweepWorth(s.id, NOW);

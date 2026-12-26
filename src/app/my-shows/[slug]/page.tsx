@@ -167,7 +167,7 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
   const said = phase !== "past" && !reg.removed_at ? fromOrganizer(reg, show, readAt) : null, twins = said ? nameTwins(show.id, { id: reg.id, name: user.name }) : [], asked = said && nameAsk(show, user.id), oldLine = said && lineAsk(show.id, user.id);
   if (phase === "live") sweepBreaksLater(show.id);
   // The vendor is back from filling the case.
-  if (phase === "upcoming") sweepWorthLater(show.id);
+  if (phase !== "past") sweepWorthLater(show.id);
   sweepMissingLater();
   const noticed = first(sp.notice) ? first(sp.notice).split(".").slice(0, 5).flatMap((n) => readMissing(user.id, toId(n) ?? 0) ?? []).filter((n) => n.status === "open" && !inCase.some((e) => e.id === n.holding?.card_id)) : [];
   sawMissing(user.id, noticed.map((n) => n.id));
