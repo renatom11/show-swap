@@ -679,7 +679,10 @@ CREATE TABLE IF NOT EXISTS loop_legs (
   made_hold      INTEGER NOT NULL DEFAULT 0,  -- 1: the loop made that hold, so ending the loop ends it
   title          TEXT NOT NULL,               -- kept, so an ended loop still says what it was
   answer         TEXT NOT NULL DEFAULT '' CHECK (answer IN ('','yes','no')),
-  says           TEXT NOT NULL DEFAULT '',    -- 'yes': the giver says that the cards went round. Only then does theirs count as traded
+  says           TEXT NOT NULL DEFAULT '',    -- 'yes': the giver says that the cards went round. Only then does theirs count as traded. 'back': they said so and took it back, after somebody else's no
+  said_at        TEXT NOT NULL DEFAULT '',    -- when they said that, or that you did not swap
+  grader         TEXT NOT NULL DEFAULT '',    -- with the number: as they were when everybody was in. Before that nobody is shown one
+  cert_number    TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (loop_id, pos)
 );
 CREATE INDEX IF NOT EXISTS loop_legs_giver ON loop_legs(giver_id);

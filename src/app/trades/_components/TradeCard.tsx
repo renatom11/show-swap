@@ -6,9 +6,10 @@ import { plural } from "@/components/format";
 import { Badge, type BadgeTone } from "@/components/ui";
 import { NotWho } from "@/components/NotWho";
 import { AddDealCard } from "@/components/passport/AddDealCard";
+import { Cert } from "@/components/Cert";
+import { Disagree } from "@/components/Disagree";
 import { MissingNote } from "@/components/missing/MissingNote";
-import { handedOverIds, noticesForCards, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
-import { certCheck } from "@/lib/card-words";
+import { getShow, handedOverIds, noticesForCards, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { NOT_SWAPPED, YES_SWAPPED, askThem, tradeState, waitsForYes } from "../_lib/state";
 import { TradeActions, type TradeOp } from "./TradeActions";
@@ -24,6 +25,7 @@ const BAND: Record<BadgeTone, string> = {
   sold: "bg-sold-bg text-sold-fg",
 };
 
+const stillHave = (n: number) => (n === 1 ? "I still have it" : "I still have them");
 function opsFor(t: TradeView): TradeOp[] {
   if (t.status === "pending") {
     if (t.i_proposed) return [{ op: "withdraw", label: "Take this back", ask: { text: `Take this trade back? ${t.other_name} can no longer say yes to it.`, yes: "Yes, take it back", no: "No, leave it" } }];
@@ -32,18 +34,24 @@ function opsFor(t: TradeView): TradeOp[] {
       { op: "decline", label: "Decline" },
     ];
   }
+  const stop: TradeOp = { op: "cancel", label: "Stop this trade", variant: "ghost", ask: { text: `Stop this trade? ${t.other_name} hears it at once, and the cards are no longer held.`, yes: "Yes, stop it", no: "No, keep the trade" } };
+  // The vendor said no to "We swapped the cards". Either can put it right.
+  if (t.split && t.says !== "no") {
+    if (t.i_am_vendor) return t.status === "accepted" ? [{ op: "complete", label: YES_SWAPPED }, stop] : [];
+    return [{ op: "unsay", label: "We did not swap" }, ...(t.status === "accepted" ? [{ op: "swapped", label: "We swapped the cards", variant: "ghost" } as const, stop] : [])];
+  }
   if (t.status === "accepted") {
     if (t.says === "yes") return t.i_am_vendor ? [{ op: "complete", label: YES_SWAPPED, variant: "primary" }, { op: "not_yet", label: NOT_SWAPPED, variant: "ghost" }] : [{ op: "unsay", label: "Take that back" }];
     return [
       t.i_am_vendor ? { op: "complete", label: "Trade done", variant: "primary" } : { op: "swapped", label: "We swapped the cards" },
-      { op: "cancel", label: "Stop this trade", variant: "ghost", ask: { text: `Stop this trade? ${t.other_name} hears it at once, and the cards are no longer held.`, yes: "Yes, stop it", no: "No, keep the trade" } },
+      stop,
     ];
   }
   // The vendor alone said that it is done. The words are those of a hold ("That wasn’t me").
-  if (t.i_am_vendor) return t.status === "cancelled" && t.says === "no" && !t.stands ? [{ op: "stands", label: "We did swap" }] : [];
+  if (t.i_am_vendor) return t.split ? [{ op: "back", label: t.still ? stillHave(t.still) : "We did not swap" }, ...(t.stands ? [] : [{ op: "stands", label: "We did swap", variant: "ghost" } as const])] : [];
   if (t.added) return [];
   if (t.status === "completed") return [...(t.unsaid ? [{ op: "did", label: YES_SWAPPED, variant: "primary" } as const] : []), { op: "did_not", label: NOT_SWAPPED, variant: "ghost" }];
-  return t.says === "no" ? [{ op: "did", label: "We did swap after all", variant: "ghost" }] : [];
+  return t.split ? [{ op: "did", label: "We did swap after all", variant: "ghost" }] : [];
 }
 
 export interface TradeCardProps {
@@ -73,8 +81,22 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   sawMissing(me, notices.map((n) => n.id));
   const valueOf = (c: TradeCardData) => (c.card_id === null ? null : values[c.card_id]);
   const kind = t.version > 1 ? "Counter-offer" : "Trade proposal";
+  const graded = [...t.give, ...t.get].some((c) => c.cert !== null);
+  const buttons = (ops.length > 0 || canCounter || threadLink) && (
+    <TradeActions
+      tradeId={t.id}
+      ops={ops}
+      counterHref={canCounter ? `/trades/new?counter=${t.id}` : undefined}
+      threadHref={threadLink ? `/inbox/${t.thread_id}` : undefined}
+      otherName={t.other_name}
+      blocked={!!t.blocker}
+    />
+  );
   const body = (
     <div className="@container space-y-4 p-4">
+      {(t.split || t.back) && (
+        <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={t.split} graded={graded} level={level} still={t.still > 0 && { label: stillHave(t.still), does: `your ${t.still === 1 ? "card is" : "cards are"} on sale again in your case.` }}>{t.split && buttons}</Disagree>
+      )}
       <div className="grid gap-5 @xl:grid-cols-2 @xl:gap-6">
         <Side level={level} mine title="You give" cards={t.give} trade={t} values={values} />
         <Side level={level} title="You get" cards={t.get} trade={t} values={values} />
@@ -102,7 +124,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
           {t.i_am_vendor ? `Accepting holds your ${t.give.length === 1 ? "card" : "cards"} for ${t.other_name}.` : `Accepting holds ${t.vendor_name}’s ${t.get.length === 1 ? "card" : "cards"} for you.`}
         </p>
       )}
-      {t.status === "accepted" && t.i_am_vendor && !t.unsaid && (
+      {t.status === "accepted" && t.i_am_vendor && !t.unsaid && !t.split && (
         <p className="text-sm text-muted">Tap “Trade done” once you have swapped the cards. It marks your {t.give.length === 1 ? "card" : "cards"} as traded.</p>
       )}
       {/* The answer comes first: adding the card would be one that nobody gave. */}
@@ -118,12 +140,8 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
           <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link>, until {t.vendor_name} adds {stillListed === 1 ? "it" : "them"} to theirs or you remove {stillListed === 1 ? "it" : "them"}.
         </p>
       )}
-      {t.says === "no" && t.status === "cancelled" && (
-        <p className="text-sm">
-          {t.i_am_vendor
-            ? <>Your {t.give.length === 1 ? "card is" : "cards are"} still marked traded in {t.show ? <Link href={`/my-shows/${t.show.slug}`} className="font-bold underline underline-offset-4">your case</Link> : "your case"}. If you have {t.give.length === 1 ? "it" : "them"}, put {t.give.length === 1 ? "it" : "them"} back on sale there.</>
-            : <>What you gave counts as yours again in <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link>.</>}
-        </p>
+      {t.says === "no" && t.status === "cancelled" && !t.i_am_vendor && (
+        <p className="text-sm">What you gave counts as yours again in <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link>.</p>
       )}
       {t.unsaid && (
         <div className="wrap-anywhere">
@@ -135,16 +153,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       {waitsForYes(t) && !t.show_over && <p className="font-bold wrap-anywhere" data-ask-them>{askThem(t.other_name)}</p>}
       {t.i_am_vendor && t.status === "completed" && !t.says && !t.added && t.get.length > 0 && <p className="text-sm wrap-anywhere">You can add {t.get.length === 1 ? t.get[0].name : "what you got"} to My cards once {t.other_name} has said so too.</p>}
       {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
-      {(ops.length > 0 || canCounter || threadLink) && (
-        <TradeActions
-          tradeId={t.id}
-          ops={ops}
-          counterHref={canCounter ? `/trades/new?counter=${t.id}` : undefined}
-          threadHref={threadLink ? `/inbox/${t.thread_id}` : undefined}
-          otherName={t.other_name}
-          blocked={!!t.blocker}
-        />
-      )}
+      {!t.split && buttons}
     </div>
   );
   const frame = "min-w-0 scroll-mt-56 overflow-hidden rounded-xl border border-line bg-surface";
@@ -190,17 +199,6 @@ function Side({ mine, level: Heading, title, cards, trade: t, values }: { mine?:
       </ul>
       <SideTotal values={cards.map(value)} mine={mine} />
     </section>
-  );
-}
-
-/** At the table, slab in hand: the number to compare, and where. */
-function Cert({ grader, cert }: { grader: string; cert: string }) {
-  const check = cert ? certCheck(grader, cert) : null, them = grader === "BGS" ? "Beckett" : grader;
-  return (
-    <span className="block text-sm" data-cert>
-      {cert ? <>Cert number <b className="wrap-anywhere">{cert}</b></> : "No cert number given. Read it off the slab."}
-      {check && <a href={check.href} target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-fit items-center font-bold underline underline-offset-4">{check.exact ? `Check it at ${them}` : `Open ${them}’s check page`}<span className="sr-only"> (opens in a new tab)</span></a>}
-    </span>
   );
 }
 

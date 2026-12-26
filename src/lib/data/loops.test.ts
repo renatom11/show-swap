@@ -552,7 +552,7 @@ describe("at the table", () => {
     expect(dealCards(a.id).map((d) => d.name)).toEqual(["Typhlosion"]);
     expect(leaveLoop(b.id, l.id!).status).toBe("off");
     expect([gengar, umbreon].map((c, i) => getCaseEntry(showCard([a, b][i], c))!.status)).toEqual(["available", "available"]);
-    expect(alerts(fan)[0]).toBe("Paldea Pulls says that your three-way trade at Big Show did not happen. If you still have your Typhlosion, open it in My cards and tap “I still have it”.");
+    expect(alerts(fan)[0]).toBe("Paldea Pulls says that your three-way trade at Big Show did not happen. Its page says what to do now. If you still have your Typhlosion, say so there.");
     expect(alerts(a)[0]).toMatch(/did not happen\. Your Gengar is no longer promised/);
     // What they said about their own card stands until they take it back, and then nobody can take the card.
     notSold(fan.id, typhlosion);

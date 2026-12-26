@@ -80,7 +80,7 @@ it("offers the vendor an answer, once, and no card, after “No, we did not swap
   expect(words(await page(omar))).toContain("We did swap after all");
   tradeStands(vault.id, t);
   const after = words(await page(vault));
-  expect(after).toContain("You answered: you did swap. This counts for nobody.");
+  expect(after).toContain("You answered: you did swap. ShowSwap counts no trade as long as you do not agree.");
   expect(words(await page(omar))).toContain("Vault answered: you did swap.");
   expect(await page(vault)).not.toMatch(/value="stands"/);
 });

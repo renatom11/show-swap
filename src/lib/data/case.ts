@@ -15,7 +15,7 @@ import { cardsAfterAll } from "./no-cards";
 import { assertStill, putAside } from "./copies";
 import { undoSale } from "./playset";
 import { completeReservation } from "./reservations";
-import { asShown, assertOwnEntries, lentNow } from "./lent-settle";
+import { asShown, assertOwnEntries, closeSaid, lentNow } from "./lent-settle";
 import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
 import { cardsIn, inOrder, isAtTable, listedAt, listedIn, openCases, sameNocase, type Listed } from "./sheets";
@@ -172,12 +172,14 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
 export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false, /** How many copies the phone showed that was tapped (./copies.ts). */ saw?: number, /** Several copies: the one that went is one put aside by hand. */ aside = false, /** Somebody else took it, not whoever had it on hold. */ other = false, /** Back on sale: everything that went in that one sale (./playset.ts). */ whole = false): ShowCard {
   assertActive(userId);
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
-  return tx(() => {
+  const now = tx(() => {
     const sc = ownShowCard(userId, showCardId);
     assertLoose([showCardId], true);
     if (saw && saw > 1 && (status === "sold" || status === "traded")) assertStill(sc.card_id, saw);
     return ownShowCard(userId, undoSale(showCardId, status, whole, { at: tappedAt, elsewhere, aside, holdsToo: true, ...(other && { confirmedTo: "declined" as const }) }));
   });
+  closeSaid();
+  return now;
 }
 
 /** Vendor only: of several copies, so many are put aside by hand, whoever they are for. The rest stay on sale, and nobody else is told. */
@@ -242,6 +244,7 @@ export function bulkUpdateCase(
     }
     return ids.length;
   });
+  closeSaid();
   for (const [reg, cards] of arrived) alertWants(reg, cards, undefined, true);
   return n;
 }
@@ -249,7 +252,7 @@ export function bulkUpdateCase(
 /** Vendor only. The card stays in the inventory; reservations on this entry are deleted with it. */
 export function removeFromCase(userId: number, showCardId: number): void {
   const { card_id, lent } = ownShowCard(userId, showCardId);
-  if (lent) assertOwnEntries([{ lent, name: getCaseEntry(showCardId)?.name ?? "This" }], "Give it back instead: whose it is says so too");
+  if (lent) assertOwnEntries([{ lent, name: getCaseEntry(showCardId)?.name ?? "This" }], "Give it back instead");
   tx(() => {
     leavingCase([showCardId]);
     noteTakenOut([showCardId]);

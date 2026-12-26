@@ -16,7 +16,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { cardsShownTo, openTable } from "./handshake-shown";
 import { askKey, cameKey, saidYes } from "./gave-away";
 import { HANDED, handedOverIds } from "./handed";
-import { lentNow } from "./lent-settle";
+import { closeSaid, lentNow } from "./lent-settle";
 import { settleLoops } from "./loop-settle";
 import { assertLoose, lotReason, lotTags } from "./lot-guard";
 import { getOrCreateThread } from "./messages";
@@ -100,9 +100,21 @@ export interface TradeView {
   unsaid: boolean;
   /** After that "no" the vendor has answered: it did happen. */
   stands: boolean;
+  /** The two answers disagree right now: one says that they swapped the cards, the other that they did not. */
+  split: boolean;
+  /** The vendor has taken back the answer that the other person says no to. */
+  back: boolean;
+  /** While they disagree, and after the vendor has taken it back: each answer, oldest first. */
+  answers: Said[];
+  /** The viewer is the vendor, and so many of their cards still read "Traded" because of this trade. */
+  still: number;
   /** Why it cannot be accepted as it stands. Only for pending trades. Safe to show to both people. */
   blocker: string | null;
 }
+
+/** What somebody said about it. "back": they took their last answer back. "": they have not answered. */
+export interface Said { name: string; said: "yes" | "no" | "back" | ""; at: string }
+const SAID_BY: Record<string, Said["said"]> = { completed: "yes", did: "yes", stands: "yes", swapped: "yes", did_not: "no", not_yet: "no", back: "back", unsay: "back" };
 
 export interface TradeRow {
   id: number; thread_id: number; show_id: number | null; attendee_id: number; vendor_id: number; proposer_id: number;
@@ -110,7 +122,7 @@ export interface TradeRow {
 }
 interface CardRow extends TradeCardFields {
   id: number; trade_id: number; side: TradeSide; card_id: number | null; show_card_id: number | null;
-  reservation_id: number | null; made_hold: number; cert_number: string; cert_now: string | null;
+  reservation_id: number | null; made_hold: number; cert_number: string; cert_now: string | null; gone_at: string | null;
   location: CardLocation | null; show_card_status: ShowCardStatus | null;
   hold_status: string | null; held: number;
 }
@@ -128,7 +140,7 @@ export function loadTrade(userId: number, tradeId: number): TradeRow {
 export function cardRows(trade: Pick<TradeRow, "id" | "attendee_id">): CardRow[] {
   return getDb()
     .prepare(
-      `SELECT tc.*, sc.location AS location, sc.status AS show_card_status, r.status AS hold_status, c.cert_number AS cert_now,
+      `SELECT tc.*, sc.location AS location, sc.status AS show_card_status, sc.gone_at AS gone_at, r.status AS hold_status, c.cert_number AS cert_now,
               EXISTS (SELECT 1 FROM reservations h WHERE h.show_card_id = tc.show_card_id AND h.requester_id = ? AND h.status = 'confirmed') AS held
        FROM trade_cards tc
        LEFT JOIN show_cards sc ON sc.id = tc.show_card_id
@@ -202,7 +214,7 @@ export function unavailableCollectionCards(
       .all(exceptLoopId, ...ids) as { id: number; open: number }[];
     for (const r of looped) out.set(r.id, r.open ? "is promised in a three-way trade" : "has already been traded");
     // However many there are of it: which one is out is known to the two people only.
-    for (const id of lentNow(ids).keys()) out.set(id, "is in somebody else’s case right now");
+    for (const [id, r] of lentNow(ids)) out.set(id, r.owner_at ? "is still on hold for somebody in the case you gave it to. Its page in My cards says what you can do" : "is in somebody else’s case right now");
     for (const id of handedOverIds(ids)) out.set(id, "has already been handed over");
   }
   return out;
@@ -271,6 +283,23 @@ function blockerFor(trade: TradeRow, rows: readonly CardRow[], show: Show | null
 export const tookIt = (t: TradeRow, r: CardRow): boolean => r.side === "vendor" && r.card_id !== null && getDb()
   .prepare("SELECT 1 FROM handovers WHERE to_id = ? AND status = 'done' AND (deal = ? OR deal = '' AND card_id = ? AND done_at >= ?)").get(t.attendee_id, `t:${r.id}`, r.card_id, t.created_at) !== undefined;
 
+/**
+ * Do the two answers disagree? After the vendor's "Trade done" and a no, until the vendor takes theirs back. And after "We swapped the cards" and
+ * the vendor's no, also when the vendor then stops the trade: until the other person takes it back, says it again, or stops the trade.
+ */
+export function answersOf(t: TradeRow): Pick<TradeView, "split" | "back" | "answers"> {
+  if (t.status !== "cancelled" && (t.status !== "accepted" || t.says)) return { split: false, back: false, answers: [] };
+  const rows = getDb().prepare(
+    `SELECT tm.event AS event, m.sender_id AS who, m.created_at AS at, u.name AS name FROM trade_messages tm JOIN messages m ON m.id = tm.message_id JOIN users u ON u.id = m.sender_id
+     WHERE tm.trade_id = ? AND tm.event IN ('completed','did','stands','swapped','did_not','not_yet','back','unsay','cancelled') ORDER BY tm.message_id`,
+  ).all(t.id) as { event: string; who: number; at: string; name: string }[];
+  const back = t.says === "no" && rows.some((r) => r.event === "back");
+  const split = t.says === "no" ? !back : rows.findLast((r) => ["swapped", "not_yet", "unsay"].includes(r.event) || (r.event === "cancelled" && r.who === t.attendee_id))?.event === "not_yet";
+  return { split, back, answers: split || back ? rows.filter((r) => r.event !== "cancelled").slice(-8).map((r) => ({ name: r.name, said: SAID_BY[r.event], at: r.at })) : [] };
+}
+/** The vendor's cards that this trade marked traded, and that still say so. One that went to somebody else since is not among them. */
+export const stillTraded = (t: TradeRow, rows: readonly CardRow[]): CardRow[] => rows.filter((r) => r.side === "vendor" && r.show_card_id !== null && r.show_card_status === "traded" && (r.gone_at ?? "") <= t.updated_at);
+
 export function toView(trade: TradeRow, userId: number): TradeView {
   const db = getDb();
   const rows = cardRows(trade);
@@ -286,7 +315,7 @@ export function toView(trade: TradeRow, userId: number): TradeView {
   const iAmVendor = trade.vendor_id === userId;
   const open = trade.status === "pending" || trade.status === "accepted";
   // The numbers are for the two of them at the table, and for their record of it. A trade that was called off shows none.
-  const agreed = trade.status === "accepted" || trade.status === "completed" || trade.says === "no";
+  const said = answersOf(trade), agreed = trade.status === "accepted" || trade.status === "completed" || trade.says === "no" || said.split;
   const cards = (side: TradeSide): TradeCard[] =>
     rows.filter((r) => r.side === side).map((r) => ({
       ...(Object.fromEntries(CARD_FIELDS.map((f) => [f, r[f]])) as unknown as TradeCardFields),
@@ -321,6 +350,8 @@ export function toView(trade: TradeRow, userId: number): TradeView {
     added,
     unsaid: iAmVendor ? trade.status === "accepted" && trade.says === "yes" : trade.status === "completed" && !trade.says && !added,
     stands: trade.says === "no" && db.prepare("SELECT 1 FROM trade_messages WHERE trade_id = ? AND event = 'stands'").get(trade.id) !== undefined,
+    ...said,
+    still: iAmVendor && said.split && trade.says === "no" ? stillTraded(trade, rows).length : 0,
     blocker: trade.status === "pending" ? blockerFor(trade, rows, show, userId, gone) : null,
   };
 }
@@ -744,6 +775,7 @@ function insertTrade(
  */
 export function proposeTrade(userId: number, input: TradeInput & { threadId?: number | null; tableId?: number | null; asVendor?: boolean }): TradeView {
   assertActive(userId);
+  closeSaid();
   if (input.tableId) {
     const table = openTable(userId, input.tableId);
     if (table?.vendor_id === userId) return proposeAsVendor(userId, table.visitor_id, table.show_id, input);
@@ -829,6 +861,7 @@ export function counterTrade(userId: number, tradeId: number, input: TradeInput)
  */
 export function acceptTrade(userId: number, tradeId: number): TradeView {
   assertActive(userId);
+  closeSaid();
   return tx(() => {
     const t = loadTrade(userId, tradeId);
     assertCanAnswer(t, userId, "accepted");

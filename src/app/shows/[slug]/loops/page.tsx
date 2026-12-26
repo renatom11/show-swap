@@ -53,13 +53,15 @@ export default async function LoopsPage({ params, searchParams }: Props) {
   const busy = board.asked.length + board.agreed.length + board.waiting.length > 0;
   const deals = dealCards(user.id).filter((d) => d.kind === "loop");
   const part = <Part board={board} show={show} />;
-  const over = board.ended.length > 0 && <Ended loops={board.ended} deals={deals} />;
+  const over = board.ended.length > 0 && <Ended loops={board.ended} show={show} me={user.id} deals={deals} />;
+  const disagree = <Group title="You do not agree" loops={board.disagree} show={show} me={user.id} deals={deals} />;
   if (board.phase === "past") {
     return (
       <div className="page max-w-3xl!">
         {top}
         <Notice className="mt-5">This show is over.</Notice>
-        <Group title="Agreed" loops={board.agreed} show={show} deals={deals} />
+        {disagree}
+        <Group title="Agreed" loops={board.agreed} show={show} me={user.id} deals={deals} />
         {over}
       </div>
     );
@@ -68,11 +70,12 @@ export default async function LoopsPage({ params, searchParams }: Props) {
     <div className="page">
       {top}
       {(await searchParams).gone && <Notice className="mt-5">That trade fell through just before your yes: a card in it went, or somebody changed their mind. Nothing is held.</Notice>}
-      <Group title="Needs your answer" loops={board.asked} show={show} />
-      <Group title="Agreed" loops={board.agreed} show={show} deals={deals} />
-      <Group title="Waiting for the others" loops={board.waiting} show={show} />
+      <Group title="Needs your answer" loops={board.asked} show={show} me={user.id} />
+      {disagree}
+      <Group title="Agreed" loops={board.agreed} show={show} me={user.id} deals={deals} />
+      <Group title="Waiting for the others" loops={board.waiting} show={show} me={user.id} />
       {board.found.length > 0 ? (
-        <Group title={busy ? "More trades for you" : "Trades for you"} loops={board.found} show={show} note="Nobody has been asked yet. Your yes asks the others. The cards are held only when everyone is in." />
+        <Group title={busy ? "More trades for you" : "Trades for you"} loops={board.found} show={show} me={user.id} note="Nobody has been asked yet. Your yes asks the others. The cards are held only when everyone is in." />
       ) : (
         !busy && <Nothing board={board} base={base} />
       )}
@@ -83,14 +86,14 @@ export default async function LoopsPage({ params, searchParams }: Props) {
   );
 }
 
-function Group({ title, note, loops, show, deals = [] }: { title: string; note?: string; loops: LoopView[]; show: Show; deals?: DealCard[] }) {
+function Group({ title, note, loops, show, me, deals = [] }: { title: string; note?: string; loops: LoopView[]; show: Show; me: number; deals?: DealCard[] }) {
   if (!loops.length) return null;
   return (
     <section className="mt-7">
       <h2 className="type-title text-xl">{title}</h2>
       {note && <p className="mt-1 max-w-2xl text-sm text-muted">{note}</p>}
       <ul className="mt-3 grid gap-5 lg:grid-cols-2 lg:items-start">
-        {loops.map((l) => <li key={l.id ?? l.key} className="min-w-0"><LoopPanel loop={l} showId={show.id} slug={show.slug} deals={deals.filter((d) => d.ref === l.id)} /></li>)}
+        {loops.map((l) => <li key={l.id ?? l.key} className="min-w-0"><LoopPanel loop={l} show={show} me={me} deals={deals.filter((d) => d.ref === l.id)} /></li>)}
       </ul>
     </section>
   );
@@ -155,19 +158,22 @@ function Part({ board, show }: { board: LoopBoard; show: Show }) {
   );
 }
 
-function Ended({ loops, deals }: { loops: LoopView[]; deals: DealCard[] }) {
+function Ended({ loops, show, me, deals }: { loops: LoopView[]; show: Show; me: number; deals: DealCard[] }) {
+  // One that somebody took an answer back in stays readable as a whole.
+  const full = loops.filter((l) => l.record), short = loops.filter((l) => !l.record);
   return (
     <section className="mt-8">
       <h2 className="type-title mb-2 text-xl">Earlier</h2>
-      <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-        {loops.map((l) => (
+      {full.length > 0 && <ul className="mb-5 grid gap-5 lg:grid-cols-2 lg:items-start">{full.map((l) => <li key={l.id} className="min-w-0"><LoopPanel loop={l} show={show} me={me} deals={deals.filter((d) => d.ref === l.id)} /></li>)}</ul>}
+      {short.length > 0 && <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+        {short.map((l) => (
           <li key={l.id} id={`loop-${l.id}`} className="px-4 py-3">
             <p className="font-bold wrap-anywhere">Your {l.people[0].gives.name} for {l.people[l.people.length - 1].gives.name}</p>
             <p className="text-sm text-muted wrap-anywhere">{l.status === "done" ? "Done. The cards went round at the table." : l.ended_text}</p>
             <AddDealCard cards={deals.filter((d) => d.ref === l.id)} className="mt-2" />
           </li>
         ))}
-      </ul>
+      </ul>}
     </section>
   );
 }

@@ -13,7 +13,7 @@ describe("what the owner reads", () => {
 });
 it("says to the vendor how it is with a card that is not theirs", () => {
   expect([{}, { status: "reserved" }, { owner: "4:10" }, { vendor: "4:10" }, { state: "back" }, { state: "sold" }].map((o) => vendorWords(line(o as Partial<LentLine>)))).toEqual(
-    ["In your case", "In your case, on hold", "They say it is back", "You gave it back", "Given back", "Sold"]);
+    ["In your case", "In your case, on hold", "They say it is back", "You gave it back", "Back with its owner", "Sold"]);
   expect([notYours(1), notYours(2)]).toEqual(["1 card here is not yours", "2 cards here are not yours"]);
 });
 it("states what both said and when, and blames nobody", () => {

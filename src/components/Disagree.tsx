@@ -1,0 +1,68 @@
+// Two answers about one trade that do not fit. The same words for everybody in it, in a trade between two and between three: nobody is
+// addressed as the guilty one, the site decides nothing, marks nobody and writes to nobody.
+import type { ReactNode } from "react";
+import Link from "@/components/Link";
+import { minuteAt, type Said } from "@/lib/data";
+import { DEFAULT_TIMEZONE, dayText, showPhase, showToday } from "@/lib/format";
+import { clockText } from "@/lib/route";
+import type { Show } from "@/lib/types";
+import { deskOnMap } from "./desk";
+
+const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
+const SAYS: Record<Said["said"], string> = { yes: "says you swapped the cards", no: "says you did not swap", back: "took back that you swapped", "": "has not answered" };
+
+export interface DisagreeProps {
+  people: number;
+  /** Null: that show is gone. */
+  show: Show | null;
+  me: number;
+  answers: readonly Said[];
+  /** False: somebody has taken their answer back. Then only what was said stands here. */
+  split: boolean;
+  /** There is a slab in it. */
+  graded: boolean;
+  /** What "I still have it" does, for whoever has that button. */
+  still?: { label: string; does: string } | false;
+  /** Whoever is looking has not said anything yet. */
+  asked?: boolean;
+  level?: "h2" | "h3" | "h4";
+  /** The buttons that change the answer of whoever is looking. */
+  children?: ReactNode;
+}
+export function Disagree({ people, show, me, answers, split, graded, still, asked, level: Heading = "h4", children }: DisagreeProps) {
+  const said = (
+    <ul className="space-y-1" aria-label="Who said what">
+      {answers.map((a, i) => (
+        <li key={i} className="wrap-anywhere"><b>{a.name}</b> {SAYS[a.said]}{a.at && <span className="text-muted">, <time dateTime={a.at}>{when(show, a.at)}</time></span>}</li>
+      ))}
+    </ul>
+  );
+  if (!split) return <div className="text-sm" data-said>{said}</div>;
+  return (
+    <section className="space-y-3 rounded-lg border-2 border-line-strong p-3" data-disagree>
+      {said}
+      <Heading className="type-title text-lg">{people === 2 ? "You two" : "You three"} do not agree. What now?</Heading>
+      <p>ShowSwap does not know what happened and does not decide who is right.</p>
+      <div>
+        {asked ? <p><b>Did you swap?</b> You have not answered yet.</p> : <p><b>Pressed the wrong answer?</b> {children ? "Change it here." : "Tell the other one in the conversation."}</p>}
+        {children && <div className="mt-2">{children}</div>}
+        {still && <p className="mt-1 text-sm text-muted">“{still.label}” takes your own answer back, and {still.does}</p>}
+      </div>
+      {show && showPhase(show) === "past" ? (
+        show.organizer_id === me ? null : <p><b>The show is over.</b> <Link href={`/inbox/new?organizer=${show.id}`} className={LINK}>Write to the organizer</Link></p>
+      ) : (
+        <p className="wrap-anywhere"><b>Still in the hall?</b> Go to {desk(show)} Show them this page. It has the cards{graded && ", the cert numbers"}, and who said what and when.</p>
+      )}
+      <p><b>Stay where people are.</b> Do not follow anybody, and do not take a card back yourself.</p>
+      <p><b>A card is gone and it is not settled?</b> Report it to the police.{graded && " They will want the cert number. Tell the grading company too."}</p>
+    </section>
+  );
+}
+
+function desk(show: Show | null): ReactNode {
+  if (show?.help_desk) return <>the help desk now: <b>{show.help_desk.replace(/[.\s]+$/, "")}</b>.</>;
+  const map = show ? deskOnMap(show.id) : { drawn: false, booth: "" };
+  return map.drawn ? <>the help desk now{map.booth && <>, near booth <b>{map.booth}</b></>}.</> : "the nearest staff now.";
+}
+/** By the clock at the show: it is read out at its help desk. */
+const when = (show: Show | null, at: string) => `${clockText(minuteAt({ timezone: show?.timezone ?? DEFAULT_TIMEZONE }, at))} on ${dayText(showToday(show?.timezone, at))}`;

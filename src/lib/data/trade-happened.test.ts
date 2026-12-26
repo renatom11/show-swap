@@ -127,8 +127,8 @@ describe("two people who say two things", () => {
     expect(() => D.tradeStands(makeUser("Eve").id, t)).toThrow(/not found/);
     D.tradeStands(vault.id, t); D.tradeStands(vault.id, t);
     expect((getDb().prepare("SELECT COUNT(*) AS n FROM trade_messages WHERE trade_id = ? AND event = 'stands'").get(t) as { n: number }).n).toBe(1);
-    expect(tradeState(D.getTrade(vault.id, t))).toMatchObject({ label: "Not counted", detail: "You said you swapped the cards. Casey says you did not. You answered: you did swap. This counts for nobody." });
-    expect(tradeState(D.getTrade(fan.id, t)).detail).toBe("Vault says you swapped the cards. You said you did not. Vault answered: you did swap. This counts for nobody.");
+    expect(tradeState(D.getTrade(vault.id, t))).toMatchObject({ label: "Not counted", detail: "You said you swapped the cards. Casey says you did not. You answered: you did swap. ShowSwap counts no trade as long as you do not agree." });
+    expect(tradeState(D.getTrade(fan.id, t)).detail).toBe("Vault says you swapped the cards. You said you did not. Vault answered: you did swap. ShowSwap counts no trade as long as you do not agree.");
     expect((getDb().prepare("SELECT COUNT(*) AS n FROM trades WHERE status = 'completed'").get() as { n: number }).n).toBe(0);
     // Taken back, the alert is no longer so. Saying no again rings nobody a second time.
     D.tradeHappened(fan.id, t, true);
@@ -286,7 +286,7 @@ describe("“We swapped the cards”, said by the visitor first", () => {
     expect(() => D.answerSwapped(fan.id, t, false)).toThrow(/vendor/);
     D.answerSwapped(vault.id, t, false);
     expect([vendors(), [stops(), taken(mine), D.getTrade(fan.id, t).says], D.newsOf(vault.id).holds, D.tradesWaitingAt(vault.id, show)]).toEqual([before, was, [], []]);
-    expect(D.listNotifications(fan.id)[0].text).toBe("Vault says that you have not swapped the cards of your trade yet. It stands as you agreed it.");
+    expect(D.listNotifications(fan.id)[0].text).toBe("Vault says that you have not swapped the cards of your trade yet. It stands as you agreed it. The trade’s page says what to do now.");
   });
   it("can be taken back, and then the vendor is not asked any more", () => {
     D.saySwapped(fan.id, t, true); D.saySwapped(fan.id, t, false);

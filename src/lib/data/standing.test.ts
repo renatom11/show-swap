@@ -98,14 +98,14 @@ may("housekeeping by the site itself: its key, what is due by the clock, and tid
 may("a page that is read, and tidies up on the way", "lent:lentPage");
 may("about a card that is in somebody else's case already, after both said yes: it only goes back", "lent:askLent", "lent:denyLent", "lent:returnLent", "lent:dropLent");
 may("called by other functions of the data layer after their own check, about a card in somebody else's case", "lent-settle:lentIntent", "lent-settle:lentMoved", "lent-settle:endLent", "lent-settle:lentAgain", "lent-settle:lentMissing", "ring:ringCollect");
-may("called by ./ending and ./leave-account, or tidies up after a show", "lent-settle:partLent", "lent-settle:leavingLent", "lent-settle:sweepLent");
+may("called by ./ending and ./leave-account, or tidies up after a show", "lent-settle:partLent", "lent-settle:leavingLent", "lent-settle:sweepLent", "lent-settle:closeSaid");
 may("throws away a list only they ever saw, or tidies up after a show", "paper-list:deletePaper", "paper-list:sweepPaper", "stops:sweepStops");
 may("the site itself tells an owner and an organizer about a name, once; nobody can call it", "old-names:sweepOldNames");
 may("called by ./organizer after its own check: a name and a number are closed at a show, or free again", "stops:closeName", "stops:openName");
 
 may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",
   "copies:sellCopy", "copies:takeCopy", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone", "copies:countedOut");
-may("called by a finished trade after its own check: what somebody gave is marked traded, or is theirs again", "gave-away:gaveAway", "gave-away:saidYes", "gave-away:tookFromTrade", "handover:copyDenied", "handover:copyStands", "passport:disputeMove");
+may("called by a finished trade after its own check: what somebody gave is marked traded, or is theirs again", "gave-away:gaveAway", "gave-away:saidYes", "gave-away:tookFromTrade", "handover:copyDenied", "handover:copyStands", "passport:disputeMove", "trade-happened:notTraded");
 
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);

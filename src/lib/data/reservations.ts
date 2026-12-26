@@ -14,6 +14,7 @@ import { onlyTime } from "@/lib/strangers";
 import { forgetHold, tellHold, tellTogether } from "./hold-news";
 import { getCaseEntry } from "./case";
 import { holdsFor } from "./copies";
+import { closeSaid } from "./lent-settle";
 import { backOnWant, severalWanted, takeOffWant } from "./hold-want";
 import { settleLoops } from "./loop-settle";
 import { assertLoose, lotTags } from "./lot-guard";
@@ -130,6 +131,7 @@ function assertRoom(userId: number, at: AskAt): void {
  */
 export function requestReservation(userId: number, showCardId: number, note = "", eta = "", agreed = false, /** One of several asked for together: whether there is room was asked for the first. */ more = false, asks?: number): ReservationView {
   assertActive(userId);
+  closeSaid();
   const db = getDb();
   const sc = db
     .prepare(
@@ -291,7 +293,7 @@ export function declineAll(userId: number, reservationIds: readonly number[]): n
 
 /** Vendor only. pending | confirmed -> declined. Declining a confirmed hold releases the card if nobody else holds it. `quiet`: a deal ended it, and tells why; "together" as above. */
 export function declineReservation(userId: number, reservationId: number, quiet: boolean | "together" = false): ReservationView {
-  return tx(() => {
+  const done = tx(() => {
     const r = load(reservationId);
     if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can decline a reservation");
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be declined`);
@@ -304,6 +306,8 @@ export function declineReservation(userId: number, reservationId: number, quiet:
     settleLoops([r.card_id]);
     return load(reservationId);
   });
+  closeSaid(); // somebody else's card, which its owner has back
+  return done;
 }
 
 /**
@@ -321,7 +325,7 @@ export function completeReservation(
   took?: number,
 ): ReservationView {
   if (!["available", "sold", "traded"].includes(outcome)) throw new ValidationError("Invalid outcome");
-  return tx(() => {
+  const done = tx(() => {
     const r = load(reservationId);
     if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can complete a reservation");
     if (r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be completed`);
@@ -344,11 +348,13 @@ export function completeReservation(
     settleLoops([r.card_id]);
     return load(reservationId);
   });
+  closeSaid(); // somebody else's card, which its owner has back
+  return done;
 }
 
 /** Requester only. pending | confirmed -> cancelled. Cancelling a confirmed hold releases the card if nobody else holds it. */
 export function cancelReservation(userId: number, reservationId: number): ReservationView {
-  return tx(() => {
+  const done = tx(() => {
     const r = load(reservationId);
     if (r.requester_id !== userId) throw new NotAllowedError("Only the person who made a reservation can cancel it");
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be cancelled`);
@@ -359,6 +365,8 @@ export function cancelReservation(userId: number, reservationId: number): Reserv
     settleLoops([r.card_id]);
     return load(reservationId);
   });
+  closeSaid(); // somebody else's card, which its owner has back
+  return done;
 }
 
 /** One hold, that of a deal: a trade, a loop or a lot has its own way out. */
