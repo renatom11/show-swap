@@ -87,6 +87,14 @@ describe("the same card, with and without the sport", () => {
     // For a customer it is another want.
     expect(createWants(walt.id, [{ query: "1971 Topps #5", note: "Dana" }])).toEqual([{ id: expect.any(Number) }]);
   });
+  it("is found on the list by a pasted list that asks for more, and says the sport from then on", () => {
+    put(seaver());
+    const [{ id }] = paste("71 Topps: 5, 250").map((r) => r as { id: number }), again = (text: string, rule: "higher" | "add") => createWants(walt.id, readWants(text).wants, rule);
+    expect(again("71 Topps baseball: 5", "higher")).toEqual([{ id, now: 1 }]);
+    expect(wants().map((w) => [w.query, w.copies])).toEqual([["1971 Topps baseball #5", 1], ["1971 Topps #250", 1]]);
+    expect(again("71 Topps: 5", "add")).toEqual([{ id, now: 2 }]);
+    expect(wants().map((w) => [w.query, w.copies])).toEqual([["1971 Topps baseball #5", 2], ["1971 Topps #250", 1]]);
+  });
   it("stays two wants where the set is in two sports, or nobody has a card of it", () => {
     paste("71 Topps baseball: 5\n71 Topps: 5\n65 Topps football: 69\n65 Topps: 69");
     expect(wants()).toHaveLength(4);
