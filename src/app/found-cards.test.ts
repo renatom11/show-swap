@@ -78,13 +78,22 @@ describe("the front page", () => {
     // Whoever sells what they know is not sent to the questions about it.
     expect(await html(SearchPage, null, { q: "sell my cards" })).toContain(`href="/shows/${show.slug}/sell"`);
   });
-  it("does not lead into a show whose doors have closed for good, and says nothing with no show at all or to people who are signed in", async () => {
+  it("does not lead into a show whose doors have closed for good, and says nothing with no show at all", async () => {
     setShowHours(org.id, show.id, [{ opens: 540, closes: 600 }]);
     expect(to(await html(HomePage, null))).toBe("/search?q=inherited");
-    expect(await html(HomePage, fan, { about: "1" })).not.toContain(LINE);
     getDb().prepare("UPDATE shows SET starts_on = '2030-01-01', ends_on = '2030-01-01'").run();
     vi.setSystemTime(new Date("2031-01-25T17:00:00Z"));
     expect(await html(HomePage, null)).not.toContain(LINE);
+  });
+  it("stands there once for somebody signed in without a table and without cards, and not for the others", async () => {
+    for (const query of [{}, { about: "1" }] as Record<string, string>[]) {
+      const page = await html(HomePage, fan, query);
+      expect(page.split(LINE)).toHaveLength(2);
+      expect(to(page)).toBe(`/shows/${show.slug}/sell/box`);
+      expect(await html(HomePage, zoe, query)).not.toContain(LINE);
+    }
+    saveImport(fan.id, "collectr", [imported({ name: "Mew", category: "Pokemon", dedupe_key: "m" })]);
+    expect(await html(HomePage, fan)).not.toContain(LINE);
   });
 });
 
@@ -157,6 +166,13 @@ describe("when a sum is named", () => {
     expect(inSight(worth)).toContain("What is a card worth?");
     expect(text(worth)).toContain("If somebody names a sum");
     expect(inSight(worth)).not.toContain(SUM[0]);
+  });
+  it("“What is a card worth?” leads to what cards sold for, on the page of a show and over all shows", async () => {
+    for (const list of [ShowPage, SearchPage]) {
+      const page = await html(list, null, { q: "what is a card worth" }), url = new URL(/<a [^>]*href="(https:[^"]+)"[^>]*>See what cards sold for lately/.exec(page)![1]);
+      expect([url.host, url.searchParams.get("LH_Sold")]).toEqual(["www.ebay.com", "1"]);
+      expect(inSight(page)).toContain("There, type what is on the card");
+    }
   });
 });
 

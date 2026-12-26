@@ -103,11 +103,12 @@ export function askAhead(a: Answers, show: string): string {
   return `${have} ${a.plan === "know" || isGuess(a) ? "Could you tell me what they are" : "Would you look at them"} if I bring them to your table at ${show}?${a.plan === "know" ? " I am not selling yet." : ""}`;
 }
 
-/** Somebody who has never bought a card meets the word only in a sentence of a table. */
-const LOOSE = /\braw\b/i;
+/** Somebody who has never bought a card meets these words only in a sentence of a table. */
+const MEANS: [RegExp, string][] = [[/\braw\b/i, "“Raw” means loose, not in a hard case."], [/\bslab(s|bed)?\b/i, "“Slabbed” means in a hard case with a label."], [/\brookies?\b/i, "“Rookie” means from the first year of a player."]];
+const inTheirWords = (line: string) => { const means = MEANS.flatMap(([re, says]) => (re.test(line) ? [says] : [])); return ` In their words: “${line}”${means.length ? ` (${means.join(" ")})` : ""}`; };
 /** Why this table, from what they say or from what they have out, and which of the two it is. */
 export function whyAt(stop: FoundStop, a: Answers): string {
-  return [reasonAt(stop, a), partFor(stop, a)].filter(Boolean).join(" ");
+  return [reasonAt(stop, a), partFor(stop, a), onlyHere(stop, a)].filter(Boolean).join(" ");
 }
 /** Which part of the box is for this table. "" with only one kind in it. */
 function partFor({ bring, table }: FoundStop, a: Answers): string {
@@ -115,10 +116,19 @@ function partFor({ bring, table }: FoundStop, a: Answers): string {
   if (bring.length === ticked(a).length && bring.length > 2) return table.says && table.says.form !== "any" ? "" : "Show them all your cards.";
   return `Show them your ${ticksWord(a, bring)}.`;
 }
-function reasonAt({ table, says, kinds, has }: FoundStop, a: Answers): string {
+/** One table for a kind, where the page tells everybody to ask at two. */
+function onlyHere({ only, says }: FoundStop, a: Answers): string {
+  const here = (today: boolean) => only.filter((o) => o.today === today).map((o) => o.tick), all = here(false), left = here(true);
+  return [
+    ...(all.length ? [says ? `Only one table here says that it buys ${ticksWord(a, all)}.` : `No other table here shows more than a few ${ticksWord(a, all)}.`] : []),
+    ...(left.length ? [`No other table here takes ${ticksWord(a, left)} any more today.`] : []),
+    ...(only.length ? [`Do not sell ${only.length === ticked(a).length ? "them" : "those"} at the first number.`] : []),
+  ].join(" ");
+}
+function reasonAt({ table, says, kinds, has, narrow }: FoundStop, a: Answers): string {
   if (says) {
     const big = (a.many === "box" || a.many === "lots") && table.says!.bulk;
-    return `They say that they buy ${kinds.length ? kindsWord(kinds.slice(0, 3)) : "cards by the box"}.${table.says!.form === "slab" ? " Only the ones in a hard case with a label, so show those." : a.cases === "no" ? "" : table.says!.form === "raw" ? " Only loose cards: keep the ones in a hard case for another table." : a.cases === "yes" ? " Loose, or in a hard case." : ""}${big && kinds.length ? " They take whole boxes too." : ""}${isJapanese(a) ? `${table.line ? ` In their words: “${table.line}”${LOOSE.test(table.line) ? " (“Raw” means loose, not in a hard case.)" : ""}` : ""} Ask if they take old ones.` : ""}`;
+    return `They say that they buy ${kinds.length ? kindsWord(kinds.slice(0, 3)) : "cards by the box"}.${table.says!.form === "slab" ? " Only the ones in a hard case with a label, so show those." : a.cases === "no" ? "" : table.says!.form === "raw" ? " Only loose cards: keep the ones in a hard case for another table." : a.cases === "yes" ? " Loose, or in a hard case." : ""}${big && kinds.length ? " They take whole boxes too." : ""}${table.line && (isJapanese(a) || narrow) ? inTheirWords(table.line) : ""}${isJapanese(a) ? " Ask if they take old ones." : ""}`;
   }
   const top = has.slice(0, 2), all = `${table.total.toLocaleString("en-US")} cards they have listed here`;
   return `${top[0][1] === table.total ? `All ${all} are ${kindWord(top[0][0])}` : `Of the ${all}, ${and(top.map(([k, n]) => `${n.toLocaleString("en-US")} are ${kindWord(k)}`))}`}. They have not said if they buy, so ask that first.`;
@@ -135,7 +145,7 @@ export function noneFor(none: FoundRoute["none"], a: Answers): string[] {
   ];
 }
 /** Before the name of a table there was no room for. */
-export const moreFor = (ticks: readonly Tick[], a: Answers) => `For your ${ticksWord(a, ticks)}, ask at`;
+export const moreFor = (ticks: readonly Tick[], a: Answers, second = false) => `${second ? "For a second opinion on" : "For"} your ${ticksWord(a, ticks)}, ask at`;
 
 export function headline(stops: number): string {
   return stops ? `${cap(cardinal(stops))} ${stops === 1 ? "table" : "tables"} to go to` : "No table here stands out";

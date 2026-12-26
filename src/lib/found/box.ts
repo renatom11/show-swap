@@ -100,7 +100,7 @@ export function thingsOf(a: Answers, of?: Tick): Thing[] {
 // ---- The hall, as the server sends it (src/lib/data/found.ts) ----
 
 export interface FoundTable {
-  id: number; name: string; booth: string; /** Whom to write to. Left out where a first message of this person would not be taken. */ to?: number; says: Buying | null; /** Their own sentence, of those who buy Japanese cards: which ones is in it. */ line?: string; full: boolean; total: number; slabs: number; kinds: [string, number][]; eras: [string, number][];
+  id: number; name: string; booth: string; /** Whom to write to. Left out where a first message of this person would not be taken. */ to?: number; says: Buying | null; /** Their own sentence, of those who buy Japanese cards (which ones is in it), and where it makes a kind smaller. */ line?: string; /** Those kinds: src/lib/found/narrow.ts. */ narrow?: string[]; full: boolean; total: number; slabs: number; kinds: [string, number][]; eras: [string, number][];
   /** When they buy, when that is not all day. `late`: better at the end of the round. */
   timing: string; late: boolean;
   away: { about: string; until: number; minute: number } | null;
@@ -132,9 +132,9 @@ export function lotOf(id: number, draw: number): number {
   return (x ^ (x >>> 15)) >>> 0;
 }
 
-/** Three tables, and with more kinds in the box one for each of them, up to five. */
-export const MOST_TABLES = 5;
-export const mostFor = (a: Answers) => Math.min(MOST_TABLES, Math.max(3, ticked(a).length));
+/** Three tables, and with more kinds in the box room for two that take each of them. */
+export const MOST_TABLES = 6;
+export const mostFor = (a: Answers) => Math.min(MOST_TABLES, Math.max(3, ticked(a).length + 2));
 export interface FoundStop {
   table: FoundTable;
   /** They say so themselves. Otherwise it is only what their cards show. */
@@ -145,6 +145,10 @@ export interface FoundStop {
   has: [kind: string, n: number][];
   /** What of the box is for this table, when there is more than one kind in it. */
   bring: Tick[];
+  /** Of these, what no other table here takes. `today`: another one does, but no more today. */
+  only: { tick: Tick; today: boolean }[];
+  /** Their own words make smaller what they buy, and nobody else is there to ask: the words are shown. */
+  narrow: boolean;
   steps: string[]; label: string; path: { x: number; y: number }[];
 }
 export interface FoundRoute {
@@ -154,50 +158,89 @@ export interface FoundRoute {
   full: boolean;
   /** In the box, and no table that asks for them. `full`: one does, but no more today. */
   none: { tick: Tick; full: boolean }[];
-  /** In the box, and only at a table that found no room on the round. */
-  more: { tick: Tick; table: FoundTable }[];
+  /** In the box, and at a table that found no room on the round. `second`: one on the round takes it too. */
+  more: { tick: Tick; table: FoundTable; second: boolean }[];
 }
+type FitIn = (d: Dealer, t: Thing) => Fit | null;
 /**
  * Two things a round must not miss: a table that takes whole boxes for whoever has one, and for cards in hard cases a table that buys those, one that
- * buys nothing else before one that buys both. The least useful of the others makes room. Then a table for every kind in the box, `each` with those that
- * take it: for that no other kind loses its only one.
+ * buys nothing else before one that buys both.
  */
-function withNeeded(chosen: readonly number[], things: readonly Thing[], dealers: readonly Dealer[], each: readonly ReadonlySet<number>[], most: number): number[] {
-  const out = [...chosen], keep = new Set<number>(), open = dealers.filter((d) => !d.full);
-  const sum = (d: Dealer, of = things) => of.reduce((n, t) => n + (fit(d, t)?.f ?? 0), 0);
+function needs(things: readonly Thing[], dealers: readonly Dealer[], fit: FitIn): ReadonlySet<number>[] {
   const need = (of: Thing[], ...tests: ((d: Dealer) => boolean)[]) => {
-    const can = open.filter((d) => sum(d, of) > 0), all = tests.map((is) => can.filter(is)).find((l) => l.length);
-    if (!all) return;
-    let id = out.find((x) => all.some((d) => d.id === x));
+    const can = dealers.filter((d) => !d.full && of.some((t) => fit(d, t))), all = tests.map((is) => can.filter(is)).find((l) => l.length);
+    return all ? [new Set(all.map((d) => d.id))] : [];
+  };
+  return [...need(things.filter((t) => t.bulk), (d) => d.says?.bulk === true), ...need(things.filter((t) => t.slab), (d) => d.says?.form === "slab", (d) => d.says !== null, (d) => d.slabs > 0)];
+}
+/** For one kind: the least useful of the others makes room. */
+function withNeeded(chosen: readonly number[], needed: readonly ReadonlySet<number>[], sum: (id: number) => number, most: number): number[] {
+  const out = [...chosen], keep = new Set<number>();
+  for (const all of needed) {
+    let id = out.find((x) => all.has(x));
     if (id === undefined) {
-      id = all.sort((x, y) => sum(y) - sum(x) || x.id - y.id)[0].id;
-      if (out.length >= most) out.splice(out.indexOf(out.filter((x) => !keep.has(x)).sort((x, y) => sum(dealers[x]) - sum(dealers[y]))[0]), 1);
+      id = [...all].sort((x, y) => sum(y) - sum(x) || x - y)[0];
+      if (out.length >= most) out.splice(out.indexOf(out.filter((x) => !keep.has(x)).sort((x, y) => sum(x) - sum(y))[0]), 1);
       out.push(id);
     }
     keep.add(id);
-  };
-  need(things.filter((t) => t.bulk), (d) => d.says?.bulk === true);
-  need(things.filter((t) => t.slab), (d) => d.says?.form === "slab", (d) => d.says !== null, (d) => d.slabs > 0);
-  for (const can of each) {
-    if (!can.size || out.some((x) => can.has(x))) continue;
-    const id = [...can].sort((x, y) => sum(dealers[y]) - sum(dealers[x]) || x - y)[0];
-    if (out.length >= most) {
-      const spare = out.filter((x) => !keep.has(x) && each.every((e) => !e.has(x) || e.has(id) || out.some((y) => y !== x && e.has(y)))).sort((x, y) => sum(dealers[x]) - sum(dealers[y]))[0];
-      if (spare === undefined) continue;
-      out.splice(out.indexOf(spare), 1);
-    }
-    out.push(id);
   }
   return out;
+}
+/**
+ * For several kinds: each at one table, then each at two, and no more tables than that takes (three opinions there are in any case). So one that takes
+ * several of the kinds comes first. `each`: who takes which kind. One table after the other, then changed for another for as long as that is better.
+ */
+function roundFor(each: readonly ReadonlySet<number>[], needed: readonly ReadonlySet<number>[], says: (id: number) => boolean, sum: (id: number) => number, most: number): number[] {
+  const some = [...new Set(each.flatMap((e) => [...e]))].sort((x, y) => x - y);
+  const worth = (ids: readonly number[]) => {
+    let n = -10 * Math.max(0, ids.length - 3);
+    for (const all of needed) if (ids.some((id) => all.has(id))) n += 200;
+    for (const e of each) {
+      const at = ids.filter((id) => e.has(id)), say = at.filter(says).length;
+      // Of two who take it, those who say so themselves are worth one more stop.
+      n += (at.length ? 100 : 0) + (at.length > 1 ? 40 : 0) + 12 * Math.min(2, say);
+    }
+    return n + ids.reduce((m, id) => m + sum(id), 0);
+  };
+  const best = (tries: number[][], than: number) => { let got: number[] | null = null; for (const t of tries) { const w = worth(t); if (w > than + 0.001) { than = w; got = t; } } return got; };
+  let ids: number[] = [];
+  for (let round = 0; round < 40; round++) {
+    const others = some.filter((id) => !ids.includes(id)), add = ids.length < most ? best(others.map((id) => [...ids, id]), worth(ids)) : null;
+    const next: number[] | null = add ?? best(ids.flatMap((x) => { const rest = ids.filter((y) => y !== x); return [rest, ...others.map((id) => [...rest, id])]; }), worth(ids));
+    if (!next) break;
+    ids = next;
+  }
+  return ids;
 }
 export function routeFor(hall: FoundHall, a: Answers, draw: number): FoundRoute {
   const things = thingsOf(a), sorted = [...hall.tables].sort((x, y) => lotOf(x.id, draw) - lotOf(y.id, draw) || x.id - y.id), most = mostFor(a);
   // The matching gives the lower number the first go, so the numbers are the lots.
   const dealers = sorted.map((t, i): Dealer => ({ id: i, name: t.name, booth: t.booth, says: t.says, full: t.full, total: t.total, slabs: t.slabs, kinds: new Map(t.kinds), eras: new Map(t.eras), sets: new Map() }));
-  const choice = chooseTables(things, dealers, most, fit), ticks = isGuess(a) ? [] : ticked(a);
+  // Whose own words make a kind smaller, "Women’s basketball", is asked about it only as far as there are not two others.
+  const main = (t: Thing) => (t.kinds[0].startsWith("pokemon") ? "pokemon" : t.kinds[0]), year = ["old", "mid", "new"].includes(a.year ?? "") ? `/${a.year}` : "";
+  // Asked for again and again below, and in one box a kind and its form are the whole of it.
+  const known = new Map<string, Fit | null>();
+  const fitWords: FitIn = (d, t) => {
+    const key = `${d.id}/${t.kinds[0]}/${t.slab}/${t.bulk}`;
+    let f = known.get(key);
+    if (f === undefined) known.set(key, (f = sorted[d.id].narrow?.includes(`!${main(t)}`) ? null : fit(d, t)));
+    return f;
+  };
+  const small = (d: Dealer, t: Thing) => sorted[d.id].narrow?.includes(main(t) + year) === true, spare = new Map<string, Set<number>>();
+  for (const kind of new Set(things.map(main))) {
+    const of = things.filter((t) => main(t) === kind), [few, wide] = [true, false].map((is) => dealers.filter((d) => !d.full && small(d, of[0]) === is && of.some((t) => fitWords(d, t))));
+    // "Detroit baseball" may be in a box from the nineties, "2018 and up" is not. In a box of all years it is the other way round.
+    const byYear = (d: Dealer) => sorted[d.id].narrow!.filter((k) => k.startsWith(`${kind}/`)).length < 3;
+    spare.set(kind, new Set(few.sort((x, y) => (Number(byYear(x)) - Number(byYear(y))) * (year ? 1 : -1) || x.id - y.id).slice(0, Math.max(0, 2 - wide.length)).map((d) => d.id)));
+  }
+  const fitHere: FitIn = (d, t) => { const f = fitWords(d, t); return !f || !small(d, t) ? f : spare.get(main(t))!.has(d.id) || d.full ? { ...f, f: 0.5 } : null; };
+  const ticks = isGuess(a) ? [] : ticked(a), several = ticks.length > 1, choice = several ? null : chooseTables(things, dealers, most, fitHere);
   /** Who takes each kind, those who are full for today included. */
-  const takers = ticks.map((t) => { const of = thingsOf(a, t); return dealers.filter((d) => of.some((x) => fit(d, x))); }), each = takers.map((l) => new Set(l.filter((d) => !d.full).map((d) => d.id)));
-  const ids = withNeeded(choice.stops.map((s) => s.id), things, dealers, each, most), chosen = ids.map((id) => sorted[id]);
+  const takers = ticks.map((t) => { const of = thingsOf(a, t); return dealers.filter((d) => of.some((x) => fitHere(d, x))); }), each = takers.map((l) => new Set(l.filter((d) => !d.full).map((d) => d.id)));
+  const sums = dealers.map((d) => things.reduce((n, t) => n + (fitHere(d, t)?.f ?? 0), 0)), sum = (id: number) => sums[id], needed = needs(things, dealers, fitHere);
+  // What it takes well decides only between rounds that are the same otherwise.
+  const ids = choice ? withNeeded(choice.stops.map((s) => s.id), needed, sum, most) : roundFor(each, needed, (id) => dealers[id].says !== null, (id) => sum(id) / things.length, most), chosen = ids.map((id) => sorted[id]);
   const { map } = hall, route = map && chosen.length ? planRoute({
     map, here: null, now: hall.now, last: chosen.filter((t) => t.late).map((t) => t.id), stops: chosen.map((t) => ({ id: t.id, booths: labels(map, t.booth), back: t.away?.minute ?? null })),
   }) : null;
@@ -205,14 +248,18 @@ export function routeFor(hall: FoundHall, a: Answers, draw: number): FoundRoute 
   const order = route ? [...route.legs.map((l) => l.id), ...route.unreachable] : [...chosen].sort((x, y) => Number(x.late) - Number(y.late) || Number(!x.booth) - Number(!y.booth) || byBooth(x.booth, y.booth)).map((t) => t.id);
   const box = new Set(things.flatMap((t) => t.kinds)), fits = (k: string) => box.has(k) || (k.startsWith("pokemon:") && k !== "pokemon:jp" && box.has("pokemon"));
   return {
-    start: route?.start ?? null, full: choice.none.some((n) => n.full !== null),
+    start: route?.start ?? null, full: choice ? choice.none.some((n) => n.full !== null) : !ids.length && takers.some((l) => l.length > 0),
     none: ticks.flatMap((tick, i) => (each[i].size ? [] : [{ tick, full: takers[i].length > 0 }])),
-    more: ticks.flatMap((tick, i) => (!each[i].size || ids.some((id) => each[i].has(id)) ? [] : [{ tick, table: sorted[[...each[i]][0]] }])),
+    more: several ? ticks.flatMap((tick, i) => {
+      const at = ids.filter((id) => each[i].has(id)).length, [next] = [...each[i]].filter((id) => !ids.includes(id)).sort((x, y) => Number(dealers[y].says !== null) - Number(dealers[x].says !== null) || sum(y) - sum(x) || x - y);
+      return at > 1 || next === undefined ? [] : [{ tick, table: sorted[next], second: at > 0 }];
+    }) : [],
     stops: order.map((id): FoundStop => {
       const table = chosen.find((t) => t.id === id)!, leg = legs.get(id), at = sorted.indexOf(table);
       return {
         table, says: table.says !== null, kinds: table.says?.kinds.filter(fits) ?? [], has: table.kinds.filter(([k]) => fits(k)).sort((x, y) => y[1] - x[1]),
-        bring: ticks.length > 1 ? ticks.filter((_, i) => each[i].has(at)) : [], steps: leg?.steps ?? [], path: leg?.path ?? [], label: leg?.booth ?? "",
+        bring: several ? ticks.filter((_, i) => each[i].has(at)) : [], only: several ? ticks.flatMap((tick, i) => (each[i].has(at) && each[i].size === 1 ? [{ tick, today: takers[i].length > 1 }] : [])) : [],
+        narrow: table.says !== null && things.some((t) => small(dealers[at], t) && fitHere(dealers[at], t)), steps: leg?.steps ?? [], path: leg?.path ?? [], label: leg?.booth ?? "",
       };
     }),
   };

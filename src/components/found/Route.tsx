@@ -56,7 +56,7 @@ export function Route({ hall, a, draw, heading, onShow }: RouteProps) {
             {none.length + more.length > 0 && (
               <div className="max-w-2xl space-y-2 text-lg leading-snug" data-found-none>
                 {noneFor(none, a).map((t) => <p key={t}>{t}</p>)}
-                {more.map(({ tick, table }) => <p key={tick} className="wrap-anywhere">{moreFor([tick], a)} <b>{table.name}</b>{table.booth.trim() && <>, <BoothTag booth={table.booth} /></>}.</p>)}
+                {more.map(({ tick, table, second }) => <p key={tick} className="wrap-anywhere">{moreFor([tick], a, second)} <b>{table.name}</b>{table.booth.trim() && <>, <BoothTag booth={table.booth} /></>}.</p>)}
               </div>
             )}
           </>}

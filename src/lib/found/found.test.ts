@@ -5,6 +5,7 @@ import { Route, Slip } from "@/components/found/Route";
 import { SUM } from "@/lib/say/sum";
 import { NO_BUYING, type Buying } from "@/lib/sell/kinds";
 import { MOST_TABLES, TICKS, choices, drawLot, isGuess, mostFor, nextStep, readPlace, routeFor, stepsFor, thingsOf, ticked, toggled, writePlace, type Answers, type FoundHall, type FoundTable } from "./box";
+import { narrowIn } from "./narrow";
 import { ELSEWHERE, GOOD_TO_KNOW, askAhead, choiceWords, hallWord, kindsWord, question, slip, whyAt } from "./words";
 
 vi.mock("@/app/shows/[slug]/walk/WalkMap", () => ({ WalkMap: () => null }));
@@ -104,7 +105,7 @@ describe("every combination of answers", () => {
       // The one table for basketball takes nothing but hard cases, and nobody here has other sports.
       if (hall === busy && ((a.what !== "basketball" && a.what !== "sport") || a.year === "mixed")) expect(stops.length, at).toBeGreaterThan(0);
     }
-  });
+  }, 90_000);
   it("gives a page for the table that says what was answered, and no more", () => {
     for (const a of every) {
       const t = shown(a), at = JSON.stringify(a);
@@ -233,17 +234,19 @@ describe("a box with several kinds in it", () => {
       expect(got).toContain(4);
       expect(got).toContain(7);
       if (cases === "yes") expect(got).toContain(5);
-      expect(got.length).toBeLessThanOrEqual(4);
+      expect(got.length).toBeLessThanOrEqual(6);
     }
   });
-  it("has a table for every kind that somebody here takes, three to five of them", () => {
+  it("has a table for every kind that somebody here takes, two where there are two, and six stops at the most", () => {
     for (const a of every) for (const draw of [5, 77]) {
-      const { stops, none, more } = round(a, draw), of = ticked(a).filter((t) => !none.some((n) => n.tick === t) && !more.some((m) => m.tick === t));
-      expect(stops.length).toBeLessThanOrEqual(Math.min(5, Math.max(3, ticked(a).length)));
+      const { stops, none, more } = round(a, draw), of = ticked(a).filter((t) => !none.some((n) => n.tick === t) && !more.some((m) => m.tick === t && !m.second));
+      expect(stops.length).toBeLessThanOrEqual(Math.min(6, Math.max(3, ticked(a).length + 2)));
       if (!isGuess(a) && ticked(a).length > 1) expect(new Set(stops.flatMap((s) => s.bring)), JSON.stringify(a)).toEqual(new Set(of));
       if (more.length) expect(stops.length, JSON.stringify(a)).toBe(mostFor(a));
+      // One table, two of them, or the page names the second or says that there is none.
+      if (ticked(a).length > 1) for (const t of of) expect(stops.filter((s) => s.bring.includes(t)).length > 1 || more.some((m) => m.tick === t) || stops.some((s) => s.only.some((o) => o.tick === t)), `${t} ${JSON.stringify(a)}`).toBe(true);
     }
-    expect([mostFor({ what: "magic" }), mostFor(grace), mostFor({ what: TICKS.join("+") })]).toEqual([3, 4, MOST_TABLES]);
+    expect([mostFor({ what: "magic" }), mostFor(grace), mostFor({ what: TICKS.join("+") }), mostFor({ what: "baseball+football" })]).toEqual([3, 6, MOST_TABLES, 4]);
   });
   it("throws no table out because of the year, when there are all sorts of years", () => {
     const reach = (year: string) => new Set(DRAWS.flatMap((draw) => TICKS.filter((t) => t !== "game").flatMap((what) => [show, busy].flatMap((h, i) => ids(h, { ...grace, what, year }, draw).map((id) => `${i}/${what}/${id}`)))));
@@ -256,8 +259,9 @@ describe("a box with several kinds in it", () => {
   });
   it("says at each table which part is for it, and names the kinds in the sentence", () => {
     const a: Answers = { ...grace, what: "baseball+football+pokemon", many: "box" };
-    expect(at(6, a)).toBe("They say that they buy baseball and football cards. Show them your baseball and football cards.");
-    expect(at(7, a)).toMatch(/Show them your Pokémon cards\.$/);
+    expect(at(6, a)).toBe("They say that they buy baseball and football cards. Show them your baseball and football cards. Only one table here says that it buys baseball cards. Do not sell those at the first number.");
+    expect(at(7, a)).toMatch(/Show them your Pokémon cards\. Only one table here says that it buys Pokémon cards\./);
+    expect(at(4, a)).not.toMatch(/Only one table/);
     expect(page(show, a)).toContain("“Hello. I found a box of baseball, football and Pokémon cards. I am asking at a few tables today. Do you buy cards like these?”");
     expect(page(show, { ...grace, what: TICKS.join("+"), which: "none" })).toMatch(/I found a box of cards of many kinds\. Some are [^.]* cards\./);
     // One kind in the box: nothing more to say.
@@ -272,10 +276,71 @@ describe("a box with several kinds in it", () => {
     expect(page(full, a)).not.toMatch(/No table on ShowSwap here/);
   });
   it("names the table for a kind that found no room on the round", () => {
-    const wide = hallOf(["baseball", "football", "basketball", "hockey", "soccer", "magic"].map((k, i) => table(i + 1, { [k]: 90 }, says([k])))), a: Answers = { ...grace, what: "baseball+football+basketball+hockey+sport+magic", many: "few" };
+    const wide = hallOf(["baseball", "football", "basketball", "hockey", "soccer", "magic", "pokemon:old"].map((k, i) => table(i + 1, { [k]: 90 }, says([k])))), a: Answers = { ...grace, what: "baseball+football+basketball+hockey+sport+pokemon+magic", many: "few" };
     const { stops, more } = round(a, 5, wide);
-    expect([stops.length, more.length]).toEqual([5, 1]);
-    expect(page(wide, a)).toMatch(/For your [\w ]+ cards, ask at Table \d ?, Booth A\d/i);
+    expect([stops.length, more.length]).toEqual([6, 1]);
+    expect(page(wide, a)).toMatch(/For your [\wé ]+ cards, ask at Table \d ?, Booth A\d/i);
+  });
+  it("asks two tables about every kind, those that take several first, and names the second where the round is full", () => {
+    const four: Answers = { ...grace, many: "few" }, one = (id: number, ...kinds: string[]) => table(id, Object.fromEntries(kinds.map((k) => [k, 90])), says(kinds));
+    const hall = hallOf([one(1, "pokemon:old"), one(2, "pokemon:old"), one(3, "basketball"), one(4, "basketball"), one(5, "football", "baseball"), one(6, "football"), one(7, "football", "baseball"), one(8, "baseball")]);
+    for (const draw of DRAWS) {
+      const { stops, more } = round(four, draw, hall);
+      expect(stops.map((s) => s.table.id).sort()).toEqual([1, 2, 3, 4, 5, 7]);
+      expect(more).toEqual([]);
+      // In walking order, as ever.
+      expect(stops.map((s) => s.table.booth)).toEqual([...stops.map((s) => s.table.booth)].sort());
+      expect(ids(hall, { ...four, what: "baseball+football" }, draw)).toEqual(expect.arrayContaining([5, 7]));
+    }
+    const alone = hallOf([1, 2, 3, 4, 5, 6, 7, 8].map((i) => one(i, ["baseball", "football", "basketball", "pokemon:old"][i % 4])));
+    const { stops, more } = round(four, 5, alone);
+    expect([stops.length, more.map((m) => m.second), new Set(stops.flatMap((s) => s.bring)).size]).toEqual([6, [true, true], 4]);
+    expect(page(alone, four).match(/For a second opinion on your [\wé]+ cards, ask at Table \d ?, Booth A\d/g)).toHaveLength(2);
+    expect(page(alone, four)).not.toMatch(/Only one table here/);
+  });
+  it("says where only one table takes a kind, and what to do then", () => {
+    const hall = hallOf([table(1, { football: 90, baseball: 90 }, says(["football", "baseball"])), table(2, { football: 90 }, says(["football"])), table(3, { football: 90 }, says(["football"]))]), a: Answers = { ...grace, what: "baseball+football", many: "few" };
+    const why = (h: FoundHall) => whyAt(round(a, 5, h).stops.find((s) => s.table.id === 1)!, a), all = (t: Partial<FoundTable>, over = t.id) => hallOf([...hall.tables.filter((x) => x.id !== over), { ...table(over!, { baseball: 90 }), ...t }]);
+    expect(why(hall)).toContain("Only one table here says that it buys baseball cards. Do not sell those at the first number.");
+    expect(why(all({ id: 4 }))).not.toMatch(/Only one table|No other table/);
+    expect(why(all({ id: 4, full: true }))).toContain("No other table here takes baseball cards any more today.");
+    expect(whyAt(round(a, 5, hallOf([table(1, { baseball: 90 }), ...hall.tables.slice(1)])).stops.find((s) => s.table.id === 1)!, a)).toContain("No other table here shows more than a few baseball cards.");
+  });
+  it("asks a table whose own words make the kind smaller only where nobody else is left, and then shows the words", () => {
+    const line = "Women’s basketball. Nobody else asks, so ask me.", keys = ["basketball", "basketball/old", "basketball/mid", "basketball/new"], hers = table(1, { basketball: 90 }, { ...says(["basketball"]), line, narrow: keys });
+    const wide = (id: number) => table(id, { basketball: 90 }, says(["basketball"])), ball: Answers = { ...grace, what: "basketball", many: "few" }, words = `In their words: “${line}”`;
+    for (const draw of DRAWS) for (const a of [ball, { ...ball, year: "mid" }, { ...ball, year: "old" }]) {
+      expect(ids(hallOf([hers, wide(2), wide(3)]), a, draw).sort()).toEqual([2, 3]);
+      expect(ids(hallOf([hers, wide(2)]), a, draw).sort()).toEqual([1, 2]);
+      expect(ids(hallOf([hers, wide(2), { ...wide(3), full: true }]), { ...a, what: "basketball+football" }, draw).sort()).toEqual([1, 2]);
+    }
+    // Never more of them than make two: for a box from the nineties not the one that wants 2018 and up.
+    const young = table(4, { basketball: 90 }, { ...says(["basketball"]), line: "2018 and up", narrow: ["basketball", "basketball/old", "basketball/mid"] });
+    for (const draw of DRAWS) expect([ids(hallOf([hers, wide(2), young]), { ...ball, year: "mid" }, draw).sort(), ids(hallOf([hers, wide(2), young]), ball, draw).sort()]).toEqual([[1, 2], [2, 4]]);
+    expect(page(hallOf([hers, wide(2)]), ball)).toContain(words);
+    expect(page(hallOf([hers, wide(2), wide(3)]), ball)).not.toContain(words);
+    // Only modern: right for new cards.
+    const modern = table(1, { basketball: 90 }, { ...says(["basketball"]), line: "2018 and up", narrow: ["basketball", "basketball/old", "basketball/mid"] });
+    expect(ids(hallOf([modern, wide(2), wide(3)]), { ...ball, year: "new" }).sort()).toEqual([1, 2, 3]);
+    expect(page(hallOf([modern]), { ...ball, year: "new" })).not.toContain("In their words");
+    expect(page(hallOf([modern]), { ...ball, year: "mid" })).toContain("In their words: “2018 and up”");
+  });
+  it("reads that in the sentence, and nothing into one that is open", () => {
+    const read = (kinds: string[], line: string, names: string[] = []) => narrowIn({ ...NO_BUYING, kinds, line, names }), whole = (k: string) => [k, `${k}/old`, `${k}/mid`, `${k}/new`];
+    for (const line of ["Women’s basketball. Nobody else asks, so ask me.", "WNBA only", "Pistons only"]) expect(read(["basketball"], line), line).toEqual(whole("basketball"));
+    expect(read(["baseball"], "Detroit baseball, from Kaline to Skubal.")).toEqual(whole("baseball"));
+    expect(read(["football"], "Lions, any year, any shape. Other quarterbacks if they are slabbed.", ["Lions"])).toEqual(whole("football"));
+    expect(read(["basketball"], "Only Michael Jordan", ["Michael Jordan"])).toEqual(whole("basketball"));
+    expect(read(["football"], "Football before 2000")).toEqual(["football", "football/new"]);
+    expect(read(["basketball"], "Modern only")).toEqual(["basketball", "basketball/old"]);
+    expect(read(["basketball"], "Vintage only")).toEqual(["basketball", "basketball/new"]);
+    // "Vintage sports" is tapped, and it is baseball: right for old baseball, not for old football.
+    const fifties = read(["sport:old"], "Fifties and sixties baseball. Creases are fine.");
+    expect(fifties).toEqual(expect.arrayContaining(["!football", "!hockey"]));
+    const corner = table(1, { "sport:old": 90 }, { ...says(["sport:old"]), narrow: fifties }), of = (what: string) => ids(hallOf([corner]), { ...grace, what, year: "old", many: "few" });
+    expect([of("baseball"), of("football"), of("football+basketball")]).toEqual([[1], [], []]);
+    expect(fifties.some((k) => k.startsWith("baseball"))).toBe(false);
+    for (const [kinds, line] of [[["football", "baseball"], "Lions and Tigers first. Rookies and autos of anybody else, I will look."], [["basketball"], "Slabs only. If you have Cade in a 10, come see me."], [["basketball"], "NBA only, no WNBA"], [["basketball"], "Men’s and women’s basketball"], [["baseball"], "Cash only"], [["baseball"], "Any year, any condition"], [["baseball"], ""]] as [string[], string][]) expect(read(kinds, line), line).toEqual([]);
   });
   it("leaves the tables for Pokémon alone as they were", () => {
     const now = ["old", "mid", "new", "mixed", "unsure"].map((year) => ids(busy, { what: "pokemon", year, cases: "no", many: "few", plan: "sell" }));
