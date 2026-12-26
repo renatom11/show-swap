@@ -13,8 +13,9 @@
   /* The fixed bars grow with large text only so far: at 200% they would leave half a phone for the page. */
   --header-h: min(3.75rem, 76px);
   --tabs-h: min(4rem, 84px);
-  /* --notes-h: what became of a tap without an answer (src/components/signal/SignalStrip.tsx). --call-h: "Your turn", which stands below it. --word-h: below both, the organizer's word on a phone whose owner asked for it (src/components/word/WordStays.tsx). */
-  --top-h: calc(var(--header-h) + var(--notes-h, 0px));
+  /* --notes-h: what became of a tap without an answer (src/components/signal/SignalStrip.tsx). --call-h: "Your turn", which stands below it. --word-h: below both, the organizer's word on a phone whose owner asked for it (src/components/word/WordStays.tsx).
+     --pocket-h: the bar of the saved copy, which has no header. All of them share a third of the screen (src/lib/strips.ts). */
+  --top-h: calc(var(--header-h) + var(--notes-h, 0px) + var(--pocket-h, 0px));
 
   --bg: #eef1ec;
   --surface: #ffffff;
@@ -144,6 +145,9 @@
   --font-sans: var(--font-archivo), "Stand-in", ui-sans-serif, system-ui, sans-serif;
   --shadow-case: var(--case-shadow);
 }
+
+/* The saved copy of a show has a bar of its own in place of the header. */
+:root:has([data-pocket-bar]) { --header-h: 0px; }
 
 @layer base {
   html {
