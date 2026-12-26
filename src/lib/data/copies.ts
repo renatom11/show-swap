@@ -67,8 +67,8 @@ export function takeCopy(cardId: number): number {
   const db = getDb();
   const copy = Number(db.prepare(
     // No cert number: nobody said which of the slabs it was.
-    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, market_from, image_url, notes, intent, copy_of, market_from, created_at, updated_at)
-     SELECT owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, market_from, image_url, notes, intent, id, market_from, created_at, ? FROM cards WHERE id = ?`).run(nowIso(), cardId).lastInsertRowid);
+    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, market_from, image_url, notes, intent, copy_of, created_at, updated_at)
+     SELECT owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, market_from, image_url, notes, intent, id, created_at, ? FROM cards WHERE id = ?`).run(nowIso(), cardId).lastInsertRowid);
   indexCard(copy);
   // The day's recap says what it was worth.
   sameAnswers(cardId, copy);

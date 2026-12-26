@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   CLOSING_MIN, MAX_NOTES, MAX_WORDS, cardsOf, cleanBook, correct, emptyBook, forCard, heard, isFor, isOld, keyFor, merge, nextStep, notAsked, parseMoney, pick, press, pressAll, putBack, remove, rowsOf, saidWords, setDone, shown,
@@ -198,6 +198,22 @@ it("draws the same on the server, which has an empty notebook and a small stand-
   expect(empty.rowsOf()).toEqual(rowsOf([], [copy(1)]));
 });
 
+it("has every name in that stand-in that a file on the server takes from here: the Cloudflare build stops without", () => {
+  // Those that next.config.ts keeps on the phone.
+  const phone = ["Pad", "Notebook", "ToldRow", "BoughtList"].map((f) => join("src/components/told", `${f}.tsx`)), missing: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.tsx?$/.test(e.name) && !e.name.includes(".test.") && !phone.includes(p))
+        for (const m of readFileSync(p, "utf8").matchAll(/import \{([^}]*)\} from "@\/lib\/told\/told"/g))
+          for (const n of m[1].split(",").map((x) => x.trim())) if (n && !n.startsWith("type ") && !(n.split(" ")[0] in empty)) missing.push(`${p}: ${n}`);
+    }
+  };
+  walk("src");
+  expect(missing).toEqual([]);
+});
+
 describe("what somebody else put in the storage", () => {
   const note = say(start(), asked(1), answer(400), NOW).notes[0];
   it("never stops the page: times and places that are none, thousands of entries, names from Object", () => {
@@ -231,6 +247,24 @@ describe("it stays on the phone", () => {
       expect(text, f).not.toMatch(/\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|"use server"|outbox|navigator\.share|document\.cookie|indexedDB|caches\.|\/actions"|router\.|pushState|replaceState/);
     }
   });
+  it("the screen held out to a table, and all it is drawn with, never learns what they paid or got", () => {
+    const seen = new Set<string>(), open = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const m of readFileSync(file, "utf8").matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?from\s+"([^"]+)"|import\("([^"]+)"\)/gm)) {
+        const to = m[1] ?? m[2], base = to.startsWith("@/") ? join("src", to.slice(2)) : to.startsWith(".") ? join(dirname(file), to) : "";
+        const hit = base && [`${base}.tsx`, `${base}.ts`, join(base, "index.ts"), join(base, "index.tsx"), base].find((p) => existsSync(p) && statSync(p).isFile());
+        if (hit) open(hit);
+      }
+    };
+    open("src/components/sell/ShowCards.tsx");
+    expect(seen.size).toBeGreaterThan(5);
+    expect([...seen].filter((f) => /\btold\b/.test(f))).toEqual([]);
+    // What it is given comes from the account, and that has no amount to give.
+    expect(readFileSync("src/lib/sell/plan.ts", "utf8")).not.toMatch(/\b(paid|got)\b\??:/);
+    // "Sold it" sends which card and how many.
+    expect(readFileSync("src/app/cards/_components/SoldIt.tsx", "utf8")).toContain("soldItAction(card.id, several ? Number(n) : 1, card.quantity, sure, hold)");
+  });
   it("and nothing else reads them: only the pages that show them to their owner, and what clears them", () => {
     const who: string[] = [];
     const walk = (dir: string) => {
@@ -251,17 +285,20 @@ describe("bought", () => {
   it("several in one go: they count as several, end the want, and stand in the copied list", () => {
     const four = { ...want, copies: 4 }, two = T.buy(start(), zard, { cents: 40_00, want: four, n: 2 }, B, AT), all = T.buy(start(), zard, { cents: 0, want: four, n: 4 }, B, AT);
     expect([two.bought[0], all.bought[0].ends]).toEqual([expect.not.objectContaining({ ends: true }), true]);
-    expect([T.boughtWords(two, 3), T.stillWanted([four], two, []).map((w) => w.copies), T.stillWanted([four], all, []), T.stillWanted([four], two, [B])[0].copies]).toEqual(["2 bought, 3 left", [2], [], 4]);
+    expect([T.boughtWords(two, 3), T.stillWanted([four], two, []).map((w) => w.copies), T.stillWanted([four], all, []), T.stillWanted([four], two, [B])[0].copies]).toEqual(["2 bought, 3 still to find", [2], [], 4]);
     expect(T.listText(two.bought, []).split("\n")[1]).toMatch(/^2 x Sylveon/);
     expect(T.cleanBook(JSON.parse(JSON.stringify(T.inMyCards(two, B, 77))))!.bought[0]).toMatchObject({ n: 2, card: 77 });
   });
   it("counts what was bought, what is left on the list, and the money", () => {
     const b = T.bring(T.buy(start(), zard, { cents: 200_00, want }, B, AT), 1500_00);
-    expect(T.boughtWords(b, 59)).toBe("1 bought, 59 left, $1,300 left");
+    expect(T.boughtWords(b, 59)).toBe("1 bought, 59 still to find, $1,300 left");
     expect(T.paidWords(b)).toBe("1 bought, $200 paid, $1,300 left");
     // Kept in the phone and read again.
     expect(cleanBook(JSON.parse(JSON.stringify(b)))).toEqual(b);
-    expect(T.boughtWords(T.unbuy(b, B), 60)).toBe("0 bought, 60 left, $1,500 left");
+    expect(T.boughtWords(T.unbuy(b, B), 60)).toBe("$1,500 to spend");
+    // Two different "left" side by side, and "0 left" reads as no money.
+    expect([T.boughtWords(b, 0), T.boughtWords(b, null)]).toEqual(["1 bought, $1,300 left", "1 bought, $1,300 left"]);
+    expect([T.paidWords(T.bring(start(), 30_00)), T.paidWords(start()), T.boughtWords(start(), null)]).toEqual(["$30 to spend", "", ""]);
   });
   it("asks once whether they look for another, only where the want names no number", () => {
     expect(T.buy(start(), zard, { cents: 0, want }, B, AT).bought[0].any).toBe(true);
@@ -271,14 +308,14 @@ describe("bought", () => {
     const no = T.another(T.buy(start(), zard, { cents: 0, want }, B, AT), B, false).bought[0], yes = T.another(T.buy(start(), zard, { cents: 0, want }, B, AT), B, true).bought[0];
     expect([no.any, no.ends, yes.any, yes.ends]).toEqual([undefined, true, undefined, undefined]);
   });
-  it("copies six columns for a spreadsheet, with what is left for each customer", () => {
+  it("copies seven columns for a spreadsheet, with what is left for each customer", () => {
     let b = T.buy(start(), zard, { cents: 200_00, want }, B, AT);
     b = T.buy(b, { ...zard, id: 2, key: "p", name: "=Pika\tchu", line: "", label: "PSA 9" }, { cents: 0 }, B2, AT + 1);
     const rows = T.listText(b.bought, [{ id: 9, query: "Lugia 9/111", note: "Dana", copies: 2, is: "none" }]).split("\n").map((r) => r.split("\t"));
     expect(rows).toEqual([
-      ["Card", "Condition", "Seller", "Booth", "Paid", "Customer"],
-      ["Sylveon Set #1", "Near Mint", "Vee", "A1", "200.00", "Dana"], ["Lugia 9/111 (2)", "", "Not listed here", "", "", "Dana"],
-      ["'=Pika chu", "PSA 9", "Vee", "A1", "", ""],
+      ["Card", "Condition", "Seller", "Booth", "Paid", "Customer", "Sold for"],
+      ["Sylveon Set #1", "Near Mint", "Vee", "A1", "200.00", "Dana", ""], ["Lugia 9/111 (2)", "", "Not listed here", "", "", "Dana", ""],
+      ["'=Pika chu", "PSA 9", "Vee", "A1", "", "", ""],
     ]);
   });
   it("says of what is left only what is known, and never that it was not at the show", () => {
@@ -291,7 +328,7 @@ describe("bought", () => {
     // Without signal: only what is still on the saved walk is known.
     expect([says({ at: [at[1]] }), says({ at: [] }), says({})]).toEqual([["Here, table not visited yet", "B07"], ["Not bought", ""], ["Not bought", ""]]);
     expect(says({ is: "here", at: [1, 2, 3, 4, 5, 6].map((v) => ({ v, booth: `A${v}` })) })[1]).toBe("A1, A2, A3, A4 and 2 more");
-    expect(T.listText([], [w({ is: "here", at })]).split("\n")[1].split("\t")).toEqual(["Iono", "", "Here, table not visited yet", "B07", "", "Priscilla"]);
+    expect(T.listText([], [w({ is: "here", at })]).split("\n")[1].split("\t")).toEqual(["Iono", "", "Here, table not visited yet", "B07", "", "Priscilla", ""]);
     expect(T.LEFT_WORDS.join()).not.toMatch(/not found|not at the show/i);
   });
   it("takes an amount for a purchase this phone does not have, and total and money left are right again", () => {
@@ -312,6 +349,26 @@ describe("bought", () => {
     expect(T.stillWanted([want], b, [])).toEqual([]);
     expect(T.stillWanted([{ ...want, copies: 2 }], b, [])).toMatchObject([{ copies: 1 }]);
     expect(T.stillWanted([want], b, [B])).toEqual([want]);
+  });
+  it("counts what a card brought that they sold again, and says no gain", () => {
+    const sale = (o: Partial<T.Sale> = {}): T.Sale => ({ cents: 350_00, n: 1, at: AT + 9, to: ".", ...o });
+    const b = T.bring(T.buy(start(), zard, { cents: 250_00 }, B, AT), 1800_00), sold = T.setSales(b, B, [sale()]);
+    expect([T.paidWords(sold), T.boughtWords(sold, 0), T.boughtWords(sold, 3)]).toEqual(["1 bought, $250 paid · 1 sold, $350 got · $1,900 left", "1 bought, $1,900 left", "1 bought, 3 still to find, $1,900 left"]);
+    // Without an amount, or into the money of no show, everything is as before.
+    for (const s of [sale({ cents: 0 }), sale({ to: "" }), sale({ to: "other-show" })]) expect(T.paidWords(T.setSales(b, B, [s]))).toBe(T.paidWords(b));
+    expect(T.paidWords(T.setSales(b, B, []))).toBe(T.paidWords(b));
+    expect(T.listText(sold.bought, []).split("\n")[1].split("\t").slice(4)).toEqual(["250.00", "", "350.00"]);
+    // A card out of another show's notebook.
+    const other = T.setInto(T.bring(start(), 100_00), B, "Umbreon", [sale({ to: "x" }), sale({ cents: 0 })]);
+    expect([T.paidWords(other), T.boughtWords(other, null), T.setInto(other, B, "Umbreon", []).into]).toEqual(["1 sold, $350 got · $450 left", "1 sold, $450 left", []]);
+    for (const x of [sold, other]) expect(cleanBook(JSON.parse(JSON.stringify(x)))).toEqual(x);
+    expect(cleanBook({ ...sold, into: [{ b: "x" }, 7], bought: [{ ...sold.bought[0], sold: [null, { at: "x" }, { at: 5, cents: -3, n: 0, to: "<b>" }] }] })).toMatchObject({ into: [], bought: [{ sold: [{ at: 5, cents: 0, n: 1, to: "" }] }] });
+    // Only here until it is copied, like what was paid.
+    expect([T.onlyHere(b), T.onlyHere(sold), T.onlyHere(T.copiedNow(sold)), T.onlyHere(T.setSales(T.copiedNow(sold), B, [sale({ cents: 1 })]))]).toEqual([1, 2, 0, 1]);
+  });
+  it("takes back the last copies sold, and an amount that was for all of them", () => {
+    const s = [{ cents: 100, n: 2, at: 1, to: "." }, { cents: 300, n: 1, at: 2, to: "." }];
+    expect([T.lessSold(s, 0), T.lessSold(s, 1), T.lessSold(s, 2), T.lessSold(s, 3)]).toEqual([s, [s[0]], [{ cents: 0, n: 1, at: 1, to: "" }], []]);
   });
   it("hands the sender the card, the want, the tap and how many, and no amount", () => {
     const ticks = readFileSync("src/components/walk/ticks.ts", "utf8");

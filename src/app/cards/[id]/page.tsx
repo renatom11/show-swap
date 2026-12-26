@@ -14,7 +14,7 @@ import { MarketQuotes } from "@/components/MarketQuotes";
 import { TryPriceAgain } from "@/components/TryPriceAgain";
 import { rawCardWords } from "@/lib/guess/eye";
 import { myGuesses } from "../../_lib/eye";
-import { besideKind, showToSellAt, wentOf, outOfCase, cardMarket, fileNotesOf, getCard, getPassport, getStories, gotAt, keptFigures, ownValues, isDisputed, isHandedOver, myMissing, noticesForCards, promisedBy, sawMissing, whereLent } from "@/lib/data";
+import { besideKind, showToSellAt, wentOf, outOfCase, cardMarket, fileNotesOf, getCard, getPassport, getStories, gotAt, openToday, keptFigures, ownValues, isDisputed, isHandedOver, myMissing, noticesForCards, promisedBy, sawMissing, whereLent } from "@/lib/data";
 import { plural } from "@/components/format";
 import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm, NotSoldForm } from "../_components/CardForm";
@@ -88,7 +88,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
       {bought && (
         <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2" data-bought-for>
           {value && <MarketValue value={value} layout="block" whose="your" />}
-          <div className="min-w-0 flex-1 basis-48"><PaidHere who={user.id} where={bought} /></div>
+          <div className="min-w-0 flex-1 basis-48"><PaidHere who={user.id} where={bought} sold={gone?.sold ? "some" : undefined} open={openToday()} /></div>
         </div>
       )}
       {eye && <p className="mb-4 leading-snug" data-eye>{eye}</p>}

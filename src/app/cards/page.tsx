@@ -12,7 +12,7 @@ import { AlsoNamed, Instead, KindUnsaid } from "@/components/search/Instead";
 import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { noteOff } from "@/lib/sell/kinds";
-import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, gotAt, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
+import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, gotAt, openToday, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { SpareLine } from "../_home/SpareLine";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
@@ -173,7 +173,7 @@ async function MyCardsPage({ searchParams }: RouteProps) {
           {near && <AlsoNamed near={near} to={href({ q: near })} />}
           {kindAsked(q) && <KindUnsaid q={q} cards={countUnsaid(user.id)} className="mb-3" />}
           {/* Also with nothing left in it: what was just done can be taken back there. */}
-          <CollectionList who={user.id} sellAt={sellAt} cards={cards} all={all?.slice(0, MAX_PICKED)} more={(all?.length ?? 0) > MAX_PICKED} look={only === "look"} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
+          <CollectionList who={user.id} open={openToday()} sellAt={sellAt} cards={cards} all={all?.slice(0, MAX_PICKED)} more={(all?.length ?? 0) > MAX_PICKED} look={only === "look"} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
           {cards.length === 0 && (
             <EmptyState title={only && !q ? "Nothing left to look at" : "No cards match"} action={<Button href="/cards" variant="secondary">Show all cards</Button>}>
               {only && !q ? "The next file you import can bring something again." : "Try fewer words, or clear the filters."}

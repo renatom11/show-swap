@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bring, buy, copiedNow, emptyBook, paid, tell, type Asked, type Book } from "@/lib/told/told";
+import { bring, buy, copiedNow, emptyBook, paid, paidWords, tell, type Asked, type Book } from "@/lib/told/told";
+import { dropSale, goesTo, noteSold, notSold, writeGot } from "./Got";
 import { changeTold, dropToldOfOthers, forgetShow, forgetTold, notCopied, readTold, watchTold } from "./kept";
 
 let full = false;
@@ -25,6 +26,35 @@ it("keeps the money they brought before there is anything else, after signing in
   expect(readTold(1, "s").brought).toBe(1500_00);
   changeTold(1, "s", (b) => bring(b, 0));
   expect(Object.keys(localStorage)).toEqual([]);
+});
+describe("sold again", () => {
+  const TAP = "tap000000001x", OPEN = ["s"], w = { tap: TAP, slug: "s" }, has = (slug = "s") => readTold(1, slug);
+  beforeEach(() => { changeTold(1, "s", (b) => bring(buy(b, asked(1), { cents: 250_00 }, TAP, 5), 1800_00)); });
+  it("asks only about a purchase on this phone, and Undo takes the amount away too", () => {
+    expect([noteSold(1, { ...w, tap: "tap000000002x" }, 1), noteSold(2, w, 1)]).toEqual([null, null]);
+    const at = noteSold(1, w, 1)!;
+    expect(paidWords(has())).toBe("1 bought, $250 paid, $1,550 left");
+    writeGot(1, w, at, 350_00, OPEN);
+    expect(paidWords(has())).toBe("1 bought, $250 paid · 1 sold, $350 got · $1,900 left");
+    dropSale(1, { ...w, at });
+    expect(paidWords(has())).toBe("1 bought, $250 paid, $1,550 left");
+    writeGot(1, w, noteSold(1, w, 1)!, 350_00, OPEN); notSold(1, w, 0);
+    expect(has().bought[0].sold).toBeUndefined();
+  });
+  it("goes to the show that is open today, and changes no money when there is none", () => {
+    changeTold(1, "t", (b) => bring(b, 100_00));
+    const at = noteSold(1, w, 1)!, words = () => [paidWords(has()), paidWords(has("t"))], before = ["1 bought, $250 paid, $1,550 left", "$100 to spend"];
+    writeGot(1, w, at, 350_00, []);
+    expect(words()).toEqual(before);
+    writeGot(1, w, at, 0, []); writeGot(1, w, at, 350_00, ["t"]);
+    expect(words()).toEqual([before[0], "1 sold, $350 got · $450 left"]);
+    // Put right the day after: the same show's money.
+    writeGot(1, w, at, 300_00, []);
+    expect(words()[1]).toBe("1 sold, $300 got · $400 left");
+    dropSale(1, { ...w, at });
+    expect(words()).toEqual(before);
+    expect([goesTo(1, "s", ["t", "s"]), goesTo(1, "x", ["x"]), goesTo(1, "x", ["y"])]).toEqual([".", ".", ""]);
+  });
 });
 describe("whose it is", () => {
   it("is kept per person and show", () => {

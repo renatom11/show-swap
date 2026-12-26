@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { tickBought } from "@/components/walk/ticks";
 import { another, unbuy, type Buy } from "@/lib/told/told";
-import { changeTold, useNow, useTold, watchTold } from "./kept";
+import { changeSales, changeTold, useNow, useTold, watchTold } from "./kept";
 import { SMALL_LINK } from "@/components/told/ToldRow";
 import { AddBought } from "./AddBought";
 import type { Whose } from "./useAsk";
@@ -17,6 +17,7 @@ export const useTakenBack = (): ReadonlySet<string> => useSyncExternalStore(watc
 /** Takes a purchase back, on this phone and in the account. */
 export function takeBack(who: number, slug: string, it: Pick<Buy, "b" | "id">): void {
   taken = new Set([...taken, it.b]);
+  changeSales(who, slug, it.b, () => []);
   changeTold(who, slug, (b) => unbuy(b, it.b));
   tickBought(who, `/shows/${slug}`, it.id, "unbought", it.b);
 }
@@ -34,7 +35,7 @@ export function Bought({ who, slug, card, ticked, added, top }: Whose & { card?:
           {!top && <p className="flex flex-wrap items-center"><AddBought key={it.b} who={who} slug={slug} it={it} known={added?.[it.b]} /></p>}
           {ticked?.[it.b] && <p className="pb-1" data-ticked>{ticked[it.b]}.</p>}
           {it.any && <p className="flex flex-wrap items-center gap-x-4"><span>Still looking for another?</span><button type="button" onClick={() => say(true)} className={SMALL_LINK}>Yes, keep it on my list</button><button type="button" onClick={() => say(false)} className={SMALL_LINK}>No</button></p>}
-          {book.bought.length === 1 && it.cents > 0 && <p className="pb-1">Copy the list tonight. The amounts are only on this phone. <a href={`/shows/${slug}/told`} className={SMALL_LINK}>What they told me</a></p>}
+          {book.bought.length === 1 && it.cents > 0 && <p className="pb-1">Copy the list tonight. The amounts are only on this phone. <a href={`/shows/${slug}/told`} className={SMALL_LINK}>My money and prices</a></p>}
         </div>
       )}
     </div>

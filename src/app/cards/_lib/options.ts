@@ -7,6 +7,8 @@ export interface ActionResult {
   message: string;
   /** "Sold it" in My cards: what Undo takes back. */
   sold?: { id: number; n: number };
+  /** Put in by the phone: the sale, where this phone knows what they had paid for it (src/components/told/Got.tsx). */
+  again?: { tap: string; slug: string; at: number };
   /** "One fewer, not sold here": the card, and how many it has now. */
   fewer?: { id: number; n: number };
   /** "Sold or gone" for several: the cards that "Put all back" is about. */

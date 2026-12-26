@@ -24,16 +24,18 @@ export interface PadProps {
   hadOf?: (asked: Asked) => boolean;
   onSame?: (asked: Asked) => void;
   onDelete?: () => void;
+  /** Another question altogether: what they got for a card that they had bought and sold again. 0: no amount. */
+  got?: { cents: number; n: number; onSave: (cents: number) => void };
   onClose: () => void;
 }
 const NO_SLAB = /#raw$/;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "<"];
 const KEY_NAME: Record<string, string> = { ".": "Point", "<": "Delete the last digit" };
 
-export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadOf, onSame, onDelete, onClose }: PadProps) {
+export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadOf, onSame, onDelete, got, onClose }: PadProps) {
   const box = useRef<HTMLDialogElement>(null), field = useRef<HTMLInputElement>(null), id = useId();
   const [asked, setAsked] = useState<Asked | null>(cards.length === 1 ? cards[0] : null);
-  const [typed, setTyped] = useState(note?.said === "number" ? typedFrom(note.cents) : "");
+  const [typed, setTyped] = useState(note?.said === "number" ? typedFrom(note.cents) : got?.cents ? typedFrom(got.cents) : "");
   const [mood, setMood] = useState<Note["mood"]>(note?.mood ?? "");
   const [more, setMore] = useState(note?.more ?? false);
   const [words, setWords] = useState(note?.words ?? "");
@@ -69,8 +71,8 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
       className="mx-auto mt-auto mb-0 max-h-dvh w-full max-w-none overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-xl bg-surface p-0 text-ink backdrop:bg-black/95 md:my-auto md:max-w-sm md:rounded-xl" data-told-pad
     >
       <div className="felt @container"><div className="flex flex-wrap items-center gap-x-3 px-4 py-2">
-        <span className="type-number max-w-[40%] shrink-0 rounded-md bg-[#ffe23d] px-2 py-0.5 text-xl leading-tight wrap-anywhere text-[#171500]"><span className="sr-only">Booth </span>{first.booth || "TBA"}</span>
-        <p className="order-last min-w-0 basis-full text-sm leading-tight wrap-anywhere @min-[18rem]:order-none @min-[18rem]:flex-1">{asked ? <><b className="line-clamp-2">{asked.name}, {asked.label}</b><span className="line-clamp-1 text-on-felt-muted">{asked.vendor}</span></> : <b>{first.vendor}</b>}</p>
+        {!got && <span className="type-number max-w-[40%] shrink-0 rounded-md bg-[#ffe23d] px-2 py-0.5 text-xl leading-tight wrap-anywhere text-[#171500]"><span className="sr-only">Booth </span>{first.booth || "TBA"}</span>}
+        <p className="order-last min-w-0 basis-full text-sm leading-tight wrap-anywhere @min-[18rem]:order-none @min-[18rem]:flex-1">{asked ? <><b className="line-clamp-2">{asked.name}, {asked.label}</b>{!got && <span className="line-clamp-1 text-on-felt-muted">{asked.vendor}</span>}</> : <b>{first.vendor}</b>}</p>
         <button type="button" onClick={onClose} className="ml-auto min-h-12 shrink-0 px-1 font-bold underline underline-offset-4">Close</button>
       </div></div>
       {!asked ? (
@@ -90,12 +92,12 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
           <Button size="lg" block variant="secondary" onClick={() => bought(true)}>Yes, I bought another</Button>
         </div>
       ) : (
-        <form onSubmit={(e) => { e.preventDefault(); if (buying) bought(); else save("number"); }} className="px-4 pt-2">
-          <h2 id={`${id}t`} className="font-bold">{buying ? (n > 1 ? `What did you pay for all ${n}?` : "What did you pay?") : note ? "What they told you" : "What did they tell you?"}</h2>
-          <p className="text-sm leading-snug text-muted">Only on this phone. The vendor never sees it.</p>
+        <form onSubmit={(e) => { e.preventDefault(); if (got) got.onSave(cents ?? 0); else if (buying) bought(); else save("number"); }} className="px-4 pt-2">
+          <h2 id={`${id}t`} className="font-bold">{got ? (got.n > 1 ? `What did you get for all ${got.n}?` : "What did you get?") : buying ? (n > 1 ? `What did you pay for all ${n}?` : "What did you pay?") : note ? "What they told you" : "What did they tell you?"}</h2>
+          <p className="text-sm leading-snug text-muted">Only on this phone. {got ? "Nobody else sees it." : "The vendor never sees it."}</p>
           {buying && several && <HowMany value={String(n)} onChange={(e) => setMany(Number(e.target.value))} className="mt-2 w-32" />}
           <label className="flex items-baseline justify-center gap-1 border-b-2 border-line-strong focus-within:border-ink">
-            <span className="sr-only">{buying ? "What you paid, in dollars" : "The number they said, in dollars"}</span>
+            <span className="sr-only">{got ? "What you got, in dollars" : buying ? "What you paid, in dollars" : "The number they said, in dollars"}</span>
             <span aria-hidden="true" className="type-number text-3xl text-muted">$</span>
             {/* No keyboard of the phone's over the keys below. A real one still types here, and a number can be pasted. */}
             <input
@@ -117,7 +119,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
             </div>
           )}
           {buying && wants.length === 1 && wants[0].note && <p className="mt-2 font-bold wrap-anywhere">For {wants[0].note}</p>}
-          {!buying && <><div role="group" aria-label="What else they said" className="mt-2 flex flex-wrap gap-1.5">
+          {!buying && !got && <><div role="group" aria-label="What else they said" className="mt-2 flex flex-wrap gap-1.5">
             <Chip on={mood === "firm"} onTap={() => setMood(mood === "firm" ? "" : "firm")}>Firm</Chip>
             <Chip on={mood === "might"} onTap={() => setMood(mood === "might" ? "" : "might")}>Might move</Chip>
             <Chip on={more} onTap={() => setMore(!more)}>If I take more than one</Chip>
@@ -136,7 +138,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
             {onDelete && <Chip onTap={onDelete}>Delete it</Chip>}
           </div></>}
           <div className="sticky bottom-0 -mx-4 mt-2 border-t border-line bg-surface px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-            {buying ? <Button type="submit" size="lg" block>{cents === null ? n > 1 ? `Bought ${n}, without a price` : "Bought, without a price" : `Bought${n > 1 ? ` ${n}` : ""} for ${saidWords({ said: "number", cents })}`}</Button> : (
+            {got ? <Button type="submit" size="lg" block>{cents === null ? "No amount" : `Got ${saidWords({ said: "number", cents })}`}</Button> : buying ? <Button type="submit" size="lg" block>{cents === null ? n > 1 ? `Bought ${n}, without a price` : "Bought, without a price" : `Bought${n > 1 ? ` ${n}` : ""} for ${saidWords({ said: "number", cents })}`}</Button> : (
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" size="lg" className="flex-1 basis-36 px-2!" disabled={cents === null}>{cents === null ? "Tap in the number" : `Save ${saidWords({ said: "number", cents })}`}</Button>
                 {onBuy && <Button variant="secondary" size="lg" className="flex-1 basis-36 px-2!" onClick={() => bought()}>I bought it</Button>}

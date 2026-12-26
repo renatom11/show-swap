@@ -6,6 +6,7 @@ import { CardRow } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
+import { Got, dropSale } from "@/components/told/Got";
 import { PaidHere } from "@/components/told/PaidHere";
 import { Button, Input, Notice, Panel, Select } from "@/components/ui";
 import type { BoughtWhere, NoValue, Promised, Went } from "@/lib/data";
@@ -27,6 +28,8 @@ export type CollectionCard = Pick<
 export interface CollectionListProps {
   /** Whose cards. */
   who: number;
+  /** Shows that are open today, by slug. */
+  open: readonly string[];
   cards: CollectionCard[];
   /** Every card of this view, for "Select all" past the page. `more`: there are more than can be picked at once. */
   all?: number[]; more?: boolean;
@@ -43,7 +46,7 @@ export interface CollectionListProps {
 
 type Mode = "intent" | "list" | "show" | "delete" | null;
 
-export function CollectionList({ who, cards, all, more, look, values, lists, shows, sellAt }: CollectionListProps) {
+export function CollectionList({ who, open, cards, all, more, look, values, lists, shows, sellAt }: CollectionListProps) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>(null);
@@ -130,7 +133,7 @@ export function CollectionList({ who, cards, all, more, look, values, lists, sho
                 <div className="-mt-3 flex flex-wrap items-center gap-x-4 pr-3 pb-1 pl-3 text-sm text-muted md:-mt-2 md:pr-4 md:pl-[7.25rem]">
                   <button type="button" className="flex min-h-11 items-center font-bold text-ink underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink" aria-label={`Change ${card.name}`} onClick={() => setEditing(card.id)}>Change</button>
                   <span className="min-w-0 wrap-anywhere">{[wentWords(card.went, card.quantity) || (card.quantity !== 1 && `Qty ${card.quantity}`), card.place, card.cert_number && `cert ${card.cert_number}`, card.sourceLabel].filter(Boolean).join(" · ")}</span>
-                  {card.bought && !card.went?.as && <PaidHere who={who} where={card.bought} line />}
+                  {card.bought && card.went?.as !== "traded" && <PaidHere who={who} where={card.bought} line sold={card.went?.as ? "all" : card.went?.sold ? "some" : undefined} open={open} />}
                   {card.promised && !card.went?.as && <Link href={card.promised.href} className="flex min-h-11 items-center font-bold text-ink underline decoration-2 underline-offset-4 wrap-anywhere">{promisedWords(card.promised)}</Link>}
                   {card.gap !== undefined && <MissingForValue id={card.id} name={card.name} gap={card.gap} looked={card.looked} />}
                   {card.at && <b className="min-w-0 basis-full pb-1 text-ink wrap-anywhere">In your case at {card.at}</b>}
@@ -146,7 +149,7 @@ export function CollectionList({ who, cards, all, more, look, values, lists, sho
                 </div>
               )}
               {editing === card.id && (
-                <QuickEdit card={card} count={look} onCancel={() => setEditing(null)} onDone={(r) => { setResult(r); if (r.ok) setEditing(null); }} />
+                <QuickEdit card={card} who={who} count={look} onCancel={() => setEditing(null)} onDone={(r) => { setResult(r); if (r.ok) setEditing(null); }} />
               )}
             </li>
           ))}
@@ -158,11 +161,12 @@ export function CollectionList({ who, cards, all, more, look, values, lists, sho
           {result && (
             <Notice tone={result.ok ? "success" : "error"} className="flex flex-wrap items-center justify-between gap-x-3 shadow-case">
               <span className="min-w-0 flex-1 basis-36 wrap-anywhere">{result.message}</span>
-              {result.sold && <UndoSold {...result.sold} onDone={setResult} />}
+              {result.sold && <UndoSold {...result.sold} onDone={(r) => { if (r.ok && result.again) dropSale(who, result.again); setResult(r); }} />}
               {result.fewer && <button type="button" disabled={pending} className="min-h-11 shrink-0 font-bold underline decoration-2 underline-offset-4" onClick={() => run(() => oneFewerAction(result.fewer!.id, result.fewer!.n, true))}>Undo</button>}
               {result.gone && <button type="button" disabled={pending} className="min-h-11 shrink-0 font-bold underline decoration-2 underline-offset-4" onClick={() => run(() => putBackAction(result.gone!))}>{result.gone.length === 1 ? "Put it back" : `Put all ${result.gone.length.toLocaleString("en-US")} back`}</button>}
               {result.looked && <button type="button" disabled={pending} className="min-h-11 shrink-0 font-bold underline decoration-2 underline-offset-4" onClick={() => run(() => lookAgainAction(result.looked!))}>Undo</button>}
               <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => setResult(null)}>Dismiss</button>
+              {result.again && <span className="basis-full"><Got who={who} where={result.again} at={result.again.at} open={open} /></span>}
             </Notice>
           )}
           {selected.length > 0 && (
@@ -274,7 +278,7 @@ export function CollectionList({ who, cards, all, more, look, values, lists, sho
 
 /** What src/lib/importers/engine.ts says of a quantity that nobody can read. */
 const COUNTED = /Saved as \d+\./;
-function QuickEdit({ card, count, onCancel, onDone }: { card: CollectionCard; /** With how many there are: the import could not read it all. */ count?: boolean; onCancel: () => void; onDone: (r: ActionResult) => void }) {
+function QuickEdit({ card, who, count, onCancel, onDone }: { card: CollectionCard; who: number; /** With how many there are: the import could not read it all. */ count?: boolean; onCancel: () => void; onDone: (r: ActionResult) => void }) {
   const [intent, setIntent] = useState<string>(card.intent);
   const [notes, setNotes] = useState(card.notes);
   const [many, setMany] = useState(String(card.quantity));
@@ -314,7 +318,7 @@ function QuickEdit({ card, count, onCancel, onDone }: { card: CollectionCard; /*
         <Button variant="secondary" onClick={onCancel}>Close</Button>
         <Button variant="ghost" href={`/cards/${card.id}`}>All details</Button>
       </div>
-      <SoldIt card={card} onDone={onDone} />
+      <SoldIt card={card} who={who} onDone={onDone} />
     </form>
   );
 }

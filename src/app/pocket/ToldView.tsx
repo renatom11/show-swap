@@ -1,5 +1,5 @@
 "use client";
-// "What they told me" in the copy of the show on this phone. A hall without signal is where it is needed most, and nothing of it needs any.
+// "My money and prices" in the copy of the show on this phone. A hall without signal is where it is needed most, and nothing of it needs any.
 import { useMemo } from "react";
 import { Notebook } from "@/components/told/Notebook";
 import { Pad } from "@/components/told/Pad";
@@ -47,7 +47,7 @@ export function NotebookView({ copy, mine, base }: { copy: PocketShow; mine: Poc
   return (
     <div className="page max-w-2xl!">
       <p className="mb-1"><a href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{copy.show.name}</a></p>
-      <h1 className="type-display mb-4 text-heading md:text-4xl">What they told me</h1>
+      <h1 className="type-display mb-4 text-heading md:text-4xl">My money and prices</h1>
       <Notebook {...whose(copy, mine)} phase={showPhase(copy.show)} closes={null} not={mine?.behind ?? NOBODY} left={aheadOf(mine)} heard={null} />
     </div>
   );
