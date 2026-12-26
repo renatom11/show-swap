@@ -5,7 +5,7 @@
 // here: trading up, comparing copies, a slab to hold a card next to, two binders, a lot to share. "Guess the grade" and "Cards just to see" stand under "More", and only when there is something to guess or to see.
 import { plural } from "@/components/format";
 import {
-  AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, WarmUpIcon,
+  AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, PurseIcon, WarmUpIcon,
 } from "@/components/icons";
 import { WayList, type Way } from "@/components/WayList";
 import type { WhatNow } from "@/lib/data";
@@ -65,6 +65,8 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   const open = phase !== "past" && closed !== "over";
   // ---- Find cards ----
   if (open && (has.booths || can("walk"))) ways.push({ group: "find", title: "My walk", note: has.booths ? plural(has.booths, "booth") : "One route past every booth with a card you want", href: `${base}/walk`, icon: RouteIcon, mine: has.booths > 0 });
+  // The numbers are on the phone (src/components/told), so the line cannot say whether there are any.
+  if (phase !== "past") ways.push({ group: "find", title: "My money and prices", note: "What I brought, what I paid, what is left. Only on this phone.", href: `${base}/told`, icon: PurseIcon });
   if (hasTaste && open) ways.push({ group: "find", title: "Cards you may like", note: "The booths that have them", href: `${base}/warm-up`, icon: WarmUpIcon });
   // For whoever is new, "What now?" right above has this as its button already.
   else if (has.canWarmUp && !asked) ways.push({ group: "find", title: "Cards you may like", note: "Say yes or no to a few, and get your booths", href: `${base}/warm-up`, icon: WarmUpIcon });

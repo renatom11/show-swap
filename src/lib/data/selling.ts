@@ -154,9 +154,14 @@ export function mySlabs(userId: number): MySlabRow[] {
   return getDb().prepare(`SELECT c.id, c.name, c.set_name, c.year, c.variant, c.grader, c.grade, c.condition, c.cert_number AS cert FROM cards c WHERE c.owner_id = ? AND c.cert_number <> '' AND c.quantity > 0 AND NOT ${HANDED("c")} ORDER BY c.id LIMIT 2000`).all(userId) as MySlabRow[];
 }
 /** The one show that somebody with a box of cards is at right now. Null when there is none, or several and nothing says which. */
-export function showToSellAt(userId: number, at: Clock = new Date()): Show | null {
+const openNow = (at: Clock): Show[] => {
   const day = (n: number) => new Date((at instanceof Date ? at.getTime() : Date.parse(at)) + n * 86_400_000).toISOString().slice(0, 10);
-  const on = kept<Show>("SELECT * FROM shows WHERE removed_at = '' AND starts_on <= ? AND ends_on >= ?", day(1), day(-1)).filter((s) => showPhase(s, at) === "live");
+  return kept<Show>("SELECT * FROM shows WHERE removed_at = '' AND starts_on <= ? AND ends_on >= ?", day(1), day(-1)).filter((s) => showPhase(s, at) === "live");
+};
+/** By slug: for a phone that keeps what somebody brought to each (src/components/told/Got.tsx). */
+export const openToday = (at: Clock = new Date()): string[] => openNow(at).map((s) => s.slug);
+export function showToSellAt(userId: number, at: Clock = new Date()): Show | null {
+  const on = openNow(at);
   if (on.length < 2) return on[0] ?? null;
   const theirs = on.filter((s) => sellNote(userId, s.id) !== null || getRegistration(userId, s.id));
   return theirs.length === 1 ? theirs[0] : null;

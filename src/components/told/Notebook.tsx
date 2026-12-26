@@ -1,5 +1,5 @@
 "use client";
-// "What they told me": every number of a show that is on this phone, and the one thing to do next. What became of the copies comes from the
+// "My money and prices": every number of a show that is on this phone, and the one thing to do next. What became of the copies comes from the
 // copy of the show that the phone has anyway (src/components/pocket), so this page asks the server nothing and works without signal.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { BoothTag } from "@/components/BoothTag";
@@ -67,16 +67,19 @@ export function Notebook({ phase, closes, not, left: wants, heard: known, pad, .
   const left = closes !== null && now ? Math.max(0, Math.round((closes - now) / 60_000)) : null;
   const next = live && now > 0 ? nextStep(book, of, { now, left, not }) : null;
   const change = (f: (b: Book) => Book) => changeTold(who, slug, f);
-  const bought = <BoughtList who={who} slug={slug} show={whose.show} book={book} wants={wants} heard={known} />;
-  if (!book.notes.length && (book.bought.length > 0 || known?.length)) return <div className="space-y-6" data-told-book>{bought}<Stay whose={whose} buys={Boolean(known?.length || (who && book.bought.length))} /></div>;
-  if (!book.notes.length) {
+  const bought = <BoughtList who={who} slug={slug} show={whose.show} book={book} wants={wants} heard={known} phase={phase} />;
+  const none = !book.notes.length && !book.bought.length && !known?.length, stay = <Stay whose={whose} buys={Boolean(known?.length || (who && book.bought.length))} />;
+  if (!book.notes.length && !none) return <div className="space-y-6" data-told-book>{bought}{stay}</div>;
+  if (none) {
     return (
-      <>
+      <div className="space-y-6">
+        {bought}
         <EmptyState title="Nothing written down" action={live && <Button href={`${base}/walk`}>My walk</Button>}>
           Vendors never set a price on ShowSwap: you go to the table and ask. {phase === "past" ? "What you write down at a show is kept here." : "When they have told you, tap “They told me a price, or I bought it” on the card’s page or on your walk, and it is here when you decide."}
         </EmptyState>
         {ask.ui}
-      </>
+        {(book.brought > 0 || book.into.length > 0) && stay}
+      </div>
     );
   }
   return (
@@ -110,7 +113,7 @@ export function Notebook({ phase, closes, not, left: wants, heard: known, pad, .
         );
       })}
       {live && copies && now > 0 && <p className="text-sm text-muted">What is still in the case was checked {heard(Math.min(savedAt, now), now, book.tz)}.</p>}
-      <Stay whose={whose} buys={Boolean(known?.length || (who && book.bought.length))} />
+      {stay}
     </div>
   );
 }
@@ -175,8 +178,12 @@ function Stay({ whose, buys }: { whose: Whose; buys: boolean }) {
   const [sure, setSure] = useState(false);
   return (
     <section aria-label="Where this is kept" className="border-t border-line pt-4 text-sm leading-snug">
-      <p>{buys ? "What you were told and what you paid is only on this phone: ShowSwap doesn’t have it. That you bought a card is kept with your account. No vendor ever sees any of it." : "Only on this phone. No vendor ever sees it, and ShowSwap doesn’t have it either."}</p>
-      <p className="mt-1 text-muted">It stays after the show, and after you sign out: then nobody sees it until you sign in here again. It goes when you clear it, or somebody else signs in here. Clearing your browser’s data loses it for good, and an iPhone may do that by itself when you haven’t opened ShowSwap for a week.</p>
+      <p>Only on this phone. No vendor ever sees it.{buys && " Copy the list tonight."}</p>
+      <details>
+        <summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">How long does it stay?</summary>
+        <p className="pb-1 text-muted">It stays after the show, and after you sign out: then nobody sees it until you sign in here again. It goes when you clear it, or somebody else signs in here. Clearing your browser’s data loses it for good, and an iPhone may do that by itself when you haven’t opened ShowSwap for a week.</p>
+        <p className="pb-1 text-muted">ShowSwap doesn’t have the amounts either.{buys && " That you bought a card is kept with your account, and no vendor sees that."}</p>
+      </details>
       {sure ? (
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Clear everything?">
           <Button variant="danger" onClick={() => forgetShow(whose.who, whose.slug)}>Clear them for good</Button>

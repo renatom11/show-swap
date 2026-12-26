@@ -95,6 +95,9 @@ export const CartIcon = (p: IconProps) => (
 export const ClockIcon = (p: IconProps) => (
   <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></Icon>
 );
+export const PurseIcon = (p: IconProps) => (
+  <Icon {...p}><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M16 14.5h2" /></Icon>
+);
 /** The warm-up: a card on its way to one side. */
 export const WarmUpIcon = (p: IconProps) => (
   <Icon {...p}><path d="m9.5 5.5 8 2.1a1.5 1.5 0 0 1 1 1.9l-2.4 9a1.5 1.5 0 0 1-1.9 1l-6.4-1.7" /><rect x="4" y="4" width="8.5" height="13" rx="1.5" /></Icon>

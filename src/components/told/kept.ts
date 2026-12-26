@@ -1,9 +1,9 @@
-// "What they told me" on this phone: localStorage, one entry per person and show, and nowhere else. No code sends any of it anywhere, and
+// "My money and prices" on this phone: localStorage, one entry per person and show, and nowhere else. No code sends any of it anywhere, and
 // the service worker never has it. It belongs to one account, or to 0 while nobody is signed in; what was written before signing in goes to
 // the account that signs in. It goes when its owner clears it or deletes the account, and when somebody else signs in. When they sign out, or
 // the session ran out, it waits, out of sight, for the same person: it is the one copy there is.
 import { useSyncExternalStore } from "react";
-import { cleanBook, emptyBook, merge, onlyHere, type Book } from "@/lib/told/told";
+import { cleanBook, emptyBook, merge, onlyHere, setInto, setSales, type Book, type Sale } from "@/lib/told/told";
 
 const PREFIX = "showswap:told:";
 /** Shows in a row that keep their numbers. */
@@ -31,7 +31,7 @@ export function readTold(who: number, slug: string): Book {
   return book ?? NONE;
 }
 /** What they came with is worth keeping before there is a purchase: they may be typing it all in again after signing out. */
-const isEmpty = (b: Book) => !b.notes.length && !b.bought.length && !b.brought;
+const isEmpty = (b: Book) => !b.notes.length && !b.bought.length && !b.brought && !b.into.length;
 /** Read, changed and written in one go, so that a second tab does not lose what this one wrote. False: this phone keeps nothing. */
 export function changeTold(who: number, slug: string, change: (b: Book) => Book): boolean {
   const key = keyOf(who, slug), next = change(readTold(who, slug));
@@ -87,6 +87,14 @@ export function notCopied(): { count: number; slug: string } | null {
   try { for (const key of Object.keys(localStorage)) { const b = all.has(key) || !partsOf(key) ? null : bookIn(key); if (b) all.set(key, b); } } catch { /* blocked */ }
   const left = [...all].map(([key, b]) => ({ slug: partsOf(key)![2], count: onlyHere(b), at: b.bought[0]?.at ?? 0 })).filter((x) => x.count).sort((a, b) => b.at - a.at);
   return left.length ? { count: left.reduce((n, x) => n + x.count, 0), slug: left[0].slug } : null;
+}
+/** What they got for a card out of the notebook of `slug`. It also stands in the one of the show whose money it went to, so the two are written together. False: this phone keeps nothing, or does not know the purchase. */
+export function changeSales(who: number, slug: string, b: string, change: (sold: readonly Sale[]) => Sale[]): boolean {
+  const it = readTold(who, slug).bought.find((x) => x.b === b);
+  if (!it) return false;
+  const had = it.sold ?? [], next = change(had), ok = changeTold(who, slug, (k) => setSales(k, b, next));
+  for (const to of new Set([...had, ...next].map((s) => s.to))) if (to && to !== ".") changeTold(who, to, (k) => (k.brought || k.into.length ? setInto(k, b, it.name, next.filter((s) => s.to === to)) : k));
+  return ok;
 }
 export const forgetShow = (who: number, slug: string): boolean => changeTold(who, slug, () => NONE);
 /** An account that is gone: everything, whoever's it was. */

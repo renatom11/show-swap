@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { noteSold, notSold, type Bought } from "@/components/told/Got";
 import { Button, Input } from "@/components/ui";
 import type { Went } from "@/lib/data";
 import { oneFewerAction, soldItAction, undoSoldAction, type SoldAsk } from "../actions";
@@ -9,7 +10,7 @@ import type { ActionResult } from "../_lib/options";
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap. Check your connection and try again." };
 
 /** Inside "Change": it was sold, between two shows or at one. Who has it and for how much is asked nowhere. */
-export function SoldIt({ card, onDone }: { card: { id: number; name: string; quantity: number; went?: Went }; onDone: (r: ActionResult) => void }) {
+export function SoldIt({ card, who, onDone }: { card: { id: number; name: string; quantity: number; went?: Went; bought?: Bought }; who: number; onDone: (r: ActionResult) => void }) {
   const [n, setN] = useState("1");
   const [ask, setAsk] = useState<SoldAsk | null>(null);
   const [error, setError] = useState("");
@@ -19,7 +20,10 @@ export function SoldIt({ card, onDone }: { card: { id: number; name: string; qua
     const r = await soldItAction(card.id, several ? Number(n) : 1, card.quantity, sure, hold).catch(() => OFFLINE as Awaited<ReturnType<typeof soldItAction>>);
     setAsk(r.ask ?? null);
     setError(r.ok || r.ask ? "" : r.message);
-    if (r.ok) onDone({ ...r, message: `${card.name}: ${r.message.toLowerCase()}` });
+    if (!r.ok) return;
+    // Out of a case it is a vendor's sale, and those are asked nothing: `ask` was the question about the case.
+    const { bought } = card, at = bought && !ask ? noteSold(who, bought, r.sold!.n) : null;
+    onDone({ ...r, message: `${card.name}: ${r.message.toLowerCase()}`, ...(bought && at && { again: { tap: bought.tap, slug: bought.slug, at } }) });
   });
   const fewer = () => start(async () => {
     const r = await oneFewerAction(card.id, card.quantity).catch(() => OFFLINE);
@@ -45,7 +49,7 @@ export function SoldIt({ card, onDone }: { card: { id: number; name: string; qua
           </div>
         </div>
       )}
-      {Boolean(card.went?.sold) && !ask && <p className="flex flex-wrap items-center gap-x-3">{gone ? "You marked it sold." : "Was one not sold after all?"} <UndoSold id={card.id} n={1} onDone={onDone} /></p>}
+      {Boolean(card.went?.sold) && !ask && <p className="flex flex-wrap items-center gap-x-3">{gone ? "You marked it sold." : "Was one not sold after all?"} <UndoSold id={card.id} n={1} onDone={(r) => { if (r.ok && card.bought) notSold(who, card.bought, (card.went?.sold ?? 1) - 1); onDone(r); }} /></p>}
       {error && <p role="alert" className="mt-2 font-bold text-danger-text">{error}</p>}
     </div>
   );

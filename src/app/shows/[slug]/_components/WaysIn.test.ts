@@ -50,6 +50,11 @@ describe("everything at a show", () => {
     expect(line(2).note).toBe("The tables for the 2 entries on your list");
     expect(all({ selling: null }).filter((w) => /\/sell/.test(w.href) || /box/i.test(w.outside ?? ""))).toHaveLength(1);
   });
+  it("leads to the money and the prices right after the walk, to everybody, until the show is past", () => {
+    for (const o of [{}, { guest: true }, { registered: true }, { phase: "upcoming" as const }, { closed: "over" as const }]) expect(all(o).filter((w) => w.href === "/shows/x/told").map((w) => [w.title, w.note, Boolean(w.rest)])).toEqual([["My money and prices", "What I brought, what I paid, what is left. Only on this phone.", false]]);
+    expect(titles().indexOf("My money and prices")).toBe(titles().indexOf("My walk") + 1);
+    expect(titles({ phase: "past" })).not.toContain("My money and prices");
+  });
   it("has one line for the cards that got away, and none without any", () => {
     const line = (away: number) => all({ phase: "past", away }).filter((w) => w.title === "The ones that got away").map((w) => w.note);
     expect([line(0), line(1), line(4)]).toEqual([[], ["1 card you came close to"], ["4 cards you came close to"]]);
@@ -119,7 +124,7 @@ describe("everything at a show", () => {
     const inSight = (ways: ReturnType<typeof waysIn>) => see(ways).flatMap((g) => g.main.map((w) => w.title));
     const nobody = { ...has, booths: 0, holes: 0, day: "" as WaysInput["has"]["day"] };
     const first = all({ has: nobody, hasTaste: false, asked: true, copies: null, selling: null, swaps: false, hunt: null, guest: true });
-    expect(inSight(first)).toEqual(["My walk", "Last call", "What do I say?", "Sell or trade my cards", "Across the table", "Trade night", "New on the tables", "Floor map", "Hunt together", "For a child", "Lost something, or a problem?", "Set up my case"]);
+    expect(inSight(first)).toEqual(["My walk", "My money and prices", "Last call", "What do I say?", "Sell or trade my cards", "Across the table", "Trade night", "New on the tables", "Floor map", "Hunt together", "For a child", "Lost something, or a problem?", "Set up my case"]);
     // Folded, not gone. One line alone is not folded.
     expect(see(first).flatMap((g) => g.rest.map((w) => w.title))).toEqual([]);
     const busy = all({ organizer: 7, has: { ...has, loops: 1 }, night: { note: "", mine: true } });
