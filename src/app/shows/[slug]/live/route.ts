@@ -9,7 +9,7 @@
 //   &n=                on ?of=line, ?of=table and ?of=meet: what the phone knows about its owner's holds and messages. `news` is null while that is so (src/lib/data/news.ts)
 //   ?of=table and ?of=help also say who waits in line there, in numbers: that changes often, and the page around it does not
 //   ?of=lent           two people and the cards one of them puts in the other's case: has either said something
-//   ?of=meet           friends who hunt together: where and when they meet, in words, or ""
+//   ?of=meet           friends who hunt together: where and when they meet, and what the others said to that, in words, or ""
 //   ?of=ring           a phone that wants to ring when it is locked: the key its browser asks for, whether it is on, and for the organizer's words too. No show: /shows/-/live
 //   ?of=tap&id=        whether a tap whose answer got lost has arrived (src/components/signal/wire.ts)
 //   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold; &offer=: a card somebody wants to sell
@@ -59,7 +59,7 @@ export async function GET(request: Request, { params }: Props): Promise<Response
   if (of === "night") return answer((show && nightPulse(show.id, user.id, ask.has("room"))) || { v: "", left: 0, round: 0 });
   // Rides on what is asked anyway, and reads nothing while nothing has changed.
   const known = ask.get("n"), news = known === null ? {} : { news: newsSince(user.id, known) };
-  if (of === "meet") return answer({ ...news, meet: show ? huntMeeting(user.id, show).text : "" });
+  if (of === "meet") return answer({ ...news, meet: show ? huntMeeting(user.id, show).line : "" });
   if (of === "lent") return answer({ v: show ? lentNews(user.id, show.id) : "" });
   if (of === "line") return answer({ ...news, ...(show ? myLine(user.id, show, ask.get("v") ?? "") : { v: "", numbers: [] }) });
   if (of === "help" && show) return answer(helpingNow(user.id, show.id));

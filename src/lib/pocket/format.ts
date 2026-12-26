@@ -278,8 +278,8 @@ export interface PocketMine {
   bring: { name: string; vendor_name: string; booth: string }[];
   /** In the order of the page Holds. */
   holds: MineHold[];
-  /** The friends they walk with, and where they meet ("Hunt together"). */
-  hunt?: { others: string[]; meeting: string | null };
+  /** The friends they walk with, where they meet, and who had answered that when this was saved ("Hunt together"). */
+  hunt?: { others: string[]; meeting: string | null; answers?: string[] };
   /** What they are missing from the boxes here ("Dig here"): a box is dug through where there is no signal. */
   digs?: DigTable[];
   /** The tables they stand behind, their own or as a helper: there they are no visitor. */

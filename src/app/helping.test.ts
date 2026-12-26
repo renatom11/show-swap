@@ -139,7 +139,7 @@ denied("what any visitor does for themselves", {
   "app/shows/[slug]/photo/[file]/route.ts": "GET POST",
   "app/shows/[slug]/scan/actions.ts": "slabsAction",
   "app/shows/[slug]/sell/actions.ts": "addCardsAction addLineAction addSlabAction sellPickedAction takeOffAction askAheadAction takeBackAskAction sayKindsAction",
-  "app/shows/[slug]/together/actions.ts": "joinAction leaveAction linkAction wantsAction myselfAction soloAction meetAction answerAction replyAction",
+  "app/shows/[slug]/together/actions.ts": "joinAction leaveAction linkAction wantsAction myselfAction soloAction meetAction meetAnswerAction answerAction replyAction",
   "app/shows/[slug]/trade-night/actions.ts": "joinAction changeAction friendAction seatAction emptyAction blockMateAction goneAction foundAction binderAction runAction removeAction setUpAction cancelAction",
   "app/shows/[slug]/trade-up/actions.ts": "startAction tradedAction refusedAction keepAction stopAction",
   "app/shows/[slug]/trail/actions.ts": "typeCodeAction keepStampsAction walkTrailAction",

@@ -162,11 +162,11 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
     )
     .all(userId, show.id) as { show_card_id: number; confirmed: number; eta: string; asked_with: number; asks: number; copies: number }[];
   const wants = getDb().prepare("SELECT * FROM wants WHERE user_id = ? AND paused < 2 ORDER BY id DESC LIMIT 150").all(userId) as Want[];
-  const hunt = huntOnWalk(userId, show.id, at), digs = digTables(userId, show, at).slice(0, MAX_DIG_TABLES), behind = behindTables(userId, show, at);
+  const hunt = huntOnWalk(userId, show.id, at), said = hunt?.answers.filter((x) => !x.endsWith("no answer yet")) ?? [], digs = digTables(userId, show, at).slice(0, MAX_DIG_TABLES), behind = behindTables(userId, show, at);
   return {
     ...(digs.length && { digs }),
     ...(behind.length && { behind }),
-    ...(hunt?.others.length && { hunt: { others: hunt.others, meeting: hunt.meeting } }),
+    ...(hunt?.others.length && { hunt: { others: hunt.others, meeting: hunt.meeting, ...(said.length && { answers: said }) } }),
     v: MINE_VERSION, owner: userId, ...walkCopy(walk),
     wants: wants.map((w) => ({ query: w.query, detail: wantDetail(w), id: w.id, copies: w.copies, note: w.note, ...(!w.paused && (w.show_id === null || w.show_id === show.id) && { on: true as const }) })),
     holds: holds.map(({ asked_with, asks, copies, ...h }) => ({ ...h, ...(asks > 1 && { asks, copies }), confirmed: Boolean(h.confirmed), ...(asked_with && { with: asked_with }) })),

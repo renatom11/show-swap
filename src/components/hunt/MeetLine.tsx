@@ -1,5 +1,5 @@
 "use client";
-// Where friends who hunt together meet, on top of every page of the show, until that time has passed. Another phone may set or change it
+// Where friends who hunt together meet, on top of every page of the show, until that time has passed. Another phone may set, change or answer it
 // while this one lies there, so it asks once a minute.
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";

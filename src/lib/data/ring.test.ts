@@ -12,7 +12,7 @@ import {
 import { demoLineAt } from "./line";
 import type { RingHost } from "./ring";
 // More in a row than ./messages lets a person write (MAX_UNANSWERED).
-import { getHunt, joinHunt, setHuntMeeting, startHunt } from "./hunt";
+import { answerMeeting, getHunt, joinHunt, setHuntMeeting, startHunt } from "./hunt";
 import { saveShowMap } from ".";
 import { postMessage } from "./message-post";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -334,6 +334,15 @@ describe("friends who hunt together", () => {
     expect(await titles()).toEqual(["Casey: Your group meets at 4:00 PM"]);
     later(GAP_MS); meet(casey, null);
     expect(await titles()).toEqual(["Dana: Your group does not meet after all"]);
+    // "Come to B12 now" rings like every other. An answer rings nobody.
+    later(GAP_MS); setHuntMeeting(casey.id, show.id, { where: "booth", booth: "B12", in: 0 });
+    const [now, ...none] = await rang();
+    expect([none, now.to, now.t]).toEqual([[], "Dana", expect.stringMatching(/^Your group meets at /)]);
+    expect(now.t + now.b + now.l).not.toMatch(/Casey|B12/);
+    later(GAP_MS); answerMeeting(dana.id, show.id, getHunt(dana.id, show.id)!.meeting!.key, "way");
+    later(GAP_MS); answerMeeting(dana.id, show.id, getHunt(dana.id, show.id)!.meeting!.key, "later");
+    later(GAP_MS);
+    expect(await rang()).toEqual([]);
   });
 });
 

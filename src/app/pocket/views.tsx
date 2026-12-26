@@ -463,7 +463,7 @@ export function WalkView({ copy, base, mine, unsent = 0, last, trouble, now }: V
       <Back href={base}>{copy.show.name}</Back>
       <h1 className="type-display text-heading md:text-4xl">My walk</h1>
       <p className="mt-2 mb-5 text-muted">{mine.stops.length ? `${plural(mine.stops.length + mine.more, "booth")}${done.length ? " left" : ""}, in the order to walk them.` : done.length ? "That is everything on your list." : "No booths on your walk when this copy was saved."}{mine.savedAt ? ` Your walk was saved ${agoText(now - mine.savedAt)}.` : ""}</p>
-      {mine.hunt && <p className="mb-3 wrap-anywhere">You walk with {mine.hunt.others.join(", ")}. {mine.hunt.meeting && <b>{mine.hunt.meeting}</b>}</p>}
+      {mine.hunt && <p className="mb-3 wrap-anywhere">You walk with {mine.hunt.others.join(", ")}. {mine.hunt.meeting && <b>{mine.hunt.meeting}.</b>}{mine.hunt.answers && ` ${mine.hunt.answers.map((x) => `${x}.`).join(" ")}`}</p>}
       {trouble && <p role="alert" className="mb-3 font-bold text-danger-text">{trouble}</p>}
       <BoughtHere copy={copy} mine={mine} />
       {(mine.stops.length > 0 || unsent > 0) && live && <p className="rounded-lg border border-line-strong px-4 py-3" role="status" data-ticks>{unsent === 1 && last?.maybe && last.unsent ? <><b>We don’t know yet if {tapped} arrived.</b> We look as soon as there is signal.</> : unsent ? <><b>{unsent === 1 ? "1 tap is" : `${unsent} taps are`} not sent yet.</b> {unsent === 1 ? "It waits" : "They wait"} on this phone and {unsent === 1 ? "goes" : "go"} out as soon as there is signal.</> : came ? <><b>It arrived:</b> {tapped}.</> : "You can go on without signal. What you tap here is sent once there is some."}</p>}

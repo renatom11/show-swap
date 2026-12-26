@@ -10,10 +10,11 @@ import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { CopyList } from "@/app/sets/_components/CopyList";
 import { BoothTag } from "@/components/BoothTag";
 import { FoundForYou } from "@/components/hunt/HuntCards";
+import { MeetForm } from "@/components/hunt/MeetForm";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { QrCode } from "@/components/signs/QrCode";
-import { Button, Checkbox, EmptyState, Input, Notice, Panel, Select, SubmitButton } from "@/components/ui";
+import { Button, Checkbox, EmptyState, Input, Notice, Panel, SubmitButton } from "@/components/ui";
 import { withWord } from "@/components/word/with-word";
 import { andList } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
@@ -22,7 +23,7 @@ import { LANDMARK_LABEL } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
 import { shortList, slotLabel } from "@/lib/sets/checklist";
 import { siteOrigin } from "@/lib/origin";
-import { joinAction, leaveAction, linkAction, meetAction, myselfAction, soloAction, wantsAction } from "./actions";
+import { joinAction, leaveAction, linkAction, meetAction, meetAnswerAction, myselfAction, soloAction, wantsAction } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: SearchParams };
 
@@ -174,6 +175,7 @@ function Group({ hunt, showId, base, link, live }: { hunt: HuntView; showId: num
   );
   return (
     <>
+      {!alone && <Meeting showId={showId} meeting={meeting} live={live} />}
       {waiting.length > 0 && (
         <Panel as="section" title={waiting.length > 1 ? "Your friends found something" : `${waiting[0].by} found something`} className="mt-5">
           <ul className="space-y-5">{waiting.map((f) => <li key={f.entry.show_card_id}><FoundForYou found={f} showId={showId} base={base} /></li>)}</ul>
@@ -227,10 +229,8 @@ function Group({ hunt, showId, base, link, live }: { hunt: HuntView; showId: num
           </ul>
         </>
       )}
-      {meeting && <p className="mt-4 text-lg font-bold">{meeting.text}</p>}
 
       <div className="mt-6 divide-y divide-line border-y border-line">
-        {!alone && <Meeting showId={showId} meeting={meeting} />}
         {!alone && !hunt.full && (
           <details>
             <summary className={FOLD}>Let somebody else in</summary>
@@ -259,7 +259,7 @@ function Group({ hunt, showId, base, link, live }: { hunt: HuntView; showId: num
         <details>
           <summary className={FOLD}>What they see of you</summary>
           <div className="pb-4">
-            <p>You go by {me.name}. They see {me.sets.length > 0 ? "what is" : "the wants"} ticked here, which stop you are going to next, and nothing else. A want you write from now on{me.sets.length > 0 && ", or a new missing number,"} stays private until you tick it.</p>
+            <p>You go by {me.name}. They see {me.sets.length > 0 ? "what is" : "the wants"} ticked here, which stop you are going to next, what you answer when they ask you to meet, and nothing else. A want you write from now on{me.sets.length > 0 && ", or a new missing number,"} stays private until you tick it.</p>
             {me.wants.length + me.sets.length > 0 ? (
               <ActionForm action={wantsAction.bind(null, showId)} className="mt-2">
                 {me.wants.length > 0 && <Wants wants={me.wants} />}
@@ -285,20 +285,23 @@ function Group({ hunt, showId, base, link, live }: { hunt: HuntView; showId: num
   );
 }
 
-function Meeting({ showId, meeting }: { showId: number; meeting: HuntView["meeting"] }) {
-  const time = meeting && `${String(Math.floor(meeting.minute / 60)).padStart(2, "0")}:${String(meeting.minute % 60).padStart(2, "0")}`;
+/** First on the page of a group: where they meet and who comes, or the form that asks. */
+function Meeting({ showId, meeting: m, live }: { showId: number; meeting: HuntView["meeting"]; live: boolean }) {
+  const form = <MeetForm key={m?.key ?? ""} action={meetAction.bind(null, showId)} live={live} places={meetingPlaces(showId).map((k) => ({ value: k, label: k === "food" ? "Food court" : LANDMARK_LABEL[k] }))} set={m && { where: m.where, booth: m.booth, minute: m.now ? null : m.minute }} />;
+  if (!m) return <Panel as="section" title="Agree where to meet" className="mt-5">{form}</Panel>;
   return (
-    <details>
-      <summary className={FOLD}>{meeting ? "Meet somewhere else" : "Agree where to meet"}</summary>
-      <ActionForm action={meetAction.bind(null, showId)} className="space-y-3 pb-4">
-        <Select name="where" label="Where" defaultValue={meeting?.where} options={meetingPlaces(showId).map((k) => ({ value: k, label: k === "food" ? "Food court" : LANDMARK_LABEL[k] }))} />
-        <Input name="time" type="time" label="When" defaultValue={time ?? ""} />
-        <div className="flex flex-wrap gap-3">
-          <SubmitButton variant="secondary" pendingLabel="Saving…">Tell the others</SubmitButton>
-          {meeting && <SubmitButton name="op" value="off" variant="ghost" pendingLabel="One moment…">No meeting</SubmitButton>}
-        </div>
-      </ActionForm>
-    </details>
+    <section aria-label="Where you meet" className="mt-5 rounded-xl border-2 border-line-strong bg-surface p-4 md:p-5" data-meeting>
+      <h2 className="type-title text-xl leading-snug wrap-anywhere">{m.text}</h2>
+      {m.by && <p className="mt-1 wrap-anywhere">{m.by} asks you.</p>}
+      {(m.mine || m.answers.length > 0) && <ul className="mt-2 text-lg leading-snug" role="status" data-answers>{[...(m.mine ? [m.mine.text] : []), ...m.answers].map((a) => <li key={a} className="py-0.5 wrap-anywhere">{a}</li>)}</ul>}
+      {!m.asked && (
+        <ActionForm action={meetAnswerAction.bind(null, showId, m.key)} className="mt-3 flex flex-wrap gap-3">
+          {m.mine?.says !== "way" && <SubmitButton name="says" value="way" size={m.mine ? "md" : "lg"} variant={m.mine ? "secondary" : "primary"} className="flex-1" pendingLabel="Telling them…">On my way</SubmitButton>}
+          {m.mine?.says !== "later" && <SubmitButton name="says" value="later" size={m.mine ? "md" : "lg"} variant="secondary" className="flex-1" pendingLabel="Telling them…">Later</SubmitButton>}
+        </ActionForm>
+      )}
+      <details key={m.key} className="mt-2"><summary className={FOLD}>Meet somewhere else</summary>{form}</details>
+    </section>
   );
 }
 

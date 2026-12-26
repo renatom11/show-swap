@@ -1547,9 +1547,11 @@ CREATE TABLE IF NOT EXISTS hunt_groups (
   show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
   code       TEXT NOT NULL UNIQUE,             -- in the link that lets a friend in
   open       INTEGER NOT NULL DEFAULT 1,       -- 0: "that is everybody", the link does nothing
-  meet_where TEXT NOT NULL DEFAULT '',         -- the kind of a landmark on the map ...
+  meet_where TEXT NOT NULL DEFAULT '',         -- the kind of a landmark on the map, or 'booth' ...
   meet_at    INTEGER,                          -- ... in minutes after midnight ...
   meet_day   TEXT NOT NULL DEFAULT '',         -- ... on this day
+  meet_booth TEXT NOT NULL DEFAULT '',         -- the number that was said. It stays when that table moves
+  meet_now   INTEGER NOT NULL DEFAULT 0,       -- 1: right away, and meet_at is when that was said
   plan       TEXT NOT NULL DEFAULT '{}',       -- JSON: HuntPlan in src/lib/data/hunt-share.ts
   created_at TEXT NOT NULL
 );
@@ -1567,6 +1569,8 @@ CREATE TABLE IF NOT EXISTS hunt_people (
   quiet     TEXT NOT NULL DEFAULT '[]',        -- JSON: friends' cards at those that they were to look for and said nothing about
   replies   TEXT NOT NULL DEFAULT '{}',        -- JSON: what they said to a friend's answer about a card
   solo      INTEGER NOT NULL DEFAULT 0,        -- 1: they walk their own list again
+  meet_says TEXT NOT NULL DEFAULT '',          -- about the meeting that is set: 'asks' (they set it), 'way', 'later', or no answer yet
+  meet_said TEXT NOT NULL DEFAULT '',          -- when they said so
   joined_at TEXT NOT NULL,
   PRIMARY KEY (user_id, show_id)
 );
