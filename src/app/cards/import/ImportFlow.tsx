@@ -8,6 +8,7 @@ import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/fo
 import { Badge, Button, Input, Notice, Panel, Select, Stat, SubmitButton, Textarea } from "@/components/ui";
 import { MissingNote } from "@/components/missing/MissingNote";
 import type { SalesSaid } from "@/lib/data";
+import { ASKED_NOT_SOLD } from "@/lib/pricing/types";
 import type { Intent } from "@/lib/types";
 import { addCardsAction } from "../../my-shows/actions";
 import { ActionForm } from "../_components/ActionForm";
@@ -368,7 +369,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                 <li>
                   {preview.withMarket > 0 && preview.source !== "generic"
                     ? <><strong>{preview.withMarket === preview.count ? "Every card comes" : `${plural(preview.withMarket, "card")} of ${preview.count.toLocaleString("en-US")} ${preview.withMarket === 1 ? "comes" : "come"}`} with a market value.</strong> It is shown as a reference, credited to your collection app.</>
-                    : <><strong>Market values are looked up for you</strong> at TCGplayer, eBay or Alt, where they have the card.{preview.withMarket > 0 && " The ones in your file are not used: nobody can tell who they are from."}</>}
+                    : <><strong>Market values are looked up for you</strong> at TCGplayer, eBay or Alt, where they have the card. {ASKED_NOT_SOLD}{preview.withMarket > 0 && " The ones in your file are not used: nobody can tell who they are from."}</>}
                 </li>
                 {preview.withNotes > 0 && (
                   <li>

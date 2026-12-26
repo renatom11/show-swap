@@ -2,7 +2,7 @@
 // reference for the two of them and never a price: nothing here says what anybody should pay. No database here.
 import { formatPrice, plural } from "@/components/format";
 
-export interface Weighed { id: number; cents: number | null; /** Only the file of its owner says so. */ own?: boolean }
+export interface Weighed { id: number; cents: number | null; /** Only the file of its owner says so. */ own?: boolean; /** What sellers ask on eBay. */ asked?: boolean }
 
 /** Nobody wants to begin with a pile. With 12 cards a side these are at most 793 sets a side. */
 export const MOST_EACH = 4;
@@ -56,7 +56,8 @@ export function balanceWords(mine: readonly Weighed[], theirs: readonly Weighed[
   const without = [...mine, ...theirs].filter((c) => c.cents === null).length;
   const known = (l: readonly Weighed[]) => l.some((c) => c.cents !== null);
   const own = [...mine, ...theirs].filter((c) => c.own && c.cents !== null).length;
-  const note = [without && `${plural(without, "card")} without a market value ${without === 1 ? "is" : "are"} not counted.`, own && `${own === 1 ? "One number is" : `${own} of the numbers are`} only from the owner’s own file. Nobody has checked ${own === 1 ? "it" : "them"}.`].filter(Boolean).join(" ");
+  const asked = [...mine, ...theirs].filter((c) => c.asked && c.cents !== null).length;
+  const note = [without && `${plural(without, "card")} without a market value ${without === 1 ? "is" : "are"} not counted.`, own && `${own === 1 ? "One number is" : `${own} of the numbers are`} only from the owner’s own file. Nobody has checked ${own === 1 ? "it" : "them"}.`, asked && `${asked === 1 ? "One number is" : `${asked} of the numbers are`} what sellers ask on eBay, not what somebody paid.`].filter(Boolean).join(" ");
   if (!mine.length && !theirs.length) return { line: "No cards picked yet", note };
   if (!mine.length || !theirs.length) {
     const side = mine.length ? mine : theirs;

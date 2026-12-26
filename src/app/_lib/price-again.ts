@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { cardMarket, getCard, getCaseEntry } from "@/lib/data";
-import { refreshPrices } from "@/lib/pricing";
+import { figureSays, refreshPrices } from "@/lib/pricing";
 import { formatPrice } from "@/components/format";
 import { toId, type FormState } from "../cards/_lib/options";
 
@@ -24,5 +24,5 @@ export async function tryPriceAgain(cardId: number, showCardId: number): Promise
   const { quotes, silent } = cardMarket(card);
   if (!quotes.length && silent.length) return { error: "Still no answer. Wait a minute and try again." };
   revalidatePath("/", "layout");
-  return { said: quotes.length ? `Market value ${formatPrice(quotes[0].cents)}` : "They have no price for this card" };
+  return { said: quotes.length ? `${formatPrice(quotes[0].cents)} ${figureSays(quotes[0])}` : "They have no price for this card" };
 }

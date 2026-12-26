@@ -94,7 +94,7 @@ export const PHRASES = {
   tellYou: say("Let me tell you", "Ahora se lo digo", "今お伝えします", "我告诉您", "我告訴您", "말씀드릴게요", "Je vous le dis tout de suite"),
   // Opens a field on their side: the figure goes from one side of the screen to the other, and nowhere else.
   writeHere: say("Write it down", "Escribirlo", "書いて見せる", "写给对方看", "寫給對方看", "적어서 보여 주기", "L’écrire"),
-  offer: say("Make me an offer", "Hágame una oferta", "ご希望の金額を教えてください", "您出个价吧", "您出個價吧", "원하시는 가격을 말씀해 주세요", "Faites-moi une offre"),
+  offer: say("What would you pay?", "¿Cuánto pagaría usted?", "ご希望の金額を教えてください", "您出个价吧", "您出個價吧", "원하시는 가격을 말씀해 주세요", "Combien en donneriez-vous ?"),
   yesTrade: say("Yes, I would trade it", "Sí, la cambio", "はい、トレードできます", "可以，我愿意换", "可以，我願意換", "네, 교환 가능합니다", "Oui, je l’échange"),
   maybe: say("Maybe. What do you have?", "Tal vez. ¿Qué tiene?", "カードによります。何をお持ちですか？", "看情况，您有什么卡？", "看情況，您有什麼卡？", "카드에 따라서요. 어떤 카드가 있으세요?", "Peut-être. Qu’avez-vous ?"),
   noTrade: say("No trades, sorry", "Lo siento, no hago cambios", "申し訳ありません、トレードはしていません", "不好意思，不换", "不好意思，不換", "죄송하지만 교환은 하지 않습니다", "Non, je ne fais pas d’échanges"),

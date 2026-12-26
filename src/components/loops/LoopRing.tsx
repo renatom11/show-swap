@@ -3,7 +3,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { CardFace, type CardFaceData } from "@/components/CardFace";
 import { cardGradeLine, formatPrice } from "@/components/format";
 import { cx } from "@/components/cx";
-import { isOwn, type PriceSource } from "@/lib/pricing/types";
+import { isAsked, isOwn, type PriceSource } from "@/lib/pricing/types";
 
 export interface RingPerson {
   me: boolean;
@@ -70,7 +70,7 @@ function Hop({ card, way, label, strong }: { card: RingPerson["gives"]; way: "up
         {label && <span className={cx("mb-1 text-xs leading-4 font-bold", strong ? "rounded bg-sale-bg px-1.5 py-0.5 text-sale-fg" : "py-0.5 text-muted")}>{label}</span>}
         <span className={sideways ? "w-11" : "w-16"}><CardFace card={card} compact /></span>
         <span className="mt-1 line-clamp-2 text-sm leading-tight font-bold wrap-anywhere">{card.name}</span>
-        <span className="text-xs leading-4 text-muted">{[grade, card.value ? `${formatPrice(card.value.cents)}${isOwn(card.value) ? " in the owner’s file" : ""}` : "no value"].filter(Boolean).join(" · ")}</span>
+        <span className="text-xs leading-4 text-muted">{[grade, card.value ? `${formatPrice(card.value.cents)}${isOwn(card.value) ? " in the owner’s file" : isAsked(card.value) ? " asked on eBay" : ""}` : "no value"].filter(Boolean).join(" · ")}</span>
       </span>
     </div>
   );

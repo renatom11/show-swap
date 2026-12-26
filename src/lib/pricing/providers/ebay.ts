@@ -2,7 +2,7 @@
 // Insights API, which eBay opens to approved partners. Read README.md on eBay's terms before adding keys.
 import { baseName, finishOf, gameOf, isGraded, isSealed, languageOf, norm, setKey, tokens, wornNote } from "../cardtext";
 import { HttpError, requestJson } from "../http";
-import { soldOnEbay, type PriceableCard, type PriceProvider } from "../types";
+import { askedBasis, soldOnEbay, type PriceableCard, type PriceProvider } from "../types";
 
 const TOKEN_URL = "https://api.ebay.com/identity/v1/oauth2/token";
 const SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search";
@@ -125,7 +125,8 @@ export function titleMatches(title: string, card: PriceableCard): boolean {
 
 // ---- The search ----
 
-const plain = (s: string) => s.replace(/\b([A-Za-z])\.\s?(?=[A-Za-z]\.)/g, "$1").replace(/[()#,.:/*"]+/g, " ").replace(/\s+/g, " ").trim();
+/** A hyphen in front of a word would tell eBay to leave out everything with that word: "Premium Booster -The Best-". */
+const plain = (s: string) => s.replace(/(?<![^\s])-+|-+(?![^\s])/g, " ").replace(/\b([A-Za-z])\.\s?(?=[A-Za-z]\.)/g, "$1").replace(/[()#,.:/*"]+/g, " ").replace(/\s+/g, " ").trim();
 
 /** Variant words worth searching for. Rarity names and "Unlimited" are left out: most sellers do not write them. */
 function variantWords(card: PriceableCard): string {
@@ -142,12 +143,18 @@ export function ebayQuery(card: PriceableCard): string {
     name: plain(baseName(card.name)),
     number: card.card_number.replace(/[#\s]/g, "").split("/")[0],
     variant: variantWords(card),
-    language: languageOf(card) === "japanese" && !/japan/i.test(card.name + card.set_name + card.variant) ? "japanese" : "",
+    language: languageOf(card) === "japanese" && !/japan/i.test(card.name + card.set_name) ? "japanese" : "",
     grade: plain(card.grader) + (card.grade ? ` ${card.grade.trim()}` : ""),
   };
   const text = () => Object.values(parts).map((s) => s.trim()).filter(Boolean).join(" ");
   for (const key of ["variant", "set", "year"] as const) if (text().length > MAX_QUERY) parts[key] = "";
   return text().slice(0, MAX_QUERY).trim();
+}
+
+/** For somebody who looks through them. In One Piece the other picture has the number of the plain card, and every seller has another word for it: any of these will do. */
+export function soldWords(card: PriceableCard): string {
+  const q = ebayQuery(card), other = /\bone piece\b/i.test(card.category) && /\b(parallel|alternate art|alt art)\b/i.test(card.variant) ? " (alt,alternate,parallel)" : "";
+  return q.length + other.length > MAX_QUERY ? q : q + other;
 }
 
 const siteSearch = (card: PriceableCard) => `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: ebayQuery(card) })}`;
@@ -234,7 +241,7 @@ export const ebay: PriceProvider = {
     if (isSealed(card) || !card.name.trim() || (isGraded(card) && !(card.grader.trim() && card.grade.trim()))) return null;
     if (!card.card_number.trim() && !card.set_name.trim()) return null;
     const median = medianOfListings(await search(card), card);
-    return median && { cents: median.cents, basis: `Median of ${median.count} current listings${wornNote(card)}`, url: siteSearch(card) };
+    return median && { cents: median.cents, basis: `${askedBasis(median.count)}${wornNote(card)}`, url: siteSearch(card) };
   },
-  link: (card) => ({ source: "ebay", label: "eBay sold listings", url: soldOnEbay(ebayQuery(card)) }),
+  link: (card) => ({ source: "ebay", label: "What it sold for on eBay", url: soldOnEbay(soldWords(card)) }),
 };

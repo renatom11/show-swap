@@ -7,6 +7,13 @@ const tcg = { cents: 8800, source: "tcgplayer" as const }, own = { cents: 23000,
 describe("what stands under a sum", () => {
   it("is nothing when all of it is from outside", () => { expect(sumSays(addUp([tcg, null, tcg]))).toBe(""); expect(sumSays(addUp([]))).toBe(""); });
   it("says which part is from where", () => { expect(addUp([own, tcg]).cents).toBe(31800); expect(sumSays(addUp([own, tcg, undefined]))).toBe("$88 from TCGplayer, $230 from the owner’s own file. Nobody has checked the number from the file."); });
+  it("never lets what sellers ask pass for what cards sold for", () => {
+    const ebay = { cents: 9200, source: "ebay" as const };
+    expect(sumSays(addUp([ebay, ebay]))).toBe("Asked on eBay, not sold.");
+    expect(sumSays(addUp([tcg, ebay]))).toBe("$88 from TCGplayer, $92 asked on eBay. Asked is not sold.");
+    expect(sumSays(addUp([tcg, ebay, own]), true)).toBe("$88 from TCGplayer, $92 asked on eBay, $230 from your own file. Asked is not sold. Nobody has checked the number from the file.");
+    expect(givesMore([ebay], [tcg])).toBe("Both sides are about equal. Part of this is what sellers ask on eBay, not what somebody paid.");
+  });
   it("never names a source outside when there is none", () => { expect(sumSays(addUp([own, own]))).toBe("This number is from the owner’s own file. Nobody has checked it."); });
 });
 

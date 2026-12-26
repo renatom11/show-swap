@@ -6,7 +6,7 @@ import { categoryOf } from "@/lib/sets/kind";
 import { alt } from "./providers/alt";
 import { ebay } from "./providers/ebay";
 import { tcgplayer } from "./providers/tcgplayer";
-import { NOT_CHECKED, fileApp, notFor } from "./types";
+import { NOT_CHECKED, askedBasis, fileApp, notFor } from "./types";
 import type { MarketLink, PriceableCard, PriceProvider, PriceQuote, PriceSource } from "./types";
 
 export * from "./types";
@@ -133,7 +133,7 @@ export function getQuotes(cardIds: readonly number[], known?: ReadonlyMap<number
       const shown = figureOf(row, now), f = shown.figure ?? row;
       if (now > quoteEnds({ source, fetched_at: f.fetched_at })) continue;
       if (shown.until) until = Math.min(until, shown.until);
-      (shown.figure ? quotes : waiting).push({ card_id: card.id, source, cents: f.cents, basis: f.basis, url: f.url, fetched_at: f.fetched_at, not_for: notFor(source, card) });
+      (shown.figure ? quotes : waiting).push({ card_id: card.id, source, cents: f.cents, basis: f.basis.replace(/^Median of (\d+)(?: current)? listings/, (_, n: string) => askedBasis(n)), url: f.url, fetched_at: f.fetched_at, not_for: notFor(source, card) });
     }
     // A copy that was sold has a value here only if the line it came from had one from an app (src/lib/data/copies.ts).
     const platform = IMPORT_NAMES[card.source] ?? (card.copy_of ? "collection app" : undefined);

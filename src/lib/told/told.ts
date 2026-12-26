@@ -123,10 +123,10 @@ export const typedFrom = (cents: number): string => (cents % 100 ? (cents / 100)
 
 // ---- Words ----
 
-export const saidWords = (n: Pick<Note, "said" | "cents">): string => (n.said === "number" ? formatMoney(n.cents) : n.said === "offer" ? "“Make me an offer”" : "Would not say");
-/** "firm, if you take more than one" */
+export const saidWords = (n: Pick<Note, "said" | "cents">): string => (n.said === "number" ? formatMoney(n.cents) : n.said === "offer" ? "They ask what you would pay" : "They did not say");
+/** "will not go lower, only if you buy more than one" */
 export const termsOf = (n: Pick<Note, "mood" | "more" | "lot">): string =>
-  [n.mood === "firm" ? "firm" : n.mood === "might" ? "might move" : "", n.more ? "if you take more than one" : "", n.lot ? `for the lot of ${n.lot}` : ""].filter(Boolean).join(", ");
+  [n.mood === "firm" ? "will not go lower" : n.mood === "might" ? "maybe lower" : "", n.more ? "only if you buy more than one" : "", n.lot ? `for the lot of ${n.lot}` : ""].filter(Boolean).join(", ");
 
 const dayAt = (at: number, tz: string) => todayIso(new Date(at), tz || "UTC");
 /** "3 hours ago" on the same day at the show, then "yesterday, 4:10 PM" and "Dec 21, 4:10 PM". */

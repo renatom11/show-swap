@@ -16,8 +16,8 @@ import { stepsFrom } from "@/lib/route/steps";
 import { WHEN_WORDS, buyingWords, kindFits, kindLabel, nameFor, thingOfCard, type Buying, type Thing } from "@/lib/sell/kinds";
 import { dealsLine, fitOf, type Dealer } from "@/lib/sell/match";
 import { MAX_HAVE, findPath, refusalOf, type Grade, type Item, type Offer, type Path } from "@/lib/trade-up/find";
-import { isOwn } from "@/lib/pricing/types";
-import { and, gapWords, ownWords } from "@/lib/trade-up/words";
+import { isAsked, isOwn } from "@/lib/pricing/types";
+import { and, askedWords, gapWords, ownWords } from "@/lib/trade-up/words";
 import type { Card, CaseEntry, Show } from "@/lib/types";
 import { breaksAt } from "./away";
 import { buyingAt } from "./buying";
@@ -284,7 +284,7 @@ export interface TradeUpStep {
   give: TradeUpGive[];
   get: CaseEntry; value: MarketValue | null;
   compare: string;
-  /** Which of the numbers only the file of the card's owner has. */
+  /** Which of the numbers only the file of the card's owner has, and which are what sellers ask on eBay. */
   own: string;
   /** "Buys when it is quiet" */ when: string;
   away: { about: string; until: number } | null;
@@ -349,9 +349,9 @@ function work(userId: number, show: Show, plan: Plan, at: Clock): Work {
       const tick = by.get(g.k), id = Number(g.k.slice(1)), l = tick ? null : hall.listed(id), card = tick?.card ?? entries.get(id);
       return card ? [{ card, value: tick ? values[tick.card.id] : hall.value(l!.card_id), why: hall.why(s.sv, tick ?? hall.won(l!)).words, won: !tick }] : [];
     });
-    const value = hall.value(get.id), unknown = [...give.filter((g) => !g.value).map((g) => g.card.name), ...(value ? [] : [get.name])], own = [...give.map((g) => ({ v: g.value, name: g.card.name })), { v: value, name: get.name }].filter((x) => isOwn(x.v)).map((x) => x.name), b = away?.get(s.sv);
+    const value = hall.value(get.id), unknown = [...give.filter((g) => !g.value).map((g) => g.card.name), ...(value ? [] : [get.name])], all = [...give.map((g) => ({ v: g.value, name: g.card.name })), { v: value, name: get.name }].filter((x) => x.v), named = (of: typeof isOwn) => all.filter((x) => of(x.v)).map((x) => x.name), own = named(isOwn), b = away?.get(s.sv);
     return [{
-      show_vendor_id: s.sv, vendor: t.name, booth: get.booth, give, get, value, compare: gapWords(give.reduce((n, g) => n + (g.value?.cents ?? 0), 0), value?.cents ?? 0, unknown, own.length > 0), own: unknown.length ? "" : ownWords(own),
+      show_vendor_id: s.sv, vendor: t.name, booth: get.booth, give, get, value, compare: gapWords(give.reduce((n, g) => n + (g.value?.cents ?? 0), 0), value?.cents ?? 0, unknown, own.length > 0 || all.some((x) => isAsked(x.v))), own: unknown.length ? "" : [ownWords(own), askedWords(named(isAsked))].filter(Boolean).join(". "),
       when: WHEN_WORDS[t.says?.when ?? "any"], away: b ? { about: b.about, until: b.until } : null,
     }];
   });

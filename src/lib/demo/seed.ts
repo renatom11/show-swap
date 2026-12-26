@@ -376,12 +376,12 @@ function seedSourceQuotes(): void {
   type Demo = [name: string, variant: string, source: "tcgplayer" | "ebay" | "alt", dollars: number, basis: string, url: string];
   const DEMO: Demo[] = [
     ["Alakazam", "Holo Unlimited", "tcgplayer", 42, "Market price, not adjusted for LP", "https://www.tcgplayer.com/search/pokemon/product?q=Alakazam%20Base%20Set"],
-    ["Alakazam", "Holo Unlimited", "ebay", 38, "Median of 14 listings", "https://www.ebay.com/sch/i.html?_nkw=Alakazam+Base+Set+1%2F102"],
+    ["Alakazam", "Holo Unlimited", "ebay", 38, "14 for sale now, the middle one asks this", "https://www.ebay.com/sch/i.html?_nkw=Alakazam+Base+Set+1%2F102"],
     ["Mewtwo", "Holo Unlimited", "tcgplayer", 88, "Market price, near mint", "https://www.tcgplayer.com/search/pokemon/product?q=Mewtwo%20Base%20Set"],
-    ["Mewtwo", "Holo Unlimited", "ebay", 81, "Median of 9 listings", "https://www.ebay.com/sch/i.html?_nkw=Mewtwo+Base+Set+10%2F102"],
-    ["Charizard", "Holo Unlimited", "ebay", 2310, "Median of 6 listings", "https://www.ebay.com/sch/i.html?_nkw=Charizard+Base+Set+4%2F102+PSA+9"],
+    ["Mewtwo", "Holo Unlimited", "ebay", 81, "9 for sale now, the middle one asks this", "https://www.ebay.com/sch/i.html?_nkw=Mewtwo+Base+Set+10%2F102"],
+    ["Charizard", "Holo Unlimited", "ebay", 2310, "6 for sale now, the middle one asks this", "https://www.ebay.com/sch/i.html?_nkw=Charizard+Base+Set+4%2F102+PSA+9"],
     ["Charizard", "Holo Unlimited", "alt", 2195, "Last sale, Nov 2026", "https://app.alt.xyz/browse?query=Charizard%20Base%20Set%20PSA%209"],
-    ["Cade Cunningham", "Silver", "ebay", 92, "Median of 11 listings", "https://www.ebay.com/sch/i.html?_nkw=Cade+Cunningham+Prizm+Silver"],
+    ["Cade Cunningham", "Silver", "ebay", 92, "11 for sale now, the middle one asks this", "https://www.ebay.com/sch/i.html?_nkw=Cade+Cunningham+Prizm+Silver"],
   ];
   const find = db.prepare("SELECT * FROM cards WHERE name = ? AND variant = ?");
   const check = db.prepare("INSERT OR REPLACE INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) VALUES (?, ?, 'hit', ?, ?)");

@@ -118,9 +118,9 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
           )}
           {buying && wants.length === 1 && wants[0].note && <p className="mt-2 font-bold wrap-anywhere">For {wants[0].note}</p>}
           {!buying && <><div role="group" aria-label="What else they said" className="mt-2 flex flex-wrap gap-1.5">
-            <Chip on={mood === "firm"} onTap={() => setMood(mood === "firm" ? "" : "firm")}>Firm</Chip>
-            <Chip on={mood === "might"} onTap={() => setMood(mood === "might" ? "" : "might")}>Might move</Chip>
-            <Chip on={more} onTap={() => setMore(!more)}>If I take more than one</Chip>
+            <Chip on={mood === "firm"} onTap={() => setMood(mood === "firm" ? "" : "firm")}>They will not go lower</Chip>
+            <Chip on={mood === "might"} onTap={() => setMood(mood === "might" ? "" : "might")}>Maybe lower</Chip>
+            <Chip on={more} onTap={() => setMore(!more)}>Only if I buy more than one</Chip>
             {!writing && <Chip onTap={() => setWriting(true)}>A few words</Chip>}
           </div>
           {writing && (
@@ -131,8 +131,8 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
             </label>
           )}
           <div className="mt-2 flex flex-wrap gap-1.5 border-t border-line pt-2">
-            <Chip on={note?.said === "offer"} onTap={() => save("offer")}>“Make me an offer”</Chip>
-            <Chip on={note?.said === "none"} onTap={() => save("none")}>They wouldn’t say</Chip>
+            <Chip on={note?.said === "offer"} onTap={() => save("offer")}>They ask what I would pay</Chip>
+            <Chip on={note?.said === "none"} onTap={() => save("none")}>They did not say</Chip>
             {onDelete && <Chip onTap={onDelete}>Delete it</Chip>}
           </div></>}
           <div className="sticky bottom-0 -mx-4 mt-2 border-t border-line bg-surface px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">

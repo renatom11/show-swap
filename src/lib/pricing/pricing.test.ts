@@ -66,7 +66,7 @@ describe("getQuotes", () => {
     expect(sources(slab)).toEqual(["ebay", "import"]);
     const quotes = getQuotes([raw, slab]);
     expect(headlineQuote(quotes[raw])).toMatchObject({ cents: 6210, source: "tcgplayer", fetched_at: "2026-12-23T12:00:00.000Z" });
-    expect(headlineQuote(quotes[slab])).toMatchObject({ cents: 34000, basis: "Median of 5 current listings" });
+    expect(headlineQuote(quotes[slab])).toMatchObject({ cents: 34000, basis: "5 for sale now, the middle one asks this" });
   });
   it("stops showing an eBay value after 24 hours, as eBay's licence asks", async () => {
     withEbay();

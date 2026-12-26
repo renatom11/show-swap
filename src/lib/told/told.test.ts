@@ -185,8 +185,8 @@ describe("before you decide", () => {
 });
 
 it("says it in plain words", () => {
-  expect([saidWords({ said: "number", cents: 125000 }), saidWords({ said: "offer", cents: 0 }), saidWords({ said: "none", cents: 0 })]).toEqual(["$1,250", "“Make me an offer”", "Would not say"]);
-  expect(termsOf({ mood: "firm", more: true, lot: 3 })).toBe("firm, if you take more than one, for the lot of 3");
+  expect([saidWords({ said: "number", cents: 125000 }), saidWords({ said: "offer", cents: 0 }), saidWords({ said: "none", cents: 0 })]).toEqual(["$1,250", "They ask what you would pay", "They did not say"]);
+  expect(termsOf({ mood: "firm", more: true, lot: 3 })).toBe("will not go lower, only if you buy more than one, for the lot of 3");
   expect(termsOf({ mood: "", more: false })).toBe("");
 });
 
