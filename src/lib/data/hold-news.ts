@@ -15,6 +15,7 @@ import { stir } from "./news";
 import { notify, rowKey } from "./notifications";
 import { ringHold } from "./ring";
 import { closedTo } from "./standing";
+import { cardOfEntry, knowsItIsThere, toldGone } from "./told-gone";
 import { cleanIds, nowIso } from "./util";
 
 type Row = Pick<Card, "name" | "grader" | "grade"> & Pick<Show, "starts_on" | "ends_on" | "timezone"> &
@@ -89,8 +90,12 @@ function lessTogether(r: { id: number; asked_with: number; show_id: number; pers
   getDb().prepare("UPDATE notifications SET text = ? WHERE user_id = ? AND dedupe_key = ?").run(held(left), r.person, key);
   stir(r.person);
 }
+const GONE: ReadonlySet<HoldNews> = new Set(["sold", "traded", "out", "left"]);
 function say(r: Row, how: HoldNews): void {
   if (showPhase(r) === "past") return;
+  const it = cardOfEntry(r.entry);
+  if (it && GONE.has(how)) toldGone(r.person, it.show_id, [it.card]);
+  else if (it && how !== "no" && how !== "released") knowsItIsThere(r.person, it.show_id, it.card);
   lessTogether(r);
   const { text, href } = words(r, how), key = keyFor(r);
   const had = getDb().prepare("SELECT text FROM notifications WHERE user_id = ? AND dedupe_key = ?").get(r.person, key) as { text: string } | undefined;

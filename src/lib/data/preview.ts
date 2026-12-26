@@ -6,6 +6,7 @@ import { CARD_BOOTH } from "@/lib/booths";
 import { getDb } from "@/lib/db";
 import { placeVendors } from "@/lib/floormap";
 import { noCards } from "@/lib/tables/none";
+import { MANY_TABLES } from "@/lib/tables/hall";
 import { MAX_KINDS, NO_CARDS_KIND, drawHall, type HallFacts } from "@/lib/post-art/hall";
 import { png } from "@/lib/post-art/png";
 import { Raster } from "@/lib/post-art/raster";
@@ -34,9 +35,7 @@ export const DRAWN_PER_MINUTE = 40;
 /** A stored picture does not make way for a new one before this. */
 const KEPT_AT_LEAST_MS = 4 * 3600_000;
 /** Part of every hash. Raise it when the drawing changes. */
-const LOOK = 2;
-/** With fewer vendors than this, and most of the hall missing, the picture names them: a floor plan would look empty. */
-const FEW_VENDORS = 10;
+const LOOK = 3;
 
 const showOf = (s: Pick<Show, "name" | "starts_on" | "ends_on" | "city" | "region" | "slug">): SheetFacts["show"] =>
   ({ name: s.name, when: daysText(s.starts_on, s.ends_on), place: [s.city, s.region].filter(Boolean).join(", "), key: s.slug });
@@ -46,8 +45,8 @@ const hashed = (x: unknown) => createHash("sha256").update(JSON.stringify([LOOK,
 
 const pretty = (category: string) => (/pok[eé]mon/i.test(category) ? "Pokémon" : category);
 /** What is true of a show at this moment, for its picture. Counts what is open to anybody: cards that are still there, of open cases. */
-export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "slug" | "timezone" | "venue" | "entry" | "entry_child"> & { called_off?: string }, at: Date = new Date()): HallFacts {
-  if (show.called_off) return { show: showOf(show), vendors: 0, cards: 0, kinds: [], names: [], sold: false, about: ["It does not take place"], early: false, asOf: "", map: null, off: true };
+export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "slug" | "timezone" | "venue" | "entry" | "entry_child" | "table_count"> & { called_off?: string }, at: Date = new Date()): HallFacts {
+  if (show.called_off) return { show: showOf(show), tables: 0, vendors: 0, cards: 0, kinds: [], names: [], sold: false, about: ["It does not take place"], early: false, over: false, asOf: "", map: null, off: true };
   const vendors = listedCases(show.id).map(({ id, booth, name }) => ({ id, booth, name })), none = new Set(listedCases(show.id).filter(noCards).map((c) => c.id));
   const counts = new Map<string, { id: number; category: string; n: number }>();
   let sold = false;
@@ -72,7 +71,7 @@ export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_o
   const place = new Map(own.map(([k], i) => [k, i]));
   const kinds = own.map(([, t]) => t);
   if (own.length < sorted.length) kinds.push({ label: "Other", tables: sorted.slice(own.length).reduce((n, [, t]) => n + t.tables, 0) });
-  const plan = getShowMap(show.id), map = plan && vendors.length && vendors.length < FEW_VENDORS && vendors.length * 4 < plan.booths.length ? null : plan;
+  const plan = getShowMap(show.id), map = plan && vendors.length && /* Fewer, and most of the hall missing: their names. A floor plan would look empty. */ vendors.length < MANY_TABLES && vendors.length * 4 < plan.booths.length ? null : plan;
   const kindOf = (id: number) => (main.has(id) ? place.get(normalizeText(main.get(id)!)) ?? kinds.length - 1 : none.has(id) ? NO_CARDS_KIND : -1);
   const { at: placed } = map ? placeVendors(map, vendors) : { at: {} as Record<string, { id: number }[]> };
   // The ones with the most in their case first.
@@ -81,9 +80,9 @@ export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_o
   const town = [show.city, show.region].filter(Boolean).join(", ");
   const names = map ? [] : !vendors.length ? (show.venue || town ? [show.venue, town] : [daysText(show.starts_on, show.ends_on)]).filter(Boolean) : [...vendors].sort((a, b) => (size.get(b.id) ?? 0) - (size.get(a.id) ?? 0) || a.id - b.id).slice(0, 24).map((v) => v.name);
   return {
-    show: showOf(show), vendors: vendors.length, cards: rows.reduce((n, r) => n + r.n, 0), kinds, names, sold,
-    about: vendors.length ? [] : hallAbout(show),
-    early: showPhase(show, at) === "upcoming",
+    show: showOf(show), tables: show.table_count ?? 0, vendors: vendors.length, cards: rows.reduce((n, r) => n + r.n, 0), kinds, names, sold,
+    about: vendors.length >= MANY_TABLES ? [] : hallAbout(show),
+    early: showPhase(show, at) === "upcoming", over: showPhase(show, at) === "past",
     asOf: new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at),
     map: map && {
       cols: map.cols, rows: map.rows, marks: map.landmarks,
@@ -102,7 +101,7 @@ export function hallDesk(userId: number, showId: number, at: Date = new Date()):
   if (!show) throw new NotFoundError("Show not found");
   if (show.organizer_id !== userId) throw new NotAllowedError("Only the organizer makes the show’s picture");
   const facts = hallFacts(show, at);
-  return backOn(show, at) ? { ...facts, vendors: 0, cards: 0, sold: false, map: null, about: hallAbout(show), back: true } : facts;
+  return backOn(show, at) ? { ...facts, tables: 0, vendors: 0, cards: 0, sold: false, map: null, about: hallAbout(show), back: true } : facts;
 }
 /** It was called off and takes place after all: the picture and the text say so, until the organizer takes the usual ones or the show begins. */
 export const backOn = (show: Pick<Show, "starts_on" | "ends_on" | "timezone" | "called_off" | "back_on">, at: Date = new Date()): boolean => Boolean(show.back_on) && !show.called_off && showPhase(show, at) === "upcoming";
@@ -195,7 +194,7 @@ export function pictureVersion(kind: PreviewKind, id: number): string {
   const cols = "sv.booth, sv.show_id, sv.user_id, u.name AS vendor, s.name AS show, s.starts_on, s.ends_on, s.city, s.region, s.called_off";
   const row = kind === "show"
     ? {
-        ...(getDb().prepare("SELECT s.name, s.starts_on, s.ends_on, s.city, s.region, s.venue, s.entry, s.entry_child, s.called_off, (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?").get(id) as object),
+        ...(getDb().prepare("SELECT s.name, s.starts_on, s.ends_on, s.city, s.region, s.venue, s.entry, s.entry_child, s.table_count, s.called_off, (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?").get(id) as object),
         vendors: listedCases(id).length, cards: listedAt(id).filter(isThere).length,
       }
     : kind === "case"

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { organizerWays, waysIn, type WaysInput } from "@/app/shows/[slug]/_components/WaysIn";
-import { countsLine, standingLine } from "./hall";
+import { hallShare } from "@/lib/hall-gaps/words";
+import { hallNumbers } from "@/lib/post-art/hall";
+import { hallLine, notHereLine, standingLine, standingWords } from "./hall";
 import { isSmall, knownSmall, needsVendors, works, type Feature, type Floor } from "./needs";
 import { inviteText } from "./words";
 
@@ -47,19 +49,46 @@ describe("the list of ways into a thin show", () => {
 });
 
 describe("how much of a hall is said to be here", () => {
-  it("names the size of the hall while most of it is missing", () => {
-    expect(standingLine(3, 30, 3, 197, "upcoming")).toBe("3 of about 30 tables are on ShowSwap · 197 cards");
-    expect(standingLine(1, 30, 1, 1, "live")).toBe("1 of about 30 tables is on ShowSwap · 1 card");
-    expect(standingLine(3, 30, 3, 198, "past")).toBe("3 of about 30 tables were on ShowSwap · 198 cards");
-    expect(standingLine(12, 200, 12, 620, "upcoming")).toBe("12 of about 200 tables are on ShowSwap · 620 cards");
-    expect(standingLine(20, 30, 20, 900, "live")).toBe("20 of about 30 tables are on ShowSwap · 900 cards");
-    expect(standingLine(27, 30, 27, 900, "live")).toBe("27 vendors · 900 cards");
-    expect(standingLine(0, 0, 33, 4111, "live")).toBe("33 vendors · 4,111 cards");
+  const line = (tables: number, vendors: number, cards: number, phase: "upcoming" | "live" | "past") => standingLine({ tables, vendors, cards, phase });
+  it("names the size of the hall first, as the organizer said it", () => {
+    expect(line(35, 2, 3, "upcoming")).toBe("About 35 tables · 2 on ShowSwap so far · 3 cards");
+    expect(line(30, 1, 1, "live")).toBe("About 30 tables · 1 on ShowSwap · 1 card");
+    expect(line(30, 3, 198, "past")).toBe("About 30 tables · 3 were on ShowSwap · 198 cards");
+    expect(line(1200, 20, 4111, "live")).toBe("About 1,200 tables · 20 on ShowSwap · 4,111 cards");
+    expect(line(35, 2, 0, "upcoming")).toBe("About 35 tables · 2 on ShowSwap so far, no cards listed");
+  });
+  it("counts vendors where nobody gave a number, or as many have joined", () => {
+    expect([line(0, 33, 4111, "live"), line(30, 30, 900, "live"), line(30, 34, 900, "live")]).toEqual(["33 vendors · 4,111 cards", "30 vendors · 900 cards", "34 vendors · 900 cards"]);
   });
   it("never boasts of a zero", () => {
-    expect([standingLine(0, 30, 0, 0, "upcoming"), standingLine(0, 0, 0, 0, "upcoming"), countsLine(2, 0), countsLine(0, 0, true)]).toEqual([
-      "None of about 30 tables has cards on ShowSwap yet", "No table has listed its cards yet", "2 vendors, no cards listed", "No table listed its cards",
+    expect([line(30, 0, 0, "upcoming"), line(30, 0, 0, "past"), line(0, 0, 0, "upcoming"), line(0, 2, 0, "live"), line(0, 0, 0, "past")]).toEqual([
+      "About 30 tables · none on ShowSwap yet", "About 30 tables · none was on ShowSwap", "No table has listed its cards yet", "2 vendors, no cards listed", "No table listed its cards",
     ]);
+  });
+  it("says the same in sentences", () => {
+    const said = (tables: number, vendors: number, cards: number, phase: "upcoming" | "live" | "past") => standingWords({ tables, vendors, cards, phase });
+    expect([said(35, 2, 3, "upcoming"), said(35, 1, 0, "live"), said(35, 2, 3, "past"), said(35, 0, 0, "upcoming"), said(0, 2, 3, "upcoming"), said(0, 1, 1, "past"), said(0, 0, 0, "live")]).toEqual([
+      "About 35 tables. 2 are on ShowSwap so far, with 3 cards.", "About 35 tables. 1 is on ShowSwap.", "About 35 tables. 2 were on ShowSwap, with 3 cards.", "About 35 tables.",
+      "2 vendors are on ShowSwap so far, with 3 cards.", "1 vendor was on ShowSwap, with 1 card.", "",
+    ]);
+  });
+  it("counts a table without cards as one that is on ShowSwap, also where a search finds nothing", () => {
+    expect(hallLine({ joined: 1, here: 2, tables: 35 }, "upcoming")).toBe("2 of about 35 tables are on ShowSwap so far, so it may well turn up.");
+    expect(notHereLine({ joined: 0, here: 2, tables: 35 }, "live")).toContain("2 of about 35 tables are, so");
+    expect(hallShare({ joined: 1, here: 2, tables: 35 }, "upcoming")).toMatch(/^2 of about 35 tables are on ShowSwap, so/);
+  });
+});
+
+describe("the organizer's picture", () => {
+  const facts = { tables: 35, vendors: 2, cards: 3, sold: false, about: ["Doors: 9 AM to 3 PM"], early: true, over: false };
+  it("never has a few vendors for its large number", () => {
+    expect(hallNumbers(facts)).toEqual({ big: [["About 35", "tables"]], small: ["2 on ShowSwap so far", "3 cards to look up"], lines: [] });
+    expect(hallNumbers({ ...facts, tables: 0 })).toEqual({ big: [], small: ["2 vendors on ShowSwap so far", "3 cards to look up"], lines: ["Doors: 9 AM to 3 PM"] });
+    expect(hallNumbers({ ...facts, vendors: 0, cards: 0 })).toEqual({ big: [], small: [], lines: ["About 35 tables", "Doors: 9 AM to 3 PM"] });
+  });
+  it("shows the cards large once many have joined", () => {
+    expect(hallNumbers({ ...facts, vendors: 12, cards: 1620, sold: true, early: false })).toEqual({ big: [["About 35", "tables"], ["1,620", "cards still there"]], small: ["12 on ShowSwap"], lines: [] });
+    expect(hallNumbers({ ...facts, tables: 0, vendors: 33, cards: 4111 }).big).toEqual([["33", "vendors"], ["4,111", "cards to look up"]]);
   });
 });
 

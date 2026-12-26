@@ -106,8 +106,8 @@ export const STORIES: readonly Story[] = [
       {
         title: "Your hall", href: `${show}/map`,
         say: [
-          ["\\d+ tables, (\\d+) ha(?:s|ve) put[^]*Packed: ", "Your hall right now. Green booths can be searched, dots show where it is full, and walks go round that."],
-          ["\\d+ tables, (\\d+) ha(?:s|ve) put", "Your hall. The {1} green booths have their cards on ShowSwap: tap one to see who is there."],
+          ["(\\d+) (?:on ShowSwap|vendors?) · [^]*Packed: ", "Your hall right now. Green booths can be searched, dots show where it is full, and walks go round that."],
+          ["(\\d+) (?:on ShowSwap|vendors?) · ", "Your hall. The {1} green booths have their cards on ShowSwap: tap one to see who is there."],
           ["Floor map", "Your hall, booth by booth."],
         ],
       },
@@ -121,7 +121,7 @@ export const STORIES: readonly Story[] = [
       {
         title: "Slips for tables", href: `${show}/slips`,
         say: [
-          ["(\\d+) of about (\\d+) tables have cards on ShowSwap[^]*Looked for (?:here today|at this show|already)", "{1} of about {2} tables are on ShowSwap. Hand these to the others: each slip says what people came for."],
+          ["About (\\d+) tables\\. (\\d+) are on ShowSwap[^]*Looked for (?:here today|at this show|already)", "{2} of about {1} tables are on ShowSwap. Hand these to the others: each slip says what people came for."],
           ["Slips for tables", "Slips to hand to the tables that are not on ShowSwap yet. The code on them is a short way in."],
         ],
       },

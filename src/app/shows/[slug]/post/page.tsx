@@ -41,10 +41,10 @@ export default async function HallPostPage({ params }: Props) {
   const facts = hallDesk(user.id, show.id), hours = hoursLine(show.starts_on, getShowHours(show)), entry = entryLine(show.entry, show.entry_child);
   const back = backOn(show);
   const text = hallText({
-    vendors: facts.vendors, cards: facts.cards, sold: facts.sold ? 1 : 0, show: show.name, venue: show.venue, address: show.address, place: facts.show.place, hours, entry,
+    tables: facts.tables, vendors: facts.vendors, cards: facts.cards, sold: facts.sold ? 1 : 0, show: show.name, venue: show.venue, address: show.address, place: facts.show.place, hours, entry, parking: show.parking,
     from: show.starts_on, to: show.ends_on, live: phase === "live", off: show.called_off !== "", back, url: `${siteOrigin(await headers()) ?? ""}${base}`,
   });
-  const off = show.called_off !== "", lacks = off ? [] : [!hours && "the door times", !show.venue && "the hall", !entry && "the entry"].filter((l) => l !== false);
+  const off = show.called_off !== "", lacks = off ? [] : [!show.table_count && "how many tables there are", !hours && "the door times", !show.venue && "the hall", !entry && "the entry", !show.parking && "where to park"].filter((l) => l !== false);
   return (
     <div className="page">
       <p className="mb-3 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{show.name}</Link></p>

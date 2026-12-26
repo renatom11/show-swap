@@ -65,7 +65,7 @@ describe("the organizer's own list on the pages", () => {
     const on = await said("Slab City Hobby"), off = await said("Moon City Hobby");
     expect(on).toContain("“X” is not on ShowSwap 1 of about 300 tables is, so it may well be in the hall. Ask at the entrance.");
     expect(off).toContain("“X” is not on ShowSwap 1 of about 300 tables is, so it may well be in the hall. Ask at the entrance.");
-    expect(words(await read(MapPage, null))).toContain("300 tables, 2 have put their cards here.");
+    expect(words(await read(MapPage, null))).toContain("About 300 tables · 1 on ShowSwap · 1 card.");
   });
   it("shows an organizer without a list one folded line, as before", async () => {
     show = createShow(organizer.id, { name: "Bare", starts_on: todayIso(), timezone: "UTC" });
@@ -208,6 +208,7 @@ describe("one tap", () => {
   it("prints a booth with two names as that, and who is not on the list only with the organizer's own notes", async () => {
     registerForShow(fan.id, show.id, "S6");
     const print = async (o: Record<string, string>) => words(await read(SlipsPage, organizer, { what: "booth", ...o })), wall = await print({}), desk = await print({ notes: "1" });
+    expect(wall).not.toContain("Name not on the list");
     expect(wall).toContain("One booth has more than one name. Put that right before you print. S6: Fan (not on your list) and Slab City Hobby");
     const paper = (s: string) => s.slice(s.indexOf("tables by booth"));
     expect(paper(wall)).toMatch(/S6 Fan more than one name.*S6 Slab City Hobby more than one name/);

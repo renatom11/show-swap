@@ -4,7 +4,7 @@ import { conditionCode, isWorn, sameCondition } from "@/lib/shape";
 import { plainList } from "@/lib/importers/plain-list";
 import { readWhole } from "./card";
 import { conditionsFor, lineHasPrice, readCard, readLine, withName } from "./line";
-import { cardsShown, hallLine, isFull, isShopName, lookedForLine, notHereLine, tablesLine } from "./hall";
+import { cardsShown, hallLine, isFull, isShopName, lookedForLine, notHereLine } from "./hall";
 import { kindCards, knockLine } from "./words";
 import { KINDS } from "@/lib/sell/kinds";
 
@@ -191,6 +191,5 @@ describe("a vendor who is not here", () => {
     expect(notHereLine({ joined: 33, tables: 192 }, "live")).toBe("33 of about 192 tables are, so it may well be in the hall. Ask at the entrance.");
     expect(notHereLine({ joined: 1, tables: 300 }, "upcoming")).toBe("1 of about 300 tables is, so it may well come. Ask the organizer.");
     expect(notHereLine({ joined: 5, tables: 0 }, "live")).not.toMatch(/\d/);
-    expect([tablesLine(300, 1), tablesLine(300, 0), tablesLine(192, 33)]).toEqual(["300 tables, 1 has put its cards here.", "300 tables, none has put its cards here yet.", "192 tables, 33 have put their cards here."]);
   });
 });

@@ -9,6 +9,7 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Button, Input, Notice, Select, SubmitButton, Textarea } from "@/components/ui";
 import { properLabel } from "@/lib/search/label";
+import { oneForEach, unsureSet } from "@/lib/sets/said";
 import { readWants } from "@/lib/wants/paste";
 import type { WantForm } from "@/lib/types";
 import type { PastedWant } from "@/lib/wants/words";
@@ -69,6 +70,15 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
   }, [rows, whoms]);
   const put = (id: number, to: Partial<Row>) => setRows((l) => l?.map((r) => (r.id === id ? { ...r, ...to } : r)) ?? null);
   const setWhom = (whom: string) => { setRows((l) => l?.map((r) => (picked.has(r.id) ? { ...r, whom } : r)) ?? null); setPicked(new Set()); setName(""); aloud(whom ? `Set to ${whom}.` : "Name taken off."); };
+  /** Lines with the name of a set that may be none: one question for each such name. */
+  const asked = useMemo(() => (rows ?? []).flatMap((r) => { const u = unsureSet(r.query, r.ofSet); return u ? [{ ...u, id: r.id }] : []; }), [rows]), unsure = [...Map.groupBy(asked, (u) => u.set)];
+  /** One line becomes these. */
+  const split = (to: ReadonlyMap<number, readonly string[]>) => {
+    if (!rows) return;
+    let next = Math.max(...rows.map((r) => r.id)) + 1;
+    const now = rows.flatMap((r): Row[] => { const l = to.get(r.id); return l ? l.map((query, i) => ({ ...r, query, id: i ? next++ : r.id, ...((l.length > 1 || r.ofSet) && { ofSet: true as const }) })) : [r]; });
+    setLines((n) => n + now.length - rows.length); setRows(now);
+  };
   const tooLong = rows?.filter((r) => r.query.length > longest).length ?? 0, unnamed = rows?.filter((r) => !r.whom).length ?? 0;
 
   if (!rows) {
@@ -98,6 +108,12 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
       <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{rows.length} of {lines} read</h3>
       <p className="mt-1">Nothing is saved yet. {names.some(([, n]) => n) ? `Only you ever see a name.${unnamed ? ` ${plural(unnamed, "line")} without one.` : ""}` : "For somebody else? Tick their lines and write a name."}</p>
       {rows.some((r) => r.ofSet) && <p className="mt-1" data-of-set>Building the whole set? <a href="/sets" target="_blank" className="font-bold underline decoration-2 underline-offset-4">My sets</a> takes the same numbers, and says which tables have the most of them.</p>}
+      {unsure.map(([set, l]) => { const [{ meant }] = l, numbers = l.flatMap((u) => u.numbers), n = numbers.length; return (
+        <Notice key={set} tone="info" className="mt-2">
+          <span data-unsure-set>{meant ? <>We know no set called “{set}”.</> : <>Is “{set}” a set? Then this is {plural(n, "card")}.</>}</span>{" "}
+          <button type="button" className={cx(LINK, "wrap-anywhere")} onClick={() => split(new Map(l.map((u) => [u.id, u.numbers.map((x) => `${meant || set} #${x}`)])))}>{meant ? `Make it ${meant}, ${n === 1 ? "number" : "numbers"} ${numbers.slice(0, 6).join(", ")}${n > 6 ? " and more" : ""}` : "Make it one line for each"}</button>
+        </Notice>
+      ); })}
       {rows.length > room && <Notice tone="error" className="mt-2">A want list holds {limit}, and you have room for {room}. The last {rows.length - room} will stay in the field.</Notice>}
       {tooLong > 0 && <Notice tone="error" className="mt-2">{tooLong === 1 ? "One line is" : `${tooLong} lines are`} longer than {longest} characters. Nothing is cut: tap “Change” and make it shorter, or it stays in the field.</Notice>}
       {skipped.length > 0 && (
@@ -115,7 +131,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
                 <Input label="Card" value={r.query} onChange={(e) => put(r.id, { query: e.target.value })} autoComplete="off" error={r.query.length > longest && `${r.query.length} characters: ${longest} fit`} />
                 <Input label="How many" type="number" min={1} max={99} inputMode="numeric" value={String(r.copies)} onChange={(e) => put(r.id, { copies: Math.min(99, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} />
                 <Input label="For whom" optional value={r.whom} maxLength={100} onChange={(e) => put(r.id, { whom: e.target.value })} autoComplete="off" />
-                <p className="flex flex-wrap gap-x-5"><button type="button" className={LINK} onClick={() => setChange(null)}>Done</button><button type="button" className={LINK} onClick={() => { setRows((l) => l!.filter((x) => x.id !== r.id)); setLines((n) => n - 1); setChange(null); }}>Leave it out</button></p>
+                <p className="flex flex-wrap gap-x-5"><button type="button" className={LINK} onClick={() => { const l = oneForEach(r.query); if (l.length > 1) split(new Map([[r.id, l]])); setChange(null); }}>Done</button><button type="button" className={LINK} onClick={() => { setRows((l) => l!.filter((x) => x.id !== r.id)); setLines((n) => n - 1); setChange(null); }}>Leave it out</button></p>
               </div>
             ) : (
               <>
@@ -129,7 +145,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
                 </label>
                 <button type="button" className={cx(LINK, "shrink-0 text-sm")} onClick={() => setChange(r.id)}>Change<span className="sr-only"> {r.query}</span></button>
               </div>
-              {slips[r.query] && <p className="pl-9 leading-snug" data-slip>Did you mean <button type="button" className={cx(LINK, "wrap-anywhere")} onClick={() => put(r.id, { query: slips[r.query] })}>{slips[r.query]}</button>?</p>}
+              {slips[r.query] && !asked.some((u) => u.id === r.id) && <p className="pl-9 leading-snug" data-slip>Did you mean <button type="button" className={cx(LINK, "wrap-anywhere")} onClick={() => put(r.id, { query: slips[r.query] })}>{slips[r.query]}</button>?</p>}
               </>
             )}
           </li>

@@ -14,7 +14,7 @@ import { MIN_CROWD } from "@/lib/crowd";
 import { showPhase } from "@/lib/format";
 import { breaksAt, casesSay, crowdOn, getShowBySlug, getShowMap, getWalk, listVendors, turnAhead } from "@/lib/data";
 import { turnSays } from "@/lib/line/words";
-import { cardsShown, tablesLine } from "@/lib/tables/hall";
+import { cardsShown, standingLine } from "@/lib/tables/hall";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { sweepBreaksLater } from "../../../_lib/away";
 import { one } from "../../../_lib/form";
@@ -70,7 +70,7 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
   const [stop] = walk?.stops ?? [], next = stop?.show_vendor_id === turn?.n.table ? undefined : stop;
   const asked = one((await searchParams).booth).slice(0, 40);
   const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
-  const filled = map.booths.filter((b) => byBooth[b.label]?.length), listed = filled.filter((b) => byBooth[b.label].some((v) => v.cards > 0)).length;
+  const filled = map.booths.filter((b) => byBooth[b.label]?.length);
   const way = <Link href={`${base}/walk`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Show me the way</Link>;
   const tools = (
     <>
@@ -90,7 +90,7 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
       {back}
       <PageHeader
         title="Floor map"
-        subtitle={initial ? undefined : `${tablesLine(show.table_count || map.booths.length, listed)}${filled.length ? ` Tap a filled${away.size ? " or a dashed" : ""} booth to see who is there.` : ""}`}
+        subtitle={initial ? undefined : `${standingLine({ tables: show.table_count ?? 0, vendors: show.vendor_count, cards: show.card_count, phase: showPhase(show) })}.${filled.length ? ` Tap a filled${away.size ? " or a dashed" : ""} booth to see who is there.` : ""}`}
         actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
       />
       {!initial && tools}

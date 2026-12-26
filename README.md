@@ -70,8 +70,8 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
    is put back. Nothing of it moves over either, so your own account has to be made again. `DEMO_PASSWORD` is no longer read. Do not change the
    name again after this, or the site starts empty once more.
 2. Set `SHOWSWAP_OWNERS`, sign up with that email and type the key at `/desk/key` ([DEPLOY.md](DEPLOY.md), "Become the owner").
-3. Send the organizer to `/shows/new`. Name and first day are enough. Ask for the number of tables too: with it every page says "3 of about 30
-   tables are on ShowSwap so far".
+3. Send the organizer to `/shows/new`. Name and first day are enough. Ask for the number of tables too: with it every page, picture and text says
+   "About 30 tables" before it says how many are on ShowSwap.
 4. What the organizer hands out that evening is on their show page, under "Invite your vendors": a message to copy, with a link to the short way in,
    and the same as printed slips. Once three people have looked for something that no table has, the message says so with the number.
 5. Before the show: the sign for the entrance, and the picture and text to post, which are there from the start: first the day, the hall and the doors, then
@@ -113,6 +113,8 @@ the last one: one tap saves them here, "No thanks" is kept, and nothing is saved
 
 How large the hall is comes from the organizer (`shows.table_count`), else from the floor map (`hallOf`). While fewer than nine in ten tables have listed a card, every page
 says "12 of about 200 tables" and "Not listed so far", never "Not here" (`isPartial` in `src/lib/tables/hall.ts`). `shows.parking` is one optional line.
+How large a show is comes from `counted` there for the pages, the map, the big board, the picture and text to post, link previews and the saved copy: the organizer's number first ("About 35 tables · 2 on
+ShowSwap so far · 3 cards"), and a table without cards is on ShowSwap too. Fewer than ten vendors are never the large number of a picture.
 
 "Lost something, or a problem?" (`/shows/<slug>/help`) says where to go: the organizer's own line ("Where is your help desk?", `shows.help_desk`), else the "Help desk" on the floor map, else the entrance.
 Unhappy with a purchase: first the vendor, then the show's staff. It keeps no list of lost things. With `?table=1`, `?mine=1`, `?code=` or `?give=` the same address is "Two behind the table".
@@ -642,7 +644,8 @@ show becomes clearly worth it (`WORTH_IT` in `src/lib/worth/words.ts`), one aler
 show (`sweepWorth`). `show_looks` keeps what each person had at a show to come. When more than half of it goes, or it is no longer
 worth it, one alert says how many are left and leads to "Gone since you last looked" on the want list (`lookAtShows`); after that one a week at most,
 and one on the day before if there is less than they know of. Earlier alerts are put right, never repeated. No alert at night, on the day itself, for a card that is
-only on hold, or for wants they took off themselves. Nothing here runs by the clock: it happens when somebody opens a page of the show, or they their alerts. The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
+only on hold, or for wants they took off themselves. `show_looks.less` is what an alert counted from: its numbers and the names behind its link are both
+made of that. Whoever was told that a card is gone (that alert, that list, or the end of a hold: `told_gone`) and wants it hears once a day at most when it is back (`alertWants`). Nothing here runs by the clock: it happens when somebody opens a page of the show, or they their alerts. The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
 
 When nobody has a card on the want list, or a search finds nothing, a sighting says where one turned up in the last 400 days and with whom
 (`src/lib/data/sightings.ts`). It is worked out from open cases each time and never stored, so what is taken down is gone from it. One
@@ -948,6 +951,8 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **A missing child** (`src/lib/search/missing.ts`) is read before anything else a search can mean: "Missing a child? Go to the nearest staff at once", and no kids' tables or cards above it. So are a child found alone, somebody hurt and "somebody is bothering me" (`BOTHERED`): that one leads to `/shows/<slug>/help#bothered`, which `hallHelp()` also gives to Report and Block, and to My case. What was stolen, lost or damaged leads to the help page (`sentence.ts`).
 - **A set from a notebook** ("65 Topps FB", "71 Topps baseball: 5, 100, 250") is read by `src/lib/sets/said.ts`, for the paste page and My sets:
   one want for each number, kept as "1971 Topps baseball #5", where the number is the card's and never a grade.
+- **The same want with and without the sport** ("1971 Topps #5", "1971 Topps baseball #5") is one, where cards of that set are known in that one sport only (`src/lib/data/want-twins.ts`): the longer line takes
+  the place of the shorter, and what stands on a list twice from before counts and alerts once. Older names of a set in My sets join the right one, numbers included (`putRight` in `sets.ts`).
 - **A line of a want list** is read as a search is: "2x" and "x2" are no words of a card. `want-match.ts` decides which cards a want means, everywhere, with two differences (`line.ts`): "PSA 10" is the grade and never the number,
   and "rookie" need not be on the card when the line names a maker or a number. Then only cards of the rookie year match: the year of the cards here that say rookie, or else the first year of that card here. The page and the alert say that the card does not say so.
   A want without a match gets one of three answers (`want-answer.ts`): a slip, "Listed, but not as “LP”" with the cards, or "Not listed at any show right now" with the word that is on no card. Such cards send no alert and are on no walk.

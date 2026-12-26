@@ -25,7 +25,9 @@ export interface Board {
   opens: number | null; closes: number | null;
   /** "Saturday, Jan 9, 10 AM to 5 PM" */
   when: string;
-  cards: number; tables: number;
+  cards: number;
+  /** "About 35 tables · 2 on ShowSwap · 3 cards", as on the show's page. */
+  count: string;
   /** Put out since the doors opened today, at all tables. */
   came: number;
   fresh: BoardRow[];

@@ -2,17 +2,21 @@
 // brings, and the numbers are the ones of that moment, which it says. A table that is not on ShowSwap is a table all the same: nothing here
 // knows whether one is free, so none is drawn or called that. While only a few have joined it is their names, not a hall that looks empty.
 import { LANDMARK_LABEL, type LandmarkKind } from "@/lib/floormap";
+import { MANY_TABLES, counted } from "@/lib/tables/hall";
 import { circle, fit, oklch, pair, round, short, writable, type Pen } from "./pen";
 import { INK, PAPER, SIZES, banner, ground, paper, type Format, type SheetFacts } from "./sheet";
 
 export interface HallKind { label: string; tables: number }
 export interface HallFacts {
   show: SheetFacts["show"];
+  /** In the hall, as the organizer said: 0 when they did not. */
+  tables: number;
+  /** On ShowSwap, those without cards too. */
   vendors: number;
   cards: number;
   /** Some of the cards that were here are sold. `cards` leaves those out, and the picture says "still there". */
   sold: boolean;
-  /** Before the first vendor: the doors and the entry, in place of the numbers. */
+  /** While there is no large number to show: the doors and the entry, in its place. */
   about: readonly string[];
   /** The organizer called the show off: then that is all the picture says, with the name, the day and the place. */
   off?: true;
@@ -20,6 +24,8 @@ export interface HallFacts {
   back?: true;
   /** The show is still to come: under a short list of names. */
   early: boolean;
+  /** It is over. */
+  over: boolean;
   /** "Friday, Jan 15, 6 PM" */
   asOf: string;
   /** What the tables mostly bring, most tables first. What is left over is "Other". */
@@ -116,11 +122,26 @@ function says(pen: Pen, words: string, most: number, fill: string, x: number, y:
 }
 
 const number = (n: number) => n.toLocaleString("en-US");
-/** "41 vendors", large, with the word under the number. */
-function count(pen: Pen, n: number, word: string, x: number, y: number, size: number, w: number): void {
-  const big = Math.min(size, w / Math.max(0.1, pen.measure(number(n), "narrow", 1)));
-  pen.text(x, y + big * 0.7, number(n), { cut: "narrow", size: big, fill: PAPER });
+/** "About 35", large, with the word under the number. */
+function count(pen: Pen, n: string, word: string, x: number, y: number, size: number, w: number): void {
+  const big = Math.min(size, w / Math.max(0.1, pen.measure(n, "narrow", 1)));
+  pen.text(x, y + size * 0.7, n, { cut: "narrow", size: big, fill: PAPER });
   pen.text(x, y + size * 0.7 + size * 0.34, word, { cut: "display", size: size * 0.25, fill: PAPER });
+}
+
+/**
+ * What the picture counts, by the same rule as the show's page: the organizer's number large, and small under it who is on ShowSwap. A few
+ * vendors are never the large number: whoever scrolls past "2 vendors" stays home. `lines` go in the place of a large number that nobody knows.
+ */
+export function hallNumbers(f: Pick<HallFacts, "tables" | "vendors" | "cards" | "sold" | "about" | "early" | "over">): { big: [number: string, word: string][]; small: string[]; lines: readonly string[] } {
+  const { hall, here } = counted({ ...f, phase: f.early ? "upcoming" : f.over ? "past" : "live" }), many = f.vendors >= MANY_TABLES;
+  if (!f.vendors) return { big: [], small: [], lines: hall ? [hall, ...f.about] : f.about };
+  const cards = `${f.cards === 1 ? "card" : "cards"} ${f.sold ? "still there" : "to look up"}`;
+  return {
+    big: [...(hall ? [[hall.replace(/ tables?$/, ""), f.tables === 1 ? "table" : "tables"] as [string, string]] : many ? [[number(f.vendors), "vendors"] as [string, string]] : []), ...(many && f.cards ? [[number(f.cards), cards] as [string, string]] : [])],
+    small: [...(hall ? [here] : many ? [] : [`${here} on ShowSwap${f.early ? " so far" : ""}`]), ...(!many && f.cards ? [`${number(f.cards)} ${cards}`] : [])],
+    lines: hall || many ? [] : f.about,
+  };
 }
 
 export function drawHall(pen: Pen, f: HallFacts, format: Format): void {
@@ -128,7 +149,7 @@ export function drawHall(pen: Pen, f: HallFacts, format: Format): void {
   ground(pen, f.show.key, W, H);
   const title = writable(pen, f.show.name) || "The show";
   const where = (width: number, most: number) => pair(pen, f.show.when, writable(pen, f.show.place), "body", { width, most, least: most * 0.8 });
-  const words: [string, string] = [f.vendors === 1 ? "vendor" : "vendors", `${f.cards === 1 ? "card" : "cards"} ${f.sold ? "still there" : "to look up"}`];
+  const n = hallNumbers(f);
   const left = f.vendors - f.names.length, more = !f.vendors ? "" : left > 0 ? `and ${left} more` : f.early ? "and more to come" : "";
   const sheet = (x: number, y: number, w: number, h: number, size: number) => paper(pen, { x, y, w, h }, -0.006, (px, py, pw, ph) => {
     const pad = size * 1.1;
@@ -138,18 +159,19 @@ export function drawHall(pen: Pen, f: HallFacts, format: Format): void {
     if (foot) legend(pen, f, px + pad, py + ph - pad * 0.8 - foot, pw - pad * 2, size);
     plan(pen, f.map, px + pad, py + pad, pw - pad * 2, ph - pad * 2 - (foot ? foot + size * 0.8 : 0));
   });
-  /** Before anybody has joined: nothing to count, so what is known about the day. */
-  const said = (x: number, y: number, w: number, size: number) => f.about.forEach((l, i) => pen.text(x, y + size * (0.9 + i * 1.35), short(pen, writable(pen, l), "body", size, w), { cut: "body", size, fill: PAPER }));
+  /** Nothing to count that says how large it is: what is known about the day. */
+  const said = (lines: readonly string[], x: number, y: number, w: number, size: number) => lines.forEach((l, i) => pen.text(x, y + size * (0.9 + i * 1.35), short(pen, writable(pen, l), "body", size, w), { cut: "body", size, fill: PAPER }));
   if (format === "link") {
     const side = 400;
     const y = banner(pen, title, 44, 26, W - 88, 92);
     const { size, lines } = where(side - 40, 28);
     lines.forEach((l, i) => pen.text(46, y + 46 + i * 35, l, { cut: "body", size, fill: PAPER }));
-    if (!f.vendors) said(46, H - 250, side - 40, 27);
-    else {
-      count(pen, f.vendors, words[0], 46, H - 322, 128, 300);
-      if (f.cards) count(pen, f.cards, words[1], 46, H - 168, 112, 330);
-    }
+    // From the bottom up, so that it stands on the same line however much there is.
+    const rest = [...n.lines, ...n.small];
+    let up = H - 40 - (n.big.length > 1 ? 136 : 0) - rest.length * 36;
+    if (n.big.length > 1) count(pen, ...n.big[1], 46, H - 168, 112, 330);
+    said(rest, 46, up, side - 26, 26);
+    if (n.big.length) count(pen, ...n.big[0], 46, (up -= 146), 118, 330);
     sheet(side + 24, y + 24, W - side - 60, H - y - 60, 22);
     return;
   }
@@ -158,13 +180,11 @@ export function drawHall(pen: Pen, f: HallFacts, format: Format): void {
   const days = where(W - edge * 2, 36);
   for (const l of days.lines) { y += 44; pen.text(edge, y, l, { cut: "body", size: days.size, fill: PAPER }); }
   const foot = story ? H - 340 : H - 62, big = 190;
-  const counts = foot - (f.vendors ? big * 1.12 : f.about.length * 57 + 10);
+  const small = n.small.length ? [n.small.join(" · ")] : [], rest = [...n.lines, ...small], under = rest.length ? rest.length * 57 + 10 : 0;
+  const counts = foot - (n.big.length ? big * 1.12 : 0) - under;
   sheet(40, y + 40, W - 80, counts - y - 40 - 46, 27);
-  if (!f.vendors) said(edge, counts, W - edge * 2, 42);
-  else {
-    count(pen, f.vendors, words[0], edge, counts, big, W * 0.4);
-    if (f.cards) count(pen, f.cards, words[1], edge + W * 0.42, counts, big, W * 0.5);
-  }
+  n.big.forEach(([number, word], i) => count(pen, number, word, edge + i * W * 0.46, counts, big, W * (n.big.length > 1 ? 0.42 : 0.8)));
+  said(rest, edge, foot - under, W - edge * 2, 42);
   if (f.vendors) pen.text(edge, foot + 41, `As of ${f.asOf}`, { cut: "body", size: 25, fill: PAPER, alpha: 0.85 });
   pen.text(W - edge, foot + 41, "ShowSwap", { cut: "display", size: 25, fill: PAPER, anchor: "end", alpha: 0.85 });
 }

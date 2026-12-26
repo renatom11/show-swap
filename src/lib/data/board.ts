@@ -21,6 +21,7 @@ import { norm } from "@/lib/pricing/cardtext";
 import { clockText } from "@/lib/route";
 import { speciesNames } from "@/lib/search/names";
 import { kindLabel, kindsOf, thingOfLine } from "@/lib/sell/kinds";
+import { standingLine } from "@/lib/tables/hall";
 import { kindCards } from "@/lib/tables/words";
 import { townsOf } from "@/lib/taste/towns";
 import { instantOf } from "@/lib/trade-night/clock";
@@ -152,7 +153,7 @@ export function boardOf(show: Show, at: Clock = new Date()): Board {
   if (show.called_off && showPhase(show, at) !== "past") {
     const minute = minuteAt(show, at);
     return {
-      v: process.env.SHOWSWAP_BUILD ?? "dev", now: ms(at), day: minute * 60_000 + (ms(at) % 60_000), state: "over", opens: null, closes: null, when: "", cards: 0, tables: 0, came: 0,
+      v: process.env.SHOWSWAP_BUILD ?? "dev", now: ms(at), day: minute * 60_000 + (ms(at) % 60_000), state: "over", opens: null, closes: null, when: "", cards: 0, count: "", came: 0,
       fresh: [], wants: [], last: [], lastAll: 0, lastTables: 0, guess: [], map: null, lit: {}, kinds: [], night: null, off: true,
       after: { title: "Called off", line: `${show.name} does not take place` },
     };
@@ -209,13 +210,13 @@ export function boardOf(show: Show, at: Clock = new Date()): Board {
   const inTurn = [...called].sort((a, b) => Number(a.show_vendor_id < first) - Number(b.show_vendor_id < first) || a.show_vendor_id - b.show_vendor_id);
   const last = oneEach(takeTurns(inTurn, (l) => l.show_vendor_id, MOST_LAST).chosen, (l) => l.show_vendor_id);
 
-  const n = phase === "live" ? nightAt(show.id, now) : null;
+  const total = cases.reduce((sum, c) => sum + c.cards.length, 0), n = phase === "live" ? nightAt(show.id, now) : null;
   return {
     v: process.env.SHOWSWAP_BUILD ?? "dev", now, day: minute * 60_000 + (now % 60_000), state,
     opens: state === "soon" || state === "before" ? (today.opens === null ? null : instantOf(show, day, doors?.opens ?? today.opens)) : null,
     closes: live ? doors!.closes_at : null,
     when: withHours(longDay(day), hoursText(today)),
-    cards: cases.reduce((sum, c) => sum + c.cards.length, 0), tables: cases.length, came: news.length,
+    cards: total, count: standingLine({ tables: show.table_count ?? 0, vendors: cases.filter((c) => !c.unlisted).length, cards: total, phase }), came: news.length,
     fresh, wants: live || state === "soon" || state === "before" ? wantsOf(show, at, cases, (c) => signs.get(c.id) ?? null, hall) : [],
     last: last.map(face), lastAll: called.length, lastTables: tables.length,
     guess: live ? guessTables(show, at).flatMap((t) => { const booth = signs.get(t.id); return booth && !away.has(t.id) ? [{ booth, n: t.keys.length }] : []; }).slice(0, 12) : [],

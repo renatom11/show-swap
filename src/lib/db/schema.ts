@@ -1238,9 +1238,19 @@ CREATE TABLE IF NOT EXISTS show_looks (
   looked  TEXT NOT NULL DEFAULT '',           -- the day they looked, at the show
   told    TEXT NOT NULL DEFAULT '',           -- the day of the last alert that there is less. '': none
   said    INTEGER NOT NULL DEFAULT -1,        -- how many it named, until they look. -1: none
+  less    TEXT NOT NULL DEFAULT '[]',         -- what that alert counted from: the page it leads to names what of this is gone
   PRIMARY KEY (user_id, show_id)
 );
 CREATE INDEX IF NOT EXISTS show_looks_show ON show_looks(show_id);
+-- Somebody was told that this card is gone from a show, so they hear of it when it is there again (src/lib/data/told-gone.ts). Private.
+CREATE TABLE IF NOT EXISTS told_gone (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  card    TEXT NOT NULL,                      -- which card it is, whoever has it (sameCardKey)
+  at      TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id, card)
+);
+CREATE INDEX IF NOT EXISTS told_gone_show ON told_gone(show_id);
 -- "Bring one like the card you showed in Novi" (src/lib/data/sightings.ts). The vendor is never told who asks.
 CREATE TABLE IF NOT EXISTS sighting_asks (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

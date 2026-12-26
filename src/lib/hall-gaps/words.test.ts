@@ -18,9 +18,9 @@ describe("what the organizer reads", () => {
     ]);
   });
   it("says that a gap may be a table that is not on ShowSwap, and never that nobody has it", () => {
-    expect(hallShare({ joined: 12, tables: 200 }, "upcoming")).toBe("12 of about 200 tables have cards on ShowSwap, so a gap below may be on one of the others.");
-    expect(hallShare({ joined: 1, tables: 0 }, "upcoming")).toBe("1 table has cards on ShowSwap. If your hall has more tables than that, a gap below may be on one of the others.");
-    expect(hallShare({ joined: 0, tables: 0 }, "past")).toMatch(/^No table had cards on ShowSwap\./);
+    expect(hallShare({ joined: 12, tables: 200 }, "upcoming")).toBe("12 of about 200 tables are on ShowSwap, so a gap below may be on one of the others.");
+    expect(hallShare({ joined: 1, tables: 0 }, "upcoming")).toBe("1 table is on ShowSwap. If your hall has more tables than that, a gap below may be on one of the others.");
+    expect(hallShare({ joined: 0, tables: 0 }, "past")).toMatch(/^No table was on ShowSwap\./);
     expect(hallShare({ joined: 9, tables: 9 }, "live")).toBe("Every table has cards on ShowSwap, though maybe not all of their cards.");
     expect([0, 1, 4].map((tables) => tablesLine({ tables }, "upcoming"))).toEqual(["No table has listed any of this kind yet.", "One table lists others of this kind.", "Four tables list others of this kind."]);
   });

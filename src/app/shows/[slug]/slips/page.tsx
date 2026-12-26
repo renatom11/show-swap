@@ -8,10 +8,11 @@ import { PrintButton } from "@/components/signs/PrintButton";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MIN_ASKERS, getShowBySlug, hallOf, knockKinds, paperOf } from "@/lib/data";
+import { MIN_ASKERS, getShowBySlug, knockKinds, paperOf } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { isLocalHost, siteOrigin } from "@/lib/origin";
 import { inviteTo, shopOn, type PaperLine } from "@/lib/paper-list";
+import { standingWords } from "@/lib/tables/hall";
 import { kindCards, knockLine } from "@/lib/tables/words";
 import { one } from "../../../_lib/form";
 import { HallPaper, hallPaper } from "./HallPaper";
@@ -49,12 +50,12 @@ export default async function SlipsPage({ params, searchParams }: Props) {
   const waiting: PaperLine[] = own.missing.filter((l) => l.booth || shopOn(l)), named = one(sp.for) === "list" && waiting.length > 0;
   const batches = Math.ceil(waiting.length / BATCH), part = Math.min(batches, Math.max(1, Math.floor(Number(one(sp.part))) || 1)), lines = named ? waiting.slice((part - 1) * BATCH, part * BATCH) : [];
   const href = (o: { paper?: Paper; list?: boolean; part?: number }) => { const q = new URLSearchParams({ ...((o.list ?? named) && { for: "list" }), ...((o.paper ?? of) !== "letter" && { paper: o.paper ?? of }), ...(o.part && o.part > 1 && { part: String(o.part) }) }); return `${base}/slips${q.size ? `?${q}` : ""}`; };
-  const kinds = knockKinds(show).slice(0, LINES), hall = hallOf(show), url = `${origin}/my-shows/${show.slug}/quick`;
+  const kinds = knockKinds(show).slice(0, LINES), standing = standingWords({ tables: show.table_count ?? 0, vendors: show.vendor_count, cards: show.card_count, phase: showPhase(show) }), url = `${origin}/my-shows/${show.slug}/quick`;
   const today = kinds.every((k) => k.today) && phase === "live";
   const counted = new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date());
   const slip = (to?: PaperLine) => (
     <div className="flex h-full flex-col overflow-hidden">
-      <Rail>{show.name}</Rail>
+      <Rail text={show.name} slip />
       {to && <p className="type-title mx-[2.4cqw] mt-[1cqw] line-clamp-2 shrink-0 text-[2.4cqw] leading-tight wrap-anywhere" data-slip-to>{[to.booth && `Booth ${to.booth}`, shopOn(to)].filter(Boolean).join(", ")}</p>}
       <div className="flex min-h-0 flex-1 items-center gap-[1.5cqw] px-[2.4cqw]">
         <div className="min-w-0 flex-1">
@@ -84,7 +85,7 @@ export default async function SlipsPage({ params, searchParams }: Props) {
           <div className="no-print mb-6 space-y-4">
             {isLocalHost(new URL(url).host) && <Notice>This code points to an address that only works on this computer. Print it from the site’s public address.</Notice>}
             <p>
-              {hall.tables > hall.joined ? `${hall.joined ? hall.joined.toLocaleString("en-US") : "None"} of about ${hall.tables.toLocaleString("en-US")} tables ${hall.joined > 1 ? "have" : "has"} cards on ShowSwap. ` : ""}
+              {standing && `${standing} `}
               {kinds.length ? "Each line is a kind of card that people asked for here in vain, and how many people." : `Once ${MIN_ASKERS} people have asked for a kind of card that no table has, it stands here with the number.`}
             </p>
             {!show.table_count && <p><Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Say how many tables the hall has</Link></p>}

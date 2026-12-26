@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { FormatChoice, Picture, SendOut, usePicture, type PostFormat } from "@/components/post/Picture";
 import { Notice } from "@/components/ui";
 import { drawHall, type HallFacts } from "@/lib/post-art/hall";
+import { standingLine } from "@/lib/tables/hall";
 import type { Pen } from "@/lib/post-art/pen";
 
 export function HallMaker({ facts, slug, text, early }: { facts: HallFacts; slug: string; text: string; early: boolean }) {
@@ -15,7 +16,7 @@ export function HallMaker({ facts, slug, text, early }: { facts: HallFacts; slug
       <div className="min-w-0">
         <FormatChoice format={format} onChange={setFormat} />
         {failed && <Notice tone="error" className="mb-4">This browser could not draw the picture. Try another one.</Notice>}
-        <Picture canvas={canvas} format={format} label={facts.off ? `${facts.show.name}, ${facts.show.when}: called off` : facts.back ? `${facts.show.name}, ${facts.show.when}: it takes place after all` : facts.vendors ? `${facts.show.name}: ${facts.vendors} vendors and ${facts.cards} cards as of ${facts.asOf}` : `${facts.show.name}, ${facts.show.when}`} />
+        <Picture canvas={canvas} format={format} label={facts.off ? `${facts.show.name}, ${facts.show.when}: called off` : facts.back ? `${facts.show.name}, ${facts.show.when}: it takes place after all` : facts.vendors ? `${facts.show.name}, ${facts.show.when}: ${standingLine({ ...facts, phase: facts.early ? "upcoming" : "live" })}, as of ${facts.asOf}` : `${facts.show.name}, ${facts.show.when}`} />
       </div>
       <div className="min-w-0">
         <SendOut blob={file} name={`${slug}-hall-${format}.png`} text={text} />

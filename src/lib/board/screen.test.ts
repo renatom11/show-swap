@@ -15,7 +15,7 @@ const { still, plan, isNews, listed, asleep, pause, clock, span } = box.board!;
 const MIN = 60_000, NOW = 1_800_000_000_000;
 const row = (id: number, ago: number) => ({ id, at: NOW - ago * MIN, time: "1:06 PM", name: "Lugia", set: "", shape: "", booth: "A1", more: 0 });
 const base: Board = {
-  v: "1", now: NOW, day: 14 * 60 * MIN, state: "open", opens: null, closes: NOW + 200 * MIN, when: "", cards: 100, tables: 5, came: 3, fresh: [row(1, 5), row(2, 80)],
+  v: "1", now: NOW, day: 14 * 60 * MIN, state: "open", opens: null, closes: NOW + 200 * MIN, when: "", cards: 100, count: "About 35 tables · 5 on ShowSwap · 100 cards", came: 3, fresh: [row(1, 5), row(2, 80)],
   wants: [{ what: "Mew", people: 3, booths: [], others: 0 }], last: [], lastAll: 0, lastTables: 0, guess: [], map: null, lit: {}, kinds: [{ what: "Magic", n: 20 }, { what: "Hockey", n: 12 }], night: null, after: { title: "", line: "" },
 };
 const size = { fresh: 6, wants: 4 };
