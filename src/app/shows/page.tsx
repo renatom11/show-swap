@@ -8,6 +8,7 @@ import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { chooseShow, justListed, listMyShows, listShows, listedApart, sameNamed, worthOf, type ShowWithStats, type Worth } from "@/lib/data";
 import { showPhase, nowIso } from "@/lib/format";
+import { noteWorthLater } from "../_lib/worth";
 import { one } from "../_lib/form";
 import { WhichShow } from "./_components/WhichShow";
 import { WorthNote } from "./_components/WorthNote";
@@ -72,6 +73,7 @@ async function ShowsPage({ searchParams }: Props) {
   // For a visitor who is not signed in the page ends here: nothing below asks the database anything.
   const user = await getCurrentUser();
   const mine = user && current.length ? { worth: worthOf(user.id, today), vending: new Set(listMyShows(user.id).map((s) => s.id)) } : null;
+  if (user && mine && !mine.worth.blank) noteWorthLater(user.id, mine.worth);
   const tooFar = current.filter((s) => mine?.worth.plans.get(s.id) === "far");
   const near = current.filter((s) => !tooFar.includes(s) && !justListed(s)), bare = barest(current.filter((s) => !tooFar.includes(s) && justListed(s)));
   const live = near.filter((s) => showPhase(s, today) === "live");

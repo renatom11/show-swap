@@ -79,9 +79,14 @@ export function worthAlert(show: { name: string; city: string; when: string }, f
   return `${show.name} looks worth the drive. ${verdict(f, limited).text} ${[show.when, show.city].filter(Boolean).join(", ")}.`;
 }
 
-/** After cards for somebody have gone. `was`: what they knew of, without what they stopped looking for themselves. `eve`: the show is tomorrow. */
-export const lessAlert = (show: { name: string; city: string; when: string }, now: number, was: number, eve = false): string =>
-  `${show.name}${eve ? " is tomorrow. " : ": "}${now ? `${eve ? "Now" : "now"} ${count(now, "card")} for you there, it was ${n(was)}` : was === 1 ? `${eve ? "The" : "the"} card for you is gone` : `${eve ? "All" : "all"} ${n(was)} cards for you are gone`}.${eve ? "" : ` ${[show.when, show.city].filter(Boolean).join(", ")}.`} See what changed.`;
+/** After cards for somebody have gone from a show to come: the one line there is about it. `lost` and `left`: cards. `sets`: some were for a set of theirs. `eve`: the show is tomorrow. */
+export function goneAlert(show: string, lost: number, left: number, sets: boolean, eve = false): string {
+  const cards = lost === 1 ? (sets ? "card for you" : "card you want") : `cards ${sets ? "for you" : "you want"}`, are = (k: number) => (k === 1 ? "is" : "are");
+  const what = left ? `${n(lost)} ${cards} ${are(lost)} gone` : lost === 1 ? `The ${cards} is gone` : `All ${n(lost)} ${cards} are gone`;
+  return `${eve ? `${show} is tomorrow. ` : ""}${what}${eve ? "" : ` from ${show}`}${left ? `, ${n(left)} ${are(left)} left` : ""}. See what changed.`;
+}
+/** On the page of their alerts, when less than that has gone: why no alert says so yet. */
+export const waitsForEve = (show: string, lost: number, left: number): string => `At ${show} ${count(lost, "card")} for you went, and ${n(left)} ${left === 1 ? "is" : "are"} left. A small change like this is an alert on the day before the show.`;
 /** On the want list, next to "At Great Lakes: 1", which counts lines of that list. `left`: cards, with those that are only for a set. `lines`: that other number. */
 export function stillThere(left: number, sets: number, lines: number): string {
   if (!left) return "nothing for you is left there.";

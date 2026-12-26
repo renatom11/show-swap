@@ -53,7 +53,7 @@ may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",
   "case-photo:hideCasePhoto", "case-photo:endSpotsOf", "case-photo:partSpots", "case-photo:leavingPhotos", "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "line:lineAtNobody", "line:lastAnswered", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
-  "hold-news:tellHold", "hold-news:holdAgain", "told-gone:toldGone", "told-gone:knowsItIsThere", "hold-news:tellTogether", "hold-news:tellGone", "hold-news:forgetHold", "hold-news:forgetKey", "hold-news:tellHome", "hold-news:holdsBack", "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
+  "hold-news:tellHold", "hold-news:holdAgain", "hold-news:tellNotComing", "hold-news:comingAgain", "told-gone:toldGone", "told-gone:knowsItIsThere", "hold-news:tellTogether", "hold-news:tellGone", "hold-news:forgetHold", "hold-news:forgetKey", "hold-news:tellHome", "hold-news:holdsBack", "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:hideTable", "end-show:dropShow", "reports:putBack",
@@ -61,7 +61,7 @@ may("called by other functions of the data layer, after their own check",
 may("housekeeping by the site itself",
   "case-photo:sweepCasePhotos", "guess:sweepGuesses",
   "selling:sweepSelling", "got-away:sweepAway", "after-show:sweepPastShows",
-  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "worth:correctMyWorth", "missing:sweepMissing", "preview:linkPicture");
+  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "worth:correctMyWorth", "worth:noteWorth", "missing:sweepMissing", "preview:linkPicture");
 may("leaves a trade night quietly, or keeps somebody from there away", "trade-night:leaveNight", "trade-night:blockTablemate");
 may("a page that is read, and seats the round that is due on the way",
   "trade-night:listNightPeople", "trade-night:getNightRoom", "trade-night:getNightBinder", "trade-night:getNight", "trade-night:nightPulse", "trade-night:getNightSetup");

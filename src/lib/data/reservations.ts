@@ -11,7 +11,7 @@ import { noNoteTo } from "./messages";
 import { stir, stirTable } from "./news";
 import { isNewTo } from "./strangers";
 import { onlyTime } from "@/lib/strangers";
-import { forgetHold, holdAgain, tellHold, tellTogether } from "./hold-news";
+import { comingAgain, forgetHold, holdAgain, tellHold, tellNotComing, tellTogether } from "./hold-news";
 import { getCaseEntry } from "./case";
 import { holdsFor } from "./copies";
 import { closeSaid } from "./lent-settle";
@@ -183,6 +183,7 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   const info = db
     .prepare("INSERT INTO reservations (show_card_id, requester_id, note, eta, asks, copies, want_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(showCardId, userId, (note ?? "").trim(), (eta ?? "").trim(), n, n, agreed || sc.cert ? 0 : wantedOf(userId, showCardId)?.id ?? 0);
+  comingAgain(sc.vendor_id, showCardId, userId);
   stir(userId);
   if (!agreed) stirTable(sc.reg);
   if (isRinger(sc.vendor_id)) ringAsked(sc.vendor_id, sc.show_id, Number(info.lastInsertRowid));
@@ -387,8 +388,9 @@ export function undoHoldSale(userId: number, reservationId: number): Reservation
   });
 }
 
-/** Requester only. pending | confirmed -> cancelled. Cancelling a confirmed hold releases the card if nobody else holds it. */
-export function cancelReservation(userId: number, reservationId: number): ReservationView {
+/** Requester only. pending | confirmed -> cancelled. Cancelling a confirmed hold releases the card if nobody else holds it,
+ *  and the vendor, who has it behind the table for them, gets an alert. `quiet`: a deal ended, which tells it itself, or they have bought this very card. */
+export function cancelReservation(userId: number, reservationId: number, quiet = false): ReservationView {
   const done = tx(() => {
     const r = load(reservationId);
     if (r.requester_id !== userId) throw new NotAllowedError("Only the person who made a reservation can cancel it");
@@ -397,6 +399,7 @@ export function cancelReservation(userId: number, reservationId: number): Reserv
     setReservationStatus(reservationId, "cancelled");
     forgetHold(r);
     if (r.status === "confirmed") release(r.show_card_id);
+    if (r.status === "confirmed" && !quiet) tellNotComing(reservationId);
     settleLoops([r.card_id]);
     return load(reservationId);
   });
@@ -415,7 +418,7 @@ export function endBoughtHold(userId: number, showCardId: number, at: string, /*
   if (!r || r.created_at > at || getDb().prepare(OF_A_DEAL).get(r.id, r.id, r.id)) return "";
   if (r.status === "confirmed" && lotTags([showCardId]).size) return "";
   const rest = r.copies - n;
-  if (rest < 1) { cancelReservation(userId, r.id); return `${r.id} ${r.status}`; }
+  if (rest < 1) { cancelReservation(userId, r.id, true); return `${r.id} ${r.status}`; }
   const asks = Math.max(rest, r.asks - n);
   getDb().prepare("UPDATE reservations SET copies = ?, asks = ?, updated_at = ? WHERE id = ?").run(rest, asks, nowIso(), r.id);
   if (r.status === "confirmed") release(showCardId);

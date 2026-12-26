@@ -1266,9 +1266,10 @@ CREATE TABLE IF NOT EXISTS show_looks (
   now     TEXT NOT NULL,                      -- when we looked last
   looked  TEXT NOT NULL DEFAULT '',           -- the day they looked, at the show
   told    TEXT NOT NULL DEFAULT '',           -- the day of the last alert that there is less. '': none
-  said    INTEGER NOT NULL DEFAULT -1,        -- how many it named, until they look. -1: none
+  said    INTEGER NOT NULL DEFAULT -1,        -- not used any more
   less    TEXT NOT NULL DEFAULT '[]',         -- what that alert counted from: the page it leads to names what of this is gone
-  back    INTEGER NOT NULL DEFAULT 0,         -- 1: some of that was there again since the alert. If it goes once more, that is news
+  back    INTEGER NOT NULL DEFAULT 0,         -- not used any more
+  gone    TEXT NOT NULL DEFAULT '',           -- the cards that alerts have said are gone, without those that are there again. '': from before this was kept
   PRIMARY KEY (user_id, show_id)
 );
 CREATE INDEX IF NOT EXISTS show_looks_show ON show_looks(show_id);

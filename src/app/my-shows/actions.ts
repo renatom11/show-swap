@@ -9,6 +9,7 @@ import {
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { NO_CARDS } from "@/lib/tables/none";
+import { sweepWorthLater } from "../_lib/worth";
 import { addUnlessMissing, noticeParam } from "../_lib/missing";
 import { refreshPricesLater } from "../_lib/prices";
 import type { Show, ShowCardStatus } from "@/lib/types";
@@ -74,6 +75,8 @@ export async function leaveShowAction(showId: number, _prev: FormState, _form: F
   if (!user) return { error: SIGNED_OUT.message };
   try {
     leaveShow(user.id, toId(showId) ?? 0);
+    // All their cards go at once: whoever wanted them hears of it now, and not when somebody happens to open the show.
+    sweepWorthLater(toId(showId) ?? 0);
   } catch (e) {
     return { error: failure(e).message };
   }

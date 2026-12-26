@@ -7,6 +7,7 @@
 export const BELL_RINGS: Record<string, { rings: boolean; why: string }> = {
   line: { rings: true, why: "the place is only kept for a few minutes" },
   hold: { rings: true, why: "they may be walking there for a card that is not kept any more" },
+  "not-coming": { rings: false, why: "for the vendor: the card is behind their table and is free again, and nobody has to walk" },
   want: { rings: false, why: "many cards match a want, and most are still there in an hour" },
   bring: { rings: false, why: "about what to pack at home" },
   loop: { rings: false, why: "three people have to agree, over days" },
