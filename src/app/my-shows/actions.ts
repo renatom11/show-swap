@@ -54,8 +54,10 @@ export async function updateBoothAction(showVendorId: number, _prev: FormState, 
     show = getShow(reg.show_id);
     if (booth !== reg.booth) assertBoothFree(user.id, reg.show_id, booth);
     // With a new name when theirs points at another table.
-    joinUnder(user.id, str(form.get("name"), 80), () => updateRegistration(user.id, reg.id, { booth, blurb: str(form.get("blurb"), 300) }));
-    setPartial(user.id, reg.id, form.get("none") === "1" && form.get("cards") !== "1" ? NO_CARDS : form.get("partial") === "1");
+    joinUnder(user.id, str(form.get("name"), 80), () => {
+      updateRegistration(user.id, reg.id, { booth, blurb: str(form.get("blurb"), 300) });
+      setPartial(user.id, reg.id, form.get("none") === "1" && form.get("cards") !== "1" ? NO_CARDS : form.get("partial") === "1");
+    });
     setShowCopies(user.id, reg.id, form.get("show_copies") === "1");
     const kids = form.get("kids");
     if (kids !== null) setKidsLine(user.id, reg.id, kids === "own" ? str(form.get("kids_own"), 200) : String(kids).slice(0, 200));

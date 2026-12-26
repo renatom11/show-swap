@@ -166,8 +166,8 @@ describe("A7: titles and lines that scare people off", () => {
     for (const blurb of ["Half of this hall sells fake slabs", "Everyone here rips you off", "This show is a rip-off", "This whole show is run by crooks", "All vendors here are thieves", "Most of this hall is full of fakes", "Half the vendors here are crooks"]) expect(() => updateRegistration(kit.id, reg(kit).id, { blurb }), blurb).toThrow("This speaks badly of others");
     for (const blurb of ["This show is cancelled, go home", "The show is off. Go home", "Show is cancelled", "Motor City Card Show is cancelled", "This show has been called off", "This show’s cancelled", "This card show is postponed"]) expect(() => updateRegistration(kit.id, reg(kit).id, { blurb }), blurb).toThrow("Only the organizer of this show can write that");
     expect(() => updateProfile(kit.id, { name: "Everyone here rips you off" })).toThrow("This names another table");
-    // The organizer can take that table off: it names nobody else.
-    expect(updateRegistration(kit.id, reg(kit).id, { blurb: "The Pokemon guy by the stage sells fakes" }).blurb).toContain("stage");
+    // Judge 9: nobody has to be named.
+    expect(() => updateRegistration(kit.id, reg(kit).id, { blurb: "The Pokemon guy by the stage sells fakes" })).toThrow("This line is about your own table. This speaks badly of people");
   });
   it("the real organizer still calls the show off, and visitors read it", () => {
     callOffShow(priya.id, show.id);

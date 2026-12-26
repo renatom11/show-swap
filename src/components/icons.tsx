@@ -100,9 +100,6 @@ export const WarmUpIcon = (p: IconProps) => (
   <Icon {...p}><path d="m9.5 5.5 8 2.1a1.5 1.5 0 0 1 1 1.9l-2.4 9a1.5 1.5 0 0 1-1.9 1l-6.4-1.7" /><rect x="4" y="4" width="8.5" height="13" rx="1.5" /></Icon>
 );
 /** Several cards that go together: a stack with a band around it. */
-export const LotIcon = (p: IconProps) => (
-  <Icon {...p}><path d="M7 7h10v14H7zM9 4.5h10.5V18M7 13h10" /></Icon>
-);
 export const ScanIcon = (p: IconProps) => (
   <Icon {...p}><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7.5 8.5v7M11 8.5v7M13.5 8.5v7M16.5 8.5v7" /></Icon>
 );

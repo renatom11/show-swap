@@ -207,7 +207,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, exhibits: countTrail(show.id), swaps: user !== null && hasTradeCards(user.id), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), lent: user && lentHere(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, organizer: isOrganizer ? undefined : show.id, off: show.called_off !== "", asked: next.suggestions[0]?.href === `${base}/warm-up`, kind: phase === "past" ? 0 : kindTables(show).length }) : [];
+  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, exhibits: countTrail(show.id), swaps: user !== null && hasTradeCards(user.id), hasTaste: likes, called: called.length, left: doors?.left ?? null, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), lent: user && lentHere(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, organizer: isOrganizer ? undefined : show.id, off: show.called_off !== "", asked: next.suggestions[0]?.href === `${base}/warm-up`, kind: phase === "past" ? 0 : kindTables(show).length }) : [];
   if (next && isOrganizer) ways.push(...organizerWays(base, phase, show.called_off !== ""));
   const twin = phase === "past" || searching ? null : sameNamed(show);
   const titled = isOrganizer && phase !== "past" && !searching ? titleAsk(show.organizer_id, show, undefined, show.id) : null;
@@ -275,7 +275,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
       <ChipRow label="Buy or trade" chips={intentChips} current={intent ?? ""} />
       <ChipRow label="Where" chips={locationChips} current={location ?? wishes.at ?? ""} />
       <ChipRow label="Sort" chips={sortChips} current={byTaste ? "taste" : sort ?? ""} />
-      {byTaste && <p className="text-sm text-muted">Cards like the ones you said yes to come first. Every other card is still here, after them. <Link href="/taste" className="font-bold underline underline-offset-4">What this goes by</Link></p>}
+      {byTaste && <p className="text-sm text-muted">Cards like the ones you said yes to come first. Every other card is still here, after them. <Link href={`${base}/warm-up#taste`} className="font-bold underline underline-offset-4">What this goes by</Link></p>}
     </>
   );
   const narrowForm = <NarrowForm action={base} w={wishes} hidden={Object.fromEntries(new URLSearchParams(href(Object.fromEntries(WISH_PARAMS.map((p) => [p, ""]))).split("?")[1]))} />;

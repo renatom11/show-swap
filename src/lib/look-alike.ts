@@ -63,6 +63,11 @@ export function sameShowName(name: string, other: string, near = false): boolean
   const single = (w: string) => look(w).replace(/(?<=..)s$/, "");
   return spans(mine.map(single), theirs.map((w) => w.replace(/(?<=..)s$/, "")), near).length > 0;
 }
+/** The same without a letter more or less: "Great Lake Card Show" is not "Great Lakes Card Show". Between two towns only that is one name. */
+export function exactShowName(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((n) => showWords(n).map(look)), has = (line: string[], name: string[]) => spans(line, name).some(([from, to]) => once(line.slice(from, to).join("")) === once(name.join("")));
+  return has(x, y) || has(y, x);
+}
 /** The other show's name with words of one's own around it: "Motor City Card Show CANCELLED". A year, or what half of all shows are called, says nothing. */
 export function addsToShowName(name: string, other: string): boolean {
   if (!sameShowName(name, other)) return false;
@@ -103,24 +108,42 @@ function overAt(words: readonly string[], i: number): boolean {
   return words[i] === "evacuated" || burns && words[i] === "on" && words[i + 1] === "fire" || /^canc?eied$/.test(look(words[i] ?? "")) || /^(?:called|postponed|not)$/.test(words[i] ?? "") && overAt(words, i)
     || OFF.test(words[i] ?? "") && !OFF_WHERE.has(words[i + 1]) && !/^\d/.test(words[i + 1] ?? "") && !words.slice(i + 1, i + 4).some((w) => ROAD.has(w));
 }
+const SCARES = /\b(?:police at the door|(?:vendor|dealer)s (?:are |were |got )?(?:arrested|robbed)|stay away from)\b/;
 /**
  * A title that says that the show is off. One word alone never does: "Kick-Off Card Show", "Off the Wall Card Show", "Cancelled Stamps Fair". "Is over" only
  * at the end, or with a word that says so: "The Show Is Over 200 Tables".
  */
-export const saysOff = (title: string): boolean => { const words = wordsOf(title); return words.some((w, i) => overAt(words, i) || w === "over" && /^(?:is|s|was)$/.test(words[i - 1] ?? "") && /^(?:|go|stay|now|already|sorry|dont|do)$/.test(words[i + 1] ?? "")); };
-/** "This show is cancelled, go home": of the very show the line stands at, by its name or as "this show". "The Flint show is cancelled" is news about another. */
+export const saysOff = (title: string): boolean => { const words = wordsOf(title); return SCARES.test(words.join(" ")) || words.some((w, i) => overAt(words, i) || w === "over" && /^(?:is|s|was)$/.test(words[i - 1] ?? "") && /^(?:|go|stay|now|already|sorry|dont|do)$/.test(words[i + 1] ?? "")); };
+/** "Show closes at noon", "is moved", "is over": less than off, and so never asked of a title. "The show moved us to B4", "show closing sale" and "is over there" are none. */
+function closesAt(words: readonly string[], i: number): boolean {
+  const is = /^(?:is|has|was|s)$/.test(words[i]);
+  if (is) for (i++; NOW.has(words[i]); i++);
+  const w = words[i] ?? "", next = words[i + 1] ?? "";
+  return /^(?:closed|moved|ended)$/.test(w) && !/^(?:me|us|my|our)$/.test(next) || (is ? /^(?:closing|moving|ending)$/ : /^(?:closes|ends)$/).test(w)
+    || is && w === "over" && (/^(?:|go|now|today|already|sorry|everybody|everyone)$/.test(next) || next === "at" && /^(?:\d|noon)/.test(words[i + 2] ?? ""));
+}
+/**
+ * News about the very show the line stands at, by its name or as "this show": "This show is cancelled, go home", "Show closes at noon today", "Everybody out". "The Flint
+ * show is cancelled" is news about another, and "Here until the show closes" and "We close at 3" are about the table.
+ */
 export function saysThisOff(line: string, show: string): boolean {
+  // Whole, because a name can have a dot in it, and by its parts, because "show" often begins one.
+  return [line, ...line.split(/[.,!?:;()\n]+|\s[-–—]+\s/)].some((part) => newsIn(part, show));
+}
+function newsIn(line: string, show: string): boolean {
   const words = wordsOf(line), named = spans(words.map(look), wordsOf(show)).map(([, to]) => to);
   return words.some((w, i) => {
+    if (w === "evacuate" && !words.slice(0, i).some((x) => NOT.has(x) || /^(?:dont|we|i)$/.test(x))) return true;
+    if (w === "out" && /^every(?:body|one)$/.test(words[/^(?:get|please)$/.test(words[i - 1] ?? "") ? i - 2 : i - 1] ?? "") && (/^(?:|now|please|go|today|at|by)$/.test(words[i + 1] ?? "") || words[i + 1] === "of" && words.slice(i + 2, i + 4).some((x) => PLACE.has(x)))) return true;
     if (/^(?:show|event)s$/.test(w) && /^(?:this|the)$/.test(words[i - 1] ?? "") && /^canc?eied$/.test(look(words[i + 1] ?? ""))) return true;
-    if (!i || !overAt(words, i)) return false;
+    if (!i || !overAt(words, i) && !closesAt(words, i)) return false;
     let at = i;
     while (/^(?:here|today|tomorrow|tonight)$/.test(words[at - 1])) at--;
     if (named.includes(at)) return true;
     if (!PLACE.has(words[at - 1])) return false;
     let from = at - 2;
     while (/^(?:whole|entire|card|trade)$/.test(words[from] ?? "")) from--;
-    return (from < 0 || /^(?:this|the|todays|our)$/.test(words[from])) && !/^(?:if|when|whether|unless|case)$/.test(words[from - 1] ?? "");
+    return (from < 0 || /^(?:this|the|todays|our)$/.test(words[from])) && !/^(?:if|when|whether|unless|case|until|till|before|after|once|as|time)$/.test(words[from - 1] ?? "");
   });
 }
 /** Two shows with one name, whichever has more words around it. */
@@ -258,30 +281,30 @@ const INSULTS = looks("idiot idiots moron morons thief thieves crook crooks chea
 const NOBODY = list("my our i we if when whoever anyone anybody someone somebody nobody no any never not time this that it card slab which how");
 /**
  * "The guy by the stage is a thief", "the big table by the food court cheats kids", "Kit is an idiot". The verbs only of a person, because "Game Cheats" is a shop. "Thief
- * of Hearts", "The Card Thief" and "Cheat Sheet Cards" say it of nobody. "The guy by the stage sells fakes" stays, as judge 7 had it: the organizer can take that table off.
+ * of Hearts", "The Card Thief" and "Cheat Sheet Cards" say it of nobody. "The guy by the stage sells fakes" is refused since judge 9.
  */
 export function blamesSome(text: string): boolean {
   return text.split(/[.!?;\n]+/).some((part) => {
     const words = wordsOf(part), line = words.map(look);
     return words.some((w, i) => {
       // Of a number alone speaksOf() knows whose it is.
-      if (!i || i === 1 && /\d/.test(words[0]) || words.slice(0, i).some((x) => NOBODY.has(x) || NOT.has(x))) return false;
+      if (!i || i === 1 && /\d/.test(words[0]) || words.slice(0, i).some((x, k) => (NOBODY.has(x) || NOT.has(x)) && !(/^th(?:is|at)$/.test(x) && /^(?:guy|man|dude|lady|woman|vendor|dealer|seller)$/.test(words[k + 1])))) return false;
+      const person = words.slice(Math.max(0, i - 8), i).some((x) => PERSON.has(x));
       if (IS_OR.has(w)) {
         let to = i + 1;
         while (FILL.has(words[to])) to++;
-        return INSULTS.has(line[to]) && !HARMLESS.has(line[to + 1]) && words[to + 1] !== "of";
+        return (INSULTS.has(line[to]) || person && /^scams?$/.test(words[to] ?? "")) && !HARMLESS.has(line[to + 1]) && words[to + 1] !== "of";
       }
-      if (!words.slice(Math.max(0, i - 8), i).some((x) => PERSON.has(x))) return false;
-      return /^(?:cheats|scams|robs)$/.test(w) && (i === words.length - 1 || PREY.has(words[i + 1]) || /^(?:at|on|with|his|her|their)$/.test(words[i + 1]));
+      return person && (blamedAt(words, line, i) > 0 || /^(?:cheats|scams|robs)$/.test(w) && (i === words.length - 1 || PREY.has(words[i + 1]) || /^(?:at|on|with|his|her|their)$/.test(words[i + 1])));
     });
   });
 }
 /** The few words nobody wants on a list in the hall. Whole words, so "Scunthorpe" and "Dick Perez" are what they are. */
-export const swears = (text: string): boolean => /\bf[*#]+c?k|\bsh[*#]t\b/i.test(text) || wordsOf(text).some((w) => /^(?:mother)?fuck|^(?:bui|horse|dog)?shit(?:s|y|ty|head|heads|hole|show)?$|^cunts?$|^bitch(?:es)?$|^(?:as|dick)hoies?$|^dickheads?$|^fagots?$/.test(look(w)) || /^nigg(?:er|a)s?$/.test(w));
+export const swears = (text: string): boolean => /\bf u c k\b/.test(wordsOf(text).join(" ")) || /\bf[*#]+c?k|\bsh[*#]t\b/i.test(text) || wordsOf(text).some((w) => /^(?:mother)?f[uv]ck|^morons?$|^(?:bui|horse|dog)?shit(?:s|y|ty|head|heads|hole|show)?$|^cunts?$|^bitch(?:es)?$|^(?:as|dick)hoies?$|^dickheads?$|^fagots?$/.test(look(w)) || /^nigg(?:er|a)s?$/.test(w));
 /** Is a word in it that could accuse somebody, or say that something is over? Asked first, because nearly every text has none. */
 export function mayBlame(text: string): boolean {
   const line = wordsOf(text).map(look);
-  return line.some((w) => BLAMED.has(w)) || wordsOf(text).some((w) => OFF.test(w) || w === "over") || ENDED.some((p) => spans(line, p).length > 0);
+  return line.some((w) => BLAMED.has(w)) || wordsOf(text).some((w) => OFF.test(w) || w === "over") || SCARES.test(wordsOf(text).join(" ")) || ENDED.some((p) => spans(line, p).length > 0);
 }
 /** The name of an account that accuses whoever reads it: "You sell fakes", "Your cards are fake". */
 export function blamesReader(name: string): boolean {
@@ -347,11 +370,11 @@ const POSTS = looks("admin admins administrator manager managers promoter promot
 const DESK = ["help", "desk"];
 const joined = (s: string) => new Set(s.split(" ").map((w) => once(look(w))));
 /** What people call a place in the hall, or who works there. */
-const IN_HALL = joined("helpdesk frontdesk infodesk informationdesk security staff promoter organizer organiser firstaid lostfound admission boxoffice ticket refund registration checkin willcall customerservice" + ["", "booth", "table", "vendor", "entry", "admission", "ticket"].flatMap((of) => ["fee", "rent", "rental", "refund", "payment"].flatMap((w) => (of ? [` ${of}${w}`, ` ${of}${w}collector`] : /^fe|^rent$/.test(w) ? ` ${w}collector` : []))).join(""));
-/** A place only as a desk or an office: "Info Cards" and "Rent" are names. */
+const IN_HALL = joined("helpdesk frontdesk infodesk informationdesk security staff promoter organizer organiser firstaid lostfound admission boxoffice ticket refund registration checkin willcall customerservice cashier" + ["", "booth", "table", "vendor", "entry", "admission", "ticket"].flatMap((of) => ["fee", "rent", "rental", "refund", "payment"].flatMap((w) => (of ? [` ${of}${w}`, ` ${of}${w}collector`] : /^fe|^rent$/.test(w) ? ` ${w}collector` : []))).join(""));
+/** A place only as a desk, a point or an office: "Info Cards" and "Rent" are names. */
 const AT_DESK = joined("info information fee payment rent rental registration service");
 /** Words of those that stand in no other list here. Asked first, because nearly no name has one. */
-const DESKS = joined("info information ticket tickets refund refunds rent rental rentals fee fees payment payments registration office");
+const DESKS = joined("info information ticket tickets refund refunds rent rental rentals fee fees payment payments registration office cashier cashiers");
 /** These only of a show or a hall: "Show Manager". Without that they are anybody's. */
 const OF_SHOW = joined("manager management office info information");
 /**
@@ -365,10 +388,13 @@ export function isHallPlace(name: string, show?: { name: string } & Partial<Plac
   }
   const all = wordsOf(name).filter((w) => !SMALL.has(w) && !CLAIMS.has(w)), of = all.filter((w, i) => !/^(?:shows?|hall|event|\d+)$/.test(w) && !(w === "card" && /^shows?$/.test(all[i + 1] ?? "")));
   const is = (words: readonly string[]) => { const w = once(words.map(look).join("")).replace(/s$/, ""); return IN_HALL.has(w) || of.length < all.length && OF_SHOW.has(w); };
-  return is(of) || of.length > 1 && /^(?:desk|tabie|both|ofice|team|counter|window)$/.test(look(of[of.length - 1])) && (is(of.slice(0, -1)) || AT_DESK.has(once(of.slice(0, -1).map(look).join("")).replace(/s$/, "")));
+  return is(of) || of.length > 1 && /^(?:desk|tabie|both|point|ofice|team|counter|window)$/.test(look(of[of.length - 1])) && (is(of.slice(0, -1)) || AT_DESK.has(once(of.slice(0, -1).map(look).join("")).replace(/s$/, "")));
 }
 /** A line of a table that sends people there who need the staff of the hall. */
 export const forStaff = (line: string): boolean => /\b(?:lost|missing) (?:child(?:ren)?|kids?)\b|\bfirst aid\b/.test(wordsOf(line).join(" "));
+/** Of a table without cards: it sells or takes back what is the show's own, "Tickets sold here", "Refunds here", "Hand your cash box in here". "Frames for tickets" and "No refunds" do not. */
+export const sellsShow = (line: string): boolean =>
+  /(?<!\b(?:no|my|our|for|old|vintage|raffle) )\b(?:tickets?|refunds?) (?:are |is )?(?:sold|sales?|for sale|here|available|at (?:this|my|our) table)\b|\b(?:buy|get|sell|selling) (?:your |the |show |entry )*(?:tickets?|refunds?)\b|\b(?:hand|leave|bring|drop|turn|give) (?:\w+ ){0,3}cash ?box(?:es)?\b/.test(wordsOf(line).join(" "));
 /** Is there a word in this name that makes people think of the organizer? */
 export function hasRole(name: string): boolean {
   const line = wordsOf(name).map(look);
@@ -430,7 +456,8 @@ export function claimsShow(line: string): boolean {
 const MONEY = /^(?:pay|paid|unpaid|payable|paying|owe|owed|due|cash|venmo|zelle|paypal|cashapp|transfer|send|bring|collect|collected|collecting|settle|overdue|outstanding|missing|deposit|\d+)$/;
 /** Is a message or a note about paying for a booth, a table or the entry? Then it says who does not run the show, whoever wrote it. A mark, no refusal, so this asks for less than claimsShow. */
 export function aboutFees(text: string): boolean {
-  const words = wordsOf(text), money = words.some((w) => MONEY.test(w));
+  // "I paid my table fee last week" asks nobody for money.
+  const words = wordsOf(wordsOf(text).join(" ").replace(/\b(?:i|we|ive|weve) (?:(?:have|already|just) )*paid (?:for )?(?:my|our) (?:(?:booths?|tables?|vendor|entry|and) )*(?:fees?|rent|booths?|tables?|entry)\b/g, " ")), money = words.some((w) => MONEY.test(w));
   return feesIn(words).length > 0 && (money || !text.includes("?")) || words.some((w, i) => /^(?:pay|paid|paying|owe|for)$/.test(w) && (w === "for" ? money && /^your$/.test(words[i + 1] ?? "") && FOR_WHAT.has(words[i + 2]) : payFor(words, i)))
     || words.some((w, i) => w === "your" && /^(?:booth|table|entry)$/.test(words[i + 1] ?? "") && words.slice(i + 2, i + 6).some((x) => /^(?:paid|unpaid|payable)$/.test(x)));
 }

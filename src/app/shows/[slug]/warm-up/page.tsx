@@ -28,7 +28,7 @@ export default async function WarmUpPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`;
-  const again = one((await searchParams).again) === "1";
+  const { again: more, erased } = await searchParams, again = one(more) === "1";
   const user = await getCurrentUser();
   const back = (
     <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link>
@@ -60,9 +60,10 @@ export default async function WarmUpPage({ params, searchParams }: Props) {
     );
   }
   return (
-    <section className="felt overflow-x-clip min-h-[calc(100dvh-7.75rem)] md:min-h-[calc(100dvh-3.75rem)]" style={most < SHORTEST ? { "--notice": "4rem" } as CSSProperties : undefined}>
+    <section className="felt overflow-x-clip min-h-[calc(100dvh-7.75rem)] md:min-h-[calc(100dvh-3.75rem)]" style={most < SHORTEST || erased ? { "--notice": "4rem" } as CSSProperties : undefined}>
       <div className="page-x pb-4 md:pb-8">
         <div className="flex min-h-11 items-center">{back}</div>
+        {one(erased) === "1" && !taste.length && <p role="status" className="mx-auto mb-3 max-w-md text-center font-bold text-on-felt">Erased. ShowSwap knows nothing about what you like.</p>}
         {most < SHORTEST && (
           <p className="mx-auto mb-3 max-w-md text-center text-on-felt">Only {plural(different, "different card")} in the cases here so far, so this is a short one: {most} questions.</p>
         )}

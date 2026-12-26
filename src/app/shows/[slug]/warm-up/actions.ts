@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { dropKept, keepRound } from "@/app/_lib/taste";
 import { getCurrentUser } from "@/lib/auth";
 import { WANT_FORMS, addManyToWalk, checkRound, createWant, forgetAnswer, forgetTaste, getShow, saveRound, type AnswerRef, once } from "@/lib/data";
@@ -61,8 +62,8 @@ export async function walkTheseAction(showId: number, showCardIds: number[]): Pr
   return full ? { error: "Your walk is full, so not all of them fitted. Take some off to make room." } : {};
 }
 
-/** Take back one answer, or with no card all of them. */
-export async function forgetTasteAction(showCardId: number | null): Promise<FormState> {
+/** Take back one answer, or with no card all of them. `showId`: then to the first question at that show, which says that it is done. */
+export async function forgetTasteAction(showCardId: number | null, showId?: number): Promise<FormState> {
   const user = await getCurrentUser();
   const one = showCardId === null ? null : toId(showCardId) ?? 0;
   if (user) {
@@ -72,5 +73,7 @@ export async function forgetTasteAction(showCardId: number | null): Promise<Form
   // Also when signed in: "erase" means nothing is left on this phone either.
   await dropKept(one ?? undefined);
   revalidatePath("/", "layout");
+  const show = one === null && getShow(toId(showId) ?? 0);
+  if (show) redirect(`/shows/${show.slug}/warm-up?erased=1#top`);
   return {};
 }

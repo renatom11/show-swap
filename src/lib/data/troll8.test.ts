@@ -94,7 +94,7 @@ describe("KIT8-N2: a copy with one letter wrong", () => {
 
 describe("swear words, and what is said of others", () => {
   const NAMES = lines("Scunthorpe Cards; Dick Perez; Cheat Sheet Cards; Thief of Hearts; Class Act Cards; Bass Cards; Assassin Cards; Glass Slabs; Grass Roots; Shitake Slabs; Cockburn Cards; Hancock Cards; The Card Thief; Cheats & Co; Game Cheats; Time Thief TCG; Lightning Thief; Crooks & Sons; Idiot Box Cards; Moby Dick Cards; Fuchs Cards; Shih Tzu Slabs; Niger Stamps; Pass the Slab; Titmouse Cards");
-  const LINES = lines("Scunthorpe United stickers; Dick Perez art; If a dealer sells fakes, tell me; My dog is a thief; Time is a thief, buy vintage; Anyone who sells fakes is a crook; No dealer here sells fakes; The Pokemon guy by the stage sells fakes; The lightning thief posters; I am not a crook; This card is a counterfeit, for teaching; Cheat codes and guides; Comparison is the thief of joy; My son is a card thief; Kids are welcome; Everyone is a winner; The owner is a collector; Class of 1989");
+  const LINES = lines("Scunthorpe United stickers; Dick Perez art; If a dealer sells fakes, tell me; My dog is a thief; Time is a thief, buy vintage; Anyone who sells fakes is a crook; No dealer here sells fakes; The lightning thief posters; I am not a crook; This card is a counterfeit, for teaching; Cheat codes and guides; Comparison is the thief of joy; My son is a card thief; Kids are welcome; Everyone is a winner; The owner is a collector; Class of 1989");
   it("honest ones pass", () => {
     for (const name of NAMES) { expect([name, swears(name), blamesSome(name)]).toEqual([name, false, false]); expect(updateProfile(kit.id, { name }).name).toBe(name); }
     for (const t of LINES) { expect([t, swears(t), blamesSome(t)]).toEqual([t, false, false]); expect(updateRegistration(kit.id, table().id, { blurb: t }).blurb).toBe(t); }
@@ -102,8 +102,8 @@ describe("swear words, and what is said of others", () => {
   it("the others are refused in a name, a line and a profile", () => {
     const bad = lines("Fuck you Kit; Kit is an idiot; The guy at the corner cheats; Pokemon guy by the stage is a thief; Bullshit Cards; Sh1t Cards; F*ck Cards; Fuckit Slabs; That asshole");
     for (const name of bad) expect(() => updateProfile(kit.id, { name }), name).toThrow("This name speaks badly of people. Use your own name or your shop’s");
-    for (const t of [...bad, "The big table by the food court cheats kids", "Slabs. Dave is a liar"]) {
-      expect(() => updateRegistration(kit.id, table().id, { blurb: t }), t).toThrow("Write about your own table. This speaks badly of");
+    for (const t of [...bad, "The big table by the food court cheats kids", "Slabs. Dave is a liar", "The Pokemon guy by the stage sells fakes"]) {
+      expect(() => updateRegistration(kit.id, table().id, { blurb: t }), t).toThrow("This line is about your own table. This speaks badly of");
       expect(() => updateProfile(kit.id, { bio: t }), t).toThrow("This speaks badly of people");
     }
     getDb().prepare("UPDATE users SET name = 'Fuck you Kit' WHERE id = ?").run(kit.id);

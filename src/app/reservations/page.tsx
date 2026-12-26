@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { PullList } from "@/app/my-shows/[slug]/boxes/PullList";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { RestToday } from "@/components/FirstFrom";
-import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, shopMarksOf, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView, countRequests, stockFor, listBlocked, myOpenReports, noneToday } from "@/lib/data";
+import { dealCards, lotOfHolds, mySplits, type MySplit, listForRequester, listForVendor, marketValues, myBoxes, pullAt, shopMarksOf, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView, countRequests, stockFor, listBlocked, myOpenReports, noneToday } from "@/lib/data";
 import { HoldsSeen } from "@/components/pocket/Seen";
 import type { PocketMine } from "@/lib/pocket/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -33,7 +33,8 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const mine = allMine.filter(loose);
   const requests = allRequests.filter(loose);
   const waiting = countRequests(requests.filter((r) => r.status === "pending" && !isGone(r)));
-  const myOpen = mine.filter(isOpen).length + new Set(allMine.flatMap((r) => (lotOf.get(r.id)?.status === "held" ? [lotOf.get(r.id)!.lot_id] : []))).size;
+  const splits = mySplits(user.id).filter((s) => ![...lotOf.values()].some((l) => l.status === "held" && l.lot_id === s.lot_id));
+  const myOpen = mine.filter(isOpen).length + splits.length + new Set(allMine.flatMap((r) => (lotOf.get(r.id)?.status === "held" ? [lotOf.get(r.id)!.lot_id] : []))).size;
   const tab = tabFor(asked, { mine: myOpen, requests: waiting });
   const side: Side = tab === "requests" ? "vendor" : "requester";
   const list = tab === "requests" ? requests : mine;
@@ -49,6 +50,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const kept: Record<string, PocketMine["holds"]> = {};
   for (const r of allMine) if (r.status === "pending" || r.status === "confirmed") (kept[r.show_slug] ??= []).push({ show_card_id: r.show_card_id, confirmed: r.status === "confirmed", eta: r.eta, ...(r.asked_with && { with: r.asked_with }), ...(r.asks > 1 && { asks: r.asks, copies: r.copies }) });
   const lots = tab === "requests" ? held(allRequests) : myLots;
+  const shared = tab === "requests" ? [] : splits;
   const deals = tab === "mine" ? dealCards(user.id).filter((d) => d.kind === "reservation") : [];
   const values = marketValues(list.map((r) => r.card_id));
   const marks = shopMarksOf(user.id, tab === "requests" ? list.map((r) => r.card_id) : []);
@@ -83,17 +85,13 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
       />
       <div className="mt-6 space-y-10">
         {tab === "requests" && <RestToday userId={user.id} />}
-        {lots.size > 0 && (
+        {(lots.size > 0 || shared.length > 0) && (
           <ul className="space-y-3">
-            {[...lots.values()].map((l) => (
-              <li key={l.lot_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-line-strong bg-surface p-4">
-                <p className="min-w-0 wrap-anywhere"><b>{l.name}</b><br />{tab === "requests" ? "The whole lot is held for a group." : "The whole lot is held for you and your group."}</p>
-                <Button href={`/shows/${l.show_slug}/lots/${l.lot_id}`} size="sm">See the lot</Button>
-              </li>
-            ))}
+            {[...lots.values()].map((l) => <Lot key={l.lot_id} name={l.name} slug={l.show_slug} id={l.lot_id}>{tab === "requests" ? "The whole lot is held for a group." : "The whole lot is held for you and your group."}</Lot>)}
+            {shared.map((s) => <Lot key={s.lot_id} name={s.name} slug={s.slug} id={s.lot_id}>{splitSays(s)}</Lot>)}
           </ul>
         )}
-        {list.length === 0 && lots.size === 0 &&
+        {list.length === 0 && lots.size === 0 && shared.length === 0 &&
           (tab === "requests" ? (
             <EmptyState title="Nobody has asked yet" action={<Button href="/my-shows">Go to My table</Button>}>
               When someone asks you to hold a card from one of your cases, you answer here.
@@ -115,6 +113,15 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
     </div>
   );
 }
+
+const Lot = ({ name, slug, id, children }: { name: string; slug: string; id: number; children: ReactNode }) => (
+  <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-line-strong bg-surface p-4">
+    <p className="min-w-0 wrap-anywhere"><b>{name}</b><br />{children}</p>
+    <Button href={`/shows/${slug}/lots/${id}`} size="sm">See the lot</Button>
+  </li>
+);
+/** A lot they share, or want to share, with others. */
+const splitSays = (s: MySplit) => `${s.seeking ? "ShowSwap is looking for somebody for the rest" : s.status === "asking" ? (s.answered ? "You said yes. Waiting for the others" : "Want to split this lot? Your answer is missing") : s.status === "held" ? "The whole lot is held for you and your group" : "Everybody is in. Next the vendor holds it"}. ${s.show}.`;
 
 /** Several of one card in a request for several cards. */
 const manyOf = (r: ReservationView) => { const s = r.asks > 1 ? stockFor(r) : null; return s && !s.one ? { says: askSays(r, s), offer: s.offer } : undefined; };

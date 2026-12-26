@@ -6,6 +6,7 @@ import { isNoBooth } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
 import { blamesAll, claimsShow, pointsAt, saysThisOff, similarVendorName, speaksOf, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
 import { NO_PRICES } from "@/lib/sell/kinds";
+import { noCards } from "@/lib/tables/none";
 import type { Show } from "@/lib/types";
 import { NameTakenError, OtherTableError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
@@ -88,11 +89,11 @@ export function askAboutName(userId: number, showVendorId: number): void {
   });
 }
 
-const LINE_SAYS = { price: NO_PRICES, show: "Only the organizer of this show can write that. Write about your own table" };
+const LINE_SAYS = { price: NO_PRICES, show: "This line is about your own table. Only the organizer of this show can write that" };
 /** What nobody writes at a table, whoever else is there. Also when it stays as it was: visitors do not read it (linesOff). */
-export function assertLine(userId: number, showId: number, line: string): void {
-  const off = lineOff(line, personOf(userId).name, showAt(showId), userId);
-  if (off) throw new ValidationError(off === "blame" ? `Write about your own table. This speaks badly of ${blamesAll(line) ? `others (${blamesAll(line)})` : "people"}` : LINE_SAYS[off]);
+export function assertLine(userId: number, showId: number, line: string, none = noCards(getDb().prepare("SELECT partial FROM show_vendors WHERE user_id = ? AND show_id = ?").get(userId, showId) as { partial: number } | undefined)): void {
+  const off = lineOff(line, personOf(userId).name, showAt(showId), userId, true, none);
+  if (off) throw new ValidationError(off === "blame" ? `This line is about your own table. This speaks badly of ${blamesAll(line) ? `others (${blamesAll(line)})` : "people"}` : LINE_SAYS[off]);
 }
 /** A line of their table at one show. `booth`: the number they have, or are about to have. `kept`: only the number is new, and whom the old line is about can change with it. */
 export function assertOwnLine(userId: number, showId: number, booth: string, line: string, kept = false): void {

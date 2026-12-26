@@ -1,7 +1,7 @@
 import { getDb, kept, keptWork } from "@/lib/db";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { addsToShowName, oneShowName, otherCity, sameShowName, saysOver } from "@/lib/look-alike";
+import { addsToShowName, exactShowName, oneShowName, otherCity, sameShowName, saysOver } from "@/lib/look-alike";
 import { DEFAULT_TIMEZONE, formatDateRange, isValidTimeZone, showPhase, showToday, type Clock } from "@/lib/format";
 import { daysText } from "@/lib/post/words";
 import { showTodaySql, todayIso } from "./util";
@@ -142,8 +142,8 @@ const inDays = (day: string, n: number) => new Date(Date.parse(day) + n * 86_400
 type Named = Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region">;
 const TWIN = "SELECT s.id, s.slug, s.name, s.city, s.region, s.starts_on, s.ends_on, s.organizer_id, (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = s.id AND sv.removed_at = '' AND sv.user_id <> s.organizer_id) AS tables FROM shows s WHERE s.removed_at = ''";
 type Theirs = Twin & { organizer_id: number };
-/** Two shows with one name. With one letter wrong ("Moter City") only in the same town, or near each other's days when one of them has not said its town. */
-const oneName = (a: Omit<Named, "id">, b: Omit<Named, "id">): boolean => oneShowName(a.name, b.name) || atOnce(a, b) && oneShowName(a.name, b.name, true);
+/** Two shows with one name, in two towns only letter for letter. With one letter wrong ("Moter City") only in the same town, or near each other's days when one of them has not said its town. */
+const oneName = (a: Omit<Named, "id">, b: Omit<Named, "id">): boolean => oneShowName(a.name, b.name) && (!otherCity(a, b) || exactShowName(a.name, b.name)) || atOnce(a, b) && oneShowName(a.name, b.name, true);
 const atOnce = (a: Omit<Named, "id">, b: Omit<Named, "id">): boolean => !otherCity(a, b) && (Boolean(a.city && b.city) || a.starts_on <= inDays(b.ends_on, 7) && a.ends_on >= inDays(b.starts_on, -7));
 /** The one with tables first. */
 const byTables = (a: Twin, b: Twin) => b.tables - a.tables || a.id - b.id;
