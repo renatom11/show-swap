@@ -661,8 +661,8 @@ export function copyStands(deal: string, on: boolean): void {
   if (h) disputeMove(h, on);
 }
 
-/** Receiver only: one tap and it is back with whoever it came from, for sale again if it was. */
-export function giveBack(userId: number, cardId: number, at: Clock = new Date()): void {
+/** Receiver only: it is back with whoever it came from, for sale again if it was. Of a trade, both sides read it there (giveBack in ./trade-happened.ts). `tell` false: they hear it from there. */
+export function returnCard(userId: number, cardId: number, at: Clock = new Date(), tell = true): void {
   tx(() => {
     const h = arrivedBy(userId, cardId);
     if (!h) throw new NotFoundError("Nobody handed you that card");
@@ -679,8 +679,18 @@ export function giveBack(userId: number, cardId: number, at: Clock = new Date())
     if (h.desk_id !== null && h.show_card_id !== null && cardById(h.card_id)) applyShowCardStatus(h.show_card_id, "available");
     else if (h.whole) now = relist(card, withIt(h));
     if (h.desk_id !== null) notify(h.desk_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: "/my-shows", text: `The buyer gave ${h.title} back. It was in your case for a collector, and they have heard it too.` });
-    notify(h.from_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: `/cards/${now}`, text: `${h.title} is back in your cards. The buyer gave it back.` });
+    if (tell) notify(h.from_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: `/cards/${now}`, text: `${h.title} is back in your cards. The buyer gave it back.` });
   });
+}
+/** The trade that brought them this card: a line of one between two, or a place in one between three. Null: it came another way. */
+export function cameBy(userId: number, cardId: number): { trade: number; line: number } | { loop: number; pos: number } | null {
+  const h = arrivedBy(userId, cardId), db = getDb();
+  if (!h) return null;
+  if (h.deal.startsWith("l:")) { const [, loop, pos] = h.deal.split(":").map(Number); return { loop, pos }; }
+  return (db.prepare(
+    `SELECT t.id AS trade, tc.id AS line FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE (? = 't:' || tc.id OR ? = '' AND tc.card_id = ? AND t.created_at <= ? AND t.status IN ('accepted','completed'))
+       AND CASE tc.side WHEN 'vendor' THEN t.attendee_id ELSE t.vendor_id END = ? ORDER BY t.id DESC LIMIT 1`,
+  ).get(h.deal, h.deal, h.card_id, h.done_at, userId) as { trade: number; line: number } | undefined) ?? null;
 }
 const arrivedBy = (userId: number, cardId: number) =>
   getDb().prepare("SELECT h.* FROM handovers h JOIN cards c ON c.id = h.new_card_id WHERE h.new_card_id = ? AND c.owner_id = ? AND h.status = 'done' ORDER BY h.id LIMIT 1").get(cardId, userId) as HandoverRow | undefined;

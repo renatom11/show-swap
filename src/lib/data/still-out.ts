@@ -25,6 +25,12 @@ export interface Out {
   asked: "" | "yes" | "no" | null;
   /** Somebody has answered that they do not have it, or that it was the right card. */
   denied: boolean;
+  /** Everybody who is asked has answered that it was another card. It stays so when somebody then says that you did not swap. */
+  agreed?: boolean;
+  /** Said once before: this is the last time they can say it. */
+  last?: boolean;
+  /** Nothing is open any more: whoever said it has left, and the answer is there. */
+  over?: boolean;
 }
 export const NOT_OUT: Out = { ask: false, standing: false, mine: false, asked: null, denied: false };
 
@@ -35,11 +41,12 @@ export const claimOpen = (show: Pick<Show, "ends_on" | "timezone"> | null, at?: 
   show !== null && showToday(show.timezone, at) <= new Date(Date.parse(`${show.ends_on}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /** Whether somebody says that the card they got is another one, and what the other side has answered. */
-export interface WrongSaid { on: boolean; answer: "" | "yes" | "no" }
+export interface WrongSaid { on: boolean; answer: "" | "yes" | "no"; /** Whoever says it has deleted their account. */ left?: boolean }
 /** `mine`: what the viewer says of the card they got. `ofMe`: what is said of the one that the viewer gave. */
 export const wrongOf = (mine: WrongSaid, ofMe: WrongSaid, ask: boolean, others: readonly WrongSaid[] = []): Out => {
   const all = [mine, ofMe, ...others].filter((w) => w.on);
-  return { ask: ask && !mine.on, standing: all.length > 0, mine: mine.on, asked: ofMe.on ? ofMe.answer : null, denied: all.some((w) => w.answer === "no") };
+  return { ask: ask && !mine.on, standing: all.length > 0, mine: mine.on, asked: ofMe.on ? ofMe.answer : null, denied: all.some((w) => w.answer === "no"),
+    ...(all.length > 0 && { agreed: all.every((w) => w.answer === "yes"), over: all.every((w) => w.left && w.answer) }) };
 };
 
 type Entry = { id: number; card_id: number; quantity: number; status: string; holds: number };

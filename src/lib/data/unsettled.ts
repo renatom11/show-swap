@@ -7,7 +7,7 @@ import { listTrades, type TradeView } from "./trades";
 import type { Show } from "@/lib/types";
 
 export interface Unsettled { trades: TradeView[]; loops: { show: Show; loop: LoopView }[] }
-const openTrade = (t: TradeView): boolean => t.split || t.out.standing || t.wrong.standing
+const openTrade = (t: TradeView): boolean => t.split || t.out.standing || (t.wrong.standing && !t.wrong.over)
   || (!t.left && !t.show_over && (t.unsaid || (t.i_am_vendor ? t.status === "completed" && !t.says && !t.added : t.status === "accepted" && t.says === "yes")));
 
 export function unsettled(userId: number): Unsettled {

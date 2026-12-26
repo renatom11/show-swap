@@ -28,7 +28,7 @@ import { bulkSetIntent } from "./cards";
 import { cameFrom } from "./came-from";
 import { NotFoundError, ValidationError } from "./errors";
 import { MARKED_GONE } from "./handed";
-import { giveBack, handAcross } from "./handover";
+import { handAcross, returnCard } from "./handover";
 import { lotTags } from "./lot-guard";
 import type { MarketValue } from "./market";
 import { ownValues } from "./own-values";
@@ -423,7 +423,7 @@ function demoSwapsBack(now: number): void {
     if (!isDemo(r.host_id) || !isDemo(r.guest_id!)) continue;
     for (const m of movesOf(r.id)) {
       // A visitor may have done something with the card since. Then it stays where it is.
-      try { if (m.to_id && m.new_card_id) giveBack(m.to_id, m.new_card_id, new Date(now)); } catch (e) { if (!(e instanceof ValidationError)) throw e; }
+      try { if (m.to_id && m.new_card_id) returnCard(m.to_id, m.new_card_id, new Date(now)); } catch (e) { if (!(e instanceof ValidationError)) throw e; }
       db.prepare("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?").run(m.from_id, `handover:${m.id}:back`);
     }
     db.prepare("DELETE FROM binder_swaps WHERE id = ?").run(r.id);

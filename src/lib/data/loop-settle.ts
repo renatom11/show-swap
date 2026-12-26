@@ -24,7 +24,7 @@ export interface LoopRow {
 export const tradeName = (size: number) => (size === 2 ? "swap" : "three-way trade");
 export interface LegRow {
   loop_id: number; pos: number; giver_id: number; receiver_id: number; card_id: number | null; from_case: number;
-  show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no"; says: "" | "yes" | "back" | "has" | "got"; got: "" | "yes" | "no"; got_at: string; wrong_at: string; wrong_says: "" | "yes" | "no"; wrong_says_at: string; said_at: string; grader: string; cert_number: string;
+  show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no"; says: "" | "yes" | "back" | "has" | "got"; got: "" | "yes" | "no"; got_at: string; wrong_at: string; back_at: string; wrong_says: "" | "yes" | "no"; wrong_says_at: string; said_at: string; grader: string; cert_number: string;
   /** Joined, for a card from a case. */
   sc_status: ShowCardStatus | null; gone_at: string | null; cert_now: string | null; grader_now: string | null; location: CardLocation | null; hold_status: ReservationStatus | null;
   intent: Intent | null; quantity: number | null; aside: number | null; offered: number;

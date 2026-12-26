@@ -355,15 +355,16 @@ function outOf(loop: LoopRow, legs: readonly LegRow[], viewer: number, at?: Cloc
 /** "This is not the card we agreed on": each of the card they were to get, once somebody has said that the cards went round. */
 function wrongIn(loop: LoopRow, legs: readonly LegRow[], viewer: number, at?: Clock): Pick<LoopView, "wrong" | "wrongAnswers"> {
   const dealt = loop.status === "done" || (loop.status === "agreed" && legs.some(hasGone));
-  if (!dealt) return { wrong: NOT_OUT, wrongAnswers: [] };
-  const says = (g?: LegRow): WrongSaid => ({ on: !!g?.wrong_at && !isGoneAccount(g.receiver_id), answer: g?.wrong_says ?? "" }), mine = legs.find((g) => g.receiver_id === viewer), given = legs.find((g) => g.giver_id === viewer);
+  if (!dealt) return { wrong: { ...NOT_OUT, agreed: legs.some((g) => g.wrong_at) && legs.every((g) => !g.wrong_at || g.wrong_says === "yes") }, wrongAnswers: [] };
+  const says = (g?: LegRow): WrongSaid => ({ on: !!g?.wrong_at, answer: g?.wrong_says ?? "", left: !!g?.wrong_at && isGoneAccount(g.receiver_id) }), mine = legs.find((g) => g.receiver_id === viewer), given = legs.find((g) => g.giver_id === viewer);
   const said: Said[] = legs.flatMap((g): Said[] => [
     ...(hasGone(g) ? [{ name: nameOf(g.giver_id), said: "yes" as const, at: g.said_at || g.gone_at || loop.updated_at }] : []),
     ...(g.wrong_at ? [{ name: nameOf(g.receiver_id), said: "wrong" as const, at: g.wrong_at, what: wrongWhat([g.title]) }, g.wrong_says ? { name: nameOf(g.giver_id), said: `wrong_${g.wrong_says}` as const, at: g.wrong_says_at } : { name: nameOf(g.giver_id), said: "" as const, at: "" }] : []),
+    ...(g.back_at ? [{ name: nameOf(g.receiver_id), said: "gave_back" as const, at: g.back_at, what: `${g.title} back` }] : []),
   ]);
   return {
     wrong: wrongOf(says(mine), says(given), mine !== undefined && claimOpen(showById(loop.show_id), at, WRONG_DAYS), legs.filter((g) => g !== mine && g !== given).map(says)),
-    wrongAnswers: legs.some((g) => says(g).on) ? said.sort((a, b) => ((a.at || "~") < (b.at || "~") ? -1 : 1)) : [],
+    wrongAnswers: legs.some((g) => says(g).on || g.back_at) ? said.sort((a, b) => ((a.at || "~") < (b.at || "~") ? -1 : 1)) : [],
   };
 }
 function recordOf(loop: LoopRow, legs: readonly LegRow[], viewer: number): Pick<LoopView, "certs" | "record"> {
@@ -466,9 +467,9 @@ export function loopBoard(userId: number, showId: number, at?: Clock): LoopBoard
     waiting: mine.filter((l) => l.status === "open" && l.mine),
     disagree: mine.filter((l) => l.record?.split),
     out: mine.filter((l) => l.out.standing),
-    wrong: mine.filter((l) => l.status === "done" && l.wrong.standing),
+    wrong: mine.filter((l) => l.status === "done" && l.wrong.standing && !l.wrong.over),
     // What was agreed once stays readable. Of the others the last few.
-    ended: mine.filter((l) => (l.status === "done" || l.status === "off") && !l.record?.split && !l.out.standing && !l.wrong.standing).filter((l, i) => i < 5 || l.certs.length > 0),
+    ended: mine.filter((l) => (l.status === "done" || l.status === "off") && !l.record?.split && !l.out.standing && (!l.wrong.standing || l.wrong.over)).filter((l, i) => i < 5 || l.certs.length > 0),
   };
   if (phase === "past") return board;
   const pool = loadPool(show, userId, at);
@@ -514,7 +515,7 @@ export function loopShows(userId: number): { slug: string; name: string; waiting
          -- A yes and a no, as saidOf reads them.
          OR ${DISPUTED} AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = 'yes') AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = '' AND x.answer = 'no')
          OR l.status = 'off' AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = 'has')
-         OR l.status = 'done' AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.wrong_at <> '' AND NOT EXISTS (SELECT 1 FROM accounts_off a WHERE a.user_id = x.receiver_id AND a.why = 'gone'))) GROUP BY s.id ORDER BY s.starts_on, s.id`,
+         OR l.status = 'done' AND EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.wrong_at <> '' AND (x.wrong_says = '' OR NOT EXISTS (SELECT 1 FROM accounts_off a WHERE a.user_id = x.receiver_id AND a.why = 'gone')))) GROUP BY s.id ORDER BY s.starts_on, s.id`,
     )
     .all(userId, nowIso()) as ReturnType<typeof loopShows>;
 }
@@ -981,7 +982,8 @@ export function wrongCard(userId: number, loopId: number, op: "wrong" | "wrong_y
       if (wrong.asked === null) throw new ValidationError("Nobody says that you gave another card. Look at the trade again");
       if (wrong.asked === says) return toView(loop, userId);
       set(gave.pos, "wrong_says", says);
-      notify(gave.receiver_id, { kind: "loop", dedupeKey: notKey(of, loop.show_id, `wrong:${gave.pos}:${says}`), href, text: `${nameOf(userId)} says that ${says === "yes" ? "it was another card" : "you got the card you agreed on"}: ${gave.title}. See what to do now.` });
+      if (isGoneAccount(gave.receiver_id)) notApart([userId], of);
+      else notify(gave.receiver_id, { kind: "loop", dedupeKey: notKey(of, loop.show_id, `wrong:${gave.pos}:${says}`), href, text: `${nameOf(userId)} says that ${says === "yes" ? "it was another card" : "you got the card you agreed on"}: ${gave.title}. See what to do now.` });
     }
     return toView(reload(loopId), userId);
   });
@@ -998,7 +1000,7 @@ export function loopsToConfirm(userId: number, showId: number): { id: number; wh
 /** Loops where this person has said today that the cards went round, and somebody has not answered. */
 export function loopsTheySaid(userId: number, show: Pick<Show, "id" | "timezone">, at?: Clock): { id: number; who: string; card: string }[] {
   const rows = getDb().prepare("SELECT l.* FROM loops l JOIN loop_legs g ON g.loop_id = l.id WHERE g.giver_id = ? AND l.show_id = ? AND l.status = 'agreed' AND g.says = 'yes' ORDER BY l.id DESC").all(userId, show.id) as LoopRow[];
-  return rows.filter((l) => showToday(show.timezone, l.updated_at) === showToday(show.timezone, at)).flatMap((l) => { const legs = loopLegs(l.id), card = legs.find((g) => g.receiver_id === userId)!.title; return told(legs, userId).left.map((who) => ({ id: l.id, who, card })); });
+  return rows.filter((l) => showToday(show.timezone, l.updated_at) === showToday(show.timezone, at)).flatMap((l) => { const legs = loopLegs(l.id); if (legs.some((g) => g.wrong_at)) return []; const card = legs.find((g) => g.receiver_id === userId)!.title; return told(legs, userId).left.map((who) => ({ id: l.id, who, card })); });
 }
 
 // ---- Alerts, walk and packing list ----

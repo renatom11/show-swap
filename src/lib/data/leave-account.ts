@@ -11,12 +11,13 @@ import { SOMEBODYS, dropShow } from "./end-show";
 import { endOpen } from "./ending";
 import { NotAllowedError } from "./errors";
 import { leavingLent } from "./lent-settle";
+import { GONE_NAME, forgetName } from "./name-gone";
 import { leavingCase, leavingCollection, leavingTables } from "./leaving";
 import { PRIVATE_OWNER } from "./passport";
 import { assertPassword } from "./own-password";
 import { chunks, placeholders, tx } from "./util";
 
-export const GONE_NAME = "Somebody who left";
+export { GONE_NAME };
 export const GONE_MESSAGE = "This account was deleted, and its messages with it.";
 
 export { MAX_WRONG_OWN as MAX_WRONG_DELETE } from "./own-password";
@@ -84,6 +85,7 @@ function remove(me: number, name: string): void {
     for (const part of chunks(all)) run(sql(placeholders(part.length)), ...part);
   };
 
+  const forget = forgetName(me, name);
   // ---- Passports and stamps, while it is still known at which shows they had a booth
   run(
     `UPDATE passport_pages SET from_name = ? WHERE kind = 'show' AND from_name = ? AND (show_id IN (SELECT show_id FROM show_vendors WHERE user_id = ?)
@@ -160,4 +162,5 @@ function remove(me: number, name: string): void {
   }
   run("INSERT OR REPLACE INTO accounts_off (user_id, why, note, at) VALUES (?, 'gone', '', ?)", me, nowIso());
   run("UPDATE users SET email = ?, name = ?, bio = '', channel = '', password_hash = '' WHERE id = ?", `gone-${me}-${randomBytes(8).toString("hex")}@deleted.invalid`, GONE_NAME, me);
+  forget();
 }

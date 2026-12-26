@@ -147,13 +147,15 @@ export async function giveBackAction(cardId: number, _prev: FormState, _form: Fo
   void _form;
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message };
+  let at: string | null;
   try {
-    giveBack(user.id, toId(cardId) ?? 0);
+    at = giveBack(user.id, toId(cardId) ?? 0);
   } catch (e) {
     return { error: failure(e).message };
   }
   everywhere();
-  redirect("/cards");
+  // What was given for it is not back yet, and that page says so.
+  redirect(at ?? "/cards");
 }
 
 /** Vendor: `op` "back" takes it out of the wrong hands, "again" says the card itself is back with them. */

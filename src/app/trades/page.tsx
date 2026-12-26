@@ -21,10 +21,10 @@ async function TradesPage() {
     ["Waiting for your answer", trades.filter(mine)],
     ["You do not agree", trades.filter((t) => t.split)],
     ["A card is not back yet", trades.filter((t) => t.out.standing)],
-    ["Not the card you agreed on?", trades.filter((t) => t.wrong.standing && !mine(t))],
-    ["Agreed", trades.filter((t) => t.status === "accepted" && !mine(t) && !t.split && !t.wrong.standing)],
+    ["Not the card you agreed on?", trades.filter((t) => t.wrong.standing && !t.wrong.over && !mine(t))],
+    ["Agreed", trades.filter((t) => t.status === "accepted" && !mine(t) && !t.split && (!t.wrong.standing || t.wrong.over))],
     ["Waiting for the other side", trades.filter((t) => t.status === "pending" && t.i_proposed)],
-    ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted" && !mine(t) && !t.split && !t.out.standing && !t.wrong.standing)],
+    ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted" && !mine(t) && !t.split && !t.out.standing && (!t.wrong.standing || t.wrong.over))],
   ];
   return (
     <div className="page">
