@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { HowMany } from "@/components/HowMany";
 import { Button } from "@/components/ui";
-import { MAX_WORDS, parseMoney, press, pressAll, saidWords, shown, typedFrom, type Answer, type Asked, type Note, type Said, type Wanted } from "@/lib/told/told";
+import { MAX_WORDS, onePerNote, parseMoney, press, pressAll, saidWords, shown, typedFrom, type Answer, type Asked, type Note, type Said, type Wanted } from "@/lib/told/told";
 
 export interface PadProps {
   /** Of one table. More than one: the first question is which. */
@@ -51,7 +51,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
     if (!asked || (said === "number" && cents === null)) return;
     onSave(asked, { said, cents: said === "number" ? cents! : 0, mood: said === "none" ? "" : mood, more: said !== "none" && more, words });
   };
-  const first = asked ?? cards[0], wants = (asked && wantsOf?.(asked.id)) || [];
+  const first = asked ?? cards[0], wants = onePerNote((asked && wantsOf?.(asked.id)) || []);
   // Asked only of somebody who needs several, or for whom several are kept. A slab is one card, unless several of it are kept.
   const held = (asked && heldOf?.(asked.id)) || 0, several = held > 1 || Boolean(asked && !NO_SLAB.test(asked.key) ? false : (wants[forWant]?.copies ?? 0) > 1), n = several ? many || held || 1 : 1;
   const bought = (another = false) => {

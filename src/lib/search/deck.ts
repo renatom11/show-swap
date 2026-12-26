@@ -11,7 +11,7 @@ import { BRANDS } from "./words";
 const ONE = /^\s*1\s?(?:[x×]\s*|\s)(?=\p{L}|(?:19|20)\d\d\s)(?!(?:of|on|and|or|to|in|st|piece|million|hundred|thousand)\b)/iu;
 export const withoutOne = (line: string): string => line.replace(ONE, "");
 /** Foil or etched, in Moxfield's export. */
-const FLAG = /\s\*[A-Z]\*(?=\s|$)/g;
+export const FLAG = /\s\*[A-Z]\*(?=\s|$)/g;
 
 /** Words that stand where a code can stand, and are none: finishes, colours, companies, leagues. */
 const NO_CODE = new Set((`${BRANDS} holo foil full alt art auto autos promo rated base first 1st 2nd 3rd ex gx vmax vstar vunion lv mega nm lp mp hp dmg vg mint gem raw slab psa bgs bvg cgc sgc tag csg hga ` +

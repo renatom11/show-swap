@@ -3,11 +3,13 @@ import { showPhase, type Clock } from "@/lib/format";
 import { withoutOne } from "@/lib/search/deck";
 import { codeAt, properWords } from "@/lib/search/meaning";
 import type { CardLocation, Intent, Show, Want, WantForm } from "@/lib/types";
+import { besideOf, copiesAfter, type Again } from "@/lib/wants/same";
 import type { GlobalCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { unsendWant } from "./along";
 import { unshareWant } from "./hunt-share";
 import { getCaseEntries } from "./market";
+import { gotFor } from "./hold-want";
 import { isThere, listedIn } from "./sheets";
 import { cleanNote } from "./note";
 import { getShow } from "./shows";
@@ -127,7 +129,7 @@ function assertRoom(own: readonly Want[]): void {
 
 /** Their lines and those that come, to tell which mean the same card. */
 const linesWith = (userId: number, own: readonly Want[], queries: readonly string[]): Line => sameCardLines(userId, [...own.map((w) => w.query), ...queries]);
-const onList = (query: string, had: string) => new ValidationError(`“${query}” is already on your want list${normalizeText(had) === normalizeText(query) ? "" : `, as “${had}”`}`);
+const alreadyOn = (query: string, had: string) => new ValidationError(`“${query}” is already on your want list${normalizeText(had) === normalizeText(query) ? "" : `, as “${had}”`}`);
 const oneLine = (query: unknown) => withoutOne(String(query ?? "").replace(/\s+/g, " ").trim());
 
 /** Checks everything about a want before it is saved. `current`: the want being edited. `longer`: is told of a want for the same card that does not say the sport yet, which this one may replace. */
@@ -157,7 +159,7 @@ function clean(userId: number, input: WantInput, current?: Want, own = ownWants(
 
   const had = own.filter((w) => w.id !== current?.id && w.paused < 2 && sameWant(line, w, { query, form, min_grade, show_id }));
   if (had.length === 1 && longer && had[0].paused === 0 && saysSport(query) && !saysSport(had[0].query)) longer(had[0]);
-  else if (had.length) throw onList(query, (had.find((w) => normalizeText(w.query) === normalizeText(query)) ?? had[0]).query);
+  else if (had.length) throw alreadyOn(query, (had.find((w) => normalizeText(w.query) === normalizeText(query)) ?? had[0]).query);
 
   // The word list cannot know every set or brand, so also look at what is really on show.
   if (query !== current?.query) {
@@ -171,7 +173,7 @@ function clean(userId: number, input: WantInput, current?: Want, own = ownWants(
 export function createWant(userId: number, input: WantInput): Want {
   const own = ownWants(userId);
   let short: Want | undefined;
-  const w = clean(userId, input, undefined, own, undefined, undefined, (x) => { if (input.note === undefined || cleanNote(input.note).toLowerCase() === x.note.toLowerCase()) short = x; else throw onList(oneLine(input.query), x.query); });
+  const w = clean(userId, input, undefined, own, undefined, undefined, (x) => { if (input.note === undefined || cleanNote(input.note).toLowerCase() === x.note.toLowerCase()) short = x; else throw alreadyOn(oneLine(input.query), x.query); });
   if (short) return ownWant(userId, sayMore(userId, short, w));
   assertRoom(own);
   return ownWant(userId, insertWant(userId, w));
@@ -195,27 +197,65 @@ function insertWant(userId: number, w: ReturnType<typeof clean>): number {
     .run(userId, w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, now, now).lastInsertRowid);
 }
 
-/** One at least: nothing but a purchase makes a want one that was bought. */
-const purchasesFor = (userId: number, wantId: number): number => Math.max(1, (getDb().prepare("SELECT COUNT(*) AS n FROM bought WHERE user_id = ? AND want_id = ?").get(userId, wantId) as { n: number }).n);
+/** One at least, unless what is in My cards was counted already: nothing but a purchase makes a want one that was bought. */
+const purchasesFor = (userId: number, wantId: number, elsewhere?: boolean): number => (elsewhere ? gotFor(userId, wantId, true) : Math.max(1, gotFor(userId, wantId)));
 /** What became of each line of a list: the id of its want, that of one they have bought already, or why it is not on the list. */
-export type WantSaved = { id: number } | { bought: number } | { why: string };
+export type WantSaved = { id: number; /** It was on the list already, and this many are needed now. */ now?: number } | { bought: number } | { why: string };
+/** What the paste page knows of the list, to say what a line would do to it. `got`: bought already. */
+export interface OnList { id: number; query: string; note: string; form: WantForm; min_grade: number | null; show_id: number | null; copies: number; got: number; /** Of those, how many are not in My cards. */ out: number }
+export const onList = (userId: number): OnList[] => plainWants(userId).map(({ id, query, note, form, min_grade, show_id, copies }) => ({ id, query, note, form, min_grade, show_id, copies, got: gotFor(userId, id), out: gotFor(userId, id, true) }));
+/** `with`: the want it is the same card as, because they said so. `missing`: what lies in My cards is taken off `copies` already. */
+export type ListedInput = WantInput & { with?: number; missing?: boolean };
 /**
  * A whole list at once ("Have a list? Paste it"). Every line stands for itself: one that cannot be saved comes back with the reason and stops
  * no other. The same card for two customers is one line each. What is on show is read once for all of them. What was bought for that person stays
  * bought when its line comes again, however the want was narrowed since: only a line that asks for more than they bought is looked for again, for the rest.
+ * `again`: what a line does that is on the list already, also written another way (src/lib/wants/same.ts): its number is added, or the higher one stays.
+ * Left out, such a line is refused.
  */
-export function createWants(userId: number, inputs: readonly WantInput[]): WantSaved[] {
+export function createWants(userId: number, inputs: readonly ListedInput[], again?: Again): WantSaved[] {
   return tx(() => {
     const own = ownWants(userId), crowd = crowdOf(inputs.map((i) => String(i.query ?? ""))), line = linesWith(userId, own, inputs.map((i) => oneLine(i.query)));
-    return inputs.slice(0, MAX_WANTS * 2).map((input): WantSaved => {
+    const lineOf = (input: WantInput) => ({ query: String(input.query ?? ""), note: cleanNote(input.note ?? ""), form: input.form ?? "any", min_grade: input.min_grade, show_id: input.show_id });
+    /** The want of the list that a line is. */
+    const listed = (input: ListedInput) => {
+      if (!again) return undefined;
+      const open = own.filter((w) => w.paused < 2), told = input.with ? open.find((w) => w.id === input.with) : undefined, met = told ? null : besideOf(lineOf(input), open);
+      if (told || met?.is === "same") return told ?? met!.want;
+      // "1971 Topps baseball #5" beside "1971 Topps #5" (./want-twins.ts).
+      const l = lineOf(input), said = { query: oneLine(input.query), form: l.form, min_grade: l.min_grade ?? null, show_id: l.show_id ?? null };
+      return open.find((w) => w.note.toLowerCase() === l.note.toLowerCase() && sameWant(line, w, said));
+    };
+    // Two lines of one card in the same list are one line for all of them, before the list is looked at.
+    const heads: { at: number; line: Line; copies: number }[] = [], headOf: number[] = [];
+    type Line = ReturnType<typeof lineOf> & { copies: number; with?: number };
+    const all = inputs.slice(0, MAX_WANTS * 2);
+    if (again) all.forEach((input, at) => {
+      let line: Line;
+      try { line = { ...lineOf(input), copies: Number(input.copies) || 1, with: input.with }; } catch { return; }
+      const to = input.with ? undefined : besideOf(line, heads.filter((h) => !h.line.with).map((h) => ({ ...h.line, h })));
+      if (to?.is === "same") { to.want.h.copies = Math.min(MAX_COPIES, to.want.h.copies + line.copies); headOf[at] = to.want.h.at; } else heads.push({ at, line, copies: line.copies });
+    });
+    const sums = new Map(heads.map((h) => [h.at, h.copies])), done: WantSaved[] = [];
+    all.forEach((one, at) => done.push(headOf[at] !== undefined ? done[headOf[at]] : save(sums.has(at) ? { ...one, copies: sums.get(at) } : one)));
+    return done;
+    function save(input: ListedInput): WantSaved {
       try {
-        const note = cleanNote(input.note ?? "");
+        const note = cleanNote(input.note ?? ""), on = listed(input);
+        if (on) {
+          const now = copiesAfter(again!, on.copies, input.copies ?? 1, gotFor(userId, on.id, input.missing));
+          if (now !== on.copies) getDb().prepare("UPDATE wants SET copies = ?, updated_at = ? WHERE id = ?").run(now, nowIso(), on.id);
+          on.copies = now;
+          const query = oneLine(input.query);
+          if (!input.with && saysSport(query) && !saysSport(on.query) && query.length <= MAX_WANT_LENGTH) sayMore(userId, on, { query, copies: now });
+          return { id: on.id, now };
+        }
         // For somebody else it is another want.
         const theirs = own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), query = oneLine(input.query), same = theirs.filter((x) => line(x.query) === line(query)), had = same.find((x) => x.paused === 2);
         if (had) {
           const there = same.find((x) => x.paused < 2);
-          if (there) throw onList(query, there.query);
-          const more = (input.copies ?? 1) - same.reduce((n, x) => n + purchasesFor(userId, x.id), 0);
+          if (there) throw alreadyOn(query, there.query);
+          const more = (input.copies ?? 1) - same.reduce((n, x) => n + purchasesFor(userId, x.id, input.missing), 0);
           if (more <= 0) return { bought: had.id };
           assertRoom(own);
           getDb().prepare("UPDATE wants SET paused = 0, copies = ?, updated_at = ? WHERE id = ?").run(more, nowIso(), had.id);
@@ -233,7 +273,7 @@ export function createWants(userId: number, inputs: readonly WantInput[]): WantS
         if (!(e instanceof ValidationError)) throw e;
         return { why: e.message };
       }
-    });
+    }
   });
 }
 
@@ -256,7 +296,7 @@ export function setWantPaused(userId: number, wantId: number, paused: boolean): 
     const own = ownWants(userId), line = linesWith(userId, own, []);
     if (paused) throw new ValidationError("You have bought that one");
     const there = own.find((w) => w.paused < 2 && w.note === old.note && sameWant(line, w, old));
-    if (there) throw onList(old.query, there.query);
+    if (there) throw alreadyOn(old.query, there.query);
     if (own.filter((w) => w.paused < 2).length >= MAX_WANTS) throw new ValidationError(FULL);
   }
   // The vendor was told that they hear when it is in the case, and now they would not.

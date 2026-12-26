@@ -32,6 +32,7 @@ export { asideCards, asidesIn, backTimes, letAsideGo, sayAside, sellAside, sweep
 export { groupSize } from "./playset";
 export * from "./note";
 export * from "./wants";
+export { ownFree } from "./own-free";
 export * from "./want-lines";
 export { listSlips, wantAnswers, type WantAnswer } from "./want-answer";
 export { rookieUnsaid, setUnsaid, setWords } from "./want-match";

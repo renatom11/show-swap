@@ -2,7 +2,7 @@
 // walk and in the alerts, or takes one off when they need several. What they paid is on their phone only (src/lib/told/told.ts): nothing here
 // has a place for an amount. And it is nobody else's business: the vendor's card is not marked sold by it, and no vendor, organizer or friend
 // reads any of this. Their own hold on that copy ends with it, and its vendor reads only that they are not coming for it any more, as after "I can’t come". A want that was bought stays as it is with paused = 2, so that "Undo" brings it back: everything that looks for a want
-// looks for paused = 0. The number comes off the sets they build like one ticked by hand (./sets), so friends who hunt along are not sent for it
+// looks for paused = 0. Every other want of the same person that the card answers goes down with it (./want-also.ts). The number comes off the sets they build like one ticked by hand (./sets), so friends who hunt along are not sent for it
 // either. One bought for a want with a note ("For Tom") is not for their own set.
 // Nothing goes into My cards by itself. "Add Lightning Bolt to my cards" puts it there (addBought), without a cert number and without a passport: only
 // whoever sold it can say whose slab it is. Once the vendor has marked it sold to this person, both come along (./handover.ts).
@@ -28,6 +28,7 @@ import { getShow } from "./shows";
 import { nowIso, tx } from "./util";
 import { cardsIn, listedAt, openCases, type Listed } from "./sheets";
 import { boughtOnWalk, unboughtOnWalk } from "./walk";
+import { alsoWanted, lessOf, moreOf, readAlso } from "./want-also";
 import { caseMatcher } from "./want-match";
 
 /** `paused` of a want that was bought. */
@@ -115,6 +116,8 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
   const facts: Facts = { name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number, year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, ...(off !== 1 && took && { off }), ...(sale && { sale }) };
   const when = new Date(at).toISOString();
   const walk = boughtOnWalk(userId, e, () => tx(() => {
+    const others = want && !o.another ? alsoWanted(userId, want, showCardId).map((w) => { const sold = Math.min(n, countedBySale(userId, w.id, showCardId)); return lessOf(w, n - sold, sold); }).filter((x) => x !== null) : [];
+    if (others.length) facts.also = JSON.stringify(others);
     const hold = endBoughtHold(userId, showCardId, when, n);
     db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at, hold, ticked, copies, card_id, facts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", when, hold, want?.note ? "" : tickOwned(userId, e.id).map((t) => t.join(" ")).join(","),
@@ -130,7 +133,7 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
 }
 
 /** What is printed on it, and what it took off the want: `off` when that is not one, `sale` what the vendor's "Sold" had counted already. */
-type Facts = Omit<OnTheCard, "cert_number" | "image_url"> & { off?: number; sale?: number };
+type Facts = Omit<OnTheCard, "cert_number" | "image_url"> & { off?: number; sale?: number; /** What it took off the other wants it answers (./want-also.ts). */ also?: string };
 const factsOf = (row: Pick<BoughtRow, "facts">): Partial<Facts> => { try { return JSON.parse(row.facts || "{}") as Partial<Facts>; } catch { return {}; } };
 
 /** "Add Lightning Bolt to my cards": the card in My cards that it is now. A second tap, here or under Holds, gives the same one. */
@@ -157,6 +160,7 @@ export function addBought(userId: number, tap: string, at: Clock = new Date()): 
 }
 
 function lookOn(row: BoughtRow): void {
+  moreOf(row.user_id, readAlso(factsOf(row).also ?? ""));
   if (!row.took || row.want_id === null) return;
   const set = { copy: `copies = copies + ${factsOf(row).off ?? 1}`, want: "paused = 0", paused: "paused = 1" }[row.took];
   // Taken up again by hand in the meantime: then it is as they left it.
@@ -185,5 +189,5 @@ export function unbuyIt(userId: number, tap: string, at: Clock = new Date()): vo
 export function wantAnother(userId: number, tap: string): void {
   const row = byTap(userId, tap);
   if (!row?.took) return;
-  tx(() => { lookOn(row); getDb().prepare("UPDATE bought SET took = '' WHERE id = ?").run(row.id); });
+  tx(() => { lookOn(row); getDb().prepare("UPDATE bought SET took = '', facts = CASE facts WHEN '' THEN '' ELSE json_remove(facts, '$.also') END WHERE id = ?").run(row.id); });
 }

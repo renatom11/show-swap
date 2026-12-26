@@ -8,9 +8,10 @@ import { thingOfLine } from "@/lib/sell/kinds";
 import { conditionCode } from "@/lib/shape";
 import { MAKERS } from "@/lib/tables/line";
 import { codeIn, withoutOne } from "@/lib/search/deck";
-import { setRows, type SetRow } from "@/lib/sets/said";
+import { saidSet, setRows, type SetRow } from "@/lib/sets/said";
 import { gradeIn } from "@/lib/search/line";
 import type { WantForm } from "@/lib/types";
+import { MOST_COPIES, besideOf, fuller } from "./same";
 import type { PastedWant } from "./words";
 
 const NAME = /^(?=.{2,40}$)\p{L}[\p{L}.'’&-]*(?: (?:&|and|\p{L}[\p{L}.'’&-]*)){0,3}$/u;
@@ -47,8 +48,22 @@ const TITLES = /^\s*(?:card|cards|item|want)s?\b[\s,;|\t].*\b(?:customer|name|wh
 
 /** What stands between the cards of a deck. */
 const DECK = /^(?:(?:deck|main ?deck|main ?board|sideboard|commander|companion|maybeboard|about)(?:\s*[:(]?\s*\d+\)?)?:?|(?:pok[eé]mon|trainers?|energy|total cards)\s*[:(]\s*\d+\)?)$/i;
-/** "SB: 1 Duress", and "4xOP01-016" without a space. */
-const plainLine = (l: string) => l.replace(/^SB:\s*/, "").replace(/^(\d{1,2})[x×](?=[a-z]{2,4}\d)/i, "$1x ");
+/** The kinds of cards a deck is sorted by: a line of its own with these words is a heading, "Creatures (12)" and "Lands", and "Creature Feature" is none. */
+const PARTS = "creatures?|instants?|sorcer(?:y|ies)|planeswalkers?|enchantments?|artifacts?|lands?|spells?|monsters?|traps?|battles?|characters?|events?|stages?|leaders?|units?|runes?|battlefields?|tokens?|(?:main|side|extra)(?: ?(?:deck|board))?|don(?:!!)?(?: ?deck)?";
+const PART = new RegExp(`^(?:(?:${PARTS})\\s*(?:[:(-]\\s*\\d+\\s*(?:cards?)?\\)?|:|[1-9]\\d*(?: cards)?)|leader|creatures|instants|sorceries|planeswalkers|enchantments|artifacts|lands|spells|monsters|traps|characters|events|stages|(?:side|extra|don!!) ?deck|don!!|other spells|(?:main|side|extra) ?deck\\s*:?\\s*\\d+)$`, "i");
+/** "== Sideboard ==" */
+const bare = (l: string) => l.replace(/^[\s=\-*_~]+|[\s=\-*_~]+$/g, "");
+/** "// red zoro", "#deck red", "!side". "#122 Namath" and "#RC12" are numbers of cards, and "#Lugia 9/111" is a card. */
+const NOTE = /^(?:\/\/|#+\s*(?!(?:[a-z]{0,4}-?\d))(?!.*\d\s*\/\s*[a-z]{0,4}\d)\p{L}|!(?:side|extra|main)$)/iu;
+/** "Leader: 1 OP01-001 Roronoa Zoro", "Commander: Atraxa": what stands in front is no part of the name. */
+const IN_FRONT = /^(?:leader|commander|companion|main ?deck|side ?board|side ?deck|sb)\s*:\s*(?=\S)/i;
+/** More than nine of one card: its basic lands and energies. */
+const BASIC = /^(?:(?:snow[- ]covered )?(?:plains|islands?|swamps?|mountains?|forests?|wastes)|(?:basic )?(?:grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy) energy|don!!(?: cards?)?)(?=$|\s*[([]|\s+[A-Z\d]{3}\s)/i;
+/** `deck`: something says that this is one. "71 Topps" is a year all the same. */
+const plainLine = (l: string, deck: boolean) => {
+  const s = l.replace(IN_FRONT, "").replace(/^(\d{1,2})[x×](?=[a-z]{2,4}\d)/i, "$1x "), m = /^([1-9]\d)\s+(?=\p{L})(.+)$/u.exec(s);
+  return m && (BASIC.test(m[2]) || (deck && !saidSet(s).sports)) ? `${m[1]}x ${m[2]}` : s;
+};
 const RAW = /[\s,(]+(?:raw(?: only)?|only raw|no slabs?|ungraded)\)?$/i, SLABS = /[\s,(]+(?:slabs only|only slabs|slabbed|graded(?: only)?|only graded)\)?$/i;
 /** On a wrestling card it is the show: "Monday Night Raw", "Smackdown vs. Raw". */
 const RAW_SHOW = /\b(?:wwe|wwf|wrestling|wrestlemania|smackdown|monday|night|is|vs\.?|the|&|and)\b[^,]*\sraw$/i;
@@ -59,9 +74,24 @@ function formAt(line: string): { query: string; form?: WantForm } {
   return { query: line, ...(gradeIn(line) !== null && { form: "any" as const }) };
 }
 
+/** Lines that are the same card for the same person are one want for all of them. A number that stands twice under a set is one card. */
+function joined(wants: readonly PastedWant[]): PastedWant[] {
+  const out: PastedWant[] = [], as = (w: PastedWant) => ({ query: w.query, note: w.whom, form: w.form ?? "", copies: w.copies, w }), by = new Map<string, ReturnType<typeof as>[]>();
+  for (const w of wants) {
+    const list = by.get(w.whom.toLowerCase()) ?? [], met = besideOf(as(w), list), had = met?.is === "same" ? met.want.w : null;
+    if (!had) { out.push({ ...w }); list.push(as(out.at(-1)!)); by.set(w.whom.toLowerCase(), list); continue; }
+    const parts = [...(had.parts ?? [had.copies]), w.copies];
+    Object.assign(had, { query: fuller(had.query, w.query), shape: had.shape || w.shape, raw: `${had.raw}\n${w.raw}` }, had.ofSet && w.ofSet ? { copies: Math.max(had.copies, w.copies), parts } : { copies: Math.min(MOST_COPIES, had.copies + w.copies), parts });
+    met!.want.query = had.query;
+  }
+  return out;
+}
+
 /** The text as lines, and every line as a want or as what it was. */
-export function readWants(text: string): { wants: PastedWant[]; skipped: string[]; /** Lines with something on them, without headings that are names. */ lines: number } {
-  const read = setRows(text.slice(0, 200_000).replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").split(/\r\n?|\n/).map((l) => l.replace(/^"(.*)"$/, "$1").replace(/^ +| +$/g, "")).filter((l) => l.trim()).flatMap((l, i, list) => (DECK.test(l) || (/^about$/i.test(list[i - 1] ?? "") && /^name /i.test(l)) ? [] : [plainLine(l)])));
+export function readWants(text: string): { wants: PastedWant[]; skipped: string[]; /** Headings of a deck and notes: no cards, and nothing that could not be read. */ left: string[]; /** Lines with something on them, without headings that are names. */ lines: number } {
+  const left: string[] = [], whole = text.slice(0, 200_000).replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").split(/\r\n?|\n/).map((l) => l.replace(/^"(.*)"$/, "$1").replace(/^ +| +$/g, "")).filter((l) => l.trim());
+  const gone = whole.map((l, i) => NOTE.test(l.trim()) || DECK.test(bare(l)) || PART.test(bare(l)) || (/^about$/i.test(whole[i - 1] ?? "") && /^name /i.test(l))), deck = gone.some((g, i) => g && !NOTE.test(whole[i].trim()));
+  const read = setRows(whole.flatMap((l, i) => { if (gone[i]) left.push(l); return gone[i] ? [] : [plainLine(l, deck)]; }));
   // A set with its numbers below it is one card for each number.
   const row = (r: SetRow) => `${r.set} #${r.number}`, all = read.map((l) => (typeof l === "string" ? l : row(l)));
   const numbered = isNumbered(all), tails = all.map((l, i) => (HEADING.test(l) || typeof read[i] !== "string" ? null : tailOf(l)));
@@ -93,5 +123,5 @@ export function readWants(text: string): { wants: PastedWant[]; skipped: string[
     if (!row?.[0] || !query) { skipped.push(l.raw); return; }
     wants.push({ query, whom: l.whom, copies: Math.min(99, Math.max(1, Number(row[9]) || 1)), shape: row[7] || row[6], raw: l.raw, ...(form && { form }) });
   });
-  return { wants, skipped, lines: lines.length + skipped.filter((s) => TITLES.test(s)).length };
+  return { wants: joined(wants), skipped, left, lines: lines.length + skipped.filter((s) => TITLES.test(s)).length };
 }

@@ -138,7 +138,7 @@ export function copyBack(entryId: number | null, copyId: number, from: number): 
     if (was) linksBack([was]);
     to = (db.prepare("SELECT o.id AS id FROM show_cards o JOIN show_cards e ON e.show_vendor_id = o.show_vendor_id WHERE e.id = ? AND o.card_id = ?").get(entryId, from) as { id: number }).id;
     db.prepare("UPDATE show_cards SET updated_at = ? WHERE id = ?").run(now, to);
-    for (const r of db.prepare("SELECT id FROM reservations WHERE show_card_id = ? AND want_took > 0").all(entryId) as { id: number }[]) backOnWant(r.id);
+    for (const r of db.prepare("SELECT id FROM reservations WHERE show_card_id = ? AND (want_took > 0 OR want_also <> '')").all(entryId) as { id: number }[]) backOnWant(r.id);
     db.prepare("UPDATE reservations SET show_card_id = ?, outcome = CASE WHEN outcome IN ('sold','traded') THEN 'available' ELSE outcome END WHERE show_card_id = ?").run(to, entryId);
     for (const t of ABOUT) db.prepare(`UPDATE OR IGNORE ${t} SET show_card_id = ? WHERE show_card_id = ?`).run(to, entryId);
   }
