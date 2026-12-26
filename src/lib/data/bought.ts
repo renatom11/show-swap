@@ -104,6 +104,9 @@ export function gotAt(userId: number, cardIds: readonly number[]): Map<number, B
 /** By the tap of each: where it is in My cards, or null. */
 export const addedBy = (userId: number, showId: number): Record<string, number | null> =>
   Object.fromEntries(keptHere<{ tap: string; card: number | null }>("SELECT tap, card_id AS card FROM bought WHERE user_id = ? AND show_id = ?", userId, showId).map((r) => [r.tap, r.card]));
+/** The tap of each card they bought at a show: one that they bought three of is there three times. */
+export const boughtEach = (userId: number, showId: number): string[] =>
+  keptHere<{ tap: string; n: number }>("SELECT tap, copies AS n FROM bought WHERE user_id = ? AND show_id = ? ORDER BY id DESC", userId, showId).flatMap((r) => Array<string>(r.n).fill(r.tap));
 /** What they bought at a show, the last first. */
 export const boughtAt = (userId: number, showId: number): BoughtRow[] => getDb().prepare("SELECT * FROM bought WHERE user_id = ? AND show_id = ? ORDER BY at DESC, id DESC").all(userId, showId) as BoughtRow[];
 

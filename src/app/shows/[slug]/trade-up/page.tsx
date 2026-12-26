@@ -19,7 +19,7 @@ import {
 } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { YOU_COULD_SAY } from "@/lib/say/common";
-import { and, ladderLine, sayThis } from "@/lib/trade-up/words";
+import { GET_IT_BY_TRADES, and, ladderLine, sayThis } from "@/lib/trade-up/words";
 import type { Card, Show } from "@/lib/types";
 import { one } from "../../../_lib/form";
 import { refreshPricesLater } from "../../../_lib/prices";
@@ -86,7 +86,7 @@ function Dreams({ show, userId, here, base }: { show: Show; userId: number; here
           {dreams.map(({ entry, value }) => <li key={entry.show_card_id}><CardRow card={entry} value={value} booth={entry.booth} vendor_name={entry.vendor_name} href={`${here}?card=${entry.show_card_id}`} /></li>)}
         </ul>
       )}
-      <p className="mt-4">{dreams.length ? "Another one? " : "Nothing on your want list is open to a trade here right now. "}Open any card that is marked for trade and tap “Trade up to it”.</p>
+      <p className="mt-4">{dreams.length ? "Another one? " : "Nothing on your want list is open to a trade here right now. "}Open any card that is marked for trade and tap “{GET_IT_BY_TRADES}”.</p>
       <p className="mt-3"><Button href={base} variant="secondary">Search the cards here</Button></p>
     </>
   );

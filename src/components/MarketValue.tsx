@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
-import { NOT_CHECKED, PRICE_SOURCE_LABEL, fileApp, fileFigure, isAsked, kindOn, otherSays, type Apart, type PriceSource } from "@/lib/pricing/types";
+import { MAY_BE_OLD, NOT_CHECKED, PRICE_SOURCE_LABEL, fileApp, fileFigure, isAsked, kindOn, otherSays, type Apart, type PriceSource } from "@/lib/pricing/types";
 import type { Intent } from "@/lib/types";
 
 /** What a card is going for and who says so. Structurally the same as MarketValue in @/lib/data. */
@@ -84,7 +84,7 @@ export function MarketValue({ value, layout = "strip", note, scope, sales, class
           <>
             <span className="type-number text-[min(2.25rem,11vw)] leading-[1.22]">{formatPrice(value.cents)} <span className="font-sans text-sm font-bold tracking-normal">US dollars</span></span>
             {note && <b className="leading-snug wrap-anywhere" data-not-the-price>{note}</b>}
-            <span className="text-sm text-muted">{file ? sold ? "From the vendor’s file, not checked" : NOT_CHECKED : own ? "Nobody has checked it, age unknown" : isAsked(value) ? !sold && "Asking, not sold" : value.source === "alt" ? "Last sale" : <>{!sold && "from "}<b className="font-bold text-ink">{source}</b></>}{sold && <>{!isAsked(value) && ". "}{sold}</>}</span>
+            <span className="text-sm text-muted">{file ? sold ? "From the vendor’s file, not checked" : NOT_CHECKED : own ? MAY_BE_OLD : isAsked(value) ? !sold && "Asking, not sold" : value.source === "alt" ? "Last sale" : <>{!sold && "from "}<b className="font-bold text-ink">{source}</b></>}{sold && <>{!isAsked(value) && ". "}{sold}</>}</span>
             {unfit && <span className="text-sm font-bold">{unfit}</span>}
             {scope && !unfit && <span className="max-w-prose text-sm leading-snug" data-scope>{scope}</span>}
             {value.apart && <span className="text-sm" data-apart>{otherSays(value.apart)} <b>{formatPrice(value.apart.cents)}</b></span>}

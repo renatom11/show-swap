@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { FairNumber } from "@/components/FairNumber";
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
-import { PRICE_SOURCE_LABEL, fromWhere, fileApp, fileFigure, isAsked, type MarketLink, type PriceQuote, type PriceSource } from "@/lib/pricing/types";
+import { MAY_BE_OLD, PRICE_SOURCE_LABEL, fromWhere, fileApp, fileFigure, isAsked, type MarketLink, type PriceQuote, type PriceSource } from "@/lib/pricing/types";
 
 export interface MarketQuotesProps {
   /** Every stored quote for the card, best first (getQuotes). */
@@ -64,7 +64,7 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
                     ) : q.source === "import" ? (fileApp(q.from) ? fileFigure(fileApp(q.from)!) : "The vendor’s own file") : PRICE_SOURCE_LABEL[q.source]}
                   </p>
                   <p className="text-sm text-muted wrap-anywhere">
-                    {[q.basis, fileApp(q.from) ? "" : q.source === "import" ? "age unknown, nobody has checked it" : checked && `checked ${checked}`].filter(Boolean).join(" · ")}
+                    {[q.basis, fileApp(q.from) ? "" : q.source === "import" ? MAY_BE_OLD : checked && `checked ${checked}`].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <p className={cx("type-number shrink-0", compact ? "text-xl" : "text-2xl")}>{formatPrice(q.cents)}</p>

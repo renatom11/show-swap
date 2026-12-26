@@ -28,6 +28,8 @@ export function fileApp(from: string | undefined): { app: string; day: string } 
 }
 /** "Collectr market price, Dec 20, 2026". */
 export const fileFigure = (f: { app: string; day: string }): string => `${f.app} market price, ${f.day || "date not in the file"}`;
+/** Under a number that is only in the vendor's own file, from no app that says when. */
+export const MAY_BE_OLD = "Not checked. The number may be old";
 export const NOT_CHECKED = "From the file the vendor brought in, not checked by ShowSwap";
 /** "HP" for a figure that is the same for every condition, next to a played raw card. undefined: it fits, or nobody can tell. */
 export function notFor(source: PriceSource, c: Pick<Card, "condition" | "grader" | "grade">): string | undefined {

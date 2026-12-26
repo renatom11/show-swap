@@ -57,7 +57,7 @@ function useCopies(slug: string, book: Book, live: boolean) {
 }
 
 export function Notebook({ phase, closes, not, left: wants, heard: known, pad, ...whose }: NotebookProps) {
-  const { who, slug } = whose, book = useTold(who, slug), now = useNow(), ask = useAsk(whose, pad), live = phase === "live";
+  const { who, slug } = whose, book = useTold(who, slug), now = useNow(), ask = useAsk({ added: Object.fromEntries((known ?? []).map((k) => [k.b, k.card ?? null])), ...whose }, pad), live = phase === "live";
   const { copies, map, start, savedAt } = useCopies(slug, book, live);
   const base = `/shows/${slug}`;
   const of = (key: string) => copies && copies.filter((c) => c.key === key);

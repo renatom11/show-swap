@@ -3,6 +3,7 @@
 // screen (./Screen.tsx) over the page for every link to #across or #ask-a-customer, so that a list of links can hold one like any other and
 // the phone's back button closes it. The screen and its phrases come in when somebody opens it.
 import type { ComponentType } from "react";
+import { CANT_TALK } from "@/lib/across/cant-talk";
 import type { AcrossCard, MyHold, Names } from "@/lib/across/card";
 import type { Side } from "@/lib/across/talk";
 import { AcrossIcon } from "../icons";
@@ -40,7 +41,7 @@ export function AcrossLine({ side }: { side: Side }) {
   return (
     <p>
       <a href={HASH[side]} className="inline-flex min-h-11 items-center gap-2 leading-snug font-bold underline decoration-2 underline-offset-4" data-across-line>
-        <AcrossIcon className="shrink-0 text-muted" />{side === "visitor" ? "Loud, or no shared language? Show it" : "Ask a customer on the screen"}
+        <AcrossIcon className="shrink-0 text-muted" />{side === "visitor" ? CANT_TALK : "Ask a customer on the screen"}
       </a>
     </p>
   );

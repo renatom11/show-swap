@@ -398,3 +398,19 @@ it("each customer has a sum of their own, once more than one card was paid for",
   expect(T.sumOf([{ cents: 50_50 }, { cents: 0 }])).toBe("");
   expect(T.sumOf([])).toBe("");
 });
+describe("money left, when some amounts are not on this phone", () => {
+  const of = (...cents: number[]) => cents.reduce((b, c, i) => T.buy(b, { id: i + 1, key: `=${i}`, name: `Card ${i}`, line: "", label: "NM", v: 1, vendor: "V", booth: "A1" }, { cents: c }, `abcdefgh123${i}`, i + 1), T.bring(start(), 30_00));
+  it("is said as the most it can be", () => {
+    expect([T.boughtWords(of(4_00, 9_00), 0), T.boughtWords(of(4_00, 0), 3), T.paidWords(of(4_00, 0))]).toEqual(["2 bought, $17 left", "2 bought, 1 without an amount, 3 still to find, at most $26 left", "2 bought, $4 paid, 1 without an amount, at most $26 left"]);
+    // Cleared, and the account still knows of two.
+    expect([T.boughtWords(of(), null, 2), T.paidWords(of(), 2)]).toEqual(Array(2).fill("2 bought, 2 without an amount, at most $30 left"));
+    expect(T.paidWords(of(33_00, 0))).toBe("2 bought, $33 paid, 1 without an amount, at least $3 more than you brought");
+    expect(T.paidWords(T.bring(of(0), 0))).toBe("1 bought");
+  });
+  it("stands on the pad, and says when the sum is more", () => {
+    const b = of(4_00, 9_00);
+    expect([0, 17_00, 20_00].map((c) => T.pocketSays(b, c))).toEqual(["You have $17 left.", "You have $17 left.", "That is $3 more than you have left."]);
+    expect([0, 31_00].map((c) => T.pocketSays(of(), c, 2))).toEqual(["You have at most $30 left.", "That is at least $1 more than you have left."]);
+    expect([T.pocketSays(T.bring(b, 0), 5_00), T.pocketSays(of(33_00), 0), T.pocketSays(of(33_00), 2_00)]).toEqual(["", "You have $0 left.", "That is $2 more than you have left."]);
+  });
+});

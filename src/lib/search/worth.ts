@@ -13,7 +13,7 @@ const a = (grade: string) => (/^[hsaeio]/i.test(grade) ? "an" : "a") + ` ${grade
 /** Under a figure on the page of one card, and in no list. "" for a sealed box. */
 export function figureIsFor(c: Copy): string {
   if (isSealed(c as PriceableCard)) return "";
-  if (!isGraded(c)) return "Condition changes this a lot.";
+  if (!isGraded(c)) return "Worth much less if damaged.";
   return `This is for ${heldAs(c) && c.grade.trim() ? a(heldAs(c)) : "this one"} in its case. The same card loose, or with another number, can be worth much less or much more.`;
 }
 

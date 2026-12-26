@@ -23,6 +23,8 @@ export interface PadProps {
   /** They have written down before that they bought this very one. Then it is asked whether this is a second, and `onSame` when it is not. */
   hadOf?: (asked: Asked) => boolean;
   onSame?: (asked: Asked) => void;
+  /** Of the money they brought: what is left, or by how much this sum is more. */
+  leftFor?: (cents: number) => string;
   onDelete?: () => void;
   /** Another question altogether: what they got for a card that they had bought and sold again. 0: no amount. */
   got?: { cents: number; n: number; onSave: (cents: number) => void };
@@ -32,7 +34,7 @@ const NO_SLAB = /#raw$/;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "<"];
 const KEY_NAME: Record<string, string> = { ".": "Point", "<": "Delete the last digit" };
 
-export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadOf, onSame, onDelete, got, onClose }: PadProps) {
+export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadOf, onSame, leftFor, onDelete, got, onClose }: PadProps) {
   const box = useRef<HTMLDialogElement>(null), field = useRef<HTMLInputElement>(null), id = useId();
   const [asked, setAsked] = useState<Asked | null>(cards.length === 1 ? cards[0] : null);
   const [typed, setTyped] = useState(note?.said === "number" ? typedFrom(note.cents) : got?.cents ? typedFrom(got.cents) : "");
@@ -53,6 +55,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
     if (!asked || (said === "number" && cents === null)) return;
     onSave(asked, { said, cents: said === "number" ? cents! : 0, mood: said === "none" ? "" : mood, more: said !== "none" && more, words });
   };
+  const left = buying && leftFor?.(cents ?? 0);
   const first = asked ?? cards[0], wants = onePerNote((asked && wantsOf?.(asked.id)) || []);
   // Asked only of somebody who needs several, or for whom several are kept. A slab is one card, unless several of it are kept.
   const held = (asked && heldOf?.(asked.id)) || 0, several = held > 1 || Boolean(asked && !NO_SLAB.test(asked.key) ? false : (wants[forWant]?.copies ?? 0) > 1), n = several ? many || held || 1 : 1;
@@ -106,6 +109,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
               style={{ width: `${Math.max(1, shown(typed).length) + 0.4}ch` }} placeholder="0" className="type-number max-w-[85%] min-w-0 bg-transparent py-0.5 text-center text-5xl leading-tight outline-none placeholder:text-muted" data-told-number
             />
           </label>
+          {left && <p className="mt-1 text-center text-sm font-bold" translate="no" data-left-for>{left}</p>}
           <div className="mt-2 grid grid-cols-3 gap-1.5">
             {KEYS.map((k) => (
               <button key={k} type="button" aria-label={KEY_NAME[k]} onClick={() => setTyped((t) => press(t, k))} className="type-number min-h-13 touch-manipulation rounded-lg border-2 border-line-strong bg-surface text-2xl hover:border-ink active:bg-sunken">{k === "<" ? "⌫" : k}</button>

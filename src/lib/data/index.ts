@@ -38,7 +38,7 @@ export * from "./want-lines";
 export { listSlips, wantAnswers, type WantAnswer } from "./want-answer";
 export { rookieUnsaid, setUnsaid, setWords } from "./want-match";
 export * from "./walk";
-export { addBought, addedBy, boughtAt, boughtCards, boughtTaps, gotAt, tickedBy, buyIt, unbuyIt, wantAnother, wantsLeft, wantsLeftAt, wantsMet, type BoughtRow, type BoughtWhere, type WantMet } from "./bought";
+export { addBought, addedBy, boughtAt, boughtCards, boughtEach, boughtTaps, gotAt, tickedBy, buyIt, unbuyIt, wantAnother, wantsLeft, wantsLeftAt, wantsMet, type BoughtRow, type BoughtWhere, type WantMet } from "./bought";
 export * from "./crowd";
 export * from "./asks";
 export { askLabel, parseAsk } from "./ask-text";

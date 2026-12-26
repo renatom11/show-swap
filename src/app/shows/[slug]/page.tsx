@@ -36,7 +36,7 @@ import {
   INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, getShowBySlug, getShowHours, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
-import { askingAt, boxesFor, casesSay, myHolds, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, titleAsk, titleWords, typeAtShow } from "@/lib/data";
+import { askingAt, boughtEach, boxesFor, casesSay, myHolds, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, titleAsk, titleWords, typeAtShow } from "@/lib/data";
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { isOneCard, otherGrades } from "@/lib/search/worth";
@@ -415,7 +415,7 @@ async function ShowPage({ params, searchParams }: Props) {
       </section>
 
       <div className="page">
-        {!searching && <ToldLink who={user?.id ?? 0} slug={show.slug} className="mb-4" />}
+        {!searching && <ToldLink who={user?.id ?? 0} slug={show.slug} taps={user ? boughtEach(user.id, show.id) : undefined} className="mb-4" />}
         {inviting && (
           <section id="invite" aria-labelledby="invite-title" className="mb-10 max-w-2xl scroll-mt-20">
             <h2 id="invite-title" className="type-title mb-1 text-xl md:text-2xl">{vendors.length ? "Bring the next vendor" : "Invite your vendors"}</h2>
