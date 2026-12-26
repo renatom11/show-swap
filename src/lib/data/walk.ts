@@ -906,8 +906,10 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     if (!what || told.has(`${s.vendor} ${s.title}`)) return [];
     told.add(`${s.vendor} ${s.title}`);
     if (what === LEFT) return [{ show_card_id: s.show_card_id, text: `${s.title} is not here any more: ${s.vendor} does not have a table at this show now.` }];
-    const place = isNoBooth(s.booth) ? s.vendor : `${s.vendor} (${s.booth})`;
-    return [{ show_card_id: s.show_card_id, text: `${s.title} ${what}. ${drafts.some((d) => d.shop === s.show_vendor_id) ? `${place} is still on your route for the rest.` : `${place} is off your route.`}` }];
+    // The table too: a vendor who left and came back has another number and maybe another booth. Whatever keeps them on the walk, a hold as well, they are still on it.
+    const stop = drafts.find((d) => d.shop === (e?.show_vendor_id ?? s.show_vendor_id)) ?? drafts.find((d) => d.shop === s.show_vendor_id) ?? (e ? undefined : drafts.find((d) => d.vendor === s.vendor));
+    const booth = !stop || drafts.some((d) => d.shop === stop.shop && d.booth === s.booth) ? s.booth : stop.booth, place = isNoBooth(booth) ? s.vendor : `${s.vendor} (${booth})`;
+    return [{ show_card_id: s.show_card_id, text: `${s.title} ${what}. ${stop ? `${place} is still on your route for the rest.` : `${place} is off your route.`}` }];
   });
 
   const bring = stops.flatMap((s) => s.items.flatMap((i) => i.bring.map((name) => ({ name, vendor_name: s.vendor_name, booth: s.booth, sure: i.reason === "trade" || i.reason === "loop" }))));

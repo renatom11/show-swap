@@ -59,6 +59,20 @@ describe("the walk", () => {
     getDb().prepare("UPDATE walk_seen SET show_card_id = ?").run(entry(1));
     expect(getWalk(walt.id, show.id).gone).toEqual([]);
   });
+  it("says of a booth that is on the walk that it is, also with another number, another booth, and only for a hold", () => {
+    join();
+    addToWalk(walt.id, entry(1)); rememberWalk(walt.id, show.id);
+    leave(); registerForShow(vault.id, show.id, "E12"); addCardsToCase(vault.id, show.id, free());
+    confirmReservation(vault.id, requestReservation(walt.id, entry(0)).id);
+    setStatus(vault.id, entry(1), "sold");
+    const on = () => { const w = getWalk(walt.id, show.id); return [w.stops.map((s) => s.booth), w.gone.map((g) => g.text)]; };
+    expect(on()).toEqual([["E12"], ["Bench Topps has been sold. Gridiron (E12) is still on your route for the rest."]]);
+    // The card has left the case, so nothing says which table it was.
+    removeFromCase(vault.id, entry(1));
+    expect(on()).toEqual([["E12"], ["Bench Topps is no longer in Gridiron’s case. Gridiron (E12) is still on your route for the rest."]]);
+    removeFromCase(vault.id, entry(0));
+    expect(on()).toEqual([[], [expect.stringMatching(/Gridiron \(B6\) is off your route\.$/)]]);
+  });
   it("never gives a number twice", () => {
     join(); const had = ids.map((_, i) => entry(i));
     leave(); join();
@@ -109,10 +123,10 @@ describe("the alerts of whoever wants the cards", () => {
       expect(texts("want").some((t) => /no longer|not there/.test(t))).toBe(false);
       expect(unreadNotificationCount(walt.id)).toBe(0);
     }
-    // Gone for good, too soon after the last alert: that is told when the half hour is over.
+    // Gone for good, three weeks before the show and New twice today: that is told on the next day.
     later(0.05); leave();
     expect(unreadNotificationCount(walt.id)).toBe(0);
-    later(0.5); sweepWorth(show.id);
+    later(24); sweepWorth(show.id);
     expect(unreadNotificationCount(walt.id)).toBe(1);
     later(1); sweepWorth(show.id);
     expect(unreadNotificationCount(walt.id)).toBe(1);

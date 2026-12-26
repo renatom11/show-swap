@@ -1293,6 +1293,7 @@ CREATE TABLE IF NOT EXISTS show_looks (
   said    INTEGER NOT NULL DEFAULT -1,        -- not used any more
   less    TEXT NOT NULL DEFAULT '[]',         -- what that alert counted from: the page it leads to names what of this is gone
   back    INTEGER NOT NULL DEFAULT 0,         -- not used any more
+  rang    TEXT NOT NULL DEFAULT '{}',         -- when that alert was New, and what it said then (Rang in worth.ts): how often it may be New again
   gone    TEXT NOT NULL DEFAULT '',           -- the cards that alerts have said are gone, without those that are there again. '': from before this was kept
   PRIMARY KEY (user_id, show_id)
 );

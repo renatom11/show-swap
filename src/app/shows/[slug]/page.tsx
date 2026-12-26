@@ -207,7 +207,7 @@ async function ShowPage({ params, searchParams }: Props) {
   const several = copiesShown(searching ? entries : []);
   if (lotsHere) sweepLotsLater(show.id);
   if (phase === "live") sweepBreaksLater(show.id);
-  if (phase === "upcoming") sweepWorthLater(show.id);
+  if (phase !== "past") sweepWorthLater(show.id);
   sweepMissingLater();
   sweepPastShowsLater();
 

@@ -79,11 +79,11 @@ export function worthAlert(show: { name: string; city: string; when: string }, f
   return `${show.name} looks worth the drive. ${verdict(f, limited).text} ${[show.when, show.city].filter(Boolean).join(", ")}.`;
 }
 
-/** After cards for somebody have gone from a show to come: the one line there is about it. `lost` and `left`: cards. `sets`: some were for a set of theirs. `eve`: the show is tomorrow. */
-export function goneAlert(show: string, lost: number, left: number, sets: boolean, eve = false): string {
+/** After cards for somebody have gone from a show to come: the one line there is about it. `lost` and `left`: cards. `sets`: some were for a set of theirs. `near`: the show is then. `over`: they were told that it is worth the drive, and it is not any more. */
+export function goneAlert(show: string, lost: number, left: number, sets: boolean, near: "" | "today" | "tomorrow" = "", over = false): string {
   const cards = lost === 1 ? (sets ? "card for you" : "card you want") : `cards ${sets ? "for you" : "you want"}`, are = (k: number) => (k === 1 ? "is" : "are");
   const what = left ? `${n(lost)} ${cards} ${are(lost)} gone` : lost === 1 ? `The ${cards} is gone` : `All ${n(lost)} ${cards} are gone`;
-  return `${eve ? `${show} is tomorrow. ` : ""}${what}${eve ? "" : ` from ${show}`}${left ? `, ${n(left)} ${are(left)} left` : ""}. See what changed.`;
+  return `${near ? `${show} is ${near}. ` : ""}${what}${near ? "" : ` from ${show}`}${left ? `, ${n(left)} ${are(left)} left` : ""}. ${over ? "It no longer looks worth the drive. " : ""}See what changed.`;
 }
 /** On the page of their alerts, when less than that has gone: why no alert says so yet. */
 export const waitsForEve = (show: string, lost: number, left: number): string => `At ${show} ${count(lost, "card")} for you went, and ${n(left)} ${left === 1 ? "is" : "are"} left. A small change like this is an alert on the day before the show.`;
@@ -95,10 +95,10 @@ export function stillThere(left: number, sets: number, lines: number): string {
   const list = lines && lines !== wanted ? `${count(wanted, "card")} for ${lines} of your wants` : `${count(wanted, "card")} ${sets ? "from your want list" : "for you"}`;
   return `${list} ${are(wanted)} still there${sets ? `, and ${sets} ${mine}` : ""}.`;
 }
-/** What that one says once the cards are there again. */
-export const againAlert = (show: { name: string; city: string; when: string }, now: number): string =>
-  `${show.name}: ${count(now, "card")} for you there now, no fewer than before. ${[show.when, show.city].filter(Boolean).join(", ")}.`;
-/** What the first alert says from then on. */
+/** What that one says once the cards are there again. `worth`: they were told that it is worth the drive, and it is again. */
+export const againAlert = (show: { name: string; city: string; when: string }, now: number, worth = false): string =>
+  `${show.name}: ${count(now, "card")} for you there now, no fewer than before. ${worth ? "It looks worth the drive again. " : ""}${[show.when, show.city].filter(Boolean).join(", ")}.`;
+/** What the first alert says from then on, where there is no line about cards that went. */
 export const noLonger = (name: string): string => `${name} had enough for you to be worth the drive. That is no longer so.`;
 
 /** For a vendor choosing shows. The caller keeps to the minimum of people (demand.ts). */

@@ -117,6 +117,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "bought", column: "facts", ddl: "ALTER TABLE bought ADD COLUMN facts TEXT NOT NULL DEFAULT ''" },
   { table: "show_looks", column: "less", ddl: "ALTER TABLE show_looks ADD COLUMN less TEXT NOT NULL DEFAULT '[]'" },
   { table: "show_looks", column: "back", ddl: "ALTER TABLE show_looks ADD COLUMN back INTEGER NOT NULL DEFAULT 0" },
+  { table: "show_looks", column: "rang", ddl: "ALTER TABLE show_looks ADD COLUMN rang TEXT NOT NULL DEFAULT '{}'" },
   { table: "show_looks", column: "gone", ddl: "ALTER TABLE show_looks ADD COLUMN gone TEXT NOT NULL DEFAULT ''" },
   { table: "wants", column: "game", ddl: "ALTER TABLE wants ADD COLUMN game TEXT NOT NULL DEFAULT ''" },
   { table: "show_cards", column: "part", ddl: "ALTER TABLE show_cards ADD COLUMN part INTEGER NOT NULL DEFAULT 0" },
