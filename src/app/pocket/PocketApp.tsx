@@ -61,6 +61,9 @@ function acrossCard({ show }: Copy, id: number) {
   return card ? { ...card, image_url: "" } : null;
 }
 
+/** The copy cannot know whether the table still keeps it. That they asked for it is true either way. */
+const myHold = (mine: PocketMine | null, id: number) => (mine?.holds.some((h) => h.show_card_id === id) ? { confirmed: false } : null);
+
 /** The same for "What do I say?". */
 function said({ show }: Copy, mine: PocketMine | null, id: number) {
   const card = show.cards.find((c) => c.show_card_id === id), hold = mine?.holds.find((h) => h.show_card_id === id);
@@ -214,7 +217,7 @@ export function PocketApp() {
         : kind === "cards" ? <CardView {...props} id={Number(id)} />
         : <ShowView {...props} />}
       <Say slug={loaded!.slug} parts={SAY_PARTS} live={showPhase(copy.show.show) === "live"} card={said(copy, mine, kind === "cards" ? Number(id) : 0)} />
-      <Across slug={loaded!.slug} parts={PARTS} card={acrossCard(copy, kind === "cards" ? Number(id) : 0)} />
+      <Across slug={loaded!.slug} parts={PARTS} card={acrossCard(copy, kind === "cards" ? Number(id) : 0)} hold={myHold(mine, kind === "cards" ? Number(id) : 0)} />
     </>
   );
 }

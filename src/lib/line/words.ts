@@ -107,6 +107,9 @@ export const beforeWords = (n: number) => (n === 0 ? "You are next" : `${COUNT[n
 export const waitWords = (n: MyNumber) => (n.about ? `About ${n.about} minutes at the pace so far` : "");
 /** On the locked screen of a phone as well (src/lib/ring/words.ts). */
 export const GO_AND_WAIT = "Go to the table and wait there. When they are free, this phone shows it, and they call your number.";
+/** The same for whoever said that they can’t hear them call. On a locked screen, which anybody can read, only its first two sentences. */
+const GO_AND_LOOK = "Go to the table and wait there. When they are free, this phone shows it";
+export const GO_UNHEARD = `${GO_AND_LOOK}, and they look for your phone.`, GO_QUIETLY = `${GO_AND_LOOK}.`;
 /** Nobody has been called there yet, and perhaps nobody looks at the numbers: then waiting for a call may be for nothing. */
 const GO_AND_SHOW = "Go to the table and show them your number.";
 /** The one thing to do for whoever is next. */
@@ -120,7 +123,7 @@ export function numberSays(n: MyNumber): { how: string; now: string; more: strin
   if (isNotToday({ about: n.away })) return { how: beforeWords(n.before), now: "Wait: nobody is at the table today. You keep your place, in case they come.", more: "" };
   if (n.away) return { how: beforeWords(n.before), now: `Wait: nobody is at the table until about ${n.away}. You keep your place.`, more: "" };
   if (n.quiet) return { how: beforeWords(n.before), now: `Nobody was called for ${n.quiet} minutes: walk over and look.`, more: "They may not be looking at their phone." };
-  if (!n.before) return { how: beforeWords(0), now: nextDoes(n.untried), more: "" };
+  if (!n.before) return { how: beforeWords(0), now: n.unheard && !n.untried ? GO_UNHEARD : nextDoes(n.untried), more: "" };
   return { how: beforeWords(n.before), now: "Wait, and look around meanwhile.", more: waitWords(n) };
 }
 const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
@@ -151,5 +154,5 @@ export const NO_HOLD = "A number keeps your place, not a card.";
 export function turnSays(n: MyNumber, there: boolean): { title: string; text: string } {
   const at = n.booth || n.vendor;
   if (n.state === "called") return { title: there ? `It is your turn at ${at}` : `It is your turn at ${at}. Go there first`, text: `Number ${n.number}. Your place is kept until ${n.until}.` };
-  return { title: there ? `Your turn is close, and you are at ${at}` : `Your turn is close at ${at}. Go there first`, text: `Number ${n.number}. ${there ? "Wait there. " : ""}When they are free, this phone shows it, and they call it.` };
+  return { title: there ? `Your turn is close, and you are at ${at}` : `Your turn is close at ${at}. Go there first`, text: `Number ${n.number}. ${there ? "Wait there. " : ""}When they are free, this phone shows it, and they ${n.unheard ? "look for it" : "call it"}.` };
 }

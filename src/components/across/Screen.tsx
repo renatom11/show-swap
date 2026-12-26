@@ -3,9 +3,9 @@
 // is for whoever holds the phone. Both see the same conversation, each in their own language. Nothing here asks the server for anything, and
 // no number is, and only the two languages are remembered, on this phone, and until the end of the day that somebody does not hear well.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { facts, knownOf, nameIn, printed, type AcrossCard, type Names } from "@/lib/across/card";
+import { facts, knownOf, nameIn, printed, type AcrossCard, type MyHold, type Names } from "@/lib/across/card";
 import { LANGS, LANG_NAME, PHRASES, TIME_LOCALE, type Lang, type Phrase } from "@/lib/across/phrases";
-import { ENDS, TALK, TO_WORDS, WRITTEN, answersTo, follow, fresh, questions, starts, times, type Ask, type Moment, type Side } from "@/lib/across/talk";
+import { ENDS, TALK, TO_WORDS, WRITTEN, answersTo, follow, fresh, opening, questions, starts, times, type Ask, type Moment, type Side } from "@/lib/across/talk";
 import { useAwake } from "../awake";
 import { CardFace } from "../CardFace";
 import { cx } from "../cx";
@@ -13,6 +13,8 @@ import { cx } from "../cx";
 export interface ScreenProps {
   side: Side;
   card: AcrossCard | null;
+  /** With it the screen opens on that sentence: whoever picks up a card has nothing to look for and nothing to type. */
+  hold?: MyHold | null;
   /** From the saved copy of a show. Otherwise they are fetched. */
   names?: () => Names;
   onClose: () => void;
@@ -57,15 +59,16 @@ const PLAIN = "flex min-h-11 w-full items-center rounded-lg border-2 border-line
 const SMALL = "flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg px-2 py-1 text-center leading-tight font-bold underline decoration-2 underline-offset-4 hover:bg-sunken";
 const ROUND = "grid size-[min(2.75rem,52px)] shrink-0 place-items-center rounded-full border-2 border-line-strong bg-surface hover:border-ink";
 
-export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
+export function Screen({ side, card, hold, names: brought, onClose }: ScreenProps) {
   const box = useRef<HTMLDialogElement>(null), mine = useRef<HTMLDivElement>(null);
   const [{ me, them, deaf: since }, setKept] = useState(keptAtStart), deaf = since !== undefined;
   const [turned, setTurned] = useState(true);
-  const [shown, setShown] = useState<Shown | null>(null);
+  const known = card && knownOf(card, side === "visitor" ? hold : null), first = opening(known);
+  const [shown, setShown] = useState<Shown | null>(first && { ask: first });
   const [answer, setAnswer] = useState<Phrase | null>(null);
   /** What they wrote as their answer, and whether they are at it. */
   const [said, setSaid] = useState(""), [writing, setWriting] = useState(false);
-  const [asked, setAsked] = useState<Ask[]>([]);
+  const [asked, setAsked] = useState<Ask[]>(first ? [first] : []);
   const [panel, setPanel] = useState<"talk" | "all" | "write" | "time" | "number">("talk");
   const [choosing, setChoosing] = useState(false);
   // For a phone in English, or one that was set to it, that stands with "More questions".
@@ -95,10 +98,12 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
     setKept(now);
     try { localStorage.setItem(KEPT, JSON.stringify(now)); } catch {}
   };
-  const at: Moment = { side, card: card && knownOf(card), same: me === them, asked, deaf };
+  const at: Moment = { side, card: known, same: me === them, asked, deaf };
   const next = shown?.ask && answer ? follow(shown.ask, answer, at) : [];
+  /** It stands there since the screen opened. Then they can still say first that they do not hear. */
+  const untouched = first !== null && asked.length === 1 && !shown?.words;
   const over = Boolean(answer && shown?.ask && ENDS.includes(shown.ask));
-  const list = panel === "all" ? questions(at) : shown ? (answer ? (shown.ask ? next : fresh(at).slice(0, 3)) : []) : starts(at);
+  const list = panel === "all" ? questions(at) : shown ? (answer ? (shown.ask ? next : fresh(at).slice(0, 3)) : untouched ? (["take", deaf ? "see" : "deaf"] as const).filter((a) => questions(at).includes(a)) : []) : starts(at);
 
   const show = (what: Shown) => {
     setShown(what);
@@ -110,7 +115,7 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
     if (what.ask) setAsked((a) => [...a, what.ask!]);
     mine.current?.focus();
   };
-  const ask = (a: Ask) => { if (a === "back") { setPanel("time"); mine.current?.focus(); } else if (a === "less") { setNumber(""); setPanel("number"); } else { if (a === "deaf") keep({ deaf: today() }); show({ ask: a }); } };
+  const ask = (a: Ask) => { if (a === "back") { setPanel("time"); mine.current?.focus(); } else if (a === "less") { setNumber(""); setPanel("number"); } else { if (a === "deaf") keep({ deaf: today() }); if (a !== "deaf" || !untouched) show({ ask: a }); } };
   const open = (p: typeof panel) => { setPanel(p); mine.current?.focus(); };
   const reply = (a: Phrase, words = "") => {
     setAnswer(a);
@@ -159,7 +164,9 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
                 <div className="my-auto py-2 short:py-1" role="status">
                   {!shown ? <p className={cx("text-xl font-bold", flow(them), !card && size(say(hello, them), them), card && !deaf && "short:hidden")} data-hello>{say(hello, them)}</p> : (
                     <>
+                      {deaf && untouched && !answer && <p className={cx("mb-2 text-xl font-bold", flow(them))} data-hello>{say("deaf", them)}</p>}
                       {shown.ask && <p className={cx(size(say(shown.ask, them, shown.at), them, answer || shown.words ? 1 : 0), answer && "short:text-base")} data-question>{say(shown.ask, them, shown.at)}</p>}
+                      {shown.ask === "holding" && hold?.name && <p className={cx("mt-1 text-2xl leading-tight font-bold wrap-anywhere", answer && "short:text-base")} data-hold-name>{say("myName", them)}: <span lang="en" dir="auto">{hold.name}</span></p>}
                       {shown.words && <p lang={me} dir="auto" className={cx(size(shown.words, me), "whitespace-pre-line", shown.ask && "mt-2 rounded-lg bg-black/25 px-3 py-2")} data-words>{shown.words}</p>}
                     </>
                   )}
@@ -240,7 +247,7 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
                   </>
                 ) : (
                   <div className="mb-2" role="status">
-                    <p className={cx("leading-snug", flow(me), answer ? "text-sm text-muted short:hidden" : "text-lg font-bold")}><span className={answer ? undefined : "block text-sm font-normal text-muted"}>{t("youAsk")}: </span>{[shown.ask && t(shown.ask, shown.at), shown.words].filter(Boolean).join(" ")}</p>
+                    <p className={cx("leading-snug", flow(me), answer ? "text-sm text-muted short:hidden" : "text-lg font-bold")}><span className={answer ? undefined : "block text-sm font-normal text-muted"}>{t(shown.ask === "holding" || shown.ask === "askedHold" ? "theyRead" : "youAsk")}: </span>{[shown.ask && t(shown.ask, shown.at), shown.words].filter(Boolean).join(" ")}</p>
                     {answer
                       ? <p lang={said ? them : undefined} className={cx("mt-0.5 whitespace-pre-line", size(said || t(answer), me, said ? 0 : 1))} data-answer><span lang={me} className="sr-only">{t("theySay")}: </span>{said || t(answer)}</p>
                       : <p className="mt-0.5 text-sm text-muted">{t("waiting")}</p>}

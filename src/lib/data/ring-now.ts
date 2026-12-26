@@ -54,7 +54,7 @@ export function howIsIt(r: RingRow, now: number): Now {
 type Had = (Omit<Rings, "until" | "day"> & { until?: number; show: Show }) | { later: number } | null;
 
 function line(r: RingRow, now: number): Had {
-  const p = one<{ number: number; state: string; pos: number; taken_at: string; called_at: string; keep_until: string; coming: number; again: number; ended_at: string; table: number; booth: string; show: number }>(
+  const p = one<{ number: number; state: string; pos: number; taken_at: string; called_at: string; keep_until: string; coming: number; again: number; unheard: number; ended_at: string; table: number; booth: string; show: number }>(
     "SELECT p.*, sv.id AS \"table\", sv.booth, sv.show_id AS show FROM line_places p JOIN show_vendors sv ON sv.id = p.show_vendor_id WHERE p.id = ? AND p.user_id = ?", r.about, r.user_id);
   const show = p && getShow(p.show);
   if (!p || !show) return null;
@@ -76,7 +76,7 @@ function line(r: RingRow, now: number): Had {
   // Nobody is at the table: there is nothing to walk to yet. Asked again when they said they are back, or as soon as they are (./away-end).
   const gone = breakAt(show, p.table, new Date(now));
   if (gone) return isNotToday(gone) ? null : { later: Math.max(gone.until, now + MIN) };
-  return { ref: `next${p.again}#${times}`, show, high: true, quiet: enough || now - Date.parse(p.taken_at) < SEEN_MS, words: { ...(one("SELECT 1 FROM table_lines WHERE show_vendor_id = ? AND calls = 0", p.table) ? SAID.nextFirst : SAID.next)(p.number, p.booth), u } };
+  return { ref: `next${p.again}#${times}`, show, high: true, quiet: enough || now - Date.parse(p.taken_at) < SEEN_MS, words: { ...(one("SELECT 1 FROM table_lines WHERE show_vendor_id = ? AND calls = 0", p.table) ? SAID.nextFirst : p.unheard === 1 ? SAID.nextUnheard : SAID.next)(p.number, p.booth), u } };
 }
 
 function table(r: RingRow, now: number): Had {

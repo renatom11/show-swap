@@ -14,6 +14,9 @@ describe("what a number says", () => {
     expect(now({})).toMatch(/^Go to the table and wait there/);
     // Not everybody hears a number that is called.
     expect(now({})).toContain("this phone shows it");
+    // Whoever said that they can't hear them call reads nothing about a call.
+    expect(now({ unheard: true })).toBe("Go to the table and wait there. When they are free, this phone shows it, and they look for your phone.");
+    for (const there of [true, false]) expect(turnSays(mine({ unheard: true }), there).text).toMatch(/this phone shows it, and they look for it\.$/);
     for (const there of [true, false]) expect(turnSays(mine({}), there).text).toContain("this phone shows it");
     // Nobody was called there yet: one thing to do, and no second one next to it.
     expect(numberSays(mine({ untried: true }))).toEqual({ how: "You are next", now: "Go to the table and show them your number.", more: "" });

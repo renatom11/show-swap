@@ -3,7 +3,7 @@
 // screen (./Screen.tsx) over the page for every link to #across or #ask-a-customer, so that a list of links can hold one like any other and
 // the phone's back button closes it. The screen and its phrases come in when somebody opens it.
 import type { ComponentType } from "react";
-import type { AcrossCard, Names } from "@/lib/across/card";
+import type { AcrossCard, MyHold, Names } from "@/lib/across/card";
 import type { Side } from "@/lib/across/talk";
 import { AcrossIcon } from "../icons";
 import { Late, useLate, useOver } from "../over";
@@ -16,20 +16,21 @@ const load = () => import("@/components/across/Screen").then((m) => m.Screen as 
 export interface AcrossProps {
   slug: string;
   card?: AcrossCard | null;
+  hold?: MyHold | null;
   /** Draws the line that opens it, for this side. Without it something else on the page has the link. */
   line?: Side;
   /** The saved copy of a show (src/app/pocket) brings everything along: it cannot fetch. */
   parts?: { Screen: ComponentType<ScreenProps>; names: () => Names };
 }
 
-export function Across({ slug, card = null, line, parts }: AcrossProps) {
+export function Across({ slug, card = null, hold, line, parts }: AcrossProps) {
   const { at: side, close } = useOver(sideOf, Boolean(parts));
   const { got, lost } = useLate(side !== null && !parts, slug, load), Screen = parts?.Screen ?? got;
   return (
     <>
       {line && <AcrossLine side={line} />}
       {side && !Screen && <Late lost={lost} />}
-      {side && Screen && <Screen side={side} card={card} names={parts?.names} onClose={close} />}
+      {side && Screen && <Screen side={side} card={card} hold={hold} names={parts?.names} onClose={close} />}
     </>
   );
 }

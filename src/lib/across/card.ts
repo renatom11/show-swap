@@ -18,7 +18,9 @@ const tongueOf = (c: AcrossCard) => TONGUES.find(([re]) => re.test(said(c)));
 /** The last Pokemon cards with that mark are Japanese ones from 2016. */
 const noFirst = (c: AcrossCard) => /pok[eé]mon/i.test(c.category) && c.year !== null && c.year > 2016;
 
-export const knownOf = (c: AcrossCard): Known => ({ intent: c.intent, tongue: tongueOf(c) !== undefined, first: FIRST.test(said(c)) || noFirst(c), sports: SPORTS.test(c.category) });
+/** Of whoever holds the phone, and only on their own page of this card at this table: is it kept for them, and the name the table reads. */
+export interface MyHold { confirmed: boolean; name?: string }
+export const knownOf = (c: AcrossCard, hold?: MyHold | null): Known => ({ ...(hold && { hold: hold.confirmed ? "yes" : "asked" }), intent: c.intent, tongue: tongueOf(c) !== undefined, first: FIRST.test(said(c)) || noFirst(c), sports: SPORTS.test(c.category) });
 
 const INTENT: Record<Intent, Phrase> = { for_sale: "forSale", for_trade: "forTrade", sale_or_trade: "forBoth", pc: "forNone" };
 /** Short facts in one language. Only what the listing says: a card without a language on it gets none. */

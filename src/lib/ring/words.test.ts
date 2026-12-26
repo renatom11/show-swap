@@ -22,7 +22,7 @@ describe("which alerts ring", () => {
 
 describe("a locked screen", () => {
   const every = [
-    SAID.turn(7, "A12", "1:08"), SAID.next(7, "A12"), SAID.nextFirst(7, "A12"), SAID.lineOver(7, "A12"), SAID.lineBack(7, "A12"), SAID.table(), SAID.asks(1), SAID.asks(3), SAID.asksMany(10), SAID.yes("A12"), SAID.no("A12"), SAID.ended("A12"), SAID.gone("A12"), SAID.message(true), SAID.message(false),
+    SAID.turn(7, "A12", "1:08"), SAID.next(7, "A12"), SAID.nextFirst(7, "A12"), SAID.nextUnheard(7, "A12"), SAID.lineOver(7, "A12"), SAID.lineBack(7, "A12"), SAID.table(), SAID.asks(1), SAID.asks(3), SAID.asksMany(10), SAID.yes("A12"), SAID.no("A12"), SAID.ended("A12"), SAID.gone("A12"), SAID.message(true), SAID.message(false),
     SAID.closing("5 PM", "A12", 1), SAID.closing("5 PM", "A12", 2), SAID.collect("5 PM", "A12", 1), SAID.collect("5 PM", "A12", 2), SAID.lentSold("A12"), SAID.meet("1:00 PM"), SAID.meetLater(), SAID.meetOff(), SAID.trying(),
   ];
   it("gets numbers, a time and a booth: the makers of these words are given nothing else", () => {
