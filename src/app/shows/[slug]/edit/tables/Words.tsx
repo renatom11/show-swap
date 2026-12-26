@@ -3,7 +3,7 @@ import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { Panel, Radio, Select, SubmitButton, Textarea } from "@/components/ui";
 import { MAX_NOTE, MAX_NOTES, type OrganizerDesk } from "@/lib/data";
 import type { Show } from "@/lib/types";
-import { MAX_WORD, MAX_WORDS, NOT_AN_ALARM, WORD_FOR } from "@/lib/word";
+import { FEW_RING, MAX_WORD, MAX_WORDS, NOT_AN_ALARM, WORD_FOR } from "@/lib/word";
 import { correctWordAction, noteAction, takeWordBackAction } from "./actions";
 
 export function Words({ show, desk }: { show: Show; desk: OrganizerDesk }) {
@@ -28,6 +28,7 @@ export function Words({ show, desk }: { show: Show; desk: OrganizerDesk }) {
           <p className="text-sm font-bold" data-not-alarm>{NOT_AN_ALARM}</p>
           {toAll && (
             <div data-until className="hidden space-y-1">
+              <p className="text-sm font-bold">{FEW_RING}</p>
               <Select name="for" label="How long does it stand there?" defaultValue="1" options={WORD_FOR.map(([value, label]) => ({ value, label }))} hint={`To everybody: ${MAX_WORD} characters, no prices, no links, and not about one table.`} />
             </div>
           )}

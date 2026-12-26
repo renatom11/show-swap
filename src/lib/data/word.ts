@@ -7,7 +7,7 @@ import { clockAt } from "@/lib/clock";
 import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import type { Show } from "@/lib/types";
-import { MOST_STANDING, type Word } from "@/lib/word";
+import { MOST_STANDING, TAKEN_DOWN, type Word } from "@/lib/word";
 import { helpersAtShow } from "./helping";
 import { closedTo } from "./standing";
 
@@ -75,17 +75,35 @@ const asked = ((globalThis as { __showswapWords?: Map<string, { at: number; db: 
 export function wordFor(userId: number, at: Clock = new Date()): Word | null {
   const now = ms(at), all = standing(now);
   if (!all.length) return null;
-  const closed = closedTo(userId), db = getDb();
-  for (const s of all) {
-    const [r] = s.on;
-    if (r.organizer_id === userId || closed.has(r.organizer_id)) continue;
-    const key = `${userId}:${r.show_id}`, had = asked.get(key);
-    let is = had && had.db === db && now >= had.at && now - had.at < (had.is ? ASK_MS : ASK_AGAIN_MS) ? had.is : null;
-    if (is === null) {
-      if (asked.size > 20_000) asked.clear();
-      asked.set(key, { at: now, db, is: (is = isThere(userId, r.show_id, r.day)) });
-    }
-    if (is) return asWord(s);
-  }
+  const closed = closedTo(userId);
+  for (const s of all) if (follows(userId, s.on[0], closed, now)) return asWord(s);
   return null;
+}
+function follows(userId: number, r: Row, closed: ReadonlySet<number>, now: number): boolean {
+  if (r.organizer_id === userId || closed.has(r.organizer_id)) return false;
+  const key = `${userId}:${r.show_id}`, had = asked.get(key), db = getDb();
+  if (had && had.db === db && now >= had.at && now - had.at < (had.is ? ASK_MS : ASK_AGAIN_MS)) return had.is;
+  if (asked.size > 20_000) asked.clear();
+  const is = isThere(userId, r.show_id, r.day);
+  asked.set(key, { at: now, db, is });
+  return is;
+}
+
+/** Has this vendor turned the notes of the organizer of that show off? */
+export const notesOff = (userId: number, slug: string): boolean => getDb().prepare("SELECT 1 FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.user_id = ? AND s.slug = ? AND sv.removed_at = '' AND sv.hush = 1").get(userId, slug) !== undefined;
+/** One word of today with all its corrections: `id` is the first one's and stays, the rest is how it reads now. */
+export interface Heard { id: number; showId: number; slug: string; show: string; /** ISO */ at: string; time: string; text: string; until: number; corrected: boolean; gone: "" | "back" | "down"; /** On the pages now. */ on: boolean }
+/**
+ * What was written today where this person is, newest first, also what is over or was taken back: for Alerts and for a phone that rings (./word-ring). The same people
+ * as on the pages, without a vendor who has turned the notes off, whatever else brings them there. `had`: a word that this person's phone has rung for; it stays theirs when their number is over.
+ */
+export function heardToday(userId: number, at: Clock = new Date(), had: (id: number) => boolean = () => false): Heard[] {
+  const now = ms(at), all = rows(now), first = all.filter((r) => !r.fixes && Date.parse(r.at) <= now && r.day === showToday(r.timezone, new Date(now)) && showPhase(r, new Date(now)) === "live");
+  if (!first.length) return [];
+  const closed = closedTo(userId), fixed = new Map(all.filter((r) => r.fixes && Date.parse(r.at) <= now).map((r) => [r.fixes, r])), on = new Set(standing(now).flatMap((s) => s.on.map((r) => r.id)));
+  return first.filter((r) => (follows(userId, r, closed, now) || (had(r.id) && r.organizer_id !== userId && !closed.has(r.organizer_id))) && !notesOff(userId, r.slug)).map((r) => {
+    let is = r;
+    for (let next = fixed.get(is.id); next; next = fixed.get(is.id)) is = next;
+    return { id: r.id, showId: r.show_id, slug: r.slug, show: r.name, at: is.at, time: timeOf(is), text: is.text, until: Date.parse(is.until), corrected: is !== r, gone: is.off.startsWith(TAKEN_DOWN) ? "down" as const : is.off ? "back" as const : "" as const, on: on.has(is.id) };
+  }).sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id);
 }

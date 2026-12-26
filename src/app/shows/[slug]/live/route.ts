@@ -10,7 +10,7 @@
 //   ?of=table and ?of=help also say who waits in line there, in numbers: that changes often, and the page around it does not
 //   ?of=lent           two people and the cards one of them puts in the other's case: has either said something
 //   ?of=meet           friends who hunt together: where and when they meet, in words, or ""
-//   ?of=ring           a phone that wants to ring when it is locked: the key its browser asks for, and whether it is on. No show: /shows/-/live
+//   ?of=ring           a phone that wants to ring when it is locked: the key its browser asks for, whether it is on, and for the organizer's words too. No show: /shows/-/live
 //   ?of=tap&id=        whether a tap whose answer got lost has arrived (src/components/signal/wire.ts)
 //   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold; &offer=: a card somebody wants to sell
 // What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, a stop of the walk ticked without signal, what somebody bought, everything about a number in line, and not to a server action, because
@@ -21,7 +21,7 @@ import { keptFor } from "@/lib/pocket/names";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser, sessionToken } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { addBought, lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, giveNumber, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, sayUnheard, setNumbers, takeBackNumber, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { addBought, lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, giveNumber, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, sayUnheard, setNumbers, takeBackNumber, takeNumber, deviceOn, ringWords, wordsOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import { MAX_SAY, type HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -47,7 +47,7 @@ export async function GET(request: Request, { params }: Props): Promise<Response
   if (!of) return answer({ v: binderNews(user.id) });
   if (of === "table" && at !== null) return answer({ v: tableVersion([myTable(user.id, toId(at) ?? 0)]) });
   if (of === "tap") return answer({ tap: tapState(user.id, ask.get("id") ?? ""), who: user.id });
-  if (of === "ring") return answer({ key: await ringKey(), on: deviceOn(await sessionToken()) });
+  if (of === "ring") return answer({ key: await ringKey(), on: deviceOn(await sessionToken()), words: wordsOn(await sessionToken()) });
   const show = getShowBySlug((await params).slug);
   const give = of === "help" && show && toId(ask.get("give"));
   if (give) {
@@ -103,6 +103,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     // This browser and nothing else: which one it is comes from its own session, never from what it says.
     else if (b.ring === "off") dropDevice(await sessionToken());
+    else if (b.ring === "words" || b.ring === "no-words") ringWords(user.id, await sessionToken(), b.ring === "words");
     else if (b.ring === "try") tryRing(user.id, await sessionToken());
     else if (b.ring && typeof b.ring === "object") return answer({ ok: true, ...await saveDevice(user.id, await sessionToken(), b.ring, siteOrigin(request.headers) ?? new URL(request.url).origin) });
     // Ticked in the saved copy of the walk, or on the live page as the signal went: then the id is that of the first try.
