@@ -80,6 +80,8 @@ const FIRST_CARDS = 6;
 const FEW_FOUND = 2;
 /** With this many or fewer there is nothing to filter or sort. */
 const FEW_CARDS = 6;
+/** Six words or more: somebody tells what happened, and does not name a card or a place. */
+const SENTENCE = /^(?:\S+\s+){5}/;
 /** A few different cards from the first page: the same name six times shows nobody what a show has. */
 function firstLook<T extends { name: string }>(entries: T[]): T[] {
   const names = new Set<string>(), other: T[] = [], rest: T[] = [];
@@ -446,8 +448,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
             {u.any && total > 0 && <EachAlone parts={u.any} href={(one) => href({ q: table && !elsewhere ? `${table.name} ${one}` : one })} />}
             {type && typeCount > 0 && <TypeFirst type={type} count={typeCount} href={`${base}?type=${type}`} />}
             {u.types?.slice(1).map((t) => <TypeFirst key={t} type={t} count={countType(show.id, t)} href={`${base}?type=${t}`} />)}
-            {/* No list of sentences knows every way to say it: whoever finds nothing reads where help is. */}
-            {total === 0 && q && !spot && phase === "live" && (
+            {/* No list of sentences knows every way to say it: whoever finds nothing reads where help is, and whoever typed a whole sentence that was taken for one about
+                kids or the way out. */}
+            {q && phase === "live" && (spot ? (spot.kids || spot.exit) && !spot.help && SENTENCE.test(q.trim()) : total === 0) && (
               <p className="-mt-2 mb-4 flex flex-wrap items-center gap-x-3 leading-snug" data-help><span><b>Need help now?</b> Go to the nearest staff.</span><Link href={`${base}/help`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Lost something, or a problem?</Link></p>
             )}
             {total === 0 && <DigFound found={digs} base={base} none={about} live={phase === "live"} className="mb-4 max-w-2xl" />}

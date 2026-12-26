@@ -94,6 +94,12 @@ describe("somebody is bothered", () => {
     expect(placeLine(read(q)!, map)).toBe("Somebody bothers you? Go to the nearest staff");
   });
   it.each(["Creepy Crawlies", "Following", "The Following", "Creepy Doll", "Marble Stalker", "Stalker", "Weird Al", "Scary Spice", "follow me on Instagram", "Doctor Strange", "Drunken Master", "Scream", "Bully Ray", "Man-Thing", "The Grabber", "is this card creepy", "touch", "following cards", "Stranger Things", "stranger things cards for my son", "I see fire cards", "Smoke", "Fire energy", "hit parade", "I feel bad about the trade"])("not: %s", (q) => expect(read(q)?.bothered).toBeUndefined());
+  it.each(["He gave my daughter candy and wants to go outside with her", "A man wants to take my son to his car", "I don't know this man but he wants to show my daughter cards outside", "somebody asked my son to come to his car", "a guy invited my 9 year old son to his house", "she is walking outside with a little girl", "An older man offers my kids candy", "a vendor wants my daughter to come outside"])("a stranger and a child: %s", (q) => expect(read(q)).toMatchObject({ bothered: true, exit: false, kids: false }));
+  it.each(["a man took my daughter", "Somebody walked away with my son"])("a child that was taken: %s", (q) => expect(read(q)).toMatchObject({ child: true }));
+  it.each(["I want to take my son outside", "Where can we go outside with our kids", "can I bring my daughter to the car and come back", "a vendor who trades with my son", "cards for my son to take home", "The guy at D09 gave my son a free card", "a man took my son's card", "where can my son trade", "Disney Cars for my son", "He-Man", "candy", "way out"])("nobody to be afraid of: %s", (q) => {
+    expect(read(q)?.bothered).toBeUndefined();
+    expect(read(q)?.child).toBeUndefined();
+  });
   it("does not take a missing child or somebody hurt away", () => {
     expect(read("I can't find my daughter, somebody was bothering me")).toMatchObject({ child: true });
     expect(read("a man hit me, I am bleeding")).toMatchObject({ hurt: true });
@@ -106,4 +112,12 @@ describe("what a card is worth", () => {
   it.each(["what is my card worth", "Offerdahl", "What a Pro", "Say Hey Kid", "Willie Mays Say Hey", "Take It Easy", "Dealer's Choice", "Someone Like You"])("%s: not that", (q) => expect(read(q)?.sum).toBeUndefined());
   it.each(["what is my card worth", "What's my card worth?", "How much is my card worth?", "what are my cards worth", "fair offer", "is this a fair offer?", "a fair price", "low offer", "card value"])("%s", (q) => expect(read(q)).toMatchObject({ worth: true, whole: true, help: false }));
   it.each(["what is my charizard worth", "Charizard", "fair", "worthington", "Offerdahl", "value box", "Market Fresh"])("not: %s", (q) => expect(read(q)?.worth).toBeUndefined());
+});
+
+describe("sorry about a trade", () => {
+  it.each(["My son traded his card and wants it back", "My son made a bad trade", "He took my son's card in a trade", "I regret a trade", "how do I undo a trade", "my daughter traded her Pikachu and is crying", "that trade was not fair", "I traded my card by mistake"])("%s", (q) => {
+    expect(read(q)).toMatchObject({ help: true, sorry: true, kids: false, whole: true });
+    expect(placeLine(read(q)!, map)).toBe("Sorry about a trade? Here is what to do");
+  });
+  it.each(["trade", "trade my Charizard", "who trades with kids", "Trade Please", "fair trade", "Regigigas", "trade back a Pikachu", "Back in Black", "somebody to trade with", "Bad Moon Rising"])("still a search: %s", (q) => expect(read(q)?.sorry).toBeUndefined());
 });

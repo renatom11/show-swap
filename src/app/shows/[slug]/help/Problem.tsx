@@ -4,7 +4,7 @@ import { Button, Panel } from "@/components/ui";
 import { getShowMap, helpingAt } from "@/lib/data";
 import type { FloorMap } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
-import { BOTHERED, URGENT } from "@/lib/search/place";
+import { BOTHERED, SORRY, URGENT } from "@/lib/search/place";
 import type { ReactNode } from "react";
 import type { Show, User } from "@/lib/types";
 import { LOST } from "./words";
@@ -82,6 +82,16 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
           </ol>
           <p className="mt-3 text-base text-muted">You paid the vendor, not ShowSwap. ShowSwap takes no payments, so it cannot give money back.</p>
         </Panel>
+        <div id={SORRY} className="scroll-mt-20">
+          <Panel as="section">
+            <h2 className="type-title text-xl">Sorry about a trade?</h2>
+            <div className="mt-2 space-y-2">
+              <p>{past ? "Write to the person you traded with" : <><b>Go back and ask, soon.</b> Take the card you got with you</>}. The two who traded decide: they may say yes, but they do not have to.</p>
+              <p>A child made the trade? {past ? "Say so when you write." : `Go together, and say so. If you cannot agree, ask the show’s staff${show.help_desk || desk.drawn ? " at the help desk" : " at the entrance"} to talk with both of you.`}</p>
+              <p className="text-base text-muted">ShowSwap cannot undo a trade.</p>
+            </div>
+          </Panel>
+        </div>
         {runs ? (
           <p data-write>You run this show. <Link href={`${base}/edit`} className={LINK}>{show.help_desk ? "Change where your help desk is" : "Say where your help desk is"}</Link></p>
         ) : (

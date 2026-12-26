@@ -27,6 +27,8 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   hurt?: boolean;
   /** Somebody bothers them here. The same. */
   bothered?: boolean;
+  /** They are sorry about a trade. Comes with `help`. */
+  sorry?: boolean;
   /** What a card is worth, or what a fair offer is: how to find out. ShowSwap names no number. */
   worth?: boolean;
   /** Somebody has named a sum for theirs: what to do then. Comes with `worth`. */
@@ -53,7 +55,7 @@ export const URGENT = {
   bothered: { title: "Somebody bothers you?", first: "Go to the nearest staff", then: "Or to the table next to you. Say: “This person is bothering me. Please stay with me.”", more: "You never have to say your age, your phone number, where you live, or whether you are alone." },
 } as const;
 /** Where the help page says it: /shows/…/help#bothered. */
-export const BOTHERED = "bothered";
+export const BOTHERED = "bothered", SORRY = "trade";
 export const urgentOf = (p: Pick<Place, "foundChild" | "hurt" | "bothered">): keyof typeof URGENT => (p.bothered ? "bothered" : p.hurt ? "hurt" : p.foundChild ? "found" : "missing");
 
 /** Asked for at the help desk, or on the help page at a show whose map has no such desk. */
@@ -62,6 +64,8 @@ const MARK_WORDS: Partial<Record<string, RegExp>> = { help: DESK, restrooms: /^(
   grading: /^(?:(?:card|cards|psa|bgs|beckett|cgc|sgc|slab) )?(?:grading|graders?)(?: (?:table|booth|service|company|companies)s?)?$|^(?:card|psa|bgs|beckett|cgc|sgc|grading) submissions?$|^grade (?:a |my |our )?cards?$|^slabbing$/ };
 const KIDS = /^(?:beginners?|kids?)$/;
 const HELP = /^(?:stolen|stole|theft|robbed|fakes?|counterfeits?|damaged(?: card)?|(?:i )?lost(?:(?: (?:my|a))? (?:slab|card|binder|wallet|phone)s?)?|refunds?|complaints?|complain|(?:(?:i )?a?m |im )?(?:not (?:so |very |at all )?happy|unhappy)(?: with .+)?|(?:i )?(?:was |got |been )?(?:ripped off|cheated|scammed)|(?:i |we |somebody |someone )?found (?:(?:a|an|some|somebodys|someones) )?(?:slab|card|wallet|phone|binder|bag|keys?))$/;
+/** "My son traded his card and wants it back". A trade that somebody still wants to make is none of these. */
+const REGRET = /\b(?:bad|unfair|terrible|awful|stupid|horrible|lousy) trade\b|\btrade (?:was|is|wasnt|isnt|was not|is not) (?:(?:so|very|not) )*(?:bad|unfair|fair|terrible)\b|\b(?:undo|reverse|regrets?|regretting|sorry (?:about|for)|take back|cancel)\b(?: \S+){0,3} trad(?:e|es|ed|ing)\b|\btraded\b.*\b(?:back|regrets?|sorry|crying|unhappy|mistake)\b|\b(?:took|got) (?:my|our|his|her) (?:\S+ )?(?:\S+ )?cards? (?:in|by|with) (?:a |the )?trade\b/;
 /** The words of the menu, and what somebody says who has a box and no idea. */
 const SELL = /^(?:(?:my |a |our )?(?:grand(?:father|mother|pa|ma|dad|parents)|granddad|gran)s?(?: (?:old )?(?:box|boxes|cards?|collection|binder)(?: of (?:old )?cards)?)?|(?:i )?(?:(?:want|would like) to )?sell(?:ing)?(?: (?:my|our|some|a|old|all))* (?:cards?|collection|box|boxes|binder)|(?:i |we )?(?:found|inherited|got|have) (?:a|an|my|this|some)?(?: old)? ?(?:box|boxes|collection)(?: (?:of|with|full of) (?:old )?cards)?|box(?:es)?(?: of (?:old )?cards)?|inherited(?: (?:cards|collection))?)$/;
 const HOURS = /^(?:(?:opening|closing|door|show) (?:hours|times?)|hours|closing)$/;
@@ -98,7 +102,7 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
   const desk = DESK.test(said), at = markOf(said), grades = at === "grading" ? vendors.filter((v) => aboutGrading(serves(v))).slice(0, MAX_SERVING) : [];
   // The hall's own corner beside the tables that grade. One that is on no map has nothing to add to them.
   const mark = (desk || grades.length) && !map?.landmarks.some((m) => m.kind === at) ? null : at;
-  const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), sum = SUM.test(said) || (WORTH.test(said) && OFFER.test(said)), worth = sum || WORTH.test(said) || ITS_WORTH.test(said);
+  const kids = KIDS.test(said), sorry = REGRET.test(said), help = sorry || HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), sum = SUM.test(said) || (WORTH.test(said) && OFFER.test(said)), worth = sum || WORTH.test(said) || ITS_WORTH.test(said);
   let booth = "", found: V[] = [];
   const key = /^[\p{L}\p{N}\s#.-]+$/u.test(q) && !isNoBooth(q) ? boothKey(q) : "";
   if (key) {
@@ -113,7 +117,7 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
     whole ||= fit[0]?.r === 0;
     found = [...grades, ...fit.slice(0, MAX_VENDORS).map((x) => x.v).filter((v) => !grades.includes(v))];
   }
-  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(worth && { worth }), ...(sum && { sum }), vendors: found, whole } : null;
+  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sorry && { sorry }), ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(worth && { worth }), ...(sum && { sum }), vendors: found, whole } : null;
 }
 
 /** Said between a table's name and a card: "what does Vintage Vault have by way of Gengar", "Gengar at Vintage Vault". */
@@ -148,6 +152,7 @@ export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | nu
   if (p.mark && p.vendors.some(serves)) return `${tablesIn(p, about)} · ${placeLine({ ...p, vendors: [] }, map)}`;
   if (p.mark) return map?.landmarks.some((m) => m.kind === p.mark) ? `${upperFirst(spotName(spotOf(p.mark)))}: on the map` : `This show’s map does not show ${spotName(spotOf(p.mark))}`;
   if (p.kids) return "The tables that are glad to see kids";
+  if (p.sorry) return "Sorry about a trade? Here is what to do";
   if (p.help) return "Lost something, or a problem? Here is what to do";
   if (p.sell) return "Found a box of cards, or selling yours? See who to show them to";
   if (p.boxes) return "Boxes to dig through: search for them";

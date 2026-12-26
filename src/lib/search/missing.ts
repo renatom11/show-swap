@@ -65,11 +65,22 @@ const BOTHERED = [
   /\b(?:quelquun|il|elle|homme|type|mec) (?:me|nous) (?:suit|harcele|derange|embete|touche)\b/,
 ];
 
+/** Somebody who is no family wants to go somewhere with a child: three things in one sentence, in any order. "My wife took our son home" has no stranger. */
+const STRANGER = /\b(?:he|she|hes|shes|they|somebody|someone|strangers?|(?:an?|some|this|that|the|one|old(?:er)?) (?:\S+ )?(?:m[ae]n|guys?|dudes?|wom[ae]n|lady|persons?|vendors?|dealers?|sellers?|adults?|teenagers?))\b/;
+const CHILD = String.raw`(?:my|our|a|the|this) (?:(?:little|young|small|\d{1,2}|years?|old) )*(?:sons?|daughters?|kids?|child(?:ren)?|boys?|girls?|grandsons?|granddaughters?|grandkids?|nephews?|nieces?|brothers?|sisters?)`;
+const A_CHILD = new RegExp(String.raw`\b${CHILD}\b`);
+const AWAY = /\b(?:tak(?:es?|ing)|took|bring(?:s|ing)?|go(?:es|ing)?|went|come|walk(?:s|ed|ing)?|lead(?:s|ing)?|lur(?:es?|ed|ing)|invit(?:es?|ed|ing)|show(?:s|ed|ing)?|meet)(?: \S+){0,9}? (?:outside|(?:his|her|their|the|a) (?:car|van|truck)|house|home|hotel|parking|garage|away|somewhere)\b/;
+const CANDY = new RegExp(String.raw`\b(?:g[ia]ves?|giving|offer(?:s|ed|ing)?)(?: ${CHILD})?(?: \S+){0,2} (?:candy|candies|sweets|beer|alcohol|drugs)\b`);
+const luring = (said: string) => STRANGER.test(said) && A_CHILD.test(said) && !/^(?:(?:can|could|should|where|when|how|may) )*(?:i|we)\b(?! (?:dont|do not) know\b)/.test(said) && (AWAY.test(said) || CANDY.test(said));
+const TAKEN = new RegExp(String.raw`${STRANGER.source} (?:(?:has|have|just) )*(?:took|taken|kidnapped|left with|(?:walked|ran|went) (?:away|off|out) with) ${CHILD}(?: (?:and .*|away|with (?:him|her|them)))?$`);
+
 /** What comes before any card: a child that somebody found, a person that is missing, somebody sick or hurt, somebody who is bothered. "" for everything else. */
 export function urgent(q: string): "" | "found" | "missing" | "hurt" | "bothered" {
   const said = (q.normalize("NFKD").replace(/[\p{M}'’‘]/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ");
   if (said.length < 3 || said.length > 200) return "";
   if (HURT.some((r) => r.test(said))) return "hurt";
   if (FOUND.some((r) => r.test(said))) return "found";
+  if (TAKEN.test(said)) return "missing";
+  if (luring(said)) return "bothered";
   return said.length > 5 && RULES.some((r, i) => r.test(said) && !(i !== 2 && NOT.test(said))) ? "missing" : BOTHERED.some((r) => r.test(said)) ? "bothered" : "";
 }
