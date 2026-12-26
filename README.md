@@ -950,6 +950,8 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
   one want for each number, kept as "1971 Topps baseball #5", where the number is the card's and never a grade.
 - **A pasted deck** (`src/lib/wants/paste.ts`, `same.ts`): headings and notes are left out and shown under "3 lines skipped". "2 Thoughtseize" and 1 in the sideboard are one want for 3. A line that is on the list already
   is said ("you need 2"), with one choice for all: keep the higher number, or add them. A certain printing beside "any" stays a want of its own until somebody taps "It is the same card".
+- **"You have 1 in My cards. Missing: 3"** (`own-free.ts`, `src/lib/wants/own.ts`): a pasted line says what lies in My cards, and one choice above looks for all or only for what is missing. Not counted: sold, promised, on hold, lent, reported missing, or in their case for
+  others to take; another set or number; and anything for a customer. A complete line can still be read and is not saved.
 - **A purchase goes off every want it answers** (`want-also.ts`), for the same person only and never below nothing. "Undo" gives back what was taken (`bought.facts.also`, `reservations.want_also`, which no vendor reads).
 - **A line of a want list** is read as a search is: "2x" and "x2" are no words of a card. `want-match.ts` decides which cards a want means, everywhere, with two differences (`line.ts`): "PSA 10" is the grade and never the number,
   and "rookie" need not be on the card when the line names a maker or a number. Then only cards of the rookie year match: the year of the cards here that say rookie, or else the first year of that card here. The page and the alert say that the card does not say so.

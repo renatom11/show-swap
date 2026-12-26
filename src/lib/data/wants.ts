@@ -175,26 +175,28 @@ function insertWant(userId: number, w: ReturnType<typeof clean>): number {
     .run(userId, w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, now, now).lastInsertRowid);
 }
 
-/** One at least: nothing but a purchase makes a want one that was bought. */
-const purchasesFor = (userId: number, wantId: number): number => Math.max(1, gotFor(userId, wantId));
+/** One at least, unless what is in My cards was counted already: nothing but a purchase makes a want one that was bought. */
+const purchasesFor = (userId: number, wantId: number, elsewhere?: boolean): number => (elsewhere ? gotFor(userId, wantId, true) : Math.max(1, gotFor(userId, wantId)));
 /** What became of each line of a list: the id of its want, that of one they have bought already, or why it is not on the list. */
 export type WantSaved = { id: number; /** It was on the list already, and this many are needed now. */ now?: number } | { bought: number } | { why: string };
 /** What the paste page knows of the list, to say what a line would do to it. `got`: bought already. */
-export interface OnList { id: number; query: string; note: string; form: WantForm; min_grade: number | null; show_id: number | null; copies: number; got: number }
-export const onList = (userId: number): OnList[] => plainWants(userId).map(({ id, query, note, form, min_grade, show_id, copies }) => ({ id, query, note, form, min_grade, show_id, copies, got: gotFor(userId, id) }));
+export interface OnList { id: number; query: string; note: string; form: WantForm; min_grade: number | null; show_id: number | null; copies: number; got: number; /** Of those, how many are not in My cards. */ out: number }
+export const onList = (userId: number): OnList[] => plainWants(userId).map(({ id, query, note, form, min_grade, show_id, copies }) => ({ id, query, note, form, min_grade, show_id, copies, got: gotFor(userId, id), out: gotFor(userId, id, true) }));
+/** `with`: the want it is the same card as, because they said so. `missing`: what lies in My cards is taken off `copies` already. */
+export type ListedInput = WantInput & { with?: number; missing?: boolean };
 /**
  * A whole list at once ("Have a list? Paste it"). Every line stands for itself: one that cannot be saved comes back with the reason and stops
  * no other. The same card for two customers is one line each. What is on show is read once for all of them. What was bought for that person stays
  * bought when its line comes again, however the want was narrowed since: only a line that asks for more than they bought is looked for again, for the rest.
  * `again`: what a line does that is on the list already, also written another way (src/lib/wants/same.ts): its number is added, or the higher one stays.
- * Left out, such a line is refused. `with`: the want it is the same card as, because they said so.
+ * Left out, such a line is refused.
  */
-export function createWants(userId: number, inputs: readonly (WantInput & { with?: number })[], again?: Again): WantSaved[] {
+export function createWants(userId: number, inputs: readonly ListedInput[], again?: Again): WantSaved[] {
   return tx(() => {
     const own = ownWants(userId), crowd = crowdOf(inputs.map((i) => String(i.query ?? "")));
     const lineOf = (input: WantInput) => ({ query: String(input.query ?? ""), note: cleanNote(input.note ?? ""), form: input.form ?? "any", min_grade: input.min_grade, show_id: input.show_id });
     /** The want of the list that a line is. */
-    const listed = (input: WantInput & { with?: number }) => {
+    const listed = (input: ListedInput) => {
       if (!again) return undefined;
       const open = own.filter((w) => w.paused < 2), told = input.with ? open.find((w) => w.id === input.with) : undefined, met = told ? null : besideOf(lineOf(input), open);
       return told ?? (met?.is === "same" ? met.want : undefined);
@@ -212,11 +214,11 @@ export function createWants(userId: number, inputs: readonly (WantInput & { with
     const sums = new Map(heads.map((h) => [h.at, h.copies])), done: WantSaved[] = [];
     all.forEach((one, at) => done.push(headOf[at] !== undefined ? done[headOf[at]] : save(sums.has(at) ? { ...one, copies: sums.get(at) } : one)));
     return done;
-    function save(input: WantInput & { with?: number }): WantSaved {
+    function save(input: ListedInput): WantSaved {
       try {
         const note = cleanNote(input.note ?? ""), on = listed(input);
         if (on) {
-          const now = copiesAfter(again!, on.copies, input.copies ?? 1, gotFor(userId, on.id));
+          const now = copiesAfter(again!, on.copies, input.copies ?? 1, gotFor(userId, on.id, input.missing));
           if (now !== on.copies) getDb().prepare("UPDATE wants SET copies = ?, updated_at = ? WHERE id = ?").run(now, nowIso(), on.id);
           on.copies = now;
           return { id: on.id, now };
@@ -225,7 +227,7 @@ export function createWants(userId: number, inputs: readonly (WantInput & { with
         const theirs = own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), line = sameLine(String(input.query ?? "")), same = theirs.filter((x) => sameLine(x.query) === line), had = same.find((x) => x.paused === 2);
         if (had) {
           if (same.some((x) => x.paused < 2)) throw new ValidationError(`“${had.query}” is already on your want list`);
-          const more = (input.copies ?? 1) - same.reduce((n, x) => n + purchasesFor(userId, x.id), 0);
+          const more = (input.copies ?? 1) - same.reduce((n, x) => n + purchasesFor(userId, x.id, input.missing), 0);
           if (more <= 0) return { bought: had.id };
           assertRoom(own);
           getDb().prepare("UPDATE wants SET paused = 0, copies = ?, updated_at = ? WHERE id = ?").run(more, nowIso(), had.id);

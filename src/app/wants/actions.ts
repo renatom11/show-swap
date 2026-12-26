@@ -33,7 +33,7 @@ export async function saveListAction(_prev: ListState, form: FormData): Promise<
     const sent: unknown = JSON.parse(str(form.get("wants"), 200_000) || "[]");
     if (!Array.isArray(sent) || !sent.length) throw new ValidationError("There is nothing to save yet");
     const text = (v: unknown) => str(typeof v === "string" ? v : null, 500);
-    const wants = sent.map((w: { q?: unknown; whom?: unknown; n?: unknown; form?: unknown; is?: unknown }) => ({ query: text(w?.q), note: text(w?.whom), copies: Number(w?.n) || 1, form: oneOf(typeof w?.form === "string" ? w.form : null, WANT_FORMS), ...(Number.isSafeInteger(w?.is) && { with: Number(w.is) }) }));
+    const wants = sent.map((w: { q?: unknown; whom?: unknown; n?: unknown; form?: unknown; is?: unknown; missing?: unknown }) => ({ query: text(w?.q), note: text(w?.whom), copies: Number(w?.n) || 1, form: oneOf(typeof w?.form === "string" ? w.form : null, WANT_FORMS), ...(Number.isSafeInteger(w?.is) && { with: Number(w.is) }), ...(w?.missing === true && { missing: true }) }));
     const again = form.get("again") === "add" ? "add" : "higher";
     const state = once(user.id, await tapId(), (): ListState => {
       const done = createWants(user.id, wants, again);

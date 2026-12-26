@@ -69,9 +69,9 @@ export function countedBySale(userId: number, wantId: number, showCardId: number
   const had = (db.prepare(`${BOUGHT} WHERE b.user_id = ? AND b.show_card_id = ?`).all(userId, showCardId) as Bought[]).reduce((n, b) => n + (b.want === wantId ? b.sale : 0) + readAlso(b.also).filter((x) => x[0] === wantId).reduce((m, x) => m + x[3], 0), 0);
   return Math.max(0, n - had);
 }
-/** How many of a want they have by now: bought, or sold to them. A purchase they look for another one after is not counted. */
-export function gotFor(userId: number, wantId: number): number {
+/** How many of a want they have by now: bought, or sold to them. A purchase they look for another one after is not counted. `elsewhere`: without those that are in My cards by now, where they were counted already. */
+export function gotFor(userId: number, wantId: number, elsewhere = false): number {
   const db = getDb();
-  return (db.prepare(`${BOUGHT} WHERE b.user_id = ? AND (b.want_id = ? OR json_extract(NULLIF(b.facts, ''), '$.also') IS NOT NULL)`).all(userId, wantId) as Bought[]).reduce((n, b) => n + offIn(b.want, b.off, b.also, wantId), 0)
-    + (db.prepare("SELECT want_id AS want, want_took AS off, want_also AS also FROM reservations WHERE requester_id = ? AND (want_took > 0 OR want_also <> '')").all(userId) as { want: number; off: number; also: string }[]).reduce((n, r) => n + offIn(r.want, r.off, r.also, wantId), 0);
+  return (db.prepare(`${BOUGHT} WHERE b.user_id = ? AND (b.want_id = ? OR json_extract(NULLIF(b.facts, ''), '$.also') IS NOT NULL)${elsewhere ? " AND b.card_id IS NULL" : ""}`).all(userId, wantId) as Bought[]).reduce((n, b) => n + offIn(b.want, b.off, b.also, wantId), 0)
+    + (db.prepare("SELECT want_id AS want, want_took AS off, want_also AS also FROM reservations WHERE requester_id = ? AND (want_took > 0 OR want_also <> '')" + (elsewhere ? " AND NOT EXISTS (SELECT 1 FROM handovers h WHERE h.deal = 'r:' || reservations.id AND h.status = 'done' AND h.new_card_id IS NOT NULL)" : "")).all(userId) as { want: number; off: number; also: string }[]).reduce((n, r) => n + offIn(r.want, r.off, r.also, wantId), 0);
 }
