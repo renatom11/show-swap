@@ -37,7 +37,7 @@ export function TasteTalk({ base, here, cards, played, signedIn, vendorName }: {
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-sm text-muted">Picked from <Link href="/taste" className="underline underline-offset-4">the cards you said yes to</Link>. Only you can see this.</p>
+      <p className="mt-4 text-sm text-muted">Picked from <Link href={`${base}/warm-up#taste`} className="underline underline-offset-4">the cards you said yes to</Link>. Only you can see this.</p>
     </section>
   );
 }

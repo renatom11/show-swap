@@ -62,7 +62,7 @@ describe("at a live show", () => {
     const r = now(fan);
     expect(r.suggestions[0].text).toMatch(/^Nothing is urgent\. Your next booth is /);
     expect(r.suggestions.filter((s) => s.key.startsWith("stop:"))).toHaveLength(2);
-    expect(r.has).toMatchObject({ booths: 2, loops: 0, splits: 0, called: 0 });
+    expect(r.has).toMatchObject({ booths: 2, loops: 0, called: 0 });
     expect(r.has.stops).toHaveLength(2);
     expect(r.suggestions[0].text).toContain(r.has.stops[0] === b.reg ? "Pulls" : "Slabs");
   });

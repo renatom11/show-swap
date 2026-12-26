@@ -247,7 +247,7 @@ describe("finding a group", () => {
     leaveSplit(sam.id, split(casey).id);
     sweepLots(show.id, new Date(Date.now() + 300_000));
     expect(split(casey).status).toBe("off");
-    expect(mySplits(sam.id, show.id)).toEqual([]);
+    expect(mySplits(sam.id)).toEqual([]);
   });
 });
 

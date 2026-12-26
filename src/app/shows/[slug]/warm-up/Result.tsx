@@ -12,6 +12,7 @@ import { showPhase } from "@/lib/format";
 import type { Show } from "@/lib/types";
 import { WalkMap } from "../walk/WalkMap";
 import { acceptWantAction, walkTheseAction } from "./actions";
+import { WhatYouSaid } from "./WhatYouSaid";
 
 const link = "font-bold underline decoration-2 underline-offset-4";
 
@@ -38,7 +39,7 @@ export function Result({ show, userId, taste, back }: { show: Show; userId: numb
           <div className="mt-4 max-w-2xl space-y-1.5 text-lg text-on-felt">{p.because.map((b) => <p key={b}>{b}</p>)}</div>
           <p className="mt-4 flex flex-wrap gap-x-5">
             <Link href={`${base}/warm-up?again=1`} className={`inline-flex min-h-11 items-center ${link}`}>{here ? "Not quite? Play again" : "Play with this show’s cards"}</Link>
-            <Link href={ROUTES.taste} className={`inline-flex min-h-11 items-center ${link}`}>What you said, and erasing it</Link>
+            <Link href="#taste" className={`inline-flex min-h-11 items-center ${link}`}>What you said, and erasing it</Link>
           </p>
         </div>
       </section>
@@ -109,7 +110,7 @@ export function Result({ show, userId, taste, back }: { show: Show; userId: numb
             </ul>
           </section>
         )}
-        <p className="mt-10 max-w-2xl text-sm text-muted">Only you see this. Vendors are never told what you said yes or no to. A want you add counts like any other want: vendors see how many people want a card once at least three do, never who.</p>
+        <WhatYouSaid taste={taste} signedIn={userId !== null} showId={show.id} />
       </div>
     </>
   );

@@ -59,7 +59,7 @@ export interface WhatNow {
     /** Those booths, as show_vendor ids, the next one first. A long walk has more of them than it lists. */
     stops: number[];
     /** Trades around three or more people, and shared lots, that need their answer. */
-    loops: number; splits: number;
+    loops: number;
     /** Cards here that their sets are missing. */
     holes: number;
     /** Cards on last call that are for them. */
@@ -328,7 +328,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
 export function whatNow(show: Show, userId: number | null, input: WhatNowInput = {}, at: Clock = new Date()): WhatNow {
   const phase = showPhase(show, at);
   const now = at instanceof Date ? at.getTime() : Date.parse(at);
-  const has: WhatNow["has"] = { booths: 0, stops: [], loops: 0, splits: 0, holes: 0, called: 0, canWarmUp: false, map: false, fresh: { today: 0, since: 0, tables: 0, at: "", mine: 0 }, day: "" };
+  const has: WhatNow["has"] = { booths: 0, stops: [], loops: 0, holes: 0, called: 0, canWarmUp: false, map: false, fresh: { today: 0, since: 0, tables: 0, at: "", mine: 0 }, day: "" };
   const doors = input.doors !== undefined ? input.doors : doorsNow(show, at);
   const moment: Moment = { phase, now: phase === "live" ? minuteAt(show, at) : 0, left: doors?.state === "open" ? doors.left : null, here: "", base: `/shows/${show.slug}`, slug: show.slug };
   const passed = userId === null ? [] : (getDb().prepare("SELECT key, level, passed_at FROM what_now_passed WHERE user_id = ? AND show_id = ? AND passed_at > ?")
@@ -378,7 +378,6 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   if (hands) facts.push({ kind: "lent", ...hands });
   if (phase === "live") facts.push(...theirs(userId, show, at));
   has.loops = facts.filter((f) => f.kind === "loop").length;
-  has.splits = facts.filter((f) => f.kind === "split").length;
   facts.push(...eyes(userId, show, now, place).filter((f) => f.kind === "seen" || open));
   facts.push(...forVendor(userId, show, new Date(now).toISOString()));
   if (show.organizer_id === userId) facts.push(...forOrganizer(show, has.map, floor.hall, phase, at));

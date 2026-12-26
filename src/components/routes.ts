@@ -19,7 +19,6 @@ export const ROUTES = {
   handover: "/handover",
   alerts: "/alerts",
   eyes: "/eyes",
-  taste: "/taste",
   signIn: "/signin",
   signUp: "/signup",
   whoSees: "/who-sees-what",

@@ -27,6 +27,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { MARKED_GONE, isHandedOver } from "./handed";
 import { noticesFor } from "./missing";
+import { assertLine } from "./own-line";
 import { isThere, listedIn, openCases, type Listed } from "./sheets";
 import { SETTLED_DAYS } from "./small-groups";
 import { assertActive } from "./standing";
@@ -93,7 +94,8 @@ export function openQuickTable(userId: number, showId: number, booth: string, at
 export function setPartial(userId: number, showVendorId: number, partial: boolean | 2): void {
   assertActive(userId);
   // Checks whose it is.
-  updateRegistration(userId, showVendorId, {});
+  const reg = updateRegistration(userId, showVendorId, {});
+  if (partial === NO_CARDS && reg.partial !== NO_CARDS) assertLine(userId, reg.show_id, reg.blurb, true);
   if (partial === NO_CARDS && countCase(showVendorId, userId).there) throw new ValidationError("There are cards in your case here. Take them out first, then say that you have none");
   getDb().prepare("UPDATE show_vendors SET partial = ? WHERE id = ? AND partial <> ?").run(Number(partial), showVendorId, Number(partial));
   if (partial === NO_CARDS) tellGrading(showVendorId);

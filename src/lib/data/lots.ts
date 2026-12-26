@@ -818,24 +818,17 @@ export function getLotPage(userId: number | null, showId: number, lotId: number,
   return out;
 }
 
-export interface MySplit { split_id: number; lot_id: number; name: string; status: SplitStatus; answered: boolean; seeking: boolean }
-/** Groups at a show this person is in or waiting for, and for a vendor groups that want an answer. */
-export function mySplits(userId: number, showId: number): MySplit[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT s.id AS split_id, l.id AS lot_id, l.name AS name, s.status AS status, p.answer = 'yes' AS answered, 0 AS seeking
-       FROM lot_split_people p JOIN lot_splits s ON s.id = p.split_id JOIN lots l ON l.id = s.lot_id JOIN show_vendors sv ON sv.id = l.show_vendor_id
-       WHERE p.user_id = ? AND sv.show_id = ? AND s.status IN ('asking','agreed','held') ORDER BY s.id`,
-    )
-    .all(userId, showId) as (Omit<MySplit, "answered" | "seeking"> & { answered: number; seeking: number })[];
-  const waiting = db
-    .prepare(
-      `SELECT 0 AS split_id, l.id AS lot_id, l.name AS name, 'asking' AS status, 1 AS answered, 1 AS seeking FROM lot_seekers k JOIN lots l ON l.id = k.lot_id JOIN show_vendors sv ON sv.id = l.show_vendor_id
-       WHERE k.user_id = ? AND sv.show_id = ? AND l.status = 'standing' ORDER BY l.id`,
-    )
-    .all(userId, showId) as typeof rows;
-  return [...rows, ...waiting.filter((w) => !rows.some((r) => r.lot_id === w.lot_id))].map((r) => ({ ...r, answered: Boolean(r.answered), seeking: Boolean(r.seeking) }));
+export interface MySplit { lot_id: number; name: string; show: string; slug: string; status: SplitStatus; answered: boolean; seeking: boolean }
+/** Groups this person is in or waiting for, at every show that is not over: for the page Holds. */
+export function mySplits(userId: number): MySplit[] {
+  const AT = "l.id AS lot_id, l.name AS name, s.name AS show, s.slug AS slug, s.starts_on, s.ends_on, s.timezone", LOT = "JOIN show_vendors sv ON sv.id = l.show_vendor_id JOIN shows s ON s.id = sv.show_id", UP = "s.removed_at = ''";
+  const rows = getDb().prepare(
+    `SELECT ${AT}, g.status AS status, p.answer = 'yes' AS answered, 0 AS seeking FROM lot_split_people p JOIN lot_splits g ON g.id = p.split_id JOIN lots l ON l.id = g.lot_id ${LOT}
+     WHERE p.user_id = ? AND g.status IN ('asking','agreed','held') AND ${UP}
+     UNION ALL SELECT ${AT}, 'asking', 1, 1 FROM lot_seekers k JOIN lots l ON l.id = k.lot_id ${LOT} WHERE k.user_id = ? AND l.status = 'standing' AND ${UP}`,
+  ).all(userId, userId) as (Omit<MySplit, "answered" | "seeking"> & Pick<Show, "starts_on" | "ends_on" | "timezone"> & { answered: number; seeking: number })[];
+  // In a group: that says more than that they were looking for one.
+  return rows.filter((r) => showPhase(r) !== "past" && (!r.seeking || !rows.some((o) => !o.seeking && o.lot_id === r.lot_id))).map(({ lot_id, name, show, slug, status, ...r }) => ({ lot_id, name, show, slug, status, answered: Boolean(r.answered), seeking: Boolean(r.seeking) }));
 }
 /** Vendor: groups that everybody has agreed to and that wait for "hold it". */
 export function groupsWaiting(userId: number, showId: number): { lot_id: number; name: string; status: "agreed" | "held"; when: string }[] {

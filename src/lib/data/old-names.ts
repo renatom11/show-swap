@@ -5,9 +5,10 @@
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import type { Clock } from "@/lib/format";
-import { accuses, blamesAll, blamesIn, blamesOne, blamesReader, blamesSome, claimsShow, forStaff, isHallPlace, isSuspect, mayBlame, pointsAt, posesAsShow, sameShopName, sameShowName, saysOff, saysOver, saysOverShort, saysShowSwap, saysThisOff, shopKey, similarVendorName, swears, vendorKey } from "@/lib/look-alike";
+import { accuses, blamesAll, blamesIn, blamesOne, blamesReader, blamesSome, claimsShow, forStaff, isHallPlace, isSuspect, mayBlame, pointsAt, posesAsShow, sameShopName, sameShowName, saysOff, saysOver, saysOverShort, saysShowSwap, saysThisOff, sellsShow, shopKey, similarVendorName, swears, vendorKey } from "@/lib/look-alike";
 import { kidsLine } from "@/lib/kids/types";
 import { namesPrice } from "@/lib/sell/kinds";
+import { noCards } from "@/lib/tables/none";
 import type { Show, ShowVendor } from "@/lib/types";
 import { PosingError } from "./errors";
 import { notify } from "./notifications";
@@ -79,11 +80,11 @@ export function namesOff(rows: readonly Row[]): ReadonlyMap<number, string> {
   return new Map(some.flatMap((r) => { const why = whyOff(r.name, r.user_id, r.booth, r.show_id, () => rows.filter((o) => o !== r)); return why ? [[r.user_id, why] as const] : []; }));
 }
 
-type Lines = Pick<ShowVendor, "blurb" | "kids"> & { bio: string };
-/** Why a text may not stand at a table of this show, whoever else is there, or "". `line`: it is about the table, and no profile. The organizer's own may speak of the show. */
-export const lineOff = (text: string, name: string, show: Of | undefined, userId: number, line = true): "" | "price" | "show" | "blame" =>
+type Lines = Pick<ShowVendor, "blurb" | "kids"> & { bio: string; partial?: number };
+/** Why a text may not stand at a table of this show, whoever else is there, or "". `line`: it is about the table, and no profile. `none`: of a table without cards. The organizer's own may speak of the show. */
+export const lineOff = (text: string, name: string, show: Of | undefined, userId: number, line = true, none = false): "" | "price" | "show" | "blame" =>
   !text ? "" : namesPrice(/[$€£¥%]/.test(name) ? text.replaceAll(name, " ") : text) ? "price"
-  : show && show.organizer_id !== userId && (claimsShow(text) || saysThisOff(text, show.name) || line && forStaff(text)) ? "show" : line && blamesAll(text) || swears(text) || blamesSome(text) ? "blame" : "";
+  : show && show.organizer_id !== userId && (claimsShow(text) || saysThisOff(text, show.name) || line && forStaff(text) || none && sellsShow(text)) ? "show" : line && blamesAll(text) || swears(text) || blamesSome(text) ? "blame" : "";
 const LINE_WHY = { price: "a price or a percentage is in it, and you agree that at the table", show: "only the organizer of this show can write that", blame: "it speaks badly of people" };
 const lineRead = new WeakMap<readonly (Row & Lines)[], { of: string; off: ReadonlyMap<number, Partial<Lines> & { off: string }> }>();
 /** Lines from before a rule: empty for visitors, like the names. By table: what is read in their place, and what its owner is told. Its texts are read once, until one of them changes. */
@@ -97,7 +98,7 @@ export function linesOff(rows: readonly (Row & Lines)[]): ReadonlyMap<number, Pa
 function readLines(r: Row & Lines, show: Of | undefined): (Partial<Lines> & { off: string }) | null {
   const why = ([["blurb", "your line “What you are bringing”", r.blurb], ["bio", "“About you” on your account", r.bio], ["kids", "your line for kids", kidsLine(r.kids)]] as const)
     // A row that was kept before there was such a line has none.
-    .flatMap(([key, what, text]) => { const w = lineOff(text ?? "", r.name ?? "", show, r.user_id, key !== "bio"); return w ? [{ key, text: `Visitors do not read ${what}, because ${LINE_WHY[w]}` }] : []; });
+    .flatMap(([key, what, text]) => { const w = lineOff(text ?? "", r.name ?? "", show, r.user_id, key !== "bio", key !== "bio" && noCards(r)); return w ? [{ key, text: `Visitors do not read ${what}, because ${LINE_WHY[w]}` }] : []; });
   return why.length ? { ...Object.fromEntries(why.map((w) => [w.key, ""])), off: why.map((w) => w.text).join(". ") } : null;
 }
 /** The same for one table that does not come from openCases(). */
