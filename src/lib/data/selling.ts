@@ -21,7 +21,8 @@ import type { MarketValue } from "./market";
 import { ownValues } from "./own-values";
 import { notify } from "./notifications";
 import { nameAt } from "./old-names";
-import { assertActive, assertReach, closedTo } from "./standing";
+import { saySports } from "./sports";
+import { assertActive, assertReach, closedTo, pauseOf } from "./standing";
 import { promisedBy, unavailableCollectionCards } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
@@ -29,6 +30,7 @@ import { minuteAt, standsAt } from "./walk";
 import { setUnsaid, wantMatcher } from "./want-match";
 import { buyingAt } from "./buying";
 import { labels } from "@/lib/best/round";
+import { isSport } from "@/lib/boxes/sets";
 import { getDb, kept, keptWork } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { clockText, planRoute } from "@/lib/route";
@@ -51,7 +53,7 @@ interface Line { k: number; text: string; kind: string }
 /** Enough to put a card back the way it was. */
 interface Gone { id: number; n: number; name: string; /** When the card is gone: all of it. Left out when some copies stayed, or its history did. */ back?: Along }
 interface Sale { at: number; cards: Gone[]; lines: Line[] }
-interface SellList { cards: number[]; lines: Line[]; been: number[]; sales: Sale[]; /** The number the next line gets. */ next: number; /** What they said a card is, when nothing on it did: key -> kind. */ said?: Record<string, string> }
+interface SellList { cards: number[]; lines: Line[]; been: number[]; sales: Sale[]; /** The number the next line gets. */ next: number; /** What they said a card is, when nothing on it did: key -> kind. */ said?: Record<string, string>; /** Cards they took off this list themselves: it does not offer them again. */ off?: number[] }
 const EMPTY = (): SellList => ({ cards: [], lines: [], been: [], sales: [], next: 1 });
 
 function read(userId: number, showId: number): SellList {
@@ -79,17 +81,19 @@ const hallOf = (showId: number) => (words: string): KindOf | null => {
   return k?.kinds.length && k.kinds[0] !== "pokemon" && hits.every((h) => h.kinds[0] === k.kinds[0]) ? { ...k, year: null, ...(!same("set") && { set: "", setName: "" }), ...(!same("era") && { era: "" }) } : null;
 };
 const YEAR = /\b(1[89]\d\d|20[0-4]\d)\b/;
+/** With what they said it is, where it does not say so itself. An old card that only lacks its sport stays an old card. */
+const sayAs = (t: Thing, said = ""): Thing => (said && isUnclear(t) ? { ...t, kinds: [said] } : said && whichSport(t) ? { ...t, kinds: said !== "non sport" && isSport(said) ? [...new Set([said, "sport:old"])] : [said] } : t);
 /** Everything on the list as the matching reads it. A card that is only a name is read like a search. */
 function thingsOn(l: SellList, showId: number, cards: readonly Card[], cents: (id: number) => number | null = () => null): Thing[] {
   const hall = hallOf(showId);
   return [
     ...cards.map((c) => readTyped(thingOfCard({ ...c, year: c.year ?? (Number(YEAR.exec(`${c.set_name} ${c.name}`)?.[0] ?? 0) || null) }, cents(c.id)), `${c.name} ${c.set_name} ${c.variant} ${c.card_number}`, hall)),
     ...l.lines.map((x) => readTyped(thingOfLine(`l${x.k}`, x.text, x.kind), x.text, hall)),
-  ].map((t) => (l.said?.[t.key] && isUnclear(t) ? { ...t, kinds: [l.said[t.key]] } : t)).map((t) => withSport(t, t.name, hall));
+  ].map((t) => sayAs(t, l.said?.[t.key])).map((t) => withSport(t, t.name, hall));
 }
 function save(userId: number, show: Show, l: SellList): void {
   const db = getDb();
-  if (!l.cards.length && !l.lines.length && !l.sales.length) {
+  if (!l.cards.length && !l.lines.length && !l.sales.length && !l.off?.length) {
     db.prepare("DELETE FROM selling_lists WHERE user_id = ? AND show_id = ?").run(userId, show.id);
     return;
   }
@@ -136,7 +140,10 @@ export function addToSell(userId: number, showId: number, cardIds: readonly numb
     const l = read(userId, showId), have = new Set(l.cards);
     const cards = cardsOf(userId, cleanIds(cardIds).filter((id) => !have.has(id)).slice(0, 5000)), no = promised(userId, cards.map((c) => c.id), show);
     const good = cards.filter((c) => !no.has(c.id)), room = Math.max(0, MAX_SELL_CARDS - l.cards.length), take = good.slice(0, room);
-    if (take.length) save(userId, show, { ...l, cards: [...l.cards, ...take.map((c) => c.id)] });
+    if (take.length) {
+      const on = new Set(take.map((c) => c.id));
+      save(userId, show, { ...l, cards: [...l.cards, ...on], ...(l.off && { off: l.off.filter((id) => !on.has(id)) }) });
+    }
     const first = cards.find((c) => no.has(c.id));
     const left = [
       first ? `${first.name} ${no.get(first.id)}${no.size > 1 ? `, and ${no.size - 1} more cannot be sold this way either` : ""}.` : "",
@@ -145,9 +152,14 @@ export function addToSell(userId: number, showId: number, cardIds: readonly numb
     return { added: take.length, left };
   });
 }
-/** Every card they have marked for sale or trade. */
-export function sellableIds(userId: number): number[] {
-  return free(userId, getDb().prepare(`SELECT c.id, c.quantity FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status <> 'available') AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) ORDER BY c.id`).all(userId) as Card[]).map((r) => r.id);
+/** Every card they have marked for sale or trade. `show`: without those in their own case at a show that is not over, which are sold from there. */
+export function sellableIds(userId: number, show?: Show): number[] {
+  return free(userId, getDb().prepare(`SELECT c.id, c.quantity FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND (sc.status <> 'available' OR EXISTS (SELECT 1 FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.id = sc.show_vendor_id AND s.ends_on >= ?))) AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) ORDER BY c.id`).all(userId, show ? showToday(show.timezone) : "9999") as Card[]).map((r) => r.id);
+}
+/** Those of them that are not on this list, and that nobody took off it. None when the list is full. */
+export function notOnSell(userId: number, show: Show): number[] {
+  const l = read(userId, show.id), not = new Set([...l.cards, ...(l.off ?? [])]);
+  return l.cards.length < MAX_SELL_CARDS ? sellableIds(userId, show).filter((id) => !not.has(id)) : [];
 }
 export type MySlabRow = Pick<Card, "id" | "name" | "set_name" | "year" | "variant" | "grader" | "grade" | "condition"> & { cert: string };
 /** Their own slabs with a number on the label, to scan one onto the list. */
@@ -183,7 +195,9 @@ export function addSellLine(userId: number, showId: number, text: string, kind =
     save(userId, show, { ...l, lines: [...l.lines, { k: l.next, text: clean, kind: known }], next: l.next + 1 });
   });
 }
-/** "What kind of card is this?", answered. Kept with the list, and gone with it. */
+/** What a card of this kind has as its sport or game. "Vintage sports" is none. */
+const categoryOf = (kind: string) => (kind.startsWith("pokemon") ? "Pokemon" : kind === "sport:old" ? "" : kindLabel(kind));
+/** "What kind of card is this?", answered. Kept with the list, and on a card in My cards that has no sport or game yet. */
 export function sayWhatItIs(userId: number, showId: number, answers: readonly (readonly [key: string, kind: string])[], at: Clock = new Date()): void {
   const show = openShow(showId, at);
   tx(() => {
@@ -191,6 +205,7 @@ export function sayWhatItIs(userId: number, showId: number, answers: readonly (r
     const good = answers.filter(([key, kind]) => on.has(key) && KINDS.some(([k]) => k === kind));
     if (!good.length) throw new ValidationError("Choose what at least one of them is");
     save(userId, show, { ...l, said: { ...Object.fromEntries(Object.entries(l.said ?? {}).filter(([k]) => on.has(k))), ...Object.fromEntries(good) } });
+    if (!pauseOf(userId)) saySports(userId, new Map(good.filter(([key]) => key.startsWith("c")).map(([key, kind]) => [Number(key.slice(1)), categoryOf(kind)])));
   });
 }
 /** Off the list, and still in the collection. No keys: everything. */
@@ -201,9 +216,9 @@ export function takeOffSell(userId: number, showId: number, keys: readonly strin
     if (keys === null) {
       dropAsks(userId, showId);
       // What was sold can still be undone.
-      return save(userId, show, { ...EMPTY(), sales: l.sales, next: l.next });
+      return save(userId, show, { ...EMPTY(), sales: l.sales, next: l.next, off: [...new Set([...(l.off ?? []), ...l.cards])] });
     }
-    const next = { ...l, cards: l.cards.filter((id) => !off.has(`c${id}`)), lines: l.lines.filter((x) => !off.has(`l${x.k}`)) };
+    const next = { ...l, cards: l.cards.filter((id) => !off.has(`c${id}`)), lines: l.lines.filter((x) => !off.has(`l${x.k}`)), off: [...new Set([...(l.off ?? []), ...l.cards.filter((id) => off.has(`c${id}`))])] };
     if (next.cards.length !== l.cards.length || next.lines.length !== l.lines.length) save(userId, show, next);
   });
 }
@@ -348,6 +363,11 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   const kinds = (t: Thing) => t.kinds.map(kindLabel)[0], asked = new Set(unsure.map((a) => a.key));
   /** Somebody buys the kind, and their own words leave this one out. */
   const notThis = (t: Thing) => dealers.some((d) => d.says && kindFits(d.says.kinds, t) && leavesOut(limitsOf(d.says.line), t, false, d.says.kinds.includes("sport:old")));
+  // An old card whose sport nothing says, that would stay in the bag for it: somebody here buys one sport or another.
+  const oneSport = dealers.some((d) => [...(d.says?.kinds ?? []), ...d.kinds.keys()].some((k) => k !== "sport:old" && k !== "non sport" && isSport(k)));
+  const seenBy = (t: Thing) => [...been].map((id) => dealer.get(id)).find((d) => d && fit(d, t));
+  const sportless = choice.none.filter((x) => { const t = by.get(x.key)!; return x.full === null && whichSport(t) && (notThis(t) || oneSport) && !seenBy(t); }).map((x) => ({ key: x.key, years: false, sport: true }));
+  for (const a of sportless) asked.add(a.key);
   return {
     ...base, promised: still.flatMap((c) => (left.has(c.id) ? [] : [c.name])), map, start: route?.start ?? null, crowd,
     cards: Object.fromEntries([
@@ -356,11 +376,11 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
     ]),
     tables, ...(others.length && { others }), done: l.been.flatMap((id) => { const d = dealer.get(id); return d ? [{ id, vendor: d.name, booth: d.booth }] : []; }),
     loose: choice.loose.map((x) => { const d = dealer.get(x.id)!; return { key: x.key, vendor: d.name, booth: d.booth }; }),
-    asks: unsure,
+    asks: [...unsure, ...sportless],
     bag: choice.none.filter((x) => !asked.has(x.key)).map(({ key, full }) => {
-      const t = by.get(key)!, shut = full === null ? null : dealer.get(full)!, seen = [...been].map((id) => dealer.get(id)).find((d) => d && fit(d, t));
+      const t = by.get(key)!, shut = full === null ? null : dealer.get(full)!, seen = seenBy(t);
       if (!seen && !shut && dealers.some((d) => backTo(d, t) && fitOf(d, t))) return { key, why: `${cameWords(came.get(Number(key.slice(1)))!)}, and no other table here says it wants it` };
-      return { key, why: seen ? `You have shown it to everybody here who might want it` : shut ? `${shut.name} would, but is not buying today` : t.sealed ? `Nobody here says they buy sealed ${kinds(t)}` : t.bulk ? `Nobody here buys bulk ${kinds(t)}` : whichSport(t) && notThis(t) ? "Write the sport with it. The tables that buy old cards here want only one sport" : notThis(t) ? `No table here asks for this. The ones that buy ${kinds(t)} say they want other cards` : `Nobody here seems to buy ${kinds(t)}` };
+      return { key, why: seen ? `You have shown it to everybody here who might want it` : shut ? `${shut.name} would, but is not buying today` : t.sealed ? `Nobody here says they buy sealed ${kinds(t)}` : t.bulk ? `Nobody here buys bulk ${kinds(t)}` : notThis(t) ? `No table here asks for this. The ones that buy ${kinds(t)} say they want other cards` : `Nobody here seems to buy ${kinds(t)}` };
     }),
   };
 }
@@ -507,7 +527,8 @@ export function offSellLists(userId: number, cardIds: readonly number[]): void {
   const db = getDb(), gone = new Set(cardIds);
   for (const { show_id } of db.prepare("SELECT show_id FROM selling_lists WHERE user_id = ?").all(userId) as { show_id: number }[]) {
     const l = read(userId, show_id), show = getShow(show_id);
-    if (!show || !l.cards.some((id) => gone.has(id))) continue;
+    if (!show || ![...l.cards, ...(l.off ?? [])].some((id) => gone.has(id))) continue;
+    if (l.off) l.off = l.off.filter((id) => !gone.has(id));
     l.cards = l.cards.filter((id) => !gone.has(id));
     for (const id of gone) delete l.said?.[`c${id}`];
     save(userId, show, l);

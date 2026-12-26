@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { addSellLine, addToSell, askAhead, getShow, sayWhatItIs, sellableIds, takeBackAsk, takeOffSell, once } from "@/lib/data";
+import { addSellLine, addToSell, askAhead, getShow, notOnSell, sayWhatItIs, sellableIds, takeBackAsk, takeOffSell, once } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 import { plural } from "@/components/format";
 import { toId, toIds, type FormState } from "../../../cards/_lib/options";
@@ -24,11 +24,11 @@ async function run(showId: number, form: FormData | null, act: (userId: number) 
   return { ...out, slug: show.slug };
 }
 
-/** Cards from My cards: the ticked ones, or everything marked for sale or trade. From a list that was just read: with its boxes, a line for each. */
+/** Cards from My cards: the ticked ones, everything marked for sale or trade ("yes"), or what of that is not on the list yet ("new"). From a list that was just read: with its boxes, a line for each. */
 export async function addCardsAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
-  const all = str(form.get("all"), 3) === "yes";
+  const which = str(form.get("all"), 3), all = which === "yes" || which === "new";
   const { slug, ...out } = await run(showId, form, (userId) => {
-    const ids = all ? sellableIds(userId) : toIds(form.getAll("card"));
+    const ids = which === "new" ? notOnSell(userId, getShow(showId)!) : all ? sellableIds(userId) : toIds(form.getAll("card"));
     if (!ids.length && !form.has("box")) return { error: all ? "None of your cards is marked for sale or trade" : "Tick at least one card" };
     const { added, left } = addToSell(userId, showId, ids), boxes = form.getAll("box").slice(0, 12).map((b) => str(b, 100));
     if (boxes.length || form.has("fresh")) {

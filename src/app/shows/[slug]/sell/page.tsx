@@ -6,13 +6,14 @@ import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { CardRow } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
+import { OwnList } from "@/components/sell/OwnList";
 import { ScanMine } from "@/components/sell/ScanMine";
 import { SellLine } from "@/components/sell/SellLine";
 import { SellRound } from "@/components/sell/SellRound";
 import { Button, EmptyState, Input, Panel, SubmitButton } from "@/components/ui";
 import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
-import { countMyCards, getShowBySlug, listMyCards, ownValues, mySlabs, promisedBy, sellPlan, sellableIds } from "@/lib/data";
+import { countMyCards, getShowBySlug, listMyCards, ownValues, mySlabs, notOnSell, promisedBy, sellPlan, sellableIds } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { sellDraft } from "@/lib/sell/draft";
 import { KINDS } from "@/lib/sell/kinds";
@@ -49,6 +50,7 @@ async function SellPage({ params, searchParams }: Props) {
           <div className="max-w-2xl">
             <Unknown here={here} />
             <Intro show={show} />
+            <OwnList slug={show.slug} signedIn={false} />
             <div className="mt-6 flex flex-wrap gap-3">
               <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} size="lg">Sign in to start</Button>
               <Button href={`${ROUTES.signUp}?next=${encodeURIComponent(here)}`} variant="secondary" size="lg">Create an account</Button>
@@ -57,7 +59,7 @@ async function SellPage({ params, searchParams }: Props) {
         ) : (
           <>
             {(plan?.promised?.length ?? 0) > 0 && <p className="mt-3 max-w-2xl leading-snug wrap-anywhere" data-promised><b>Promised in a trade, so not on your round:</b> {plan!.promised!.join(", ")}. If the trade is stopped, {plan!.promised!.length > 1 ? "they are" : "it is"} back here. <Link href={ROUTES.trades} className={link}>My trades</Link></p>}
-            {!adding && <NotYet show={show} userId={user.id} plan={plan!} />}
+            {!adding && <NotYet show={show} userId={user.id} />}
             {!listed && <><Unknown here={here} /><Intro show={show} /></>}
             {adding && <Add show={show} userId={user.id} how={how} q={one(sp.q).trim().slice(0, 100)} plan={plan!} here={here} />}
             {/* Also with nothing on the list: then the copy on this phone goes, and a sale can still be undone. */}
@@ -162,16 +164,16 @@ function Add({ show, userId, how, q, plan, here }: { show: Show; userId: number;
   );
 }
 
-/** Only lines are on the list, and cards of theirs are not: whoever saved them since then reads here that they are missing. */
-function NotYet({ show, userId, plan }: { show: Show; userId: number; plan: SellPlan }) {
-  const n = Object.keys(plan.cards).some((k) => k.startsWith("c")) ? 0 : sellableIds(userId).length;
+/** Cards of theirs that are for sale and not on this list: saved since then, or never put on it. */
+function NotYet({ show, userId }: { show: Show; userId: number }) {
+  const n = notOnSell(userId, show).length;
   return n > 0 && (
-    <Panel className="mt-4 max-w-2xl">
-      <ActionForm action={addCardsAction.bind(null, show.id)} className="space-y-3">
-        <p className="font-bold">{n === 1 ? "The card you saved is" : `The ${n.toLocaleString("en-US")} cards you saved are`} not on this list yet.</p>
-        <SubmitButton name="all" value="yes" block className="h-auto! min-h-12 py-2 whitespace-normal" pendingLabel="Finding tables…">{n === 1 ? "Add it" : `Add all ${n.toLocaleString("en-US")}`}</SubmitButton>
-      </ActionForm>
-    </Panel>
+    <ActionForm action={addCardsAction.bind(null, show.id)} className="mt-3 max-w-2xl">
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 leading-snug">
+        <span>{n === 1 ? "1 of your cards is" : `${n.toLocaleString("en-US")} of your cards are`} not on this list.</span>
+        <SubmitButton name="all" value="new" variant="secondary" pendingLabel="Finding tables…">{n === 1 ? "Add it" : "Add them"}</SubmitButton>
+      </p>
+    </ActionForm>
   );
 }
 

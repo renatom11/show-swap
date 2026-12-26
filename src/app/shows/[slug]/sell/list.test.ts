@@ -1,8 +1,10 @@
 // A list pasted where one line was asked for: read, saved, and with one tap on what its owner sells at the show (GRACE-12, GRACE-13).
+import { createElement, type ReactNode } from "react";
+import { renderToReadableStream } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 const asks = vi.hoisted(() => ({ who: null as unknown }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }), headers: async () => new Headers({ host: "cards.example" }) }));
-vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`sent to ${to}`); }, notFound: () => { throw new Error("not found"); } }));
+vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`sent to ${to}`); }, notFound: () => { throw new Error("not found"); }, usePathname: () => "/", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) }));
 vi.mock("next/server", async (whole) => ({ ...(await whole<object>()), after: () => {} }));
 vi.mock("next/cache", () => ({ refresh: () => {}, revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who }));
@@ -12,7 +14,8 @@ import type { ImportSaved } from "@/app/cards/import/types";
 import { createShow, myDigBoxes, sellPlan, todayIso } from "@/lib/data";
 import { freshDb, makeUser } from "@/lib/data/testkit";
 import type { Show, User } from "@/lib/types";
-import { addCardsAction } from "./actions";
+import { addCardsAction, takeOffAction } from "./actions";
+import SellPage from "./page";
 
 let grace: User, show: Show;
 const form = (...f: [string, string][]) => { const d = new FormData(); for (const [k, v] of f) d.append(k, v); return d; };
@@ -42,4 +45,29 @@ it("says which box is not on it, and why", async () => {
 });
 it("names no cards for a list that is not to be sold", async () => {
   expect((await read({})).ids).toEqual([]);
+});
+
+async function page(): Promise<string> {
+  const node = await (SellPage as (p: never) => Promise<ReactNode>)({ params: Promise.resolve({ slug: show.slug }), searchParams: Promise.resolve({}) } as never);
+  const stream = await renderToReadableStream(createElement("div", null, node));
+  await stream.allReady;
+  return (await new Response(stream).text()).replace(/<!--[^]*?-->/g, "").replace(/&amp;/g, "&");
+}
+it("says how many cards for sale are not on the list, and one tap adds those and none that was taken off (GRACE-16)", async () => {
+  const { ids } = await read({ sell: true }), [kaline, boggs] = ids!, on = () => names();
+  await expect(addCardsAction(show.id, {}, form(["card", `${kaline}`]))).rejects.toThrow("sent to");
+  expect(await page()).toContain("1 of your cards is not on this list.");
+  await expect(addCardsAction(show.id, {}, form(["all", "new"]))).rejects.toThrow("sent to /shows/hall/sell");
+  expect(on()).toEqual(["Al Kaline", "Wade Boggs"]);
+  expect(await page()).not.toContain("not on this list");
+  await takeOffAction(show.id, [`c${boggs}`], {}, form());
+  expect(await page()).not.toContain("not on this list");
+  expect(await addCardsAction(show.id, {}, form(["all", "new"]))).toHaveProperty("error");
+  expect(on()).toEqual(["Al Kaline"]);
+});
+it("says before any account that a list can be put in, and leads whoever signs up to the field (GRACE-15)", async () => {
+  asks.who = null;
+  const out = await page();
+  expect(out).toContain("Did you write your cards down, on paper or on your phone?");
+  expect(out).toContain('href="/signup?next=%2Fcards%2Fimport%3Fsell%3Dhall"');
 });
