@@ -38,7 +38,7 @@ may("finishes what two people had agreed before", "reservations:completeReservat
 may("puts a card somebody bought where it belongs",
   "handover:readHandover", "handover:takeByCode", "handover:holdByCode", "handover:redeemHolds", "handover:claimDeal", "handover:offerCards", "handover:takeBack", "handover:giveBack", "lots:claimShare");
 may("a page that is read, and tidies up on the way",
-  "eyes:eyesOnCard", "sets:listMySets", "eyes:getEyes", "eyes:myEyes", "eyes:vendorEyes", "eyes:eyesWaiting", "eyes:tidyEyes", "handshake:tablesAt", "loops:loopBoard", "loops:getLoop", "lots:getLotPage", "messages:getThread", "scan:scanDesk");
+  "eyes:eyesOnCard", "sets:listMySets", "worth:lookAtShows", "eyes:getEyes", "eyes:myEyes", "eyes:vendorEyes", "eyes:eyesWaiting", "eyes:tidyEyes", "handshake:tablesAt", "loops:loopBoard", "loops:getLoop", "lots:getLotPage", "messages:getThread", "scan:scanDesk");
 may("signing in and out, leaving, and keeping somebody away",
   "accounts:createUser", "accounts:createSession", "accounts:userFromToken", "accounts:deleteSession", "accounts:vouchForSession", "sign-in-limit:signInFrom", "sign-in-limit:signUpFrom", "sign-in-limit:spareKeyFrom",
   "leave-account:deleteAccount", "blocking:blockPerson", "standing:unblockPerson", "strangers:setFirstFrom", "standing:writeBlock");

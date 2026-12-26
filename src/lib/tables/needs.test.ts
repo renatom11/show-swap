@@ -48,10 +48,12 @@ describe("the list of ways into a thin show", () => {
 
 describe("how much of a hall is said to be here", () => {
   it("names the size of the hall while most of it is missing", () => {
-    expect(standingLine(3, 30, 3, 197, "upcoming")).toBe("3 of about 30 tables are on ShowSwap so far · 197 cards");
+    expect(standingLine(3, 30, 3, 197, "upcoming")).toBe("3 of about 30 tables are on ShowSwap · 197 cards");
     expect(standingLine(1, 30, 1, 1, "live")).toBe("1 of about 30 tables is on ShowSwap · 1 card");
     expect(standingLine(3, 30, 3, 198, "past")).toBe("3 of about 30 tables were on ShowSwap · 198 cards");
-    expect(standingLine(20, 30, 20, 900, "live")).toBe("20 vendors · 900 cards");
+    expect(standingLine(12, 200, 12, 620, "upcoming")).toBe("12 of about 200 tables are on ShowSwap · 620 cards");
+    expect(standingLine(20, 30, 20, 900, "live")).toBe("20 of about 30 tables are on ShowSwap · 900 cards");
+    expect(standingLine(27, 30, 27, 900, "live")).toBe("27 vendors · 900 cards");
     expect(standingLine(0, 0, 33, 4111, "live")).toBe("33 vendors · 4,111 cards");
   });
   it("never boasts of a zero", () => {

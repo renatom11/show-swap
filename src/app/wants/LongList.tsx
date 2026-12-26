@@ -5,6 +5,7 @@ import { cx } from "@/components/cx";
 import type { WantLine, WantLines } from "@/lib/data";
 import type { Want } from "@/lib/types";
 import { properLabel } from "@/lib/search/label";
+import { hallLine, isPartial } from "@/lib/tables/hall";
 import { isWhom } from "@/lib/wants/words";
 
 const LINK = "font-bold underline decoration-2 underline-offset-4";
@@ -28,9 +29,10 @@ export function WhomChips({ wants, whom }: { wants: readonly Want[]; whom: strin
   );
 }
 
-export function LongList({ lines: { show, live, here, look, home, other, none }, open, whom }: { lines: WantLines; open?: number; whom: string }) {
+export function LongList({ lines: { show, live, hall, here, look, home, other, none }, open, whom }: { lines: WantLines; open?: number; whom: string }) {
+  const part = hall !== null && isPartial(hall);
   const parts: [string, string, readonly WantLine[]][] = [
-    [live ? "Here" : show ? `At ${show.name}` : "", "here", here], ["Here, but not for sale", "look", look], ["Listed, but not brought", "home", home], ["Here, but in another condition", "other", other], [show ? "Not here" : "Not listed at any show right now", "none", none],
+    [live ? "Here" : show ? `At ${show.name}` : "", "here", here], ["Here, but not for sale", "look", look], ["Listed, but not brought", "home", home], ["Here, but in another condition", "other", other], [show ? (part ? "Not listed so far" : "Not here") : "Not listed at any show right now", "none", none],
   ];
   const elsewhere = new Map([...here, ...look, ...home, ...other, ...none].flatMap((l) => (l.elsewhere ? [[l.elsewhere.id, l.elsewhere] as const] : [])));
   return (
@@ -44,6 +46,7 @@ export function LongList({ lines: { show, live, here, look, home, other, none },
       {parts.map(([title, kind, list]) => list.length > 0 && (
         <section key={kind} aria-label={`${title}: ${list.length}`} data-want-part={kind}>
           <h2 className="type-title mb-2 text-xl wrap-anywhere">{title}: {list.length}</h2>
+          {kind === "none" && show && hall && part && <p className="mb-2 leading-snug" data-hall>{hallLine(hall, live ? "live" : "upcoming")}</p>}
           <ul className="divide-y divide-line rounded-xl border border-line bg-surface">{list.map((l) => <Line key={l.want.id} line={l} kind={kind} open={open} whom={whom} at={show?.slug} />)}</ul>
         </section>
       ))}

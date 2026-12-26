@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS shows (
   address      TEXT NOT NULL DEFAULT '',     -- street and number, for whoever drives there
   entry        TEXT NOT NULL DEFAULT '',     -- what the door costs, in the organizer's words: '$5'. Never the price of a card
   entry_child  TEXT NOT NULL DEFAULT '',     -- the same for children: 'free under 12'
+  parking      TEXT NOT NULL DEFAULT '',     -- where to park and what it costs, in the organizer's words: 'Free, enter by the north gate'. '' = they did not say
   help_desk    TEXT NOT NULL DEFAULT '',     -- where the help desk is, in the organizer's words: 'Beside the entrance'. '' = they did not say
   from_show    INTEGER,                      -- the organizer's own show this one was made from ("same show, next date"); its vendors can be asked again
   called_off   TEXT NOT NULL DEFAULT '',     -- since when its organizer says that it does not take place (src/lib/data/end-show.ts). '' = it does
@@ -1213,16 +1214,19 @@ CREATE TABLE IF NOT EXISTS show_plans (
   PRIMARY KEY (user_id, show_id)
 );
 CREATE INDEX IF NOT EXISTS show_plans_show ON show_plans(show_id, plan);
--- What made a show "worth the drive" when somebody was told so, to say when it is gone (src/lib/data/worth.ts). Private.
-CREATE TABLE IF NOT EXISTS worth_told (
+-- What a show to come held for somebody, to say what of it is gone (src/lib/data/worth.ts). Private. The lists are JSON: [show_cards.id, what it is for, which card, its name][].
+CREATE TABLE IF NOT EXISTS show_looks (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
-  was     TEXT NOT NULL,                      -- JSON: [show_cards.id, what it is for][], as they were told
-  now     TEXT NOT NULL,                      -- JSON: the same, as it was when we looked last
-  day     TEXT NOT NULL DEFAULT '',           -- they were told that it is less, on this day at the show. '': never
+  seen    TEXT NOT NULL,                      -- when they looked at their want list last, or were told
+  had     TEXT NOT NULL DEFAULT '[]',         -- the same before the day of that look: their list says what is gone since
+  now     TEXT NOT NULL,                      -- when we looked last
+  looked  TEXT NOT NULL DEFAULT '',           -- the day they looked, at the show
+  told    TEXT NOT NULL DEFAULT '',           -- the day of the last alert that there is less. '': none
+  said    INTEGER NOT NULL DEFAULT -1,        -- how many it named, until they look. -1: none
   PRIMARY KEY (user_id, show_id)
 );
-CREATE INDEX IF NOT EXISTS worth_told_show ON worth_told(show_id);
+CREATE INDEX IF NOT EXISTS show_looks_show ON show_looks(show_id);
 -- "Bring one like the card you showed in Novi" (src/lib/data/sightings.ts). The vendor is never told who asks.
 CREATE TABLE IF NOT EXISTS sighting_asks (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

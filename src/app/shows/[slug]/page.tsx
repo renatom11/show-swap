@@ -189,7 +189,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const doors = doorsNow(show);
   // What somebody who drives there has to know, and in one line what the organizer has not said.
   const hours = hoursLine(show.starts_on, getShowHours(show)), entry = entryLine(show.entry, show.entry_child);
-  const unsaid = [!hours && "door times", !entry && "entry price", !show.address && "street address"].filter((s) => s !== false);
+  const unsaid = [!hours && "door times", !entry && "entry price", !show.address && "street address", !show.parking && phase === "upcoming" && "parking"].filter((s) => s !== false);
   const called = calledCards(show);
   const calledHere = new Set(called.map((c) => c.show_card_id));
   if (called.length) sweepLastCallLater(show.id);
@@ -357,25 +357,25 @@ export default async function ShowPage({ params, searchParams }: Props) {
             <PhasePill phase={phase} off={show.called_off} className={phase === "live" ? "" : "ring-1 ring-white/30"} />
             <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
           </div>
-          <h1 className="type-display mt-3 text-heading wrap-break-word md:text-5xl">
+          <h1 className="type-display mt-2 text-heading wrap-break-word md:mt-3 md:text-5xl">
             {searching ? <Link href={base} className="underline-offset-4 hover:underline">{show.name}</Link> : show.name}
           </h1>
           {twin && <p className="mt-1 text-sm text-on-felt wrap-anywhere" data-twin>{listedApart(twin, show)}</p>}
           {titled && <p className="mt-3 max-w-2xl rounded-lg bg-surface p-3 text-ink wrap-anywhere" data-title-ask>{titleWords(titled, true)}. {show.vendor_count ? "Please give your show other words." : "So your show is not in the list of shows. This page still opens."} <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Change the words</Link></p>}
           {/* Whoever searches is there already: on a phone the cards come up instead. */}
-          {place && <p className={cx("mt-2 text-lg text-on-felt", searching && "max-md:hidden")}>{place}</p>}
-          {phase !== "past" && (hours || entry) && (
+          {place && <p className={cx("mt-2 text-on-felt md:text-lg", searching && "max-md:hidden")}>{place}</p>}
+          {phase !== "past" && (hours || entry || show.parking) && (
             <p className={cx("mt-1 text-on-felt", searching && "max-md:hidden")} data-day>
-              {hours && <>Doors: {hours}{doors?.demo && " (in this demo they are always open)"}</>}{hours && entry && <span aria-hidden="true"> · </span>}{entry && <>Entry: {entry}</>}
+              {hours && <>Doors: {hours}{doors?.demo && " (in this demo they are always open)"}</>}{hours && entry && <span aria-hidden="true"> · </span>}{entry && <>Entry: {entry}</>}{(hours || entry) && show.parking && <span aria-hidden="true"> · </span>}{show.parking && <>Parking: {show.parking}</>}
             </p>
           )}
           {phase !== "past" && !searching && unsaid.length > 0 && (
             <p className="mt-1 text-sm text-on-felt" data-unsaid>
               {isOrganizer ? <>Visitors can’t read the {joinNames(unsaid)} here yet. <Link href={`${base}/edit`} className="font-bold underline underline-offset-4">Add {unsaid.length > 1 ? "them" : "it"}</Link></>
-                : <>Not given yet: {joinNames(unsaid)}. <Link href={`/inbox/new?organizer=${show.id}`} prefetch={false} className="font-bold underline underline-offset-4">Ask the organizer</Link></>}
+                : <>{unsaid.length === 1 && !show.parking && unsaid[0] === "parking" ? "Parking: not given" : `Not given yet: ${joinNames(unsaid)}`}. <Link href={`/inbox/new?organizer=${show.id}`} prefetch={false} className="font-bold underline underline-offset-4">Ask the organizer</Link></>}
             </p>
           )}
-          <p className={cx("type-number mt-1 text-lg text-on-felt-muted", searching && "max-md:hidden")} data-standing>
+          <p className={cx("type-number mt-1 text-on-felt-muted md:text-lg", searching && "max-md:hidden")} data-standing>
             {standing}
           </p>
           {/* On a phone these words make room for the search, and stand in "Everything at this show". */}
@@ -391,7 +391,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               defaultValue={q}
               hidden={hiddenParams}
               scanHref={phase === "live" ? `${base}/scan` : undefined}
-              className="mt-5 max-w-2xl text-xl [&_label]:type-title"
+              className="mt-3 max-w-2xl text-xl md:mt-5 [&_label]:type-title"
             />
           </PocketSearch>
           {next && (

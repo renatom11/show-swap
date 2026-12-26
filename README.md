@@ -111,6 +111,9 @@ The people on the list were never asked, so only the organizer can read it and n
 Phone numbers and emails pasted along are left out. It can be deleted at any time, and goes 60 days after the show. For a show made with "Same show, next date" the page offers the lines of
 the last one: one tap saves them here, "No thanks" is kept, and nothing is saved by itself. Deleting one of the two lists leaves the other. Tables on it without a name are counted apart from who has not joined.
 
+How large the hall is comes from the organizer (`shows.table_count`), else from the floor map (`hallOf`). While fewer than nine in ten tables have listed a card, every page
+says "12 of about 200 tables" and "Not listed so far", never "Not here" (`isPartial` in `src/lib/tables/hall.ts`). `shows.parking` is one optional line.
+
 "Lost something, or a problem?" (`/shows/<slug>/help`) says where to go: the organizer's own line ("Where is your help desk?", `shows.help_desk`), else the "Help desk" on the floor map, else the entrance.
 Unhappy with a purchase: first the vendor, then the show's staff. It keeps no list of lost things. With `?table=1`, `?mine=1`, `?code=` or `?give=` the same address is "Two behind the table".
 
@@ -625,8 +628,10 @@ cases there, how many are at no other show, and which cards missing from their s
 cases, or under a quarter of the vendors, it says that it is too early to say. "I'm going" counts towards who is coming (`comingTo`
 in `set-room.ts`); "Too far" leaves the show out of everything. The best show is set against the one that adds the most to it. When a
 show becomes clearly worth it (`WORTH_IT` in `src/lib/worth/words.ts`), one alert says why, looked at when somebody opens a page of the
-show (`sweepWorth`). `worth_told` keeps which cards that was about: when so many go that it is no longer worth it, the alert stops saying so and
-one a day says how many are left, never at night and never for wants they took off themselves. The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
+show (`sweepWorth`). `show_looks` keeps what each person had at a show to come. When more than half of it goes, or it is no longer
+worth it, one alert says how many are left and leads to "Gone since you last looked" on the want list (`lookAtShows`); after that one a week at most,
+and one on the day before if there is less than they know of. Earlier alerts are put right, never repeated. No alert at night, on the day itself, for a card that is
+only on hold, or for wants they took off themselves. Nothing here runs by the clock: it happens when somebody opens a page of the show, or they their alerts. The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
 
 When nobody has a card on the want list, or a search finds nothing, a sighting says where one turned up in the last 400 days and with whom
 (`src/lib/data/sightings.ts`). It is worked out from open cases each time and never stored, so what is taken down is gone from it. One

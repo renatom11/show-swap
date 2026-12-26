@@ -9,11 +9,12 @@ import { cardGradeLine, formatPrice, plural } from "@/components/format";
 import { MarketValue } from "@/components/MarketValue";
 import { PhasePill } from "@/components/ShowCard";
 import { Panel, SubmitButton } from "@/components/ui";
-import type { HoleOffer, Room, RoomBooth, ShowHoles } from "@/lib/data";
+import { hallOf, type HoleOffer, type Room, type RoomBooth, type ShowHoles } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { sumSays } from "@/app/trades/_components/TradeSide";
 import { addUp } from "@/lib/pricing/types";
 import { slotLabel } from "@/lib/sets/checklist";
+import { hallLine, isPartial } from "@/lib/tables/hall";
 import { INTENT_LABEL, type Show } from "@/lib/types";
 import { tickAction, walkHolesAction } from "../actions";
 
@@ -44,7 +45,7 @@ export interface RoomSummaryProps {
 }
 /** The answer in one breath: how many holes, how many booths, and one tap to walk them. */
 export function RoomSummary({ room, show, missing, onWalk, className }: RoomSummaryProps) {
-  const live = showPhase(show) === "live";
+  const live = showPhase(show) === "live", hall = hallOf(show), part = isPartial(hall);
   const left = room.picks.filter((p) => !onWalk.has(p.entry.show_card_id));
   const known = room.picks.flatMap((p) => p.value ?? []);
   const none = room.picks.length - known.length, sum = addUp(known);
@@ -61,6 +62,7 @@ export function RoomSummary({ room, show, missing, onWalk, className }: RoomSumm
           </h2>
           <p className="mt-2 text-lg">
             {room.enough === 1 ? `One booth has ${room.holes === 1 ? "it" : "all of them"}.` : `${room.enough} booths have all of them between them.`}
+            {part && room.holes < missing && <> {hallLine(hall, live ? "live" : "upcoming")}</>}
             {known.length > 0 && <span className="text-on-felt-muted"> {sum.own ? "Value" : "Market value"} for one of each: {formatPrice(sum.cents)}{none > 0 && `, and ${none} without a value yet`}.{sum.own && ` ${sumSays(sum)}`}</span>}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -76,10 +78,10 @@ export function RoomSummary({ room, show, missing, onWalk, className }: RoomSumm
         </>
       ) : (
         <>
-          <h2 className="type-display mt-2 text-2xl md:text-3xl">{missing === 0 ? "No cards missing" : live ? "None of your missing cards is in this room" : "None of your missing cards yet"}</h2>
+          <h2 className="type-display mt-2 text-2xl md:text-3xl">{missing === 0 ? "No cards missing" : live ? part ? "None of your missing cards is listed here so far" : "None of your missing cards is in this room" : "None of your missing cards yet"}</h2>
           {missing > 0 && (
             <p className="mt-2 text-lg">
-              {room.away.length ? `But vendors at the show have ${room.away.length} of them at home.` : live ? "Not every vendor lists every card, so take your missing list to the tables." : "Vendors are still filling their cases. Look again closer to the day."}
+              {room.away.length ? `But vendors at the show have ${room.away.length} of them at home.` : part && (live || hall.joined > 0) ? hallLine(hall, live ? "live" : "upcoming") : live ? "Not every vendor lists every card, so take your missing list to the tables." : "Vendors are still filling their cases. Look again closer to the day."}
             </p>
           )}
         </>

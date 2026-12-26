@@ -51,6 +51,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "shows", column: "entry", ddl: "ALTER TABLE shows ADD COLUMN entry TEXT NOT NULL DEFAULT ''" },
   { table: "shows", column: "entry_child", ddl: "ALTER TABLE shows ADD COLUMN entry_child TEXT NOT NULL DEFAULT ''" },
   { table: "shows", column: "help_desk", ddl: "ALTER TABLE shows ADD COLUMN help_desk TEXT NOT NULL DEFAULT ''" },
+  { table: "shows", column: "parking", ddl: "ALTER TABLE shows ADD COLUMN parking TEXT NOT NULL DEFAULT ''" },
   { table: "shows", column: "from_show", ddl: "ALTER TABLE shows ADD COLUMN from_show INTEGER" },
   { table: "booth_breaks", column: "by_organizer", ddl: "ALTER TABLE booth_breaks ADD COLUMN by_organizer INTEGER NOT NULL DEFAULT 0" },
   { table: "show_vendors", column: "hush", ddl: "ALTER TABLE show_vendors ADD COLUMN hush INTEGER NOT NULL DEFAULT 0" },

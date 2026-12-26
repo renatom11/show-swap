@@ -79,9 +79,9 @@ export function worthAlert(show: { name: string; city: string; when: string }, f
   return `${show.name} looks worth the drive. ${verdict(f, limited).text} ${[show.when, show.city].filter(Boolean).join(", ")}.`;
 }
 
-/** After cards behind that alert have gone. `was`: what they had been told of, without what they stopped looking for themselves. */
-export const lessAlert = (show: { name: string; city: string; when: string }, now: number, was: number): string =>
-  `${show.name}: ${now ? `now ${count(now, "card")} for you in the cases there, it was ${n(was)}` : `${was === 1 ? "the card for you is" : `the ${n(was)} cards for you are`} not in the cases there any more`}. ${[show.when, show.city].filter(Boolean).join(", ")}. Look again before you drive.`;
+/** After cards for somebody have gone. `was`: what they knew of, without what they stopped looking for themselves. `eve`: the show is tomorrow. */
+export const lessAlert = (show: { name: string; city: string; when: string }, now: number, was: number, eve = false): string =>
+  `${show.name}${eve ? " is tomorrow. " : ": "}${now ? `${eve ? "Now" : "now"} ${count(now, "card")} for you there, it was ${n(was)}` : was === 1 ? `${eve ? "The" : "the"} card for you is gone` : `${eve ? "All" : "all"} ${n(was)} cards for you are gone`}.${eve ? "" : ` ${[show.when, show.city].filter(Boolean).join(", ")}.`} See what changed.`;
 /** What the first alert says from then on. */
 export const noLonger = (name: string): string => `${name} had enough for you to be worth the drive. That is no longer so.`;
 

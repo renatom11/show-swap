@@ -9,7 +9,7 @@ import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, Checkbox, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_ALONG, MAX_COPIES, MAX_NOTE, MAX_WANTS, MAX_WANT_LENGTH, alongNotes, copiesFound, getShow, listShowsOnly, listWants, marketValues, myHolds, type MyHold, noteSaid, plainWants, rookieUnsaid, setWords, sightingsOf, wantAnswers, wantLines, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantAnswer, type WantView } from "@/lib/data";
+import { lookAtShows, MAX_ALONG, MAX_COPIES, MAX_NOTE, MAX_WANTS, MAX_WANT_LENGTH, alongNotes, copiesFound, getShow, listShowsOnly, listWants, marketValues, myHolds, type MyHold, noteSaid, plainWants, rookieUnsaid, setWords, sightingsOf, wantAnswers, wantLines, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantAnswer, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import type { Show, Want } from "@/lib/types";
@@ -46,6 +46,7 @@ export default async function WantsPage({ searchParams }: RouteProps) {
   const bought = plainWants(user.id, true).filter((w) => !whom || w.note === whom);
   const wants = listWants(user.id, now, long ? all.filter((w) => w.id === open) : all);
   const shows = listShowsOnly({ upcoming: true, today: now });
+  const since = editing || savedId ? [] : lookAtShows(user.id, now);
   // A want waits for exactly what it says. One with a slip would wait for ever, and one for another grade may be passed by.
   const answers = wantAnswers(wants.filter((w) => !w.match_count && !(w.show && showPhase(w.show, now) === "past")), now);
   const values = marketValues([...wants.flatMap((w) => w.matches), ...[...answers.values()].flatMap((a) => a.cards)].map((m) => m.id));
@@ -85,6 +86,19 @@ export default async function WantsPage({ searchParams }: RouteProps) {
         subtitle="When a vendor puts one of these in a case at a show, you get an alert with the booth number. Vendors are told how many people want a card, not who."
         actions={<Button href={ROUTES.alerts} variant="secondary" size="sm">Alerts</Button>}
       />
+      {since.length > 0 && (
+        <div id="gone" className="mb-8 scroll-mt-20 space-y-4">
+          {since.map(({ show, cards, left }) => (
+            <Panel key={show.id} title="Gone since you last looked" data-gone>
+              <p className="mb-2 leading-snug wrap-anywhere"><Link href={`/shows/${show.slug}`} className="font-bold underline decoration-2 underline-offset-4">{show.name}</Link>: {left ? `${plural(left, "card")} for you ${left === 1 ? "is" : "are"} still there.` : "nothing for you is left there."}</p>
+              <ul className="divide-y divide-line border-t border-line">
+                {cards.slice(0, GONE).map((c, i) => <li key={i} className="py-2 leading-snug wrap-anywhere"><b>{c.title}</b> <span className="text-muted">· {c.why}</span></li>)}
+              </ul>
+              {cards.length > GONE && <p className="border-t border-line pt-2 text-muted">And {cards.length - GONE} more.</p>}
+            </Panel>
+          ))}
+        </div>
+      )}
       {!editing && (
         <Panel title="Add a want" className="mb-8">
           <Paste max={MAX_WANT_LENGTH} longest={MAX_WANT_LENGTH} limit={MAX_WANTS} room={Math.max(0, MAX_WANTS - all.length)} whoms={[...new Set(all.map((w) => w.note).filter(isWhom))]}>
@@ -206,6 +220,8 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
   );
 }
 
+/** Cards that are gone from a show and named. */
+const GONE = 12;
 /** Where a want stands, in a line. "Not listed" is said only when that is so. */
 function standing(want: WantView, answer?: WantAnswer): string {
   const here = want.match_count - want.home_count;

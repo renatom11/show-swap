@@ -16,12 +16,14 @@ export function countsLine(vendors: number, cards: number, past = false): string
   const n = `${num(vendors)} ${vendors === 1 ? "vendor" : "vendors"}`;
   return cards ? `${n} · ${num(cards)} ${cards === 1 ? "card" : "cards"}` : `${n}, no cards listed`;
 }
-/** Under the name of a show. Where most of the hall is missing, and its organizer has said how large it is, it says so. `tables`: that number, 0 when not said. */
+/** Some of the tables have not told us: "not here" would be a guess. From nine in ten on they have, and a hall nobody has counted may hold any number. */
+export const isPartial = (h: Hall) => !h.tables || h.joined * 10 < h.tables * 9;
+/** Under the name of a show. Where some of the hall is missing, and its organizer has said how large it is, it says so. `tables`: that number, 0 when not said. */
 export function standingLine(joined: number, tables: number, vendors: number, cards: number, phase: Phase): string {
   const past = phase === "past";
-  if (!tables || joined * 2 >= tables) return countsLine(vendors, cards, past);
+  if (!tables || !isPartial({ joined, tables })) return countsLine(vendors, cards, past);
   if (!joined) return `None of about ${num(tables)} tables ${past ? "had" : "has"} cards on ShowSwap${past ? "" : " yet"}`;
-  return `${num(joined)} of about ${num(tables)} tables ${past ? (joined === 1 ? "was" : "were") : joined === 1 ? "is" : "are"} on ShowSwap${phase === "upcoming" ? " so far" : ""} · ${num(cards)} ${cards === 1 ? "card" : "cards"}`;
+  return `${num(joined)} of about ${num(tables)} tables ${past ? (joined === 1 ? "was" : "were") : joined === 1 ? "is" : "are"} on ShowSwap · ${num(cards)} ${cards === 1 ? "card" : "cards"}`;
 }
 /** Over the floor map: "300 tables, 1 has put its cards here." */
 export const tablesLine = (tables: number, listed: number): string => `${num(tables)} ${tables === 1 ? "table" : "tables"}, ${listed ? num(listed) : "none"} ${listed === 1 ? "has put its" : listed ? "have put their" : "has put its"} cards here${listed ? "" : " yet"}.`;
