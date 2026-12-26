@@ -12,7 +12,7 @@ import { soldCopies } from "./copies";
 import { HANDED } from "./handed";
 import { goneCards, type OwnedRow } from "./import-match";
 import { lentLocked } from "./lent-settle";
-import { fits, look } from "./same-card";
+import { fits, look } from "@/lib/same-card";
 import { assertActive } from "./standing";
 import { fold, hangsOn } from "./twice";
 import { tx } from "./util";

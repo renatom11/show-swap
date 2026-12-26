@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AuthError, MIN_PASSWORD_LENGTH, getCurrentUser, safeNext, signUp } from "@/lib/auth";
+import { offerSpareKey } from "@/lib/data";
 import { text, type FormState } from "../_lib/form";
 import { carryEye } from "../_lib/eye";
 import { carryKept } from "../_lib/taste";
@@ -27,6 +28,8 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
   if (errors.name || errors.email || errors.password) return { values, errors };
   try {
     const user = await signUp({ name, email, password });
+    // The start page says it itself.
+    if (next !== "/") offerSpareKey(user.id);
     // What they said in the warm-up before they had an account.
     await carryKept(user.id);
     await carryEye(user);

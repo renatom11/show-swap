@@ -32,7 +32,7 @@ import { noticesFor } from "./missing";
 import { assertLine } from "./own-line";
 import { isThere, listedIn, openCases, type Listed } from "./sheets";
 import { lentLocked } from "./lent-settle";
-import { fits, look } from "./same-card";
+import { fits, look } from "@/lib/same-card";
 import { SETTLED_DAYS } from "./small-groups";
 import { assertActive } from "./standing";
 import { whoIsMeant } from "./surname";

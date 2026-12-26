@@ -12,7 +12,7 @@ import { assertActive } from "./standing";
 import { tx } from "./util";
 import { followPlaces } from "./which-table";
 import { goneCards, type OwnedRow } from "./import-match";
-import { fits, look, type Look, type Text } from "./same-card";
+import { fits, look, type Look, type Text } from "@/lib/same-card";
 
 /** A card of the file and the one that is here, which may be it. */
 export interface Pair { id: number; source: CardSource; /** What only one of them says: 0 is the same card. */ open: number; /** What "yes" writes into the card here. */ adds: Partial<ImportedCard>; has: Text }
@@ -26,7 +26,7 @@ const doubtful = (p: Pair, typed: boolean) => Object.keys(p.adds).length > 0 || 
 /**
  * The keys of the cards in a file that the person has already, from somewhere else. `cards` as matchImport returned them, `owned` as
  * rowsByKey did. A card here stands for one entry of the file. What was sold or handed over does not count: this one is another copy.
- * One that contradicts the card here is another card (./same-card.ts). `typed`: lines of their own.
+ * One that contradicts the card here is another card (@/lib/same-card). `typed`: lines of their own.
  */
 export function sameCards(userId: number, source: CardSource, owned: ReadonlyMap<string, OwnedRow>, cards: readonly ImportedCard[], typed = false): { keys: Set<string>; from: CardSource | null; /** Key -> cards.id of the one that is here. */ rows: Map<string, number>; pairs: Map<string, Pair>; /** Those that need a yes or a no. */ asks: Set<string> } {
   const pairs = new Map<string, Pair>();

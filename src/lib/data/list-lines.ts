@@ -10,7 +10,7 @@ import type { ImportedCard } from "@/lib/importers/types";
 import { betterOwn } from "@/lib/tables/better";
 import { deleteCard, updateCard, type CardInput } from "./cards";
 import { NotAllowedError, ValidationError } from "./errors";
-import { fits, look } from "./same-card";
+import { fits, look } from "@/lib/same-card";
 import { hangsOn } from "./twice";
 
 export interface KnownLine { id: number; name: string; about: string; /** Copies here now. */ have: number; /** Sold, traded or given away since. */ gone: boolean; /** It was saved before lines were read as they are now, and is put right with saving. */ old?: true; /** That it has a sport already. */ category: string }

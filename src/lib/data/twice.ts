@@ -8,7 +8,7 @@ import type { Card } from "@/lib/types";
 import { deleteCard, updateCard, type CardInput } from "./cards";
 import { NotAllowedError, ValidationError } from "./errors";
 import { MARKED_GONE, isHandedOver } from "./handed";
-import { fits, look } from "./same-card";
+import { fits, look } from "@/lib/same-card";
 import { assertActive } from "./standing";
 import { tx } from "./util";
 

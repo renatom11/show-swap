@@ -34,7 +34,7 @@ describe("the list of ways into a thin show", () => {
     expect(titles(floor(3))).toEqual(["My walk", "My money and prices", "What do I say?", "Sell or trade my cards", "Across the table", "Lost something, or a problem?", "Set up my case", "Give my cards to a vendor for the day"]);
   });
   it("keeps what somebody already has something in", () => {
-    expect(titles(floor(1), { has: { ...has, booths: 1, loops: 1 }, hunt: { others: ["Sam"], waiting: 0 }, selling: 2 })).toEqual(expect.arrayContaining(["My walk", "Three-way trades", "Hunt together", "Sell or trade my cards"]));
+    expect(titles(floor(1), { has: { ...has, booths: 1, loops: 1 }, hunt: { others: ["Sam"], waiting: 0 }, selling: 2 })).toEqual(expect.arrayContaining(["My walk", "Three-way trades", "Here together? Split the hall, and agree where to meet", "Sell or trade my cards"]));
   });
   it("sends somebody without an account to the short form", () => {
     const table = (guest: boolean) => waysIn({ base: "/shows/x", slug: "x", phase: "upcoming", has, hasTaste: false, called: 0, left: null, registered: false, night: null, guest }).find((w) => w.group === "table")!.href;

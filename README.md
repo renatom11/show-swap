@@ -198,8 +198,8 @@ the top of `src/lib/data/ways-in.ts`; the page is `/in` ("Can't get in?"), the r
 
 - **Use another phone**: a signed-in device shows a code for two minutes. The other one scans or types it, sees whose account it is, taps yes and shows a
   two-digit number, which has to be typed on the first. One wrong number ends it. A device that is signed in already is refused
-- **Spare key**: sixteen characters, made with the password, shown once, kept as a keyed hash. With the email it sets a new password, once. Offered by one
-  alert in the life of an account, after signing up a table for a show that is two days away or more
+- **Spare key**: sixteen characters, made with the password, shown once, kept as a keyed hash. With the email it sets a new password, once. Offered on
+  the start page, and by one alert to whoever signs up on the way to another page
 - **A link from the owner of the site**: `/desk`, "Let somebody back in" (see `DEPLOY.md`). Works once, for an hour
 
 A code or a link stands behind the `#` of the address, which no server is sent; nothing happens by opening it. Every new password signs out all other
@@ -312,12 +312,12 @@ in it; nothing is taken away. Before adding a line, find its row here.
 | Page | In sight | Folded, one tap away | Not offered |
 | --- | --- | --- | --- |
 | The show | search, one "What now?", six vendors, six cards | "Everything at this show" | the way to a table a second time at the foot |
-| "Everything at this show" | My walk, My money and prices (until the show is past), Last call, Sell or trade my cards, Across the table, New on the tables, Floor map, For a child (the kids' hunt while there is one, else the tables glad to see kids; at every show to come, also while no table says so), "Lost something, or a problem?" (always), My case or Set up my case, Give my cards to a vendor for the day (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): What do I say? (only for somebody without a hold, a table or cards here), Three-way trades (for somebody with cards to trade), Trade night, Hunt together, Guess the grade (while a label is covered), Cards just to see (while there are any) | Cards you may like, while "What now?" right above has it as its button; Trade up, Two binders, Next to one in a slab, The best copy, a lot to share: each is reached from the card or the table it is about, and its address works |
+| "Everything at this show" | My walk, My money and prices (until the show is past), Last call, Sell or trade my cards, Across the table, New on the tables, Floor map, "Here together? Split the hall, and agree where to meet" (`together`; the search of the show leads there from "meet" and "find my group"), For a child (the kids' hunt while there is one, else the tables glad to see kids; at every show to come, also while no table says so), "Lost something, or a problem?" (always), My case or Set up my case, Give my cards to a vendor for the day (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): What do I say? (only for somebody without a hold, a table or cards here), Three-way trades (for somebody with cards to trade), Trade night, Guess the grade (while a label is covered), Cards just to see (while there are any) | Cards you may like, while "What now?" right above has it as its button; Trade up, Two binders, Next to one in a slab, The best copy, a lot to share: each is reached from the card or the table it is about, and its address works |
 | The organizer's part of it | "Your tables", details, floor map, what people ask for, what is missing; "Same show, next date" once it is over | entrance sign, the big board for a TV, slips, picture to post | the folded ones once the show is over |
 | A card | where it is, one button, My walk, What did they tell you, Show it, the vendor, the booth, a message; What do I say?, next to "Ask the vendor for their price" or in the panel of their hold, for somebody who may be new | What it's going for (its line has the range), and in it What do I say? for everybody else; trading up and a second pair of eyes ("Other ways to get to it") | more than two other cards of the table on a phone |
 | A vendor's case | "How to walk there" when the booth is on the map, "Busy? Take a number" or the number somebody has, photo, what to talk about, the cards at the show | what they buy, boxes, the way there, cards not at the show, sold or traded | a number while nobody is at the table, close to closing, or after "No numbers today" |
 | My walk | the next stop, with one line "Too busy here? Take a number" (with What do I say? for a new account), the map, three stops after it | the other stops; what to pack, once the show is on | |
-| My case | who waits with a number and "I'm free", while somebody does; "Do you have…?" and "Want to buy it?", which is there from the day before the first day on (one field, two questions), Needs you now, four tools of the day, the cards on the floor; two rows each of the others on a show day | "Everything for this show", and in it "More": boxes, cards of others (at the top when their owner wants them back or the show is about to close), laying out, photo, covered labels, placards, sign, picture; "No numbers today", with the booth details | |
+| My case | who waits with a number and "I'm free", while somebody does; "Do you have…?" and "Want to buy it?", which is there from the day before the first day on (one field, two questions), Needs you now, four tools of the day, the cards on the floor; two rows each of the others on a show day | "Everything for this show", and in it "More": boxes, cards of others (at the top when their owner wants them back or the show is about to close), laying out, photo, covered labels, placards, sign, picture; "No numbers today", with the booth details | before the first card all that needs cards: there are the ways in, the booth and "Leave this show" (`bare`). Not for a table that only buys, has boxes or somebody waiting |
 | Account, "Password and devices" | "Use another phone", "Sign out my other devices" | "Make a spare key", "Change my password" | all of it on a demo account, which says why |
 | The start page of somebody signed in | "Write down a spare key", until they have one or say "Not now" (`wantsSpareLine()`) | | on a demo account |
 | Sign in | one line, "Can't get in?" | the three ways, on `/in` | that line when it is a demo account |
@@ -929,7 +929,7 @@ at a time, on the stop they are about to make, and only if the card is at that b
 can say no for a card or the whole case at `/my-shows/<slug>/eyes`. `/eyes/<id>` is one request, for whoever takes part in it, and
 `/eyes` is the list with "You've been someone's eyes 4 times". A request ends when the doors close or the card leaves (`eyes-settle.ts`).
 
-On a raw card "Ask about corners, creases, centering and back" opens the message to the vendor with the question in it (`src/lib/condition-ask.ts`). The
+About a raw card the question for corners, creases, centering and back stands ready above the empty message field (`src/lib/condition-ask.ts`); where a vendor takes no messages from new people, the card's page links to that one question. The
 vendor can put their answer into the note buyers see with one tap, and take it out again (`src/lib/data/answer-note.ts`). Graded cards have neither.
 
 Photos are redrawn on the phone at 1200px at most (`shrink.ts`). The server takes only JPEG and WebP up to 200 KB, reads the file
@@ -1337,7 +1337,7 @@ is the last answer: a hint, never chosen, and without an answer for this file ne
 column for it, so for a graded card it is read out of the note (`certInNote`). A slab that was saved before under another key, or as one
 of "2 copies", is found again by `certRows` in `data/import-match.ts`. Rows that are added together are named before saving.
 
-**What contradicts a card is another card** (`data/same-card.ts`). Year, set, number, printing, condition and grade must agree wherever both say one; a typed line that says
+**What contradicts a card is another card** (`src/lib/same-card.ts`). Year, set, number, printing, condition and grade must agree wherever both say one; a typed line that says
 exactly the same is that card, and one that differs is new, without a question. Only where nothing contradicts and one side says less is it asked, both side by side: no answer is chosen
 beforehand, there is no Save until there is one (the save route refuses too), and the button names what it does ("Save 1 card, fill in 1 card"). A row of a file with an id of its own still corrects its card.
 

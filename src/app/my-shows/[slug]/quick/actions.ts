@@ -7,7 +7,7 @@ import { carryEye } from "@/app/_lib/eye";
 import { carryKept } from "@/app/_lib/taste";
 import { canHelp, failure } from "@/app/cards/_lib/server";
 import { AuthError, MIN_PASSWORD_LENGTH, getCurrentUser, signIn, signUp } from "@/lib/auth";
-import { BoothTakenError, ClosedHereError, NameTakenError, OtherTableError, joinUnder, getRegistration, getShowOnly, assertTableFree, openInvited } from "@/lib/data";
+import { BoothTakenError, ClosedHereError, NameTakenError, OtherTableError, joinUnder, getRegistration, getShowOnly, offerSpareKey, assertTableFree, openInvited } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
 export interface Start { booth: string; name: string; email: string; password: string; /** Their name is another table's already, and `name` is the one they take instead. */ rename?: boolean; /** The code of the link they came by (src/lib/data/invited.ts). */ invite?: string }
@@ -30,6 +30,7 @@ export async function startAction(slug: string, input: Start): Promise<Started> 
       assertTableFree(show, name, booth, invite);
       try {
         user = await signUp({ name, email, password });
+        offerSpareKey(user.id);
       } catch (e) {
         // Two taps, or the answer to the first got lost: the account is there, and so is its password.
         if (!(e instanceof AuthError) || !/email/i.test(e.message)) throw e;

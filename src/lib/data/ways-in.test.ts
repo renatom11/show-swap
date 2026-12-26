@@ -194,18 +194,15 @@ describe("the spare key", () => {
     for (let i = 0; i < MAX_WRONG_OWN; i++) try { makeSpareKey(mallory.id, "nope"); } catch {}
     expect(() => makeSpareKey(mallory.id, "password1")).toThrow("Too many wrong passwords");
   });
-  it("is offered once in a life, days before a show, and to nobody who has one", () => {
-    const show = (starts_on: string) => ({ starts_on, timezone: "UTC" });
-    for (const day of ["2027-03-04", "2027-03-05", "2027-03-06"]) expect(offerSpareKey(dana.id, show(day)), day).toBe(false);
-    expect([offerSpareKey(dana.id, show("2027-03-07")), offerSpareKey(dana.id, show("2027-04-07"))]).toEqual([true, false]);
+  it("is offered once in a life, and to nobody who has one", () => {
+    expect([offerSpareKey(dana.id), offerSpareKey(dana.id)]).toEqual([true, false]);
     expect(alerts(dana)).toHaveLength(1);
     makeSpareKey(mallory.id, "password1");
-    expect(offerSpareKey(mallory.id, show("2027-04-07"))).toBe(false);
+    expect(offerSpareKey(mallory.id)).toBe(false);
   });
   it("stands on the start page until they have one or said Not now, and then never again", () => {
-    const show = { starts_on: "2027-04-07", timezone: "UTC" };
     expect([wantsSpareLine(dana.id), wantsSpareLine(mallory.id)]).toEqual([true, true]);
-    offerSpareKey(dana.id, show);
+    offerSpareKey(dana.id);
     expect(wantsSpareLine(dana.id)).toBe(true);
     passSpareLine(dana.id); passSpareLine(dana.id);
     makeSpareKey(mallory.id, "password1");
@@ -300,7 +297,7 @@ describe("a demo account", () => {
   it("can't be changed, passed on, locked or given a key by anybody who shares it", () => {
     const fan = createUser({ email: "fan@showswap.test", name: "Fan", password: "password1" }), a = createSession(fan.id).token, b = createSession(fan.id).token;
     for (const go of [() => showPhoneCode(fan.id, a), () => answerPhone(fan.id, a, "12"), () => makeSpareKey(fan.id, "password1"), () => changePassword(fan.id, a, "password1", "brand-new-one"), () => signOutOthers(fan.id, a)]) expect(go).toThrow(/demo account that visitors share/);
-    expect(offerSpareKey(fan.id, { starts_on: "2028-01-01", timezone: "UTC" })).toBe(false);
+    expect(offerSpareKey(fan.id)).toBe(false);
     expect([userFromToken(b)?.id, canSignIn("password1", fan), count("account_keys"), alerts(fan).length]).toEqual([fan.id, true, 0, 0]);
   });
 });

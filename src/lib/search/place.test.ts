@@ -124,6 +124,11 @@ describe("somebody is bothered", () => {
   });
 });
 
+describe("friends who came together", () => {
+  it.each(["meet", "Meet up", "meetup", "find my group", "find my friends", "where do we meet", "where to meet", "meeting point", "meet my friends", "Here together?", "hunt together"])("%s", (q) => expect(read(q)).toMatchObject({ meet: true, whole: true, help: false }));
+  it.each(["family", "Meet the Mets", "Meetz", "group lot", "friends", "Mickey Moniak"])("not: %s", (q) => expect(read(q)?.meet).toBeUndefined());
+});
+
 describe("what a card is worth", () => {
   it.each(["what is it worth", "What's it worth?", "how much are they worth", "what is all of it worth"])("%s, without a word for the card", (q) => { expect(read(q)).toMatchObject({ worth: true, whole: true }); expect(read(q)?.sum).toBeUndefined(); });
   it.each(["somebody offered me money", "Someone offered me $50 for the box", "a dealer offered me 20", "I got an offer", "I was offered money for my cards", "is this a fair offer?", "what to say", "What should I say to a dealer?", "should I take it", "two offers", "two different offers", "I have 2 offers for my box", "write down an offer", "where can I write down an offer", "compare offers"])("%s: what to do when a sum is named", (q) => expect(read(q)).toMatchObject({ worth: true, sum: true, whole: true }));

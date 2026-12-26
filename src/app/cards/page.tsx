@@ -14,7 +14,6 @@ import { requireUser } from "@/lib/auth";
 import { noteOff } from "@/lib/sell/kinds";
 import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, gotAt, openToday, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
 import { showPhase } from "@/lib/format";
-import { SpareLine } from "../_home/SpareLine";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
 import { NotesFromFiles } from "./_components/NotesFromFiles";
 import { RefreshValuesButton } from "./_components/RefreshValuesButton";
@@ -109,7 +108,6 @@ async function MyCardsPage({ searchParams }: RouteProps) {
       )}
       {(await waitingHolds()).length > 0 && <KeepCards />}
       {saved && <Notice tone="success" className="mb-4">{saved}</Notice>}
-      {total > 0 && <SpareLine userId={user.id} email={user.email} boxed />}
 
       {total === 0 ? (
         <EmptyState

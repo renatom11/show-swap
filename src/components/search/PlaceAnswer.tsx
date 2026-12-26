@@ -10,7 +10,7 @@ import { FairNumber } from "@/components/FairNumber";
 import { NamesASum } from "@/components/NamesASum";
 import { SoldCards } from "@/components/search/SoldLately";
 import type { KindTable } from "@/lib/kids/types";
-import { BOTHERED, LEAVE, LEAVING, NOT_THIS_WAY, SORRY, URGENT, serves, urgentOf, type Place, type PlaceVendor } from "@/lib/search/place";
+import { BOTHERED, LEAVE, LEAVING, NOT_THIS_WAY, SORRY, TOGETHER, URGENT, serves, urgentOf, type Place, type PlaceVendor } from "@/lib/search/place";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const NAMED = 6;
@@ -65,6 +65,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
         </div>
       )}
       {p.help && !((now || p.leave) && saved) && (saved ? <p className="py-2 leading-snug"><b>{p.sorry ? "Sorry about a trade?" : "Lost something, or a problem?"}</b> Ask at the {p.sorry ? "table" : "entrance"}.</p> : <Link href={`${base}/help${p.bothered ? `#${BOTHERED}` : p.leave ? `#${LEAVING}` : p.sorry ? `#${SORRY}` : ""}`} className={LINK}>{now ? "More, and where the help desk is" : p.leave ? "The same on the help page" : p.sorry ? "Sorry about a trade? What to do" : "Lost something, or a problem? What to do"}</Link>)}
+      {p.meet && (saved ? <p className="py-2 leading-snug"><b>Here together?</b> To split the hall you need signal. The place where you meet is on your saved walk.</p> : <Link href={`${base}/together`} className={LINK}>{TOGETHER}</Link>)}
       {p.hours && <p className="py-2 leading-snug"><b>Door times:</b> {hours || (saved ? "not in this saved copy. Ask at the entrance." : "the organizer has not said. Ask at the entrance.")}</p>}
       {p.worth && <div className="py-2 leading-snug">{p.sum && <NamesASum open />}<b className="block text-lg">What is a card worth?</b><FairNumber className="mt-1" />{!saved && <SoldCards className="mt-1" />}{!p.sum && <NamesASum className="mt-1" />}</div>}
       {p.gift && (
@@ -109,4 +110,4 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
 
 /** The same in one sentence, for whoever hears the page. */
 export const placeSays = (p: Place): string =>
-  p.child || p.hurt || p.bothered ? `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}` : p.leave ? `${LEAVE.title}. ${LEAVE.lines.join(" ")} ${LEAVE.last}` : p.mark || p.help ? (p.exit ? `${NOT_THIS_WAY} Going home, the way out is the entrance` : p.mark ? [LANDMARK_LABEL[p.mark], ...p.vendors.filter(serves).map((v) => `${v.name}, booth ${v.booth}`)].join("; ") : p.sorry ? "Sorry about a trade?" : "Lost something, or a problem?") : p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.kids ? "Tables glad to see kids" : p.worth ? "What is a card worth? Look at what the same card sold for lately" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : p.hours ? "Door times" : "";
+  p.child || p.hurt || p.bothered ? `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}` : p.leave ? `${LEAVE.title}. ${LEAVE.lines.join(" ")} ${LEAVE.last}` : p.mark || p.help ? (p.exit ? `${NOT_THIS_WAY} Going home, the way out is the entrance` : p.mark ? [LANDMARK_LABEL[p.mark], ...p.vendors.filter(serves).map((v) => `${v.name}, booth ${v.booth}`)].join("; ") : p.sorry ? "Sorry about a trade?" : "Lost something, or a problem?") : p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.kids ? "Tables glad to see kids" : p.worth ? "What is a card worth? Look at what the same card sold for lately" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : p.meet ? TOGETHER : p.hours ? "Door times" : "";
