@@ -10,6 +10,7 @@ export { aboutGone, casesOf, markGone, putBack, type GoneAsk } from "./gone";
 export { cardsByNote, fileNotesOf, noteSeen, notesFromFiles, ownNotes, settleNotes } from "./file-notes";
 export { SALES_SAID, counted, countsIn, oneFewer, oneMore, noneLeft, noteSalesSaid, salesSaid, type Count, type SalesSaid, type Uncounted } from "./import-counts";
 export { fillSame, notInFile, sameCards, settled } from "./import-same";
+export { asMeant, boughtToo, boughtWords, settleBought } from "./bought-too";
 export * from "./lists";
 export * from "./vendors";
 export * from "./maps";
@@ -55,7 +56,7 @@ export { copiesSay, copiesShown, setShowCopies, type CopiesShown } from "./copie
 export { notSold, outOfCase } from "./kept-sales";
 export { openEntry, sellMine, unsell } from "./sold-home";
 export { answerReadAgain, readAgainFor, type ReadAgain } from "./read-again";
-export { salesKept, soldCount, soldCsv, soldLines, soldToday, type SoldLine } from "./sold-list";
+export { salesKept, soldCount, soldCsv, soldLines, soldToday, type SoldLine, wentAtTwo, wentByMonth, wentCount, wentCsv, type WentAt, type WentMonth } from "./sold-list";
 export { answersForNote, putInNote } from "./answer-note";
 export { addFromLine, cameFor, cameToAdd, takeIn, tradedFor, tradeBack, type Came } from "./took-in";
 export * from "./trail";
@@ -136,7 +137,7 @@ export { callOffShow, deleteShow, endingOf, putShowOn, usualPicture } from "./en
 export { offByOrganizer } from "./util";
 export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {
-  MAX_NOTE, MAX_NOTES, AlarmError, TakenError, noWord, takeWordBack, correctWord, wordToAll, answerFix, fixBooth, swapBooths, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, freeTable, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
+  MAX_NOTE, MAX_NOTES, AlarmError, StandsError, TakenError, noWord, takeWordBack, correctWord, wordToAll, answerFix, fixBooth, swapBooths, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, freeTable, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
 } from "./organizer";
 export { addLine, LineTakenError, MAX_PAPER_LINES, PAPER_KEPT_DAYS, changeLine, deletePaper, hasPaper, paperOf, putLineBack, savePaper, sayWhoLineIs, sameVendor, joinedBy, takeLastPaper, type Paper } from "./paper-list";
 export { STOP_KEPT_DAYS } from "./stops";

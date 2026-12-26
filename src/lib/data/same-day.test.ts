@@ -192,6 +192,15 @@ describe("every way in", () => {
     ask(() => D.bringToNext(v.id, toledo.id, d));
     expect(has(toledo)).toEqual([]);
   });
+  it("one more that was bought at a table is that table's, where the copies are divided", () => {
+    const m = card("Mew", 2), line = { key: "b-zz-0001", text: "Mew", one: true };
+    put(lakes, [m]); put(toledo, [m], { do: "here", along: { [m]: 1 } });
+    D.saveQuick(v.id, toledo.id, [{ ...line, one: false }]);
+    expect(D.saveQuick(v.id, toledo.id, [line]).lines[line.key]).toMatchObject({ copies: 3 });
+    expect([has(lakes), has(toledo), at(lakes)]).toEqual([[["Mew", 1, "available"]], [["Mew", 2, "available"]], []]);
+    D.saveQuick(v.id, toledo.id, [{ ...line, gone: true }]);
+    expect([has(lakes), has(toledo)]).toEqual([[["Mew", 1, "available"]], [["Mew", 1, "available"]]]);
+  });
   it("Undo of taking out brings it back, and both cases say so", () => {
     const d = card("Dragonair");
     put(lakes, [d]);
@@ -213,11 +222,12 @@ describe("every way in", () => {
     // Why each of these is no way in.
     const NOT_IN: Record<string, string> = {
       "src/lib/data/case.ts": "the door itself: addCardsToCase",
+      "src/lib/data/card-goes.ts": "rows of a card that was there before: a deletion taken back, or two entries that are one card",
       "src/lib/data/copies.ts": "the copy that was sold, and the line it goes back to",
       "src/lib/data/kept-sales.ts": "what was sold here before its vendor left",
       "src/lib/data/lent.ts": "somebody else's card",
     };
-    const writers = source.filter(({ f, text }) => /INTO\s+show_cards\b/.test(text) && !f.includes("/demo/")).map(({ f }) => f);
+    const writers = source.filter(({ f, text }) => /INTO\s+(?:show_cards\b|\$\{)/.test(text) && !f.includes("/demo/")).map(({ f }) => f);
     expect(writers.sort()).toEqual(Object.keys(NOT_IN).sort());
   });
   it("whoever opens that door from a page hands on the answer", () => {

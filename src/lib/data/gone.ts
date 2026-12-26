@@ -5,7 +5,7 @@
 // notSold in ./kept-sales.ts, putBack here) puts the number back.
 import { getDb } from "@/lib/db";
 import { assertOwnsCards } from "./cards";
-import { HANDED, MARKED_GONE, handedOverIds } from "./handed";
+import { MARKED_GONE, handedOverIds, STILL_HERE } from "./handed";
 import { lentLocked } from "./lent-settle";
 import { settleLoops } from "./loop-settle";
 import { settleMissing } from "./missing-settle";
@@ -43,7 +43,7 @@ export interface GoneAsk { /** The cards it would be. */ ids: number[]; /** How 
 /** Owner only. What "Sold or gone" would do with these cards. Changes nothing. */
 export function aboutGone(userId: number, cardIds: readonly number[]): GoneAsk {
   const rows = getDb().prepare(
-    `SELECT c.id, c.name FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value WHERE c.quantity > 0 AND NOT ${HANDED("c")} AND NOT (c.quantity = 1 AND ${MARKED_GONE("c")}) ORDER BY c.name COLLATE NOCASE, c.id`,
+    `SELECT c.id, c.name FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value WHERE ${STILL_HERE("c")} ORDER BY c.name COLLATE NOCASE, c.id`,
   ).all(JSON.stringify(assertOwnsCards(userId, cardIds))) as { id: number; name: string }[];
   const wait = promised(userId, rows.map((r) => r.id)), ids = rows.filter((r) => !wait.has(r.id)).map((r) => r.id), cases = new Map<string, number>();
   for (const { show } of casesOf(userId, ids).values()) cases.set(show, (cases.get(show) ?? 0) + 1);

@@ -5,7 +5,7 @@ import { PhasePill, ShowCard as ShowSummary } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
-import { helpingAt, justListed, listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
+import { helpingAt, justListed, listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, wentAtTwo, type MyShow } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { noCards } from "@/lib/tables/none";
 import { lookingLine } from "@/lib/worth/words";
@@ -69,6 +69,8 @@ async function MyShowsPage({ searchParams }: RouteProps) {
           <div className="panel-grid">{current.map((s) => <MyShowRow key={s.id} show={s} today={today} looking={looking.get(s.id)} />)}</div>
         </section>
       )}
+
+      {wentAtTwo(user.id) && <p className="mt-6"><Link href="/my-shows/what-went" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">What went, all shows</Link></p>}
 
       {/* A tap leads to the form: a booth number, and that can wait. */}
       {open.length > 0 && (

@@ -22,7 +22,7 @@ import ShowPage from "@/app/shows/[slug]/page";
 import VendorPage from "@/app/shows/[slug]/vendors/[showVendorId]/page";
 import { CardView, ShowView, VendorView, type ViewProps } from "@/app/pocket/views";
 import {
-  addCardsToCase, confirmReservation, createShow, forgetPocket, requestReservation, getCase, getRegistration, keepPost, listNotifications, notify, pocketUpdate, registerForShow, removeManyFromCase, saveImport, saveShowMap, searchShow, setLocation, setNumbers, setShowHours, setStatus, tapAway,
+  addCardsToCase, saveBuying, confirmReservation, createShow, forgetPocket, requestReservation, getCase, getRegistration, keepPost, listNotifications, notify, pocketUpdate, registerForShow, removeManyFromCase, saveImport, saveShowMap, searchShow, setLocation, setNumbers, setShowHours, setStatus, tapAway,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { EMPTY_MAP, addRows } from "@/lib/floormap";
@@ -191,6 +191,8 @@ describe("a table that lists no cards", () => {
   it("steps away, reads that it is away and comes back, and a visitor sees both", async () => {
     const petra = makeUser("Harborlight");
     registerForShow(petra.id, show.id, "B03");
+    // They only buy. A case that is simply empty has none of this yet: ./empty-case.test.ts.
+    saveBuying(petra.id, { says: { kinds: ["pokemon:old"] } });
     const mine = async () => { asks.who = petra; return text(await live(CasePage, {})); }, seen = async () => { asks.who = casey; return text(await vendorPage(petra)); };
     expect(await mine()).toContain("Stepping away");
     expect(await mine()).toContain("No numbers today");

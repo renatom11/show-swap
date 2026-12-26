@@ -183,6 +183,14 @@ CREATE TABLE IF NOT EXISTS booth_fixes (
   times INTEGER NOT NULL DEFAULT 1,          -- on that day
   said  TEXT NOT NULL DEFAULT '' CHECK (said IN ('','ok','back'))  -- the vendor's answer
 );
+-- Where a table was before, on a day of the show or the day before it: whoever changed the number (src/lib/data/moved.ts). For "was B10". A few days.
+CREATE TABLE IF NOT EXISTS booth_moves (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  day   TEXT NOT NULL,                       -- YYYY-MM-DD where the show is
+  first TEXT NOT NULL,                       -- the number of that morning
+  last  TEXT NOT NULL,                       -- the one before the one it has now
+  at    TEXT NOT NULL                        -- since when it has that
+);
 -- The name and the number of a table that the organizer took off: closed at that show until they free them (src/lib/data/stops.ts).
 CREATE TABLE IF NOT EXISTS table_stops (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -203,7 +211,8 @@ CREATE TABLE IF NOT EXISTS organizer_notes (
   at      TEXT NOT NULL,
   until   TEXT NOT NULL DEFAULT '',            -- to everybody, until then. '' = to the vendors
   off     TEXT NOT NULL DEFAULT '',            -- since when it is on no page any more: taken back by the organizer, or "down <when>": taken down
-  fixes   INTEGER NOT NULL DEFAULT 0           -- the word that this one corrects. 0 = none
+  fixes   INTEGER NOT NULL DEFAULT 0,          -- the word that this one corrects. 0 = none
+  gone    INTEGER NOT NULL DEFAULT -1          -- the word that took its place. 0 = none, it stands until its time is over. -1 = written before two could stand together: any newer one did
 );
 CREATE INDEX IF NOT EXISTS organizer_notes_show ON organizer_notes(show_id, day);
 -- The organizer's own list of tables, for their eyes only (src/lib/data/paper-list.ts). Never read for a page somebody else can open.
@@ -255,8 +264,9 @@ CREATE TABLE IF NOT EXISTS case_out (
 );
 -- The highest number a row of a table ever had that is gone now: the next one gets a higher one. Without it a sold card got the number of another
 -- one of the same table, on people's walks and in links, when its vendor had left the show and come back (nextEntry in src/lib/data/case-out.ts).
+-- A new card got the place of a deleted one on a sell list (src/lib/db/numbers.ts).
 CREATE TABLE IF NOT EXISTS numbers_used (
-  what TEXT PRIMARY KEY,                       -- 'show_cards'
+  what TEXT PRIMARY KEY,                       -- 'show_cards', 'cards': NUMBERED below
   top  INTEGER NOT NULL
 );
 -- What was about such a card and went with its entry, until it is put back: other people's walks, conversations and lists. LINKS in case-out.ts.
@@ -303,6 +313,9 @@ CREATE TABLE IF NOT EXISTS show_cards (
   UNIQUE (show_vendor_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
+-- What went is a small part of all: whether a card did (MARKED_GONE in src/lib/data/handed.ts) is asked of 40,000 at once, and what went at a table for all shows.
+CREATE INDEX IF NOT EXISTS show_cards_gone ON show_cards(card_id) WHERE status IN ('sold','traded');
+CREATE INDEX IF NOT EXISTS show_cards_went ON show_cards(show_vendor_id) WHERE status IN ('sold','traded');
 -- "Case A is at E01": what a vendor with several tables said about a place in their file (shop_marks.place), for the cards that come next.
 CREATE TABLE IF NOT EXISTS case_places (
   show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
@@ -1934,6 +1947,9 @@ export const MARKED_TABLES = [
   "show_maps", "wants", "set_chases", "lots", "lot_cards",
 ] as const;
 
+/** Tables where a new row never gets the number of one that is gone (./numbers.ts). */
+export const NUMBERED = ["show_cards", "cards", "show_vendors", "wants", "set_chases"] as const;
+
 /**
  * CREATE TRIGGER IF NOT EXISTS leaves one that is there as it is: give a trigger that changes another name, and drop the old one here.
  * changes() and last_insert_rowid() of the statement itself do not see what a trigger does.
@@ -1973,11 +1989,12 @@ CREATE TRIGGER IF NOT EXISTS aside_over AFTER UPDATE OF status, held ON show_car
   DELETE FROM aside_words WHERE show_card_id = NEW.id AND id NOT IN (SELECT id FROM aside_words WHERE show_card_id = NEW.id ORDER BY word <> '' DESC, id DESC
     LIMIT CASE WHEN NEW.status IN ('sold','traded') THEN 0 WHEN NEW.status = 'reserved' THEN MAX(NEW.held, 1) ELSE NEW.held END);
 END;`,
-  // By whatever way an entry goes, also with its vendor's row.
-  `
-CREATE TRIGGER IF NOT EXISTS entry_number_used AFTER DELETE ON show_cards BEGIN
-  INSERT INTO numbers_used (what, top) VALUES ('show_cards', OLD.id) ON CONFLICT (what) DO UPDATE SET top = excluded.top WHERE excluded.top > numbers_used.top;
-END;`,
+  // By whatever way a row goes, also with what it hangs on. Only the last of the highest is written: of 500 cards that go at once, one at most.
+  "\nDROP TRIGGER IF EXISTS entry_number_used;",
+  ...NUMBERED.map((t) => `
+CREATE TRIGGER IF NOT EXISTS number_used_${t} AFTER DELETE ON ${t} WHEN OLD.id > COALESCE((SELECT MAX(id) FROM ${t}), 0) BEGIN
+  INSERT INTO numbers_used (what, top) VALUES ('${t}', OLD.id) ON CONFLICT (what) DO UPDATE SET top = excluded.top WHERE excluded.top > numbers_used.top;
+END;`),
   trigger("users_print", "UPDATE OF name, bio ON users", "'users~'"),
 ].join("");
 

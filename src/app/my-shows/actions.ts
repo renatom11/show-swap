@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   askFirst, saying, answerReadAgain, keepOne, leaveTwice, twoAgain, assertBoothFree, backIntoCase, getOrCreateThread, lostHold, type LostHold, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
-  lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, letAsideGo, sayAside, sellAside, sayPlaces, shelfLetter, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
+  lastCase, leaveShow, listMyCardIds, moveToTable, registerForShow, removeManyFromCase, letAsideGo, sayAside, sellAside, sayPlaces, shelfLetter, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { sameOf } from "@/lib/same-day";
@@ -38,7 +38,6 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
       const reg = registerForShow(user.id, show.id, str(form.get("booth"), 20), str(form.get("blurb"), 300));
       if (form.get("none") === "1") setPartial(user.id, reg.id, NO_CARDS);
     });
-    offerSpareKey(user.id, show);
     slug = show.slug;
   } catch (e) {
     return notJoined(e, user, show, form);

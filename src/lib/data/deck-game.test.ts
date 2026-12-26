@@ -5,7 +5,7 @@ import { showToday } from "@/lib/format";
 import { basicOf, deckOf } from "@/lib/wants/deck";
 import { readWants } from "@/lib/wants/paste";
 import type { Show, User } from "@/lib/types";
-import { addCardsToCase, createCard, createShow, createWant, createWants, getWalk, listNotifications, listSlips, listWants, plainWants, registerForShow, updateWant } from ".";
+import { addCardsToCase, createCard, createShow, createWant, createWants, deleteWant, getWalk, listNotifications, listSlips, listWants, plainWants, registerForShow, searchShow, updateWant } from ".";
 import { freshDb, makeUser } from "./testkit";
 
 const ARENA = "About\nName Mardu Fetch\n\nDeck\n4 Lightning Bolt (M11) 149\n2 Forest Bear (ICE) 5\n18 Swamp (ANA) 3\n12 Island (ANA) 2\n1 Plains\n\nSideboard\n1 Snow-Covered Mountain (KHM) 283\n1 Lightning Bolt (M11) 149";
@@ -70,9 +70,33 @@ describe("at the show", () => {
   });
   it("lines saved before this have their words whole, and what is typed still begins a word", () => {
     createWant(theo.id, { query: "Swamp (ANA) 3" }); createWant(theo.id, { query: "Swamp" }); createWant(theo.id, { query: "Light Bolt" });
-    expect(names()).toEqual({ "Swamp (ANA) 3": [], Swamp: ["Swampert"], "Light Bolt": ["Lightning Bolt", "Lightning Boltund"] });
+    expect(names()).toEqual({ "Swamp (ANA) 3": [], Swamp: [], "Light Bolt": ["Lightning Bolt", "Lightning Boltund"] });
     paste("Deck\n4 Opt (ELD) 59\n18 Swamp (ANA) 3", true);
     expect(plainWants(theo.id).find((w) => w.query === "Swamp (ANA) 3")).toMatchObject({ game: "magic", copies: 18 });
+  });
+  it("an old want for a basic land is a Magic card with that name, and nothing else: no stop, no alert (THEO-10)", () => {
+    table("E04", [["Forest Guardian", "Pokemon"], ["Forest of Vitality", "Pokemon"], ["Treasure Island", "Magic"], ["Forest", "Pokemon"], ["Island Cave", "Pokemon"]]);
+    for (const query of ["Island", "forest", "6 Forest", "Snow-Covered Forest", "Forests"]) createWant(theo.id, { query });
+    for (const query of ["forest vitality", "Forest Guardian", "Treasure Island"]) createWant(theo.id, { query });
+    expect(names()).toEqual({ Island: [], forest: [], "6 Forest": [], "Snow-Covered Forest": [], Forests: [], "forest vitality": ["Forest of Vitality"], "Forest Guardian": ["Forest Guardian"], "Treasure Island": ["Marlynn // Treasure Island", "Treasure Island"] });
+    for (const w of plainWants(theo.id).slice()) if (!/^(?:island|6 forest|snow.*|forests?)$/i.test(w.query)) deleteWant(theo.id, w.id);
+    expect(getWalk(theo.id, show.id).stops).toEqual([]);
+    const n = listNotifications(theo.id).length;
+    table("B07", [["Forest Seal Stone", "Pokemon"], ["Island Sanctuary", "Magic"]]);
+    expect(listNotifications(theo.id)).toHaveLength(n);
+    // The words of a search are what they were: its question is no want.
+    expect(searchShow(show.id, { q: "forest" }).map((e) => e.name).sort()).toEqual(["Forest", "Forest Guardian", "Forest Seal Stone", "Forest of Vitality"]);
+    table("B08", [["Island (Full Art)", "Magic"], ["Snow-Covered Forest", "Magic"], ["Forest", "Magic"]]);
+    expect(listNotifications(theo.id).length).toBeGreaterThan(n);
+    expect(names()).toEqual({ Island: ["Island (Full Art)"], forest: ["Forest"], "6 Forest": ["Forest"], "Snow-Covered Forest": ["Snow-Covered Forest"], Forests: ["Forest"] });
+  });
+  it("Theo's mixed lists: the lands are left out, whatever else is in it, and can be put back", () => {
+    const mixed = readWants("Zoro\nBedlam (USG)\nAsh Blossom\n6 Forest\nDark Magician\nElsa"), pieces = readWants("4 Counterspell (MMQ)\n18 Island\nLuffy OP05-119\n4x Nami OP01-016");
+    expect([mixed.wants.map((w) => w.query), mixed.basics.map((w) => [w.query, w.copies, w.game]), mixed.basic]).toEqual([["Zoro", "Bedlam (USG)", "Ash Blossom", "Dark Magician", "Elsa"], [["Forest", 6, "magic"]], "land"]);
+    expect([pieces.wants.length, pieces.basics.map((w) => [w.query, w.copies])]).toEqual([3, [["Island", 18]]]);
+    expect(readWants("Mew\nForest").basics).toHaveLength(1);
+    expect(readWants("6 Forest").wants).toHaveLength(1);
+    expect(readWants("6 Forest\n4 Island").basics).toEqual([]);
   });
   it("a Pokemon list and a One Piece list find theirs", () => {
     table("B10", [["Nami", "One Piece", { card_number: "OP01-016" }], ["Charizard ex", "Pokemon", { set_name: "Obsidian Flames", card_number: "125/197" }]]);

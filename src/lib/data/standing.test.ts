@@ -18,6 +18,7 @@ const DIR = join(process.cwd(), "src/lib/data");
 /** "file:name" -> why it may go on while the account is paused, or why it is nobody's own doing. */
 const MAY: Record<string, string> = {};
 const may = (why: string, ...names: string[]) => { for (const n of names) MAY[n] = why; };
+may("part of a new booth number, inside a function that checks for itself", "moved:tableMoved", "hold-news:boothInAlerts");
 may("called by the server actions around a function that checks for itself", "once:once", "no-cards:cardsAfterAll", "vendors:tellGrading");
 may("part of a sale, an undo or a card that is taken, inside a function that checks for itself", "handover:copyFor", "hold-want:takeOffWant", "hold-want:backOnWant", "playset:sellSeveral", "playset:undoSale");
 may("nobody else ever sees it",
@@ -52,9 +53,9 @@ may("called by ./ways-in, ./desk and ./leave-account after their own check", "na
 may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",
-  "same-day:onTheWay", "same-day:askFirst", "same-day:holdsAcross", "same-day:daysChanged",
+  "same-day:onTheWay", "same-day:askFirst", "same-day:holdsAcross", "same-day:daysChanged", "part:partGrows",
   "case-photo:hideCasePhoto", "case-photo:endSpotsOf", "case-photo:partSpots", "case-photo:leavingPhotos", "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "line:lineAtNobody", "line:lastAnswered", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
-  "hold-news:tellHold", "hold-news:holdAgain", "hold-news:tellNotComing", "hold-news:comingAgain", "told-gone:toldGone", "told-gone:knowsItIsThere", "hold-news:tellTogether", "hold-news:tellGone", "hold-news:forgetHold", "hold-news:forgetKey", "hold-news:tellHome", "hold-news:holdsBack", "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
+  "hold-news:tellHold", "hold-news:holdAgain", "hold-news:tellNotComing", "hold-news:comingAgain", "told-gone:toldGone", "told-gone:knowsItIsThere", "hold-news:tellTogether", "hold-news:tellGone", "hold-news:forgetHold", "hold-news:forgetKey", "hold-news:tellHome", "hold-news:holdsBack", "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables", "selling:offSellLists",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:hideTable", "end-show:dropShow", "reports:putBack",
@@ -91,7 +92,7 @@ may("called by ./ending; and by ./binders after its own check, when both have sa
 may("takes back a list of their own, or stops looking for somebody else", "along:takeBackAlong", "along:quitAlong");
 may("called by ./wants and ./ending after their own check, or tidies up after a show", "along:unsendWant", "along:partAlong", "along:sweepAlong");
 
-may("a page that is read, and writes down what has ended by the clock", "helping:helpingNow", "helping:helpingNews", "line:myLine", "line:lineAt", "line:lineAtStop", "line:turnAhead", "line:tableLine", "line:myTableLine", "line:waitsAt");
+may("a page that is read, and writes down what has ended by the clock", "helping:helpingNow", "helping:helpingNews", "line:myLine", "line:lineAt", "line:lineAtStop", "line:turnAhead", "line:tableLine", "line:myTableLine", "line:waitsAt", "line:myLineNow", "news:newsOf", "news:newsSince");
 may("called by ./ending, ./vendors and ./reports after their own check, or tidies up after a show", "line:leavingLine", "line:leavingLines", "line:partLine", "line:sweepLines", "line:demoLineAt");
 may("ends it for either of the two; called by ./ending, or tidies up after a show", "helping:stopHelp", "helping:partHelp", "helping:sweepHelp");
 

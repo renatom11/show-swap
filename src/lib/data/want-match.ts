@@ -12,7 +12,7 @@ import { SPORTS_SAID } from "@/lib/search/words";
 import { sameNumber } from "@/lib/pricing/cardtext";
 import { kindsOf } from "@/lib/sell/kinds";
 import { saidSet } from "@/lib/sets/said";
-import { DECK_GAMES, basicOf, isExport, isThatBasic } from "@/lib/wants/deck";
+import { DECK_GAMES, basicOf, isExport, isThatBasic, landOf } from "@/lib/wants/deck";
 import { notify, rowKey } from "./notifications";
 import { nameAt } from "./old-names";
 import { areBack, backKey, cardsOfKey, thereNow } from "./still-true";
@@ -25,7 +25,7 @@ import { twinsOf } from "./want-twins";
 export interface MatchableCard { owner_id: number; text: string; grader: string; grade: string }
 /** For "rookie". Most cards that are matched carry it. */
 const yearOf = (c: object): number | null => ("year" in c && typeof c.year === "number" ? c.year : null);
-export type WantCriteria = Pick<Want, "user_id" | "query" | "form" | "min_grade"> & Partial<Pick<Want, "game">>;
+export type WantCriteria = Pick<Want, "user_id" | "query" | "form" | "min_grade"> & Partial<Pick<Want, "game">> & { /** Typed into a search, and no want: "forest" is any card with that word. */ asked?: true };
 
 /** "10" -> 10, "GEM MT 9.5" -> 9.5, "Authentic" -> null. */
 export function gradeNumber(grade: string): number | null {
@@ -92,7 +92,8 @@ function printedOn(): (c: object) => Printed | null {
  *   - The code of a set, "(LTR) 103", need not be on the card (src/lib/search/deck.ts). At each show the cards that have it come alone; where none has, it is
  *     the card with that name, and whoever shows it says so (setUnsaid).
  *   - A line of a deck ("Swamp (ANA) 3", or any with a `game`) has its words written out, so "Swamp" does not begin "Swampert". A card of another game is never it,
- *     and a basic land is only a card with that name.
+ *     and a basic land or energy is only a card with that name. A want that is nothing but a basic land is one of Magic wherever it came from, also from
+ *     before anybody asked for the game: "Forest" is no Forest Guardian. A question that was typed into a search (`asked`) is not.
  * `look`: the places in `cards` of those with all words of a search.
  */
 function meaning<C extends Omit<MatchableCard, "text">>(cards: readonly C[], find: (query: string) => Iterable<number>, year = (i: number) => yearOf(cards[i])): (want: WantCriteria) => C[] {
@@ -110,7 +111,8 @@ function meaning<C extends Omit<MatchableCard, "text">>(cards: readonly C[], fin
     }
     return found;
   };
-  return (want) => {
+  return (asks) => {
+    const land = asks.asked ? null : landOf(asks.query), want: WantCriteria = land === null ? asks : { ...asks, query: land, game: "magic" };
     const [first, ...others] = deckSearches(want.query), found = exact({ ...want, query: first[0] }, want.query);
     if (others.length) {
       const had = new Set([...found].map((i) => standing(cards[i])));
@@ -225,7 +227,7 @@ export function caseMatcher<C extends Omit<MatchableCard, "text"> & { card_id: n
 
 /** SQL, for cards `c` that are in a case: only those one of these wants means by its words. caseMatcher says which. */
 export function meantBy(wants: readonly Pick<WantCriteria, "query">[]): { sql: string; params: string[] } {
-  return isOneOf("c", shownWith(wants.flatMap((w) => deckSearches(w.query).flat().flatMap((q) => [...wordings(q), ...[withoutSport(q)].filter(Boolean)]))));
+  return isOneOf("c", shownWith(wants.flatMap((w) => deckSearches(landOf(w.query) ?? w.query).flat().flatMap((q) => [...wordings(q), ...[withoutSport(q)].filter(Boolean)]))));
 }
 
 /** Everyone else's active wants that count at this show. */

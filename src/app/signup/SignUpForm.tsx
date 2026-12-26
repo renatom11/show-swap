@@ -39,7 +39,7 @@ export function SignUpForm({ next, minPassword }: { next: string; minPassword: n
         autoComplete="new-password"
         required
         minLength={minPassword}
-        hint={`At least ${minPassword} characters. ShowSwap sends no email, so nobody can mail you a new password. You can write down a spare key afterwards.`}
+        hint={`At least ${minPassword} characters. ShowSwap sends no email, so nobody can mail you a new password. You can write down a spare key afterwards, on your account page.`}
         // It is never sent back, so the field is empty now: said, and not left to be found out.
         error={state.errors?.password ?? (state.values ? "Type your password again. We don’t keep what you typed" : undefined)}
       />

@@ -317,7 +317,7 @@ const countOf = (label: string, askers: Set<string>, today: Set<string>, also: s
 });
 
 /** A question instead of a want, for wantMatcher and caseMatcher. */
-const asking = <C>(find: (want: WantCriteria) => C[]) => (query: string): C[] => find({ user_id: 0, query, form: "any", min_grade: null });
+const asking = <C>(find: (want: WantCriteria) => C[]) => (query: string): C[] => find({ user_id: 0, query, form: "any", min_grade: null, asked: true });
 
 export interface HomeCard {
   card: Card;

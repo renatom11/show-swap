@@ -1,5 +1,5 @@
 // Can two descriptions be one card? What both of them say must agree: a 1978 is never a 1977, whatever else is alike. What only one of them
-// says is no difference, but nobody can be sure then, so a person is asked (./import-same.ts). Pure.
+// says is no difference, but nobody can be sure then, so a person is asked (data/import-same.ts). Pure.
 import { baseName, cardText, finishOf, languageOf, norm, numberKey, sameName, setKey, specialsDiffer, tokens } from "@/lib/pricing/cardtext";
 import type { PriceableCard } from "@/lib/pricing/types";
 import { isSport } from "@/lib/boxes/sets";

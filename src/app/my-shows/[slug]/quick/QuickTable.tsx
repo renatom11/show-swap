@@ -4,7 +4,7 @@ import { SameDay } from "@/components/SameDay";
 import { together } from "@/lib/same-day";
 import Link from "@/components/Link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import { ScanIcon } from "@/components/icons";
@@ -41,10 +41,8 @@ export interface QuickTableProps { showId: number;
   boxes: boolean;
   /** What at least three people here looked for and no table has. */
   wishes: { label: string; people: number }[];
-  /** "Write down a spare key", from their first card on. */
-  spare?: ReactNode;
 }
-export function QuickTable({ who, showId, slug, booth, invited, offMap, vendorId, partial, known, buying, boxes, wishes, spare }: QuickTableProps) {
+export function QuickTable({ who, showId, slug, booth, invited, offMap, vendorId, partial, known, buying, boxes, wishes }: QuickTableProps) {
   const { state, add, change, back } = useQuickBox(who, slug, known);
   const [text, setText] = useTyped(`${who}:${slug}:card`), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
   const [error, setError] = useState(""), [out, setOut] = useState<KeptLine | null>(null), [more, setMore] = useState(false);
@@ -168,7 +166,6 @@ export function QuickTable({ who, showId, slug, booth, invited, offMap, vendorId
         </section>
       )}
 
-      {good > 0 && spare}
       {left.length > 0 && !full && (
         <section aria-labelledby="wishes" className="mb-6">
           <h2 id="wishes" className="type-title text-xl">Do you have any of these?</h2>

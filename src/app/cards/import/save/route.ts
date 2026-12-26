@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SALES_SAID, dropBoxesAsCards, readLines, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteLines, noteSeen, rowsByKey, updateCard, noticesForCards, myDigBoxes, sameCards, saveDigBox, saveImport, sawMissing, settled } from "@/lib/data";
+import { INTENTS, SALES_SAID, asMeant, boughtToo, settleBought, dropBoxesAsCards, readLines, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteLines, noteSeen, rowsByKey, updateCard, noticesForCards, myDigBoxes, sameCards, saveDigBox, saveImport, sawMissing, settled } from "@/lib/data";
 import { addUnlessMissing } from "@/app/_lib/missing";
 import { saysPrice, withoutPrice } from "@/lib/dig/boxes";
 import { refreshPricesLater } from "@/app/_lib/prices";
@@ -32,10 +32,12 @@ export async function POST(request: Request): Promise<Response> {
   let saved, filled = 0, notHere = { count: 0, part: false }, look = 0, count: ImportSaved["count"] = { n: 0, cards: [] }, mine: number[] = [];
   try {
     // A note in a file can be meant for nobody else ("at PSA, back jan"). Buyers read it when the vendor says so.
-    const { owned, all, keyed: whole, zeros } = readCards(req.user.id, result, req.typed), some = all.map((c) => c.quantity > 0), keyed = whole.filter((_, i) => some[i]);
+    const { owned, all, keyed: whole, zeros } = readCards(req.user.id, result, req.typed), some = all.map((c) => c.quantity > 0), inFile = whole.filter((_, i) => some[i]);
     let cards = all.filter((_, i) => some[i]).map((c) => (!c.notes || req.body.showNotes === true && !namesPrice(c.notes) ? c : { ...c, notes: "", file_note: c.notes }));
     const before = new Set([...owned.values()].map((r) => r.id)), here: number[] = [];
-    const { rows: twins, waits } = settled(sameCards(req.user.id, result.source, owned, keyed, req.typed), req.answers.same);
+    const found = sameCards(req.user.id, result.source, owned, inFile, req.typed), bought = boughtToo(req.user.id, owned, req.typed ? [] : inFile, found.rows.values()), yes = req.answers.same === "same";
+    const { rows: twins, waits: open } = settled(found, bought.asks.size && !found.asks.size ? undefined : req.answers.same), waits = open || (bought.asks.size > 0 && !yes && req.answers.same !== "add"), keyed = yes ? asMeant(inFile, bought) : inFile;
+    if (yes) cards = asMeant(cards, bought, (_, i) => inFile[i].dedupe_key);
     // A card of theirs changed, or one more came in, since they looked: the page asks, and so does this.
     if (waits) return json({ error: "Some of these may be cards that you have here already. Go back, read it again, and say whether they are." }, 409);
     // What an earlier file knew says nothing about this one.
@@ -47,6 +49,7 @@ export async function POST(request: Request): Promise<Response> {
     cards = cards.filter((_, i) => !twins.has(keyed[i].dedupe_key));
     noteSeen(req.user.id);
     saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom, req.typed, sales ?? "");
+    settleBought(req.user.id, bought, yes);
     if (sheet) {
       const rows = rowsByKey(req.user.id, result.source);
       noteLines(req.user.id, known.flatMap(([at, k]) => { const words = sheet.sheet.words.get(at); return words ? [[words, k.id] as const] : []; }));
@@ -62,7 +65,7 @@ export async function POST(request: Request): Promise<Response> {
     count = { n: ask.length, cards: ask.slice(0, MOST_COUNTED).map(([id, c]) => ({ id, ...c })) };
     if (!typed) notHere = { count: rows.length, part };
     // Every card on a line that was typed. Of a file only what is new: the rest was in My cards, where they left it.
-    if (reg) mine = meantForCase(req.user.id, typed ? [...saved.cardIds, ...here] : saved.cardIds.filter((id) => !before.has(id)));
+    if (reg || req.body.sell === true) mine = meantForCase(req.user.id, typed ? [...saved.cardIds, ...here] : saved.cardIds.filter((id) => !before.has(id)));
   } catch (e) {
     return json({ error: failure(e).message }, 400);
   }

@@ -3,7 +3,7 @@
 // A case at a show that shares a date with this one is not over yet: its cards are there. Only when there is no other, cards can be picked from it.
 import { getDb } from "@/lib/db";
 import type { CardLocation } from "@/lib/types";
-import { HANDED, MARKED_GONE } from "./handed";
+import { STILL_HERE } from "./handed";
 
 export interface LastCase { name: string; cards: { card_id: number; location: CardLocation }[]; /** Not to be brought over: they are at this show on the same day. */ pick?: number }
 
@@ -29,8 +29,7 @@ export function lastCase(userId: number, showId: number): LastCase | null {
   const cards = db.prepare(
     `SELECT sc.card_id AS card_id, CASE WHEN sc.location = 'off_site' AND m.back_day <> '' AND m.prev_location <> '' THEN m.prev_location ELSE sc.location END AS location
      FROM show_cards sc JOIN cards c ON c.id = sc.card_id LEFT JOIN pack_marks m ON m.show_card_id = sc.id
-     WHERE sc.show_vendor_id = ? AND sc.lent = 0 AND sc.status IN ('available','reserved') AND c.owner_id = ? AND c.quantity > 0 AND NOT ${HANDED("c")}
-       AND NOT (c.quantity = 1 AND ${MARKED_GONE("c")})
+     WHERE sc.show_vendor_id = ? AND sc.lent = 0 AND sc.status IN ('available','reserved') AND c.owner_id = ? AND ${STILL_HERE("c")}
        AND NOT EXISTS (SELECT 1 FROM show_cards x JOIN show_vendors v ON v.id = x.show_vendor_id WHERE x.card_id = c.id AND v.show_id = ?)
        AND NOT EXISTS (SELECT 1 FROM missing_slabs ms WHERE ms.card_id = c.id AND ms.owner_id = c.owner_id AND ms.status IN ('open','paused','expired'))
      ORDER BY sc.id`,

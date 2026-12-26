@@ -193,3 +193,10 @@ describe("a vendor who is not here", () => {
     expect(notHereLine({ joined: 5, tables: 0 }, "live")).not.toMatch(/\d/);
   });
 });
+
+describe("a number with its set in front (judge 12)", () => {
+  it.each([["luffy op05-119", "Luffy", "OP05-119"], ["Yamato P-001 psa 10", "Yamato", "P-001"], ["nami op01016 nm", "Nami", "OP01-016"], ["Zoro ST01-001 x2", "Zoro", "ST01-001"], ["uta eb01-006", "Uta", "EB01-006"], ["Agumon ST1-03", "Agumon", "ST1-03"], ["Dark Magician SDY-EN006", "Dark Magician", "SDY-EN006"], ["Blue-Eyes White Dragon LOB-001", "Blue-Eyes White Dragon", "LOB-001"]])("%s", (text, name, number) => {
+    expect(readWhole(text)).toMatchObject({ name, card_number: number });
+  });
+  it.each(["OP05-119", "Abra-063", "Mew-151", "Nolan Ryan PSA-010", "Kobe topps-138", "Ben 10-023", "R2-D2"])("%s is left as it is", (text) => expect(readWhole(text).card_number).toBe(""));
+});

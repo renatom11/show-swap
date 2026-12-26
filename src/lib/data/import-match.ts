@@ -22,7 +22,7 @@ import type { CardSource, Intent } from "@/lib/types";
 import { normCert } from "@/lib/scan/cert";
 import { soldCopies } from "./copies";
 import { HANDED, handedKeys } from "./handed";
-import { fits, look } from "./same-card";
+import { fits, look } from "@/lib/same-card";
 
 export interface OwnedRow extends SearchableCard {
   id: number; dedupe_key: string; intent: Intent;

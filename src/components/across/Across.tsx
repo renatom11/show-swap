@@ -1,17 +1,17 @@
 "use client";
 // "Across the table": one phone does the talking for two people who stand opposite each other. This part is all a page carries: it opens the
-// screen (./Screen.tsx) over the page for every link to #across or #ask-a-customer, so that a list of links can hold one like any other and
+// screen (./Screen.tsx) over the page for every link to one of HASH, so that a list of links can hold one like any other and
 // the phone's back button closes it. The screen and its phrases come in when somebody opens it.
 import type { ComponentType } from "react";
-import { CANT_TALK } from "@/lib/across/cant-talk";
+import { CANT_TALK, STAFF_HASH } from "@/lib/across/cant-talk";
 import type { AcrossCard, MyHold, Names } from "@/lib/across/card";
 import type { Side } from "@/lib/across/talk";
 import { AcrossIcon } from "../icons";
 import { Late, useLate, useOver } from "../over";
 import type { ScreenProps } from "./Screen";
 
-const HASH: Record<Side, string> = { visitor: "#across", vendor: "#ask-a-customer" };
-const sideOf = (hash: string | null): Side | null => (hash === HASH.visitor ? "visitor" : hash === HASH.vendor ? "vendor" : null);
+const HASH: Record<ScreenProps["side"], string> = { visitor: "#across", vendor: "#ask-a-customer", staff: STAFF_HASH };
+const sideOf = (hash: string | null) => (Object.keys(HASH) as ScreenProps["side"][]).find((s) => HASH[s] === hash) ?? null;
 const load = () => import("@/components/across/Screen").then((m) => m.Screen as ComponentType<ScreenProps>);
 
 export interface AcrossProps {

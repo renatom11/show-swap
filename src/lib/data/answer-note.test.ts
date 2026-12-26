@@ -1,4 +1,4 @@
-// "Ask about corners, creases, centering and back": the question, and the answer in the note only when the vendor puts it there.
+// The question about a raw card, and the answer in the note only when the vendor puts it there.
 import { beforeEach, describe, expect, it } from "vitest";
 import { asksCondition, conditionAsk, withQuestion } from "@/lib/condition-ask";
 import type { User } from "@/lib/types";

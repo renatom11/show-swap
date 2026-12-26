@@ -83,12 +83,14 @@ export function slugify(name: string): string {
   );
 }
 
+/** /my-shows/what-went is a page of its own. */
+const ALL_SHOWS = "what-went";
 function uniqueSlug(name: string): string {
   const db = getDb();
   const base = slugify(name);
   const taken = db.prepare("SELECT 1 FROM shows WHERE slug = ?");
   let slug = base;
-  for (let n = 2; taken.get(slug); n++) slug = `${base}-${n}`;
+  for (let n = 2; slug === ALL_SHOWS || taken.get(slug); n++) slug = `${base}-${n}`;
   return slug;
 }
 

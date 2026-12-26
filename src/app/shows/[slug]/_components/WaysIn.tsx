@@ -11,6 +11,7 @@ import { WayList, type Way } from "@/components/WayList";
 import { CANT_TALK } from "@/lib/across/cant-talk";
 import type { WhatNow } from "@/lib/data";
 import { spanText } from "@/lib/hours";
+import { TOGETHER } from "@/lib/search/place";
 import { LOST, LOST_ALSO } from "../help/words";
 import { works, type Feature, type Floor } from "@/lib/tables/needs";
 
@@ -52,15 +53,13 @@ export interface WaysInput {
   asked?: boolean;
   /** Not signed in: a table starts with the short form, not with the page to sign in. */
   guest?: boolean;
-  /** The show's id, for whoever does not run it: a message to its organizer. */
-  organizer?: number;
   /** The show is called off: nobody can join it. */
   off?: boolean;
 }
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, registered, night, copies, selling, hunt, away, swaps, guess, exhibits, floor, guest, asked, lent, kind, organizer, off }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, registered, night, copies, selling, hunt, away, swaps, guess, exhibits, floor, guest, asked, lent, kind, off }: WaysInput): Way[] {
   const ways: Way[] = [], can = (what: Feature) => !floor || works(what, floor);
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
@@ -92,8 +91,8 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   }
   if (has.map) ways.push({ group: "hall", title: "Floor map", note: "Find a booth", href: `${base}/map`, icon: MapIcon });
   if (open && (hunt || can("together"))) {
-    const friends = hunt?.others.length ? `With ${hunt.others.length < 3 ? hunt.others.join(" and ") : `${hunt.others.slice(0, -1).join(", ")} and ${hunt.others.at(-1)}`}` : hunt ? "Your link is ready to share" : "Came with friends? Split the hall and look for each other";
-    ways.push({ group: "hall", title: "Hunt together", rest: true, note: hunt?.waiting ? `${friends}, ${hunt.waiting === 1 ? "one answer" : `${hunt.waiting} answers`} for you` : friends, href: `${base}/together`, icon: PeopleIcon, mine: Boolean(hunt) });
+    const friends = hunt?.others.length ? `With ${hunt.others.length < 3 ? hunt.others.join(" and ") : `${hunt.others.slice(0, -1).join(", ")} and ${hunt.others.at(-1)}`}` : hunt ? "Your link is ready to share" : "Each table needs only one of you, and you look for each other’s cards";
+    ways.push({ group: "hall", title: TOGETHER, note: hunt?.waiting ? `${friends}, ${hunt.waiting === 1 ? "one answer" : `${hunt.waiting} answers`} for you` : friends, href: `${base}/together`, icon: PeopleIcon, mine: Boolean(hunt) });
   }
   const hunts = phase === "live" && !closed && can("kids");
   // One line for a parent: the hunt while there is one, with those tables in it, and the tables otherwise. A parent plans the day before it comes, so until the
@@ -110,7 +109,6 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (has.day) ways.push({ group: "hall", title: "Your day, as a picture", note: "Where you went and what came of it, to keep or to share", href: `${base}/day${has.day}`, icon: PictureIcon, mine: phase === "past" });
   // For everybody, also the day after. src/app/shows/[slug]/help.
   ways.push({ group: "hall", title: LOST, note: phase === "past" ? "Where to go, and whom to ask first" : LOST_ALSO, href: `${base}/help`, icon: SignIcon, outside: "Lost something?" });
-  if (organizer) ways.push({ group: "hall", title: "Write to the organizer", note: "A question about the show, or about a table at it", href: `/inbox/new?organizer=${organizer}`, icon: AskIcon });
   // ---- At my table ----
   if (registered) ways.push({ group: "table", title: "My case", note: phase === "past" ? "How it went" : "Your cards at this show, and what people ask", href: `/my-shows/${slug}`, icon: BoothIcon, mine: true });
   else if (open && !off) ways.push({ group: "table", title: "Set up my case", note: "Have a table here? Bring your collection in and give your booth number", href: `/my-shows/${slug}${guest ? "/quick" : ""}`, icon: BoothIcon });

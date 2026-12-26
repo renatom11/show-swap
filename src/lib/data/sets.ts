@@ -2,6 +2,7 @@
 // have here. A card says which pocket it fills by itself ("4/102" = pocket 4 of 102), so the only things stored are which
 // sets they chase, numbers they typed for sets whose cards do not say a count, and pockets ticked by hand.
 import { getDb } from "@/lib/db";
+import { nextNumber } from "@/lib/db/numbers";
 import type { Card } from "@/lib/types";
 import { MAX_CHECKLIST, compareSlots, parseChecklist, plainNumber, range, shortList } from "@/lib/sets/checklist";
 import { baseName } from "@/lib/pricing/cardtext";
@@ -11,7 +12,7 @@ import { PRINTINGS, fitsPrinting, identify, printingOf, setLabel, splitKey, type
 import { saidSet } from "@/lib/sets/said";
 import { canLookUp, fetchSetList, type SetList } from "@/lib/sets/tcgdex";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { MARKED_GONE } from "./handed";
+import { STILL_HERE } from "./handed";
 import { MAX_NOTE, cleanNote } from "./note";
 import { slotRows } from "./sheets";
 import { assertOneOf, nowIso, tx } from "./util";
@@ -49,7 +50,7 @@ export interface BuiltSet {
 const withNotes = (chases: readonly SetChase[], sets: readonly BuiltSet[]): BuiltSet[] => sets.map((s, i) => (chases[i].note ? { ...s, note: chases[i].note } : s));
 
 /** A card of somebody's that is still theirs. */
-export const STILL_OWNED = `c.quantity > 0 AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})`;
+export const STILL_OWNED = STILL_HERE("c");
 
 function ownedCards(userId: number): SlotCard[] {
   return getDb()
@@ -255,7 +256,7 @@ export function startSet(userId: number, key: string): SetChase {
     const own = ownedInSets([userId], [key]);
     const cards = own.length ? own : (publicCards(key) as SlotCard[]);
     if (!key || !cards.length) throw new NotFoundError("Nobody has a card from that set here yet");
-    db.prepare("INSERT INTO set_chases (user_id, set_key, name, total, created_at) VALUES (?, ?, ?, ?, ?)").run(userId, key, nameFrom(key, cards), totalOf(cards), nowIso());
+    db.prepare("INSERT INTO set_chases (id, user_id, set_key, name, total, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(nextNumber("set_chases"), userId, key, nameFrom(key, cards), totalOf(cards), nowIso());
   }
   return db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase;
 }
@@ -265,8 +266,8 @@ export function waveAwaySet(userId: number, key: string): void {
   const own = ownedInSets([userId], [key]);
   if (!own.length) throw new NotFoundError("You have no card from that set");
   getDb()
-    .prepare("INSERT INTO set_chases (user_id, set_key, name, total, status, created_at) VALUES (?, ?, ?, ?, 'off', ?) ON CONFLICT (user_id, set_key) DO UPDATE SET status = 'off'")
-    .run(userId, key, nameFrom(key, own), totalOf(own), nowIso());
+    .prepare("INSERT INTO set_chases (id, user_id, set_key, name, total, status, created_at) VALUES (?, ?, ?, ?, ?, 'off', ?) ON CONFLICT (user_id, set_key) DO UPDATE SET status = 'off'")
+    .run(nextNumber("set_chases"), userId, key, nameFrom(key, own), totalOf(own), nowIso());
 }
 /** Stop building it. What was ticked is kept, in case they pick it up again. */
 export function stopSet(userId: number, chaseId: number): void {
@@ -331,8 +332,8 @@ export function addMissingList(userId: number, input: { name: string; numbers: s
   tx(() => {
     // Ticks from the last time would leave holes in a list that says what is missing.
     if (had) db.prepare("DELETE FROM set_ticks WHERE chase_id = ?").run(had.id);
-    db.prepare("INSERT INTO set_chases (user_id, set_key, name, total, checklist, note, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?) ON CONFLICT (user_id, set_key) DO UPDATE SET status = 'on', checklist = excluded.checklist, note = excluded.note")
-      .run(userId, key, setLabel(key, name, null), checklist, note, nowIso());
+    db.prepare("INSERT INTO set_chases (id, user_id, set_key, name, total, checklist, note, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?) ON CONFLICT (user_id, set_key) DO UPDATE SET status = 'on', checklist = excluded.checklist, note = excluded.note")
+      .run(nextNumber("set_chases"), userId, key, setLabel(key, name, null), checklist, note, nowIso());
   });
   return db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase;
 }

@@ -39,6 +39,8 @@ export interface MyNumber {
   before: number;
   vendor: string;
   booth: string;
+  /** "B10": where the table was earlier today (src/lib/data/moved.ts). */
+  was?: string;
   href: string;
   /** Called: the place is kept until then, as the show’s clock has it and in ms. */
   until: string;
@@ -130,6 +132,8 @@ export function numberSays(n: MyNumber): { how: string; now: string; more: strin
 }
 /** Gone by, or ended with the line: under the header until it is put away, and said once when it comes. The first part is bold. */
 export const endedSays = (n: MyNumber): [string, string] => (n.state === "over" ? [n.why, ""] : [`It was number ${n.number}’s turn`, ` at ${atBooth(n)}. Been there? Then all is well.${n.back ? " Missed it? Your place is not lost." : ""}`]);
+/** The table had ended the numbers and took that back. */
+export const againSays = (n: MyNumber) => `${n.vendor}${n.booth && ` (booth ${n.booth})`} gives numbers again. You still have number ${n.number}.`;
 const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 /** To say out loud. */
 export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;
@@ -138,6 +142,10 @@ export const callSays = (n: number, { unheard, foot }: { unheard?: boolean; foot
 /** Taken since the last look, up to `last`. `whose`: at the table of a vendor they help. */
 export const waitsNow = (last: number, n = 1, whose = "") => `${n > 1 ? `Numbers ${last - n + 1} ${n > 2 ? "to" : "and"} ${last} are` : `Number ${last} is`} waiting at ${whose ? `${whose}’s` : "your"} table.`;
 export const peopleWait = (n: number, next: number) => (n === 1 ? `Number ${next} is waiting` : `${n} people are waiting. Next: number ${next}`);
+/** Everybody who waits, in one sentence. */
+export const allWait = (n: number, next: number) => (n === 1 ? waitsNow(next) : `${n} people are waiting at your table.`);
+/** "Give numbers again" soon after everybody was sent away: whoever has a number still has it. */
+export const stillWait = (n: number, next: number) => (n === 1 ? `Number ${next} is still waiting.` : `${n} people are still waiting. Next: number ${next}.`);
 /** To whoever comes after "No new numbers, I still call these 2". `back`: LineHere.last. `served`: LineHere.served. */
 /** For a vendor who is back at the table while it still takes no numbers. */
 export const stillShut = (off: string) => (off === "last" ? "Visitors still read that you take nobody new today." : "Visitors still can’t take a number.");
@@ -153,7 +161,8 @@ export function inLine(line: TableLine | null, free = 0, came: readonly number[]
 }
 /** For everybody, before they take one: how many, and never who. */
 export const waitingWords = (n: number) => (n ? `${n} ${n === 1 ? "is" : "are"} waiting` : "");
-export const atBooth = (n: Pick<MyNumber, "booth" | "vendor">) => (n.booth ? `booth ${n.booth}` : `${n.vendor}’s table`);
+export const atBooth = (n: Pick<MyNumber, "booth" | "was" | "vendor">) => (n.booth ? `booth ${n.booth}${wasThere(n)}` : `${n.vendor}’s table`);
+const wasThere = (n: Pick<MyNumber, "was">) => (n.was ? ` (was ${n.was})` : "");
 /** Rounded up to five, for a wait. */
 export const aboutWait = (seconds: number) => Math.ceil(seconds / 300) * 5;
 /** Minutes a called place is kept, by the steps to walk. Null: nobody knows where they are. */
@@ -162,7 +171,7 @@ const STEPS_A_MINUTE = 80;
 export const NO_HOLD = "A number keeps your place, not a card.";
 /** On the walk, before the next stop: a number that is next comes first. */
 export function turnSays(n: MyNumber, there: boolean): { title: string; text: string } {
-  const at = n.booth || n.vendor;
+  const at = n.booth ? `${n.booth}${wasThere(n)}` : n.vendor;
   if (n.state === "called") return { title: there ? `It is your turn at ${at}` : `It is your turn at ${at}. Go there first`, text: `Number ${n.number}. Your place is kept until ${n.until}.` };
   return { title: there ? `Your turn is close, and you are at ${at}` : `Your turn is close at ${at}. Go there first`, text: `Number ${n.number}. ${there ? "Wait there. " : ""}When they are free, this phone shows it, and they ${n.unheard ? "look for it" : "call it"}.` };
 }

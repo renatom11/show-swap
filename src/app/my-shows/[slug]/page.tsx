@@ -19,7 +19,7 @@ import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
-import { myDigBoxes, asidesIn, backTimes, cameFor, tradedFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, twiceFor, salesKept, withoutSport } from "@/lib/data";
+import { buyingOf, myDigBoxes, asidesIn, backTimes, cameFor, tradedFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, twiceFor, salesKept, withoutSport } from "@/lib/data";
 import { NoNumber } from "../_components/NoNumber";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
@@ -55,7 +55,6 @@ import { hallHelp } from "@/app/shows/[slug]/help/words";
 import { caseTop } from "./caseTop";
 import { Helping } from "../_components/Helping";
 import { SendKept } from "@/components/quick/SendKept";
-import { SpareLine } from "../../_home/SpareLine";
 import { AskFor } from "./who/AskFor";
 import { saysWords } from "@/lib/dig/boxes";
 import { TICK_OFF, noCards } from "@/lib/tables/none";
@@ -180,6 +179,8 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
   const dig = phase === "past" || none ? null : myDigBoxes(user.id), boxLine = dig && (
     <p><Link href={`/my-shows/${show.slug}/boxes#nobody-lists`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4" data-boxes><span className="min-w-0 wrap-anywhere">{dig.length > 1 ? `Your boxes: ${dig.length} on your page` : dig.length ? `Your box: ${saysWords(dig[0].says, 2)}` : "Say what is in your boxes"}</span></Link></p>
   );
+  /** Before the first card: the ways in, the booth and the way out, and nothing that needs cards. Not at a table that says what it buys, has boxes, says there is more than is listed, has somebody waiting with a number, or is away. */
+  const bare = !entries.length && !none && phase !== "past" && reg.partial !== 1 && !dig?.length && !line?.first && (!away || away.state === "here") && !buyingOf(user.id, show, readAt);
   /** Something can be bought into this case now. */
   const open = offersOpen(show, readAt) && !reg.removed_at, skip = open || phase === "live" ? blockedHere(user.id, show.id) : [];
   /** Somebody waits for an answer: now a phone that rings is worth something. */
@@ -222,7 +223,7 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
         {(phase === "live" || open) && entries.length > 0 && <AskFor have={phase === "live"} buy={open} />}
         {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
         {rings && <Ring who={user.id} why="table" className="mb-5" />}
-        {away && <div className={away.state === "here" ? undefined : "order-first"}><AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} line={line ?? { who: user.id, base: `/shows/${show.slug}`, help: 0, first: null }} /></div>}
+        {away && !bare && <div className={away.state === "here" ? undefined : "order-first"}><AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} line={line ?? { who: user.id, base: `/shows/${show.slug}`, help: 0, first: null }} /></div>}
         {entries.length > 0 && <><ToolRow tools={top.tools} /><MoreTools tools={top.tools.filter((t) => !t.daily)} /></>}
         {phase === "live" && entries.length > 0 && !reg.removed_at && <Helping help={help} showId={show.id} slug={show.slug} />}
       </div>
@@ -242,7 +243,6 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
         </div>
       )}
 
-      {Boolean(added) && <SpareLine userId={user.id} email={user.email} boxed />}
       {lastOne && <LastCase showId={show.id} slug={show.slug} last={lastOne} className="mb-4" />}
       {entries.length === 0 && <JustTaken showId={show.id} className="mb-4" />}
       {entries.length === 0 ? !none && (
@@ -260,17 +260,18 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
             ? `Pick from the ${plural(owned, "card")} in your collection. You say where they will be: on the floor, behind the case or not at the show.`
             : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet." + (phase !== "past" ? " No app? Type a few cards." : "")}
           {boxLine}
+          {bare && <p className="mt-3"><Link href={`/my-shows/${show.slug}/buy`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Only here to buy? Say what you buy</Link></p>}
         </EmptyState>
       ) : (
         <CaseManager asides={Object.fromEntries(asidesIn(reg.id, show, user.id))} backs={phase === "live" ? backTimes(show) : null} dealing={dealing} tables={tables} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />
       )}
 
-      {open && !entries.length && !none && <OfferAlone slug={show.slug} who={user.id} table={reg.id} skip={skip} first={first(sp.offer).slice(0, 120)} />}
-      {phase === "live" && <Across slug={show.slug} />}
+      {open && !entries.length && !none && (!bare || sp.offer !== undefined) && <OfferAlone slug={show.slug} who={user.id} table={reg.id} skip={skip} first={first(sp.offer).slice(0, 120)} />}
+      {phase === "live" && !bare && <Across slug={show.slug} />}
       {/* The search says who else has a card, also when the signal goes. */}
       {offlineEnabled() && isPocketable(show) && <PocketKeeper slug={show.slug} who={user.id} />}
 
-      {entries.length === 0 && <div className={none ? undefined : "mt-8"}><MoreTools tools={top.tools} /></div>}
+      {entries.length === 0 && !bare && <div className={none ? undefined : "mt-8"}><MoreTools tools={top.tools} /></div>}
 
       <div className="mt-10 grid gap-4 md:grid-cols-2">
         <Panel title={<span id="booth">Booth details</span>}>
@@ -278,7 +279,7 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
           <ActionForm action={updateBoothAction.bind(null, reg.id)} className="space-y-4">
             <BoothField labels={boothLabels} defaultValue={reg.booth} key={`b-${reg.booth}`} hint="Empty shows as “TBA”." />
             {tables.length > 0 && casePlaces(user.id, reg.id).length > 0 && <Link href={`/my-shows/${show.slug}/tables`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Which table is what on?</Link>}
-            {!none && <label className="flex min-h-11 items-center gap-3">
+            {!none && !bare && <label className="flex min-h-11 items-center gap-3">
               <input type="checkbox" name="partial" value="1" defaultChecked={Boolean(reg.partial)} key={`p-${reg.partial}`} className="size-6 shrink-0 accent-primary" />
               <span className="leading-snug">There is more at my table than this case lists</span>
             </label>}
@@ -289,18 +290,18 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
               </label>
             )}
             <LineField line={reg.blurb} none={none} tick={!there} hint="One or two lines people see next to your name." />
-            {phase !== "past" && <KidsField said={reg.kids ?? ""} hunts={kidsHuntsPast(user.id, reg.id)} />}
+            {phase !== "past" && !bare && <KidsField said={reg.kids ?? ""} hunts={kidsHuntsPast(user.id, reg.id)} />}
             <SubmitButton variant="secondary" pendingLabel="Saving…">Save booth details</SubmitButton>
           </ActionForm>
-          {line && !none && <TableLine {...line} only="switch" />}
+          {line && !none && !bare && <TableLine {...line} only="switch" />}
           {said && <OrganizerNotes id={reg.id} said={said} />}
         </Panel>
-        <Panel title="Messages">
+        {!bare && <Panel title="Messages">
           <details>
             <summary className="font-bold">Who can write to me first?</summary>
             <div className="mt-3"><FirstFromForm userId={user.id} /></div>
           </details>
-        </Panel>
+        </Panel>}
         <Panel title="Leave this show">
           <details>
             <summary className="font-bold text-danger-text">I have no table at this show any more</summary>

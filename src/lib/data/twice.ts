@@ -8,7 +8,7 @@ import type { Card } from "@/lib/types";
 import { deleteCard, updateCard, type CardInput } from "./cards";
 import { NotAllowedError, ValidationError } from "./errors";
 import { MARKED_GONE, isHandedOver } from "./handed";
-import { fits, look } from "./same-card";
+import { fits, look } from "@/lib/same-card";
 import { assertActive } from "./standing";
 import { tx } from "./util";
 
@@ -33,7 +33,7 @@ export function hangsOn(): (cardId: number) => boolean {
 }
 
 export interface Twin { old: number; name: string; about: string; /** Copies on the older one, and on the one from the list. */ was: number; list: number; /** The older one was sold: the other goes. */ sold: boolean }
-interface Done { kept: number; /** updated_at of it, afterwards. */ at: string; before: Partial<CardInput>; card: Raw; rows: { table: string; row: Raw }[]; /** Lists it came into. */ lists: number[]; /** It was sold then. */ sold: boolean }
+interface Done { kept: number; /** updated_at of it, afterwards. */ at: string; before: Partial<CardInput>; card: Raw; rows: { table: string; row: Raw }[]; /** Lists it came into. */ lists: number[]; /** It was sold then. */ sold: boolean; /** It became one of its copies (fold), and this many came on top. */ more?: number; /** With a tap in the stack of bought cards: its Undo is there, by this key. */ line?: string }
 export interface Twice { pairs: Twin[]; /** Answered: this many are one card now, and can come apart again. */ undo: number }
 type Pair = { old: Card & { away: number }; now: Card & { away: number } };
 
@@ -41,6 +41,13 @@ const rowOf = (userId: number) => {
   const r = getDb().prepare("SELECT pairs, undo FROM card_twins WHERE user_id = ?").get(userId) as { pairs: string; undo: string } | undefined;
   return r && { pairs: JSON.parse(r.pairs) as [number, number][], undo: JSON.parse(r.undo) as Done[] };
 };
+const MOST_TAPS = 60;
+/** What a tap in the stack did stays apart from the question here. */
+const taps = (undo: readonly Done[] = []) => undo.filter((d) => d.line).slice(-MOST_TAPS);
+function keep(userId: number, pairs: readonly [number, number][], undo: readonly Done[]): void {
+  if (pairs.length || undo.length) getDb().prepare("INSERT INTO card_twins (user_id, pairs, undo) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET pairs = excluded.pairs, undo = excluded.undo").run(userId, JSON.stringify(pairs), JSON.stringify(undo));
+  else getDb().prepare("DELETE FROM card_twins WHERE user_id = ?").run(userId);
+}
 const goneNow = (c: Card & { away: number }) => !c.quantity || c.away > 0 || isHandedOver(c.id);
 /** Those that still are one card twice. */
 function open(userId: number, pairs: readonly [number, number][]): Pair[] {
@@ -57,7 +64,8 @@ export function twiceFor(userId: number): Twice | null {
   const row = rowOf(userId);
   if (!row) return null;
   const pairs = open(userId, row.pairs).map(({ old, now }): Twin => ({ old: old.id, name: now.name, about: aboutOf(now), was: old.quantity, list: now.quantity, sold: goneNow(old) }));
-  return pairs.length || row.undo.length ? { pairs, undo: pairs.length ? 0 : row.undo.length } : null;
+  const undo = row.undo.filter((d) => !d.line).length;
+  return pairs.length || undo ? { pairs, undo: pairs.length ? 0 : undo } : null;
 }
 
 const FIELDS = ["category", "set_name", "card_number", "year", "variant", "condition", "notes", "image_url"] as const;
@@ -72,40 +80,62 @@ export function keepOne(userId: number, ids: readonly number[], copies: "was" | 
       if (!ids.includes(p.old.id)) continue;
       const sold = goneNow(p.old), here = hangs(p.now.id);
       if (here && (sold || hangs(p.old.id))) { both++; continue; }
-      const [keep, drop] = here ? [p.now, p.old] : [p.old, p.now];
+      const [kept, drop] = here ? [p.now, p.old] : [p.old, p.now];
       try {
         // Each pair by itself: one that is in somebody else's case just now changes nothing for the others.
         tx(() => {
-          const rows = [...PLAIN].flatMap((table) => (db.prepare(`SELECT * FROM "${table}" WHERE card_id = ?`).all(drop.id) as Raw[]).map((r) => ({ table, row: r })));
+          const rows = plainOf(drop.id);
           const card = db.prepare("SELECT * FROM cards WHERE id = ?").get(drop.id) as Raw, before: Partial<CardInput> = {}, lists: number[] = [];
           deleteCard(userId, drop.id);
           const line = db.prepare("INSERT OR REPLACE INTO list_lines (user_id, words, card_id) VALUES (?, ?, ?)");
-          for (const { table, row: r } of rows) if (table === "list_lines") line.run(userId, r.words, keep.id);
+          for (const { table, row: r } of rows) if (table === "list_lines") line.run(userId, r.words, kept.id);
           if (!sold) {
-            const next: Partial<CardInput> = { ...betterOwn(keep) }, from = { ...drop, ...betterOwn(drop) };
-            for (const f of FIELDS) if (!(next[f] ?? keep[f]) && from[f] && !(f === "condition" && keep.grade)) Object.assign(next, { [f]: from[f] });
+            const next: Partial<CardInput> = { ...betterOwn(kept) }, from = { ...drop, ...betterOwn(drop) };
+            for (const f of FIELDS) if (!(next[f] ?? kept[f]) && from[f] && !(f === "condition" && kept.grade)) Object.assign(next, { [f]: from[f] });
             const n = copies === "was" ? p.old.quantity : p.now.quantity;
-            if (n !== keep.quantity) next.quantity = n;
-            for (const f of Object.keys(next) as (keyof CardInput)[]) Object.assign(before, { [f]: keep[f as keyof Card] });
-            if (Object.keys(next).length) updateCard(userId, keep.id, next);
-            for (const { table, row: r } of rows) {
-              if (table === "show_cards" && !db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(r.show_vendor_id, keep.id)) put(table, { ...r, card_id: keep.id });
-              if (table === "list_cards" && db.prepare("INSERT OR IGNORE INTO list_cards (list_id, card_id) VALUES (?, ?)").run(r.list_id, keep.id).changes) lists.push(Number(r.list_id));
-            }
+            if (n !== kept.quantity) next.quantity = n;
+            for (const f of Object.keys(next) as (keyof CardInput)[]) Object.assign(before, { [f]: kept[f as keyof Card] });
+            if (Object.keys(next).length) updateCard(userId, kept.id, next);
+            lists.push(...placesTo(kept.id, rows));
           }
-          const { at } = db.prepare("SELECT updated_at AS at FROM cards WHERE id = ?").get(keep.id) as { at: string };
-          done.push({ kept: keep.id, at, before, card, rows, lists, sold });
+          const { at } = db.prepare("SELECT updated_at AS at FROM cards WHERE id = ?").get(kept.id) as { at: string };
+          done.push({ kept: kept.id, at, before, card, rows, lists, sold });
         });
       } catch (e) {
         if (!(e instanceof ValidationError || e instanceof NotAllowedError)) throw e;
         both++;
       }
     }
-    if (done.length) db.prepare("UPDATE card_twins SET pairs = '[]', undo = ? WHERE user_id = ?").run(JSON.stringify(done), userId);
-    else db.prepare("DELETE FROM card_twins WHERE user_id = ?").run(userId);
+    keep(userId, [], [...taps(row.undo), ...done]);
     return { one: done.length, both };
   });
 }
+const plainOf = (cardId: number): Done["rows"] => [...PLAIN].flatMap((table) => (getDb().prepare(`SELECT * FROM "${table}" WHERE card_id = ?`).all(cardId) as Raw[]).map((r) => ({ table, row: r })));
+/** The cases and lists that the one that went was in. Returns the lists that are new to the other. */
+function placesTo(cardId: number, rows: Done["rows"]): number[] {
+  const db = getDb(), lists: number[] = [];
+  for (const { table, row: r } of rows) {
+    if (table === "show_cards" && !db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(r.show_vendor_id, cardId)) put(table, { ...r, card_id: cardId });
+    if (table === "list_cards" && db.prepare("INSERT OR IGNORE INTO list_cards (list_id, card_id) VALUES (?, ?)").run(r.list_id, cardId).changes) lists.push(Number(r.list_id));
+  }
+  return lists;
+}
+/**
+ * A card of its own becomes one of the copies of another line. `more`: how many copies the line got for it, for Undo. The caller has looked
+ * that nothing hangs on it. `line`: the tap in the stack of bought cards that did it. Run it inside a transaction.
+ */
+export function fold(userId: number, into: number, cardId: number, more: number, line?: string): void {
+  assertActive(userId);
+  const db = getDb(), row = rowOf(userId), rows = plainOf(cardId), card = db.prepare("SELECT * FROM cards WHERE id = ? AND owner_id = ?").get(cardId, userId) as Raw;
+  deleteCard(userId, cardId);
+  const lists = placesTo(into, rows);
+  const done: Done = { kept: into, at: "", before: {}, card, rows, lists, sold: false, more, ...(line && { line }) };
+  keep(userId, row?.pairs ?? [], [...(row?.undo ?? []), done]);
+}
+/** The line that a tap in the stack made one of the copies of another, and what it is in. */
+export const foldedInto = (userId: number, line: string): number | undefined => rowOf(userId)?.undo.find((d) => d.line === line)?.kept;
+/** Did a tap make others copies of this card? */
+export const hasFolded = (userId: number, cardId: number): boolean => rowOf(userId)?.undo.some((d) => d.line && d.kept === cardId) ?? false;
 function put(table: string, row: Raw): number {
   const cols = Object.keys(row);
   return Number(getDb().prepare(`INSERT INTO "${table}" (${cols.map((c) => `"${c}"`).join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(...cols.map((c) => row[c])).lastInsertRowid);
@@ -113,15 +143,24 @@ function put(table: string, row: Raw): number {
 /** "Undo": two cards again, each as it was. One that was changed or sold since stays one. Returns how many came apart. */
 export function twoAgain(userId: number): number {
   assertActive(userId);
+  return apart(userId).length;
+}
+/** The same for one tap in the stack of bought cards. Returns the card, which is one of its own again, or undefined. */
+export function unfold(userId: number, line: string): number | undefined {
+  assertActive(userId);
+  return apart(userId, line)[0];
+}
+function apart(userId: number, line?: string): number[] {
   const db = getDb(), row = rowOf(userId), hangs = hangsOn();
-  if (!row?.undo.length) return 0;
+  if (!row?.undo.length) return [];
   return tx(() => {
-    const back: [number, number][] = [];
+    const back: [number, number][] = [], ids: number[] = [];
     const taken = (table: "cards" | "show_cards", id: unknown) => db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id) !== undefined;
     for (const d of row.undo) {
+      if (d.line !== line) continue;
       const kept = db.prepare(`SELECT c.*, ${MARKED_GONE("c")} AS away FROM cards c WHERE c.id = ? AND c.owner_id = ?`).get(d.kept, userId) as (Card & { away: number }) | undefined;
       const moved = d.rows.filter((r) => r.table === "show_cards" && db.prepare("SELECT 1 FROM show_cards WHERE id = ? AND card_id = ?").get(r.row.id, d.kept));
-      if (!kept || kept.updated_at !== d.at || goneNow(kept) !== d.sold || (moved.length && hangs(d.kept))) continue;
+      if (!kept || (d.more === undefined ? kept.updated_at !== d.at : kept.quantity <= d.more) || goneNow(kept) !== d.sold || (moved.length && hangs(d.kept))) continue;
       for (const m of moved) db.prepare("DELETE FROM show_cards WHERE id = ?").run(m.row.id);
       for (const list of d.lists) db.prepare("DELETE FROM list_cards WHERE list_id = ? AND card_id = ?").run(list, d.kept);
       // Its number may be another card's by now.
@@ -136,16 +175,20 @@ export function twoAgain(userId: number): number {
         if (table === "show_cards" && taken("show_cards", again.id)) delete again.id;
         put(table, again);
       }
+      ids.push(id);
+      if (d.more) updateCard(userId, d.kept, { quantity: kept.quantity - d.more });
       if (Object.keys(d.before).length) updateCard(userId, d.kept, d.before);
-      back.push(kept.created_at <= String(d.card.created_at) ? [d.kept, id] : [id, d.kept]);
+      // What was bought was a card of its own before, and nobody asked whether the two are one.
+      if (d.more === undefined) back.push(kept.created_at <= String(d.card.created_at) ? [d.kept, id] : [id, d.kept]);
     }
-    db.prepare("UPDATE card_twins SET pairs = ?, undo = '[]' WHERE user_id = ?").run(JSON.stringify(back), userId);
-    if (!back.length) db.prepare("DELETE FROM card_twins WHERE user_id = ?").run(userId);
-    return back.length;
+    // A tap that cannot be taken back stays written down, for whoever asks again.
+    if (line === undefined) keep(userId, back, taps(row.undo));
+    else if (ids.length) keep(userId, row.pairs, row.undo.filter((d) => d.line !== line));
+    return ids;
   });
 }
 /** "They are two cards each", or done with looking at what became of them. */
 export function leaveTwice(userId: number): void {
   assertActive(userId);
-  getDb().prepare("DELETE FROM card_twins WHERE user_id = ?").run(userId);
+  keep(userId, [], taps(rowOf(userId)?.undo));
 }

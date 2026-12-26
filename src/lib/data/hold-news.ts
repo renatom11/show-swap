@@ -94,6 +94,18 @@ export function tellTogether(yes: readonly number[], no: readonly number[]): voi
     text: can.length ? `${held(can)}${names && ` They can’t hold ${names}.`}` : `${r.vendor} can’t hold ${names} for you: ${whereWhen(r.show, r)}.`,
   });
 }
+/** The table has another number (./moved): what the alerts about its open holds say of where it is. Nothing else about them changes, also not whether they were read. */
+export function boothInAlerts(showVendorId: number): void {
+  const ids = (getDb().prepare("SELECT r.id FROM show_cards sc JOIN reservations r ON r.show_card_id = sc.id WHERE sc.show_vendor_id = ? AND r.status IN ('pending','confirmed')").all(showVendorId) as { id: number }[]).map((x) => x.id);
+  for (const r of ids.length ? rowsOf("r.id", ids) : []) for (const key of [keyFor(r), ...(r.asked_with ? [keyTogether(r)] : [])]) {
+    const had = alertOf(r.person, key), from = had ? had.text.indexOf(`: ${r.show}`) + 2 : 1;
+    if (!had || from < 2) continue;
+    const rest = / (?:It is not at the show now|They can’t hold) .*$/.exec(had.text.slice(from))?.[0] ?? "", text = `${had.text.slice(0, from)}${whereWhen(r.show, r)}.${rest}`;
+    if (text === had.text) continue;
+    getDb().prepare("UPDATE notifications SET text = ? WHERE user_id = ? AND dedupe_key = ?").run(text, r.person, key);
+    stir(r.person);
+  }
+}
 /** Something has changed for one card of such an answer, which tells its own story now. The alert about all of them names what still stands. */
 function lessTogether(r: { id: number; asked_with: number; show_id: number; person: number }): void {
   const key = r.asked_with ? keyTogether(r) : "", had = key && getDb().prepare("SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?").get(r.person, key);

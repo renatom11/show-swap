@@ -114,7 +114,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
               {own && <p className="text-sm font-semibold wrap-anywhere">{own}</p>}
               <p className="mt-1 text-sm">{r.show_name}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm">
-                {side === "requester" && <><BoothTag card booth={r.booth} /><span className="min-w-0 wrap-break-word">{r.vendor_name}</span></>}
+                {side === "requester" && <><BoothTag card booth={r.booth} was={r.was_at} /><span className="min-w-0 wrap-break-word">{r.vendor_name}</span></>}
                 {open && !r.empty && <LocationBadge location={r.location} />}
               </div>
             </div>

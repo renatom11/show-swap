@@ -21,7 +21,6 @@
 // a waiting link. A pause stays a pause. The demo's accounts are everybody's: each function here refuses them by itself.
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
-import { showToday } from "@/lib/format";
 import { ALPHABET, PHONE_CODE_LENGTH, PHONE_CODE_MS, SPARE_KEY_LENGTH, plainCode } from "@/lib/ways-in/words";
 import { MIN_PASSWORD_LENGTH, hashPassword } from "./accounts";
 import { NotAllowedError, ValidationError } from "./errors";
@@ -174,12 +173,11 @@ export function passSpareLine(userId: number): void {
   run("INSERT INTO account_keys (user_id, kind, hash, at) VALUES (?, 'offered', 'no', ?) ON CONFLICT (user_id, kind) DO UPDATE SET hash = 'no'", userId, nowIso());
 }
 /**
- * One alert, once in the life of an account, and at a calm moment: they have just signed up for a show that is at least two days away. Never on
- * a show day, and not for somebody who has a key.
+ * One alert, once in the life of an account: they have just signed up on the way to another page, and may never see the line on the start page.
  */
-export function offerSpareKey(userId: number, show: { starts_on: string; timezone: string }, now: number = Date.now()): boolean {
-  const days = (Date.parse(show.starts_on) - Date.parse(showToday(show.timezone, new Date(now)))) / 86_400_000, email = one<{ email: string }>("SELECT email FROM users WHERE id = ?", userId)?.email;
-  if (!(days >= 2) || !email || isDemoAccount(email) || one("SELECT 1 FROM account_keys WHERE user_id = ? AND kind IN ('spare','offered')", userId)) return false;
+export function offerSpareKey(userId: number): boolean {
+  const email = one<{ email: string }>("SELECT email FROM users WHERE id = ?", userId)?.email;
+  if (!email || isDemoAccount(email) || one("SELECT 1 FROM account_keys WHERE user_id = ? AND kind IN ('spare','offered')", userId)) return false;
   run("INSERT INTO account_keys (user_id, kind, at) VALUES (?, 'offered', ?)", userId, nowIso());
   return notify(userId, { kind: "account", href: "/account#spare", text: "Lost phone or forgotten password on the morning of a show? A spare key on paper gets you back in. You can make one on your account page." });
 }

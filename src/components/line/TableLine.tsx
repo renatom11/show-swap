@@ -4,11 +4,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { LATE_FREE_MIN, callSays, inLine, outLoud, peopleWait, stillShut, type TableLine as Line } from "@/lib/line/words";
-import { afterFree, cameSays, lineNews, type Freed } from "@/lib/line/hears";
+import { afterFree, cameSays, lineAtOpen, lineNews, type Freed, type Was } from "@/lib/line/hears";
 import { aloud, aloudNews } from "../aloud";
 import { ourAnswer } from "../answer";
 import { outbox, type Unsent } from "../outbox";
 import { hearLine, useHeard } from "./heard";
+import { keepLine, lineKey, saidLine } from "./said";
 
 interface Tap extends Unsent { /** 0: the vendor. */ help: number; say: "free" | "came" | "on" | "off" | "last"; n: number; tap: string }
 const keyOf = (t: Pick<Tap, "base" | "help" | "say" | "n">) => `${t.base}:${t.help}:${t.say === "free" ? "free" : t.say === "came" ? `came${t.n}` : "numbers"}`;
@@ -88,7 +89,7 @@ export function TableLine({ who, base, help, first, only, always }: TableLinePro
   const mine = unsent.filter((t) => t.who === who && t.base === base && t.help === help), free = mine.find((t) => t.say === "free"), turning = mine.find((t) => t.say === "on" || t.say === "off" || t.say === "last");
   const [asks, setAsks] = useState(false), [given, setGiven] = useState(0);
   // "I'm free" was tapped here: who was called before, and whether the number has been said without waiting any longer.
-  const tapped = useRef<Freed & { answered?: true } | null>(null), was = useRef(line), [answers, setAnswers] = useState(0);
+  const tapped = useRef<Freed & { answered?: true } | null>(null), was = useRef<Line | null | undefined>(undefined), owed = useRef(false), [answers, setAnswers] = useState(0);
   useEffect(() => box.onSent(() => {
     const t = box.waiting().some((x) => x.base === base && x.help === help && x.say === "free") ? null : tapped.current;
     void refresh(base, help).then((known) => { if (known && t) t.answered = true; setAnswers((a) => a + 1); });
@@ -96,15 +97,23 @@ export function TableLine({ who, base, help, first, only, always }: TableLinePro
   // What has to be said out loud is known once the server has answered: only then whether they can hear a call at all, or somebody else was called.
   const refused = Object.keys(trouble).some((k) => k === `${base}:${help}:free`);
   useEffect(() => {
-    const before = was.current, t = tapped.current, got = t && !only ? afterFree(line, t, { answered: t.answered, refused }) : null;
+    const key = lineKey(base, help > 0), kept = saidLine(who, key), opens = was.current === undefined, before = was.current ?? null, t = tapped.current, got = t && !only ? afterFree(line, t, { answered: t.answered, refused }) : null;
     was.current = line;
     if (only) return;
     if (got) {
       tapped.current = null;
       if (got.text || !t!.said) aloud(got.text, got.n ? `came-${got.n}` : "line-free");
     }
-    if (before !== line) aloudNews(lineNews(before, line, got?.n));
-  }, [line, answers, refused, only]);
+    if (!opens && before === line) return;
+    // What this tab has said, also on the page before this one, and what this page has shown since.
+    const known: Was | null = !kept ? before : {
+      last: Math.max(kept.last, before?.last ?? 0), off: (before?.off ?? kept.off) as Line["off"], missed: before?.missed ?? (kept.missed ? { n: kept.missed } : null), called: [...(before?.called ?? []), ...kept.called.map((n) => ({ n }))],
+    };
+    const text = opens ? lineAtOpen(known, line) : lineNews(known, line, got?.n);
+    const keep = () => { const l = was.current; owed.current = false; keepLine(who, key, { last: l?.last, missed: l?.missed?.n ?? 0, called: (l?.called ?? []).map((c) => c.n), off: l?.off ?? "" }); };
+    // While something waits to be said, nothing counts as said.
+    if (text) { owed.current = true; aloudNews(text, false, keep); } else if (!owed.current) keep();
+  }, [line, answers, refused, only, who, base, help]);
   const send = (say: Tap["say"], n = 0) => put({ who, base, help }, say, n);
   const freeNow = (n: number) => {
     const t: NonNullable<typeof tapped.current> = { n, had: (line?.called ?? []).map((c) => c.n) }, foot = Boolean(line?.feet.includes(n));

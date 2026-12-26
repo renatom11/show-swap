@@ -17,7 +17,7 @@ export function AskedTogether({ holds, open, children }: { holds: readonly Reser
     <details open={open || undefined} className="group rounded-xl border-2 border-line-strong bg-surface" data-asked-together>
       <summary className="flex cursor-pointer list-none items-start gap-3 p-3 -outline-offset-3 md:p-4 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 flex-1 flex-wrap items-start gap-3">
-          <BoothTag booth={first.booth} />
+          <span className="flex flex-col items-start gap-1"><BoothTag booth={first.booth} was={first.was_at} /></span>
           <span className="min-w-0 flex-1 basis-40 leading-snug">
             <b className="type-title block text-lg wrap-anywhere">{holds.length} cards{states.length === 1 && `, ${only.charAt(0).toLowerCase()}${only.slice(1)}`}</b>
             <span className="block text-sm text-muted wrap-anywhere">{first.vendor_name}, {first.show_name}</span>

@@ -10,7 +10,7 @@ import {
 } from ".";
 import { buyIt, tickedBy, unbuyIt } from "./bought";
 import { minuteAt, reasonsAt } from "./walk";
-import { freshDb, imported, makeUser } from "./testkit";
+import { freshDb, imported, makeUser, numberComesAgain } from "./testkit";
 
 const ZONE = "America/Detroit";
 let organizer: User, casey: User, sam: User, riley: User;
@@ -405,6 +405,7 @@ describe("what the others may know", () => {
     const old = want(casey, "umbreon");
     together(casey, sam);
     deleteWant(casey.id, old);
+    numberComesAgain("wants");
     expect(want(casey, "a birthday present")).toBe(old);
     expect(getHunt(sam.id, show.id, at)!.others[0].wants).toEqual([]);
   });

@@ -6,7 +6,7 @@ import { opened, phone, type Phone } from "@/lib/ring/testkit";
 import { GAP_MS, MESSAGE_WAIT_MS, MOST_A_DAY, type Ring } from "@/lib/ring/words";
 import type { Show, User } from "@/lib/types";
 import {
-  acceptTrade, addCardsToCase, answerLine, callNumber, cancelReservation, completeReservation, confirmReservation, createSession, createShow, createCard, declineReservation, deleteAccount, deleteSession, deviceOn, dropDevice, getCase, giveNumber, getMyOpenReservation, getOrCreateThread, getRegistration, getThread,
+  listNotifications, updateRegistration, acceptTrade, addCardsToCase, answerLine, callNumber, cancelReservation, completeReservation, confirmReservation, createSession, createShow, createCard, declineReservation, deleteAccount, deleteSession, deviceOn, dropDevice, getCase, giveNumber, getMyOpenReservation, getOrCreateThread, getRegistration, getThread,
   leaveShow, myLine, newSession, proposeTrade, registerForShow, removeFromCase, requestReservation, ringKey, saveDevice, saveImport, sendMessage, sendRings, setNumbers, setShowHours, setStatus, takeNumber, tapAway, tryRing, sweepRings,
 } from ".";
 import { demoLineAt } from "./line";
@@ -71,6 +71,31 @@ beforeEach(() => {
   cards = Object.fromEntries(getCase(at).map((e) => [e.name, e.show_card_id]));
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); delete host.__showswapRingHost; });
+
+describe("a table that has moved (ADA-5)", () => {
+  const move = (booth: string) => updateRegistration(vendor.id, at, { booth });
+  it("rings for a card that is kept there and for a number, not for a question or a walk, and never says whose table", async () => {
+    for (const u of [casey, dana, organizer]) await on(u);
+    confirmReservation(vendor.id, ask(casey, "Gengar"));
+    ask(organizer, "Mew");
+    await rang();
+    move("F18");
+    expect(await rang()).toEqual([expect.objectContaining({ to: "Casey", t: "The table you are going to has moved", b: "Booth F18. Open to see where it was." })]);
+    later(10 * MIN);
+    move("F19");
+    expect(await titles()).toEqual(["Casey: The table you are going to has moved"]);
+  });
+  it("rings nobody before the doors open, and not for a number that was put back at once", async () => {
+    await on(casey);
+    confirmReservation(vendor.id, ask(casey, "Gengar"));
+    await rang();
+    move("F18"); move("A3");
+    expect(await rang()).toEqual([]);
+    vi.setSystemTime(T("08:30"));
+    move("F18");
+    expect([await rang(), listNotifications(casey.id).filter((n) => n.kind === "moved").length]).toEqual([[], 1]);
+  });
+});
 
 describe("your turn", () => {
   it("rings at once, urgently, for as long as the place is kept, and says number, booth and time", async () => {

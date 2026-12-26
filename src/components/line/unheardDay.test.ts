@@ -61,7 +61,7 @@ it("does not ask in a circle when the server says no", async () => {
   await look(); await settle(); await settle();
   expect(asked).toBeLessThan(5);
 });
-it("asks once for each number while “I do not hear well” is on, and the answer no is kept for that number and day", async () => {
+it("asks once for each number while “I cannot hear you” is on, and the answer no is kept for that number and day", async () => {
   const { asksFor, sayNo } = await import("./unheardDay"), day = () => box.set("showswap-across", JSON.stringify({ me: "en", them: "en", deaf: new Date().toDateString() }));
   expect(asksFor(1)).toBe(false);
   day(); expect([asksFor(1), asksFor(2)]).toEqual([true, true]);

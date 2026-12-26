@@ -184,7 +184,7 @@ export function Offer({ slug, who, table, skip, query, setQuery, field, onBought
             <div className="mt-1 space-y-1 leading-snug" data-lines>
               {a.people === null ? <p>How many people look for it needs signal.</p> : a.people < FEWEST ? <p className="text-sm text-muted">{a.early ? FEW_EARLY : FEW_NOTE}</p> : a.like && <p>{likeWords(a, shape)}</p>}
               {nextWords(a.next) && <p>{nextWords(a.next)}</p>}
-              {a.tables.n > 0 && <p className="wrap-anywhere">Other tables: {a.tables.list.map((t) => `${t.booth || t.vendor}${t.shape || t.held ? ` (${[t.shape, t.held && "on hold"].filter(Boolean).join(", ")})` : ""}`).join(", ")}{a.tables.n > a.tables.list.length && ` and ${a.tables.n - a.tables.list.length} more`}.</p>}
+              {a.tables.list.length > 0 && <p className="wrap-anywhere">Other tables: {a.tables.list.map((t) => `${t.booth || t.vendor}${t.shape || t.held || t.see ? ` (${[t.shape, t.see ? "not for sale" : t.held && "on hold"].filter(Boolean).join(", ")})` : ""}`).join(", ")}{a.tables.n + (a.tables.see ?? 0) > a.tables.list.length && ` and ${a.tables.n + (a.tables.see ?? 0) - a.tables.list.length} more`}.</p>}
               {a.own.length > 0 && <p className="font-bold wrap-anywhere">{helperOf ? ownWords(a.own, box).replace(/^You have/, `${helperOf} has`).replace("your case", "the case") : ownWords(a.own, box)}</p>}
               {now!.saved && <p className="text-sm text-muted">From the copy on this phone, saved {now!.saved}. Cards may have sold since.</p>}
             </div>
@@ -214,6 +214,7 @@ export function Offer({ slug, who, table, skip, query, setQuery, field, onBought
               <Row key={s.id} seen={s} first={i === 0} line={lines.get(s.key)} offline={state.offline}
                 buyIt={() => { if (!calm()) return; const k = buy(s.line); setSeen((all) => all.map((x) => (x.id === s.id ? { ...x, key: k } : x))); }}
                 undo={() => { if (!calm()) return; change?.(s.key, { gone: true }); setSeen((all) => (all.some((x) => x.id === s.id) ? all : [...all, { ...s, line: payload(s.line) }])); }}
+                one={() => { if (calm()) change?.(s.key, { one: true }); }}
                 move={(behind) => { if (calm()) change?.(s.key, { behind }); }} />
             ))}
           </ul>
@@ -225,16 +226,17 @@ export function Offer({ slug, who, table, skip, query, setQuery, field, onBought
 }
 const payload = ({ text, of, grader, grade, condition, cert }: Payload): Payload => ({ text, of, grader, grade, condition, cert });
 
-function Row({ seen, first, line, offline, buyIt, undo, move }: { seen: Seen; first: boolean; line: KeptLine | undefined; offline: boolean; buyIt: () => void; undo: () => void; move: (behind: boolean) => void }) {
-  const sent = line && isSent(line), place = line?.behind ? "behind the case" : "on the floor";
+function Row({ seen, first, line, offline, buyIt, undo, one, move }: { seen: Seen; first: boolean; line: KeptLine | undefined; offline: boolean; buyIt: () => void; undo: () => void; /** It is one more of the copies in the case. */ one: () => void; move: (behind: boolean) => void }) {
+  const sent = line && isSent(line), had = line?.copies ?? 0, joined = Boolean(line?.one && sent && !line.error), place = line?.behind ? "behind the case" : "on the floor";
   return (
     <li className="py-2 leading-snug" data-row={line ? "bought" : "seen"}>
       <p className="wrap-anywhere"><b>{seen.name}</b>{seen.what && <span className="text-muted"> {seen.what}</span>}</p>
-      {line && <p role="status" className={cx("text-sm font-bold", line.error ? "text-danger-text" : "text-sale-fg")}>{line.error ?? (sent ? `In your case, ${place}.${first ? " People can find it now." : ""}` : offline ? "Bought. It is on this phone and goes into your case with the next bit of signal." : "Bought. Going into your case…")}</p>}
+      {line && <p role="status" className={cx("text-sm font-bold", line.error ? "text-danger-text" : "text-sale-fg")}>{line.error ?? (joined ? `One of your ${had} now.` : sent ? `In your case, ${place}.${first ? " People can find it now." : ""}` : offline ? "Bought. It is on this phone and goes into your case with the next bit of signal." : "Bought. Going into your case…")}</p>}
+      {line && sent && had > 0 && !line.one && !line.error && <p className="flex flex-wrap items-center gap-x-3" data-one><span>You have {had === 1 ? "one" : had} of these in your case already.</span><button type="button" className={LINK} onClick={one}>It is one more: make it {had + 1}<span className="sr-only">: {seen.name}</span></button></p>}
       <div className="flex flex-wrap gap-x-5">
         {line ? (
           <>
-            {!(line.error && !line.sent) && <button type="button" className={LINK} onClick={() => move(!line.behind)}>{line.behind ? "Put it on the floor" : "It goes behind the case"}<span className="sr-only">: {seen.name}</span></button>}
+            {!(line.error && !line.sent) && !line.one && <button type="button" className={LINK} onClick={() => move(!line.behind)}>{line.behind ? "Put it on the floor" : "It goes behind the case"}<span className="sr-only">: {seen.name}</span></button>}
             <button type="button" className={LINK} onClick={undo}>Undo<span className="sr-only">: {seen.name}</span></button>
           </>
         ) : <button type="button" className={LINK} onClick={buyIt}>I bought it<span className="sr-only">: {seen.name}</span></button>}

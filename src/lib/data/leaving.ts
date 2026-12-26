@@ -68,7 +68,7 @@ export function leavingCase(showCardIds: readonly number[], vendorToo = false): 
   }
 }
 
-/** What JSON lists about a table that is going: other people's ticks, and how many hunts led past it. The next table to join gets its number. */
+/** What JSON lists about a table that is going: other people's ticks, and how many hunts led past it. */
 export function leavingTables(showVendorIds: readonly number[]): void {
   const db = getDb();
   for (const id of showVendorIds) {

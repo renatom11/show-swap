@@ -3,7 +3,7 @@
 // So only plain SQL that both accept: no custom functions, no BEGIN, at most 100 bound values per statement.
 import { DEFAULT_TIMEZONE } from "@/lib/format";
 import { readAgain } from "./read-again";
-import { SCHEMA } from "@/lib/db/schema";
+import { NUMBERED, SCHEMA } from "@/lib/db/schema";
 import { cardSearchText, type SearchableCard } from "./text";
 import { identify, SLOT_VERSION } from "@/lib/sets/identify";
 
@@ -69,6 +69,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "organizer_notes", column: "until", ddl: "ALTER TABLE organizer_notes ADD COLUMN until TEXT NOT NULL DEFAULT ''" },
   { table: "organizer_notes", column: "off", ddl: "ALTER TABLE organizer_notes ADD COLUMN off TEXT NOT NULL DEFAULT ''" },
   { table: "organizer_notes", column: "fixes", ddl: "ALTER TABLE organizer_notes ADD COLUMN fixes INTEGER NOT NULL DEFAULT 0" },
+  { table: "organizer_notes", column: "gone", ddl: "ALTER TABLE organizer_notes ADD COLUMN gone INTEGER NOT NULL DEFAULT -1" },
   { table: "show_cards", column: "at_table", ddl: "ALTER TABLE show_cards ADD COLUMN at_table TEXT NOT NULL DEFAULT ''" },
   { table: "walk_skips", column: "stops", ddl: "ALTER TABLE walk_skips ADD COLUMN stops TEXT NOT NULL DEFAULT ''" },
   // "On hold" used to be about every copy there is, and stays so for the lines it was tapped on.
@@ -126,6 +127,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */
 export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS show_cards_away ON show_cards(card_id) WHERE away = 1; CREATE INDEX IF NOT EXISTS line_places_unheard ON line_places(day) WHERE unheard = 1; CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top); CREATE INDEX IF NOT EXISTS organizer_notes_all ON organizer_notes(until) WHERE until <> ''";
 
+const GONE_BEFORE = 1000;
 function migrate(db: Db): void {
   for (const m of MIGRATIONS) {
     const cols = db.prepare(`PRAGMA table_info(${m.table})`).all() as { name: string }[];
@@ -137,6 +139,8 @@ function migrate(db: Db): void {
       if (!/duplicate column name/i.test(String((err as Error)?.message))) throw err;
     }
   }
+  // Before their numbers were written down some had gone already, and lists and phones still name those. A new database has none.
+  for (const t of NUMBERED.filter((x) => x !== "show_cards")) db.exec(`INSERT OR IGNORE INTO numbers_used (what, top) SELECT '${t}', COALESCE(MAX(id) + ${GONE_BEFORE}, 0) FROM ${t}`);
   // On Cloudflare one statement goes at a time.
   for (const sql of AFTER_MIGRATIONS.split("; ")) db.exec(sql);
 }

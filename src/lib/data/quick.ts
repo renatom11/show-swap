@@ -2,6 +2,7 @@
 // it was given and sends it until it is here (src/app/my-shows/[slug]/quick), so everything in this file can happen twice: a line has a key
 // made on the phone, and a key is one card.
 import { sameAnswer } from "@/lib/same-day";
+import { partGrows } from "./part";
 import { SameDayError, askFirst, saying } from "./same-day";
 import type { SameAnswer, SameAsk } from "@/lib/same-day";
 import { plainText } from "@/lib/plain-text";
@@ -34,9 +35,12 @@ import { MARKED_GONE, isHandedOver } from "./handed";
 import { noticesFor } from "./missing";
 import { assertLine } from "./own-line";
 import { isThere, listedIn, openCases, type Listed } from "./sheets";
+import { lentLocked } from "./lent-settle";
+import { fits, look } from "@/lib/same-card";
 import { SETTLED_DAYS } from "./small-groups";
 import { assertActive } from "./standing";
 import { whoIsMeant } from "./surname";
+import { fold, foldedInto, hangsOn, hasFolded, unfold } from "./twice";
 import { getShow } from "./shows";
 import { normalizeText, tx } from "./util";
 import { alertWants } from "./want-match";
@@ -133,11 +137,13 @@ export interface QuickLine {
   kind?: string;
   /** The answer to `asks`. */
   where?: SameAnswer;
+  /** Bought, and tapped: it is one more of the copies that are in the case. */
+  one?: boolean;
 }
 export interface LineRead { name: string; about: string }
 export interface QuickResult {
   /** By key. `error`: this line cannot be a card as it is, and why. Everything else has arrived. */
-  lines: Record<string, { error?: string; /** With an error: not put in, because this is asked first (./same-day.ts). */ asks?: SameAsk; /** With an error: there is no card for this line. Without it the card is there as it was. */ out?: true; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead; /** Nothing says what kind of card it is: what it can be, the best guess first. */ kinds?: string[]; /** Taken out: the card, which is in My cards still. */ card?: number }>;
+  lines: Record<string, { error?: string; /** With an error: not put in, because this is asked first (./same-day.ts). */ asks?: SameAsk; /** With an error: there is no card for this line. Without it the card is there as it was. */ out?: true; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead; /** Nothing says what kind of card it is: what it can be, the best guess first. */ kinds?: string[]; /** Taken out: the card, which is in My cards still. */ card?: number; /** Bought: this many of the very same card are in the case, and with `one` the new one is among them. */ copies?: number }>;
   /** Cards of the case that can be seen. */
   shown: number;
   /** How many of the cards from here MIN_ASKERS people or more looked for at this show today. 0 also for fewer people. */
@@ -160,7 +166,7 @@ function cleanLines(v: unknown): QuickLine[] {
     const l = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, key = flat(l.key, 40);
     // A plain object keeps them.
     if (!/^[a-z0-9-]{4,40}$/.test(key)) continue;
-    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, back: l.back === true, same: l.same === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }), ...(l.where !== undefined && { where: sameAnswer(l.where) }), ...(CHOICES.has(flat(l.kind, 20)) && { kind: flat(l.kind, 20) }) });
+    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, back: l.back === true, same: l.same === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }), ...(l.where !== undefined && { where: sameAnswer(l.where) }), ...(CHOICES.has(flat(l.kind, 20)) && { kind: flat(l.kind, 20) }), ...(l.one === true && { one: true }) });
   }
   return [...out.values()];
 }
@@ -244,6 +250,19 @@ export function quickEntry(userId: number, showId: number, key: string): number 
   return card ? listedIn(reg.id, userId).find((c) => c.card_id === Math.abs(card))?.id ?? null : null;
 }
 
+const COUNTS_BY_NOW = "It counts as one of your copies by now. Change how many there are in My cards.";
+/** The one line of this case that is the same card: the condition may be missing, and next to the same number a year or so. Two of them, NM and LP: nobody can tell which. */
+function mateOf(userId: number, regId: number, cardId: number): Card | null {
+  const db = getDb(), card = db.prepare("SELECT * FROM cards WHERE id = ? AND owner_id = ?").get(cardId, userId) as Card | undefined;
+  if (!card || card.cert_number) return null;
+  const rows = db.prepare("SELECT c.* FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? AND sc.lent = 0 AND sc.status IN ('available','reserved') AND c.owner_id = ? AND c.id <> ? AND c.quantity > 0 AND c.cert_number = '' AND c.grade = ?").all(regId, userId, cardId, card.grade) as Card[];
+  const same = rows.filter((r) => {
+    const open = r.name[0]?.toLowerCase() === card.name[0]?.toLowerCase() ? fits(look({ ...card, condition: card.condition || r.condition }), look(r)) : null;
+    return open !== null && open <= (card.card_number && r.card_number ? 2 : 0);
+  });
+  return same.length === 1 && !lentLocked(userId, [same[0].id, cardId]).size ? same[0] : null;
+}
+
 /** Everything the phone has that the server has not said it knows. Sending it twice changes nothing. */
 export function saveQuick(userId: number, showId: number, sent: unknown, at: Clock = new Date()): QuickResult {
   assertActive(userId);
@@ -261,6 +280,14 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
     for (const l of cleanLines(sent)) {
       const sort = isBought(l) ? "bought" : "quick";
       try {
+        const into = sort === "bought" && l.one ? foldedInto(userId, l.key) : undefined;
+        if (into !== undefined) {
+          const back = l.gone ? unfold(userId, l.key) : undefined;
+          if (l.gone && back === undefined) throw new ValidationError(COUNTS_BY_NOW);
+          if (back === undefined) { out.lines[l.key] = { copies: (own.get(into, userId) as Card | undefined)?.quantity }; continue; }
+          partGrows(reg.id, into, -(own.get(back, userId) as Card).quantity);
+          kept[l.key] = back; made.bought++;
+        } else if (l.one && l.gone && kept[l.key] === 0) throw new ValidationError(COUNTS_BY_NOW);
         const known = kept[l.key], card = known ? (own.get(Math.abs(known), userId) as Card | undefined) : undefined;
         // Taken out here or in My cards: a phone that says so late, or still has the line, does not bring it back.
         if ((known === 0 && !(l.back && l.text)) || (known && !card)) { kept[l.key] = 0; if (l.back && !l.gone) throw new ValidationError("It is not in My cards any more."); out.lines[l.key] = {}; continue; }
@@ -268,6 +295,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
           if (card) {
             const entry = db.prepare("SELECT id, status FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(reg.id, card.id) as { id: number; status: string } | undefined;
             if (entry && entry.status !== "available") throw new ValidationError("Somebody has a hold on it, or it is sold. Change it in My case.");
+            if (sort === "bought" && known > 0 && hasFolded(userId, card.id)) throw new ValidationError("You bought more of it, and they count as copies of this one. Undo those first.");
             // "Undo" of something bought: they did not buy it after all, so it is in none of their cases. What was typed is theirs, whatever becomes of it at this show.
             if (sort === "bought" && known > 0) deleteCard(userId, card.id);
             else if (entry) removeManyFromCase(userId, [entry.id]);
@@ -329,6 +357,22 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
     if (fresh.length) addCardsToCase(userId, showId, fresh);
     // A stack comes in card by card, and is still one stack to somebody who wants "charizard".
     for (const place of ["on_floor", "behind_case"] as const) if (bought[place].length) addCardsToCase(userId, showId, bought[place], place, true);
+    // Only now is it in the case, next to the others.
+    for (const l of cleanLines(sent)) {
+      const id = kept[l.key], told = out.lines[l.key];
+      if (!isBought(l) || l.gone || !(id > 0) || !told || told.error) continue;
+      const mate = mateOf(userId, reg.id, id);
+      if (!mate) continue;
+      if (!l.one) { told.copies = mate.quantity; continue; }
+      if (hangsOn()(id)) { told.error = "Somebody has a hold on it, so it stays a card of its own."; continue; }
+      const { quantity } = own.get(id, userId) as Card;
+      fold(userId, mate.id, id, quantity, l.key);
+      updateCard(userId, mate.id, { quantity: mate.quantity + quantity });
+      partGrows(reg.id, mate.id, quantity);
+      kept[l.key] = 0;
+      if (changed.includes(id)) changed.splice(changed.indexOf(id), 1);
+      told.copies = mate.quantity + quantity;
+    }
     const json = JSON.stringify(kept);
     if (json !== JSON.stringify(before ?? {})) {
       db.prepare("INSERT INTO quick_tables (show_vendor_id, lines) VALUES (?, ?) ON CONFLICT (show_vendor_id) DO UPDATE SET lines = excluded.lines").run(reg.id, json);

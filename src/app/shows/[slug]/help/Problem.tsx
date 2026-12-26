@@ -1,10 +1,12 @@
 // "Lost something, or a problem?": where to go with it, for anybody, without an account. No list of what was lost, and no promise that somebody answers.
 import Link from "@/components/Link";
-import { Button, Panel } from "@/components/ui";
+import { Button, Panel, buttonClass } from "@/components/ui";
+import { Across } from "@/components/across/Across";
 import { deskOnMap } from "@/components/desk";
 import { Report } from "@/components/Report";
 import { WRONG_DAYS, helpingAt, myOpenReports, wordsToday } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { SHOW_STAFF, STAFF_HASH } from "@/lib/across/cant-talk";
 import { BOTHERED, LEAVE, LEAVING, SORRY, URGENT } from "@/lib/search/place";
 import type { ReactNode } from "react";
 import type { Show, User } from "@/lib/types";
@@ -29,7 +31,7 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
           <Panel as="section">
             <h2 className="type-title text-xl">Missing a child?</h2>
             <div className="mt-2 space-y-2 wrap-anywhere" data-child>
-              <p><b>Go to the nearest staff at once,</b> or to {where}. Say the child’s name, age and clothes.</p>
+              <p><b>Go to the nearest staff at once,</b> or to {where}. Say or show the child’s name, age and clothes.</p>
               <p>The rest of you stay together, and one waits where you saw the child last.</p>
               <p><b>Found a child alone?</b> {URGENT.found.first}. {URGENT.found.then} {URGENT.found.more}</p>
               <p>Nobody is missing? Agree now on a place where you all go if you lose each other.</p>
@@ -88,7 +90,7 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
             <Panel as="section">
               <h2 className="type-title text-xl">You do not hear or speak?</h2>
               <div className="mt-2 space-y-2 wrap-anywhere">
-                <p><b>Show this page</b> at {where}, to the nearest staff or at any table. Point to the part that fits, and write the rest on your phone.</p>
+                <a href={STAFF_HASH} className={buttonClass({ size: "lg", block: true })} data-show-staff>{SHOW_STAFF}</a>
                 {/* As the FCC says it: "only currently available in certain locations", and a "bounce-back" message where it is not. */}
                 <p><b>Emergency in the United States:</b> you can text 911 in some places, but not everywhere. Write where you are and what has happened.</p>
                 <p>Where it does not work, a message should come back that says so. Do not wait for it: show somebody near you this sentence: <b>“Please call 911 for me. I cannot call.”</b></p>
@@ -139,6 +141,7 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
           </div>
         )}
       </div>
+      {!past && <Across slug={show.slug} />}
     </div>
   );
 }

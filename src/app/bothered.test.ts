@@ -81,7 +81,13 @@ describe("the section on the help page", () => {
     const page = await html(HelpPage, null), said = text(page);
     expect(page.match(/href="#no-voice"/g)).toHaveLength(2);
     expect(page).toContain('id="no-voice"');
-    for (const t of ["Or show them this sentence.", "Show this page at the entrance , to the nearest staff or at any table.", "you can text 911 in some places, but not everywhere.", "“Please call 911 for me. I cannot call.”"]) expect(said).toContain(t);
+    for (const t of ["Or show them this sentence.", "you can text 911 in some places, but not everywhere.", "“Please call 911 for me. I cannot call.”"]) expect(said).toContain(t);
+    // First of all the large text for the staff. Where to go with a missing child still stands before any button.
+    expect(said).toMatch(/You do not hear or speak\? Show this to the staff Emergency in the United States:/);
+    expect(page).toMatch(/<a href="#show-staff"/);
+    expect(said.indexOf("Go to the nearest staff at once, or to")).toBeLessThan(said.indexOf("Show this to the staff"));
+    expect(said).toContain("Say or show the child’s name, age and clothes.");
+    expect(said).not.toMatch(/Show this page|Point to the part/);
   });
   it("tells nobody that it was opened", async () => {
     const all = () => (getDb().prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(({ name }) => [name, (getDb().prepare(`SELECT COUNT(*) AS n FROM "${name}"`).get() as { n: number }).n]), before = all();

@@ -26,7 +26,7 @@ import { kindCards } from "@/lib/tables/words";
 import { townsOf } from "@/lib/taste/towns";
 import { instantOf } from "@/lib/trade-night/clock";
 import type { Show } from "@/lib/types";
-import { wordFrom } from "@/lib/word";
+import { linesOf, wordFrom, type Word } from "@/lib/word";
 import { askedHere, unansweredKinds } from "./asks";
 import { breaksAt } from "./away";
 import { buyingAt } from "./buying";
@@ -225,21 +225,22 @@ export function boardOf(show: Show, at: Clock = new Date()): Board {
     map: map && Object.keys(lit).length ? plan(map) : null, lit,
     kinds: state === "over" ? [] : kindsHere(open),
     night: n && n.state !== "over" ? { state: n.state === "early" ? "soon" : n.state, round: n.round, rounds: n.rounds, ends: now + n.left, when: n.when, place: n.place } : null,
-    word: word && { from: wordFrom(word, true).replace(/:$/, ""), text: word.text, until: word.until },
+    word: word && { ...told(word), ...(word.also && { also: told(word.also) }) },
     after: afterOf(show, doors?.day ?? show.ends_on),
   };
 }
+const told = (w: Word) => ({ from: wordFrom(w, true).replace(/:$/, ""), text: w.text, until: w.until });
 const plan = (map: NonNullable<ReturnType<typeof getShowMap>>): BoardMap => ({
   cols: map.cols, rows: map.rows, booths: map.booths.map((b) => [b.label, b.x, b.y]), marks: map.landmarks.map((l) => [LANDMARK_LABEL[l.kind], l.x, l.y, l.w, l.h]),
 });
 
-interface Kept { at: number; json: string; /** The organizer's word in it: one that is new, or taken back, waits for nothing. */ word: number }
+interface Kept { at: number; json: string; /** The organizer's word in it: one that is new, or taken back, waits for nothing. */ word: string }
 /** By address. Pages and routes are built apart and share this, like the answers of the database (src/lib/db/kept.ts). */
 const answers = ((globalThis as { __showswapBoards?: Map<string, Kept> }).__showswapBoards ??= new Map());
 
 /** The answer as it is sent, or null when there is no such show. The second screen, and the first one again within seconds, cost nothing. */
 export function boardAnswer(slug: string, now = Date.now()): string | null {
-  const had = answers.get(slug), word = wordAt(slug, new Date(now))?.id ?? 0;
+  const had = answers.get(slug), word = linesOf(wordAt(slug, new Date(now))).map((w) => w.id).join();
   if (had && had.word === word && now >= had.at && now - had.at < KEPT_MS) return had.json;
   answers.delete(slug);
   const show = getShowOnly(slug);

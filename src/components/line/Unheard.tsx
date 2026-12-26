@@ -10,7 +10,7 @@ const PLAIN = "min-h-11 text-left font-bold underline decoration-2 underline-off
 /** The other tab of the same phone, where the screen between two people may be open. */
 const watch = (l: () => void) => { window.addEventListener("storage", l); return () => window.removeEventListener("storage", l); };
 /**
- * One line under their number. Never on by itself, unless they said it at another number today. Whoever said "I do not hear well" on this phone
+ * One line under their number. Never on by itself, unless they said it at another number today. Whoever said "I cannot hear you" on this phone
  * today is asked, once for each number: what the table learns is theirs to say.
  */
 export function Unheard({ who, n }: { who: number; n: MyNumber }) {

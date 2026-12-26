@@ -88,7 +88,7 @@ const WITH_CARD: readonly Ask[] = ["holding", "askedHold", "sale", "see", "price
 
 /** What this app knows about the card that is open. */
 export interface Known { intent?: "for_sale" | "for_trade" | "sale_or_trade" | "pc"; /** Its language is written on the listing. */ tongue?: boolean; first?: boolean; /** A sports card: neither has a meaning. */ sports?: boolean; /** On hold for whoever holds the phone, or only asked for. */ hold?: "yes" | "asked" }
-export interface Moment { side: Side; card: Known | null; /** Both read the same language. */ same: boolean; asked: readonly Ask[]; /** "I do not hear well" is on: it is on their side already. */ deaf?: boolean }
+export interface Moment { side: Side; card: Known | null; /** Both read the same language. */ same: boolean; asked: readonly Ask[]; /** "I cannot hear you" is on: it is on their side already. */ deaf?: boolean }
 
 /** What a card on hold says by itself. */
 export const opening = (card: Known | null): Ask | null => (card?.hold ? card.hold === "yes" ? "holding" : "askedHold" : null);

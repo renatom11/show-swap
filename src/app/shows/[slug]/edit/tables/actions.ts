@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { AlarmError, LineTakenError, TakenError, addLine, changeLine, correctWord, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sameVendor, notThem, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff, takeWordBack, wordToAll } from "@/lib/data";
+import { AlarmError, LineTakenError, StandsError, TakenError, addLine, changeLine, correctWord, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sameVendor, notThem, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff, takeWordBack, wordToAll } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -19,7 +19,14 @@ async function run(form: FormData, work: (me: number) => string): Promise<FormSt
       const both = { op: `both ${e.booth}`, label: `Keep both at ${e.booth}`, note: e.swap ? "" : "They then share that booth on your list." };
       return { error: e.message, values: typedValues(form), way: e.swap ? { op: `swap ${e.swap.with}`, label: "Swap the two", note: e.swap.note, or: both } : both };
     }
-    if (e instanceof AlarmError) return { error: e.message, values: typedValues(form), way: { op: "sure", label: "Send it now", note: "Raise the alarm first. Then send this too, if it helps." } };
+    const op = String(form.get("op") ?? "");
+    if (e instanceof StandsError) {
+      const go = (goes: number) => `${/^sure\b/.test(op) ? "sure " : ""}goes ${goes}`, [one, two] = e.on;
+      const off = (w: typeof one) => ({ op: go(w.id), label: `“${w.text.length > 34 ? `${w.text.slice(0, 32).trimEnd()}…` : w.text}” goes`, note: `Written at ${w.time}, stands until ${w.until}.` });
+      return { error: e.message, plain: true, values: typedValues(form), way: two ? { ...off(one), or: off(two) } : { op: go(0), label: "Keep both", note: "The new one stands above it.", or: { op: go(one.id), label: "Take its place", note: "The old one is then off every page, and does not come back." } } };
+    }
+    // What they said about the one that still stands goes along.
+    if (e instanceof AlarmError) return { error: e.message, values: typedValues(form), way: { op: ["sure", /goes \d{1,15}$/.exec(op)?.[0]].filter(Boolean).join(" "), label: "Send it now", note: "Raise the alarm first. Then send this too, if it helps." } };
     return { error: failure(e).message, values: typedValues(form), ...(swap && { way: { op: `swap ${swap.id} ${swap.booth}`, label: "Swap the two", note: swap.note } }) };
   }
   revalidatePath("/shows", "layout");
@@ -30,11 +37,11 @@ async function run(form: FormData, work: (me: number) => string): Promise<FormSt
 /** `seen`: the number this page showed. With op "swap 12 C15", the way out that TakenError offers: they change places with table 12, which was at C15. */
 export async function fixBoothAction(tableId: number, seen: string, _prev: FormState, form: FormData): Promise<FormState> {
   const swap = /^swap (\d{1,15}) (.{1,60})$/.exec(str(form.get("op"), 90));
-  const told = (done: string, list: string) => [done, list].filter(Boolean).join(" ");
+  const told = (...parts: string[]) => parts.filter(Boolean).join(" ");
   if (swap) return run(form, (me) => told("Swapped. Both vendors have been told.", swapBooths(me, toId(tableId) ?? 0, toId(swap[1]) ?? 0, [String(seen).slice(0, 60), swap[2]])));
   return run(form, (me) => {
-    const { same, list } = fixBooth(me, toId(tableId) ?? 0, str(form.get("booth"), 60), String(seen).slice(0, 60));
-    return told(same ? "You and the vendor have the same number." : list ? "Changed on the show. The vendor has been told." : "Changed everywhere. The vendor has been told.", list);
+    const { same, list, told: people = "" } = fixBooth(me, toId(tableId) ?? 0, str(form.get("booth"), 60), String(seen).slice(0, 60));
+    return told(same ? "You and the vendor have the same number." : list ? "Changed on the show. The vendor has been told." : "Changed everywhere. The vendor has been told.", people, list);
   });
 }
 export async function notHereAction(tableId: number, here: boolean, _prev: FormState, form: FormData): Promise<FormState> {
@@ -55,7 +62,8 @@ export async function freeTableAction(showId: number, stopId: number, _prev: For
 }
 export async function noteAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => {
-    if (form.get("who") === "all") return `It is on your show’s pages until ${wordToAll(me, toId(showId) ?? 0, str(form.get("note"), 1000), str(form.get("for"), 10), form.get("op") === "sure")}. Not everybody will see it.`;
+    const op = String(form.get("op") ?? ""), goes = /goes (\d{1,15})$/.exec(op);
+    if (form.get("who") === "all") return `It is on your show’s pages until ${wordToAll(me, toId(showId) ?? 0, str(form.get("note"), 1000), str(form.get("for"), 10), /^sure\b/.test(op), new Date(), goes ? Number(goes[1]) : undefined)}. Not everybody will see it.`;
     const n = noteToVendors(me, toId(showId) ?? 0, str(form.get("note"), 1000));
     return n ? `It is in the alerts of ${plural(n, "vendor")}.` : "Saved, but no vendor of this show gets these notes.";
   });

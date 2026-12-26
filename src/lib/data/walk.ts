@@ -26,6 +26,7 @@ import { cameIn, type CameIn, type Since } from "./fresh";
 import { doorsNow, opensOn } from "./hours";
 import { hallOf, huntWalked, shareWalk, type ForFriends, type Hall } from "./hunt-share";
 import { loopOutcome, loopStops, type LoopStop } from "./loops";
+import { boothWas } from "./moved";
 import { lotTags, type LotTag } from "./lot-guard";
 import { lotOutcome, lotStops, type LotStop } from "./lots";
 import { getShowMap } from "./maps";
@@ -108,6 +109,8 @@ export interface WalkStop {
   vendor_name: string;
   /** As the vendor typed it, or the booth on the map the route goes to. */
   booth: string;
+  /** "B10": where it was earlier today (./moved). */
+  was?: string;
   /** Position in the whole walk, counting the stops already done. */
   number: number;
   /** Empty at a booth that is only on the walk for its boxes. */
@@ -873,8 +876,9 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     const leg = legs.get(id);
     const off = isNoBooth(d.booth) ? `${d.vendor} has not given a booth number. Ask at the entrance, or message them.`
       : !map ? "" : d.labels.length ? `There is no open way to ${d.booth} on the map. Follow the booth numbers.` : `Booth ${d.booth} is not on the map. Follow the booth numbers, or ask at the entrance.`;
+    const booth = leg?.booth ?? d.booth, was = boothWas(d.shop, booth, at);
     return {
-      id, show_vendor_id: d.shop, vendor_name: d.vendor, booth: leg?.booth ?? d.booth, number: done.length + i + 1,
+      id, show_vendor_id: d.shop, vendor_name: d.vendor, booth, ...(was && { was }), number: done.length + i + 1,
       items: toItems(d.reasons, show, day, lots), digs: d.digs, timing: d.time?.text ?? null, due: d.time?.due ?? false, skipped: skips.includes(id),
       path: leg?.path ?? [], directions: leg?.steps ?? (off ? [off] : []), on_map: Boolean(leg),
       away: awayFrom.get(id) ?? null, not_before: Math.max(awayFrom.get(id)?.minute ?? 0, d.time?.window.from ?? 0) || null,

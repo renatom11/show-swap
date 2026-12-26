@@ -11,7 +11,7 @@ import { codeIn, withoutOne } from "@/lib/search/deck";
 import { saidSet, setRows, type SetRow } from "@/lib/sets/said";
 import { gradeIn } from "@/lib/search/line";
 import type { WantForm } from "@/lib/types";
-import { basicOf, counted, deckOf, speaks, type Basic, type DeckGame } from "./deck";
+import { basicOf, counted, landOf, deckOf, speaks, type Basic, type DeckGame } from "./deck";
 import { MOST_COPIES, besideOf, fuller } from "./same";
 import type { PastedWant } from "./words";
 
@@ -129,9 +129,11 @@ export function readWants(text: string): { wants: PastedWant[]; skipped: string[
   // A deck of nothing but lands is what they want.
   // Without a heading, a list with cards of another game is no deck: "4 Mew, 4 Forest".
   const first = wants.map(is).find((k) => k), mixed = first && kind.game !== GAME_OF[first] && !left.some((l) => !NOTE.test(l.trim())) && wants.some((w) => !is(w) && otherGame(w.query, GAME_OF[first]));
-  const basics = !mixed && wants.some((w) => !is(w)) ? wants.filter((w) => is(w)) : [], out = basics.length ? wants.filter((w) => !is(w)) : wants;
+  // A basic land is left out of every list with something else on it, whatever that is: nobody walks to a table for one.
+  const land = (w: PastedWant) => !w.ofSet && landOf(w.query) !== null, off = (w: PastedWant) => land(w) || (!mixed && is(w) !== null);
+  const basics = wants.some((w) => !land(w) && !is(w)) ? wants.filter(off) : [], out = basics.length ? wants.filter((w) => !off(w)) : wants;
   // A line that speaks of another game stays open to any.
   if (kind.game) for (const w of wants) if (!w.ofSet && !otherGame(w.query, kind.game)) w.game = kind.game;
-  for (const w of basics) w.game = GAME_OF[is(w)!];
-  return { wants: joined(out), basics: joined(basics), basic: basics.length ? basicOf(counted(basics[0].raw)!) : null, game: out.some((w) => w.game) ? kind.game : "", skipped, left, lines: -basics.length + lines.length + skipped.filter((s) => TITLES.test(s)).length };
+  for (const w of basics) w.game = land(w) ? "magic" : GAME_OF[is(w)!];
+  return { wants: joined(out), basics: joined(basics), basic: !basics.length ? null : basics.some(land) ? "land" : is(basics[0]), game: out.some((w) => w.game) ? kind.game : "", skipped, left, lines: -basics.length + lines.length + skipped.filter((s) => TITLES.test(s)).length };
 }

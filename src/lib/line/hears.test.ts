@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { afterFree, cameSays, lineNews } from "./hears";
+import { afterFree, cameSays, lineAtOpen, lineNews } from "./hears";
 import type { TableLine } from "./words";
 
 const line = (o: Partial<TableLine> = {}): TableLine => ({ waiting: 0, next: 0, card: "", called: [], missed: null, quiet: 0, off: "", feet: [], undo: false, ...o });
@@ -40,4 +40,22 @@ it("says what comes by itself: new numbers, a place that has run out, a call fro
 it("says what comes after “Number 2 is here”", () => {
   expect([cameSays(2, 1, 3, [4]), cameSays(2, 2, 3, []), cameSays(2, 0, 0, [1]), cameSays(2, 0, 0, [])]).toEqual([
     "Number 2 is here. Number 3 is waiting.", "Number 2 is here. 2 people are waiting. Next: number 3.", "Number 2 is here. Number 1 was called and is not here yet.", "Number 2 is here. Nobody else is waiting."]);
+});
+it("says who still waits after “Give numbers again”", () => {
+  const was = line({ off: "vendor", last: 11 });
+  expect(lineNews(was, line({ waiting: 1, next: 11, last: 11 }))).toBe("Number 11 is still waiting.");
+  expect(lineNews(was, line({ waiting: 2, next: 11, last: 12, called: [c(10)] }))).toBe("Number 10 was called and is not here yet. 2 people are still waiting. Next: number 11.");
+  expect(lineNews(was, line({ last: 11 }))).toBe("");
+});
+it("a page that is opened says what came since something was last said", () => {
+  const was = { last: 11, off: "" as const, missed: null, called: [] };
+  expect(lineAtOpen(was, line({ waiting: 1, next: 11, last: 11 }))).toBe("");
+  expect(lineAtOpen(was, line({ waiting: 2, next: 11, last: 12 }))).toBe("Number 12 is waiting at your table.");
+  expect(lineAtOpen(was, line({ waiting: 3, next: 12, last: 14 }))).toBe("3 people are waiting at your table.");
+  // 13 came and went, and 12 is the one who stands there.
+  expect(lineAtOpen(was, line({ waiting: 1, next: 12, last: 13 }))).toBe("Number 12 is waiting at your table.");
+  expect(lineAtOpen(was, line({ waiting: 1, next: 12, last: 12, feet: [12] }))).toBe("");
+  expect(lineAtOpen({ ...was, off: "vendor" }, line({ waiting: 1, next: 11, last: 11 }))).toBe("Number 11 is still waiting.");
+  // This tab has said nothing today.
+  expect([lineAtOpen(null, line({ waiting: 3, next: 4, last: 6 })), lineAtOpen(null, line({ last: 6 })), lineAtOpen(null, null)]).toEqual(["3 people are waiting at your table.", "", ""]);
 });
