@@ -115,6 +115,7 @@ may("called by a finished check in ./trades, ./trade-happened and ./loops: a car
 may("it only ends something: they have their own card back, and it is for sale as before", "trade-happened:gotBack");
 may("it only ends something: they say that the card they got is settled", "trade-happened:wrongSettled");
 may("marks alerts about one trade as read once it is settled, inside a function that checks for itself", "news:notApart");
+may("writes no row: only who is asked again, in memory, after the function that did something has checked", "news:stirTable", "news:lineMoved", "helping:helpersAt");
 may("asks assertActive() for everything but that", "loops:cardOut", "loops:wrongCard");
 
 // secrets: the site's own random keys.

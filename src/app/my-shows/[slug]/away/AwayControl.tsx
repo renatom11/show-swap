@@ -9,6 +9,7 @@ import { LAST_ONES, MAX_STAND_IN, withLine } from "@/lib/away";
 import type { MyAway } from "@/lib/data";
 import { useAwayBox, type Tapped } from "./outbox";
 
+const HERE = "You are at your table.";
 /** In the header of the vendor's case page: when to go, going, and coming back. `now`: when the server read `view`. `line`: what the page says about the people waiting (TableLine). */
 export function AwayControl({ showVendorId, slug, view: given, now, line }: { showVendorId: number; slug: string; view: MyAway; now: number; line: Omit<TableLineProps, "only"> }) {
   const { state, tap } = useAwayBox(showVendorId, slug);
@@ -19,9 +20,13 @@ export function AwayControl({ showVendorId, slug, view: given, now, line }: { sh
   // The line at the table is another part of this page: it hears of it once the tap is through.
   const ended = useRef(false), sending = waiting !== undefined;
   useEffect(() => { if (ended.current && !sending) { ended.current = false; refreshLine(`/shows/${slug}`); } }, [sending, slug]);
+  const closed = view?.back ? there.shut : "", back = useRef(false);
+  // The next step is there: said together, and the focus is on it.
+  useEffect(() => { if (back.current && closed) { back.current = false; aloud(`${HERE} ${closed}`, "numbers-again"); } }, [closed]);
   if (!view) return null;
   const send = (t: Tapped) => {
     ended.current ||= t.op === "done";
+    back.current = t.op === "back";
     tap?.(t);
     setOpen(false);
   };
@@ -34,7 +39,7 @@ export function AwayControl({ showVendorId, slug, view: given, now, line }: { sh
   const says = state.says && (state.says !== LAST_ONES || there.waiting + there.called > 0) ? state.says : "";
   const title = view.state === "gone" ? "You’re done for today" : view.state === "away" ? `You’re away. Back about ${view.about}` : `It is past ${view.about}. Are you back?`;
   // Said in the one place where everything is said (src/components/aloud.tsx), which also finds the focus a new home.
-  const heard = [trouble, says, away ? `${title}${/[.?]$/.test(title) ? "" : "."}` : "You are at your table.", view.state === "gone" && `Visitors read “${view.about}”.`, view.state === "away" && view.stand_in && `${view.stand_in} is watching your table.`,
+  const heard = [trouble, says, away ? `${title}${/[.?]$/.test(title) ? "" : "."}` : HERE, view.state === "gone" && `Visitors read “${view.about}”.`, view.state === "away" && view.stand_in && `${view.stand_in} is watching your table.`,
     view.missed && `While you were away: ${view.missed.length ? view.missed.join(" ") : "nobody that ShowSwap knows of came by."}`, away && view.answers.join(" ")].filter(Boolean).join(" ");
 
   return (
@@ -61,6 +66,13 @@ export function AwayControl({ showVendorId, slug, view: given, now, line }: { sh
         )}
       </div>
 
+      {/* They may be back only to pack up, so nothing opens by itself. */}
+      {closed && (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-2" data-still-shut>
+          <p className="min-w-0 flex-1 basis-48 font-bold leading-snug">{closed}</p>
+          <Button id="numbers-again" size="sm" onClick={there.giveAgain} className="h-auto! min-h-11! max-w-full whitespace-normal py-1.5">Give numbers again</Button>
+        </div>
+      )}
       {away ? (
         <>
           <div className="mt-2 flex flex-wrap gap-2">

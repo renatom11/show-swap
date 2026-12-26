@@ -5,6 +5,9 @@ import { expect, it, vi } from "vitest";
 import type { MyNumber } from "@/lib/line/words";
 import type { Kept } from "./kept";
 
+// Read out by a page, and there is none here.
+vi.mock("../aloud", () => ({ aloud: () => {}, aloudNews: () => {} }));
+
 let path = "/shows/hall";
 vi.mock("next/navigation", () => ({ usePathname: () => path, useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 const { EndedOnes, LineBar } = await import("./LineBar");

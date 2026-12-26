@@ -1,4 +1,5 @@
 import { getDb, kept, keptHere } from "@/lib/db";
+import { isSmallTalk } from "@/lib/small-talk";
 import { conditionAsk } from "@/lib/condition-ask";
 import { cardTitle } from "@/lib/format";
 import type { Message, Thread } from "@/lib/types";
@@ -234,7 +235,8 @@ export function needsNoAnswer(userId: number, threadId: number): void {
   getDb().prepare("UPDATE threads SET asks = 0 WHERE id = ?").run(threadId);
 }
 
-/** "Use an earlier answer": the last three different answers of this vendor to people who wrote to their table at this show. Nobody else is ever given them. */
+const EARLIER = 3;
+/** "Use an earlier answer": the last three different answers of this vendor to people who wrote to their table at this show, without small talk. Nobody else is ever given them. */
 export function earlierAnswers(userId: number, t: Pick<Thread, "vendor_id" | "show_id">): string[] {
   if (t.vendor_id !== userId || t.show_id === null) return [];
   // An open conversation asks this every few seconds: it looks at the ones that moved last, and not again before something was written.
@@ -242,8 +244,8 @@ export function earlierAnswers(userId: number, t: Pick<Thread, "vendor_id" | "sh
     `SELECT m.body FROM (SELECT id, starter_id FROM threads WHERE vendor_id = ? AND show_id = ? ORDER BY updated_at DESC, id DESC LIMIT 40) t JOIN messages m ON m.thread_id = t.id
      WHERE m.sender_id = ? AND m.body <> ? AND EXISTS (SELECT 1 FROM show_vendors sv WHERE sv.show_id = ? AND sv.user_id = ?)
        AND EXISTS (SELECT 1 FROM messages q WHERE q.thread_id = t.id AND q.sender_id = t.starter_id AND q.id < m.id AND NOT EXISTS (SELECT 1 FROM trade_messages x WHERE x.message_id = q.id))
-       AND NOT EXISTS (SELECT 1 FROM trade_messages x WHERE x.message_id = m.id) GROUP BY m.body ORDER BY MAX(m.id) DESC LIMIT 3`, userId, t.show_id, userId, REMOVED_MESSAGE, t.show_id, userId,
-  ).map((m) => m.body);
+       AND NOT EXISTS (SELECT 1 FROM trade_messages x WHERE x.message_id = m.id) GROUP BY m.body ORDER BY MAX(m.id) DESC LIMIT 40`, userId, t.show_id, userId, REMOVED_MESSAGE, t.show_id, userId,
+  ).map((m) => m.body).filter((body) => !isSmallTalk(body)).slice(0, EARLIER);
 }
 
 export interface Wrote { thread_id: number; who_id: number; who: string; card: string; /** They have read it, and not answered. */ read: boolean }

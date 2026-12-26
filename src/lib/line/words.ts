@@ -98,6 +98,8 @@ export interface TableLine {
   feet: number[];
   /** They said no a moment ago, and can take it back as if nothing had been. */
   undo: boolean;
+  /** The newest number of the day. */
+  last?: number;
   /** "No new numbers", and the last one has been served: are they done for today? Until they have answered. */
   asks?: true;
 }
@@ -126,11 +128,19 @@ export function numberSays(n: MyNumber): { how: string; now: string; more: strin
   if (!n.before) return { how: beforeWords(0), now: n.unheard && !n.untried ? GO_UNHEARD : nextDoes(n.untried), more: "" };
   return { how: beforeWords(n.before), now: "Wait, and look around meanwhile.", more: waitWords(n) };
 }
+/** Gone by, or ended with the line: under the header until it is put away, and said once when it comes. The first part is bold. */
+export const endedSays = (n: MyNumber): [string, string] => (n.state === "over" ? [n.why, ""] : [`It was number ${n.number}’s turn`, ` at ${atBooth(n)}. Been there? Then all is well.${n.back ? " Missed it? Your place is not lost." : ""}`]);
 const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 /** To say out loud. */
 export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;
+/** What whoever stands at the table has to do for the number that is called now, for somebody who does not see it. `foot`: it was given at the table. */
+export const callSays = (n: number, { unheard, foot }: { unheard?: boolean; foot?: boolean }) => (unheard ? `Number ${n} can’t hear you call. Look for a phone that shows ${n}. Wave, do not call.` : `Say: Number ${SAID[n] ?? n}?${foot ? " They have no phone, so they only hear you." : ""}`);
+/** Taken since the last look, up to `last`. `whose`: at the table of a vendor they help. */
+export const waitsNow = (last: number, n = 1, whose = "") => `${n > 1 ? `Numbers ${last - n + 1} ${n > 2 ? "to" : "and"} ${last} are` : `Number ${last} is`} waiting at ${whose ? `${whose}’s` : "your"} table.`;
 export const peopleWait = (n: number, next: number) => (n === 1 ? `Number ${next} is waiting` : `${n} people are waiting. Next: number ${next}`);
 /** To whoever comes after "No new numbers, I still call these 2". `back`: LineHere.last. `served`: LineHere.served. */
+/** For a vendor who is back at the table while it still takes no numbers. */
+export const stillShut = (off: string) => (off === "last" ? "Visitors still read that you take nobody new today." : "Visitors still can’t take a number.");
 export const lastWords = (back: string, served = false) => `They ${served ? "" : "call the last numbers now and "}take nobody new today.${back && ` Back ${back}.`}`;
 /**
  * How many are in the line by what the screen shows now: what was tapped on this phone counts at once, before the server has answered.

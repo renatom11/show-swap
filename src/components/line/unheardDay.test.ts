@@ -2,6 +2,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MyNumber } from "@/lib/line/words";
 
+// Read out by a page, and there is none here.
+vi.mock("../aloud", () => ({ aloud: () => {}, aloudNews: () => {} }));
+
 const number = (id: number, more: Partial<MyNumber> = {}) => ({ id, state: "waiting", number: id, table: id, why: "", ...more }) as MyNumber;
 let box: Map<string, string>, server: MyNumber[], sent: { line: number; say: string; card: number }[], down: boolean;
 const settle = () => new Promise((r) => setTimeout(r, 0));

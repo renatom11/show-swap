@@ -20,8 +20,8 @@ interface Press { el: HTMLElement; up: { el: Element; near: Element | null }[]; 
 let press: Press | null = null;
 let words: ReturnType<typeof setTimeout> | undefined;
 /** When something was last said, and what waits for its turn: a message that comes together with "You are next" is heard as well. */
-let told = 0, waiting: string[] = [], turn: ReturnType<typeof setTimeout> | undefined;
-const LET_SPEAK_MS = 4000;
+let told = 0, takes = 0, waiting: string[] = [], turn: ReturnType<typeof setTimeout> | undefined;
+const LET_SPEAK_MS = 4000, A_SIGN_MS = 75;
 let watch: { of: Press | null; id?: string; end: () => void } | null = null;
 
 function heard(e: MouseEvent): void {
@@ -50,6 +50,7 @@ function speak(text: string): void {
   if (!region || !text) return;
   clearTimeout(words);
   told = Date.now();
+  takes = Math.max(LET_SPEAK_MS, text.length * A_SIGN_MS);
   // Emptied first: the same words twice are two pieces of news.
   region.textContent = "";
   words = setTimeout(() => {
@@ -117,10 +118,10 @@ export function aloudNews(text: string, first?: boolean): void {
   waiting = first ? [text, ...waiting] : [...waiting, text];
   const say = () => {
     clearTimeout(turn);
-    const left = told + LET_SPEAK_MS - Date.now();
+    const left = told + takes - Date.now();
     turn = setTimeout(() => {
       // Somebody pressed something in the meantime: its answer comes first.
-      if (Date.now() < told + LET_SPEAK_MS) return say();
+      if (Date.now() < told + takes) return say();
       const all = waiting.join(" ");
       waiting = [];
       aloud(all);

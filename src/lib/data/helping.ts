@@ -34,6 +34,7 @@ import { handoverDesk, offerCards, type HandoverDesk } from "./handover";
 import { callNumber, giveNumber, numberCame, tableLine, takeBackNumber } from "./line";
 import { lotTag, lotTags } from "./lot-guard";
 import { caseValues } from "./market";
+import { stir } from "./news";
 import { notify } from "./notifications";
 import { groupOf } from "./playset";
 import { completeReservation, confirmReservation, declineReservation, getReservation, stockFor, type ReservationView } from "./reservations";
@@ -429,6 +430,11 @@ export function helpingNow(helperId: number, showId: number, at: Clock = new Dat
 /** The tables where somebody stands behind the cards today: what a visitor writes down about a table is not for its helper. */
 export const helpsAt = (helperId: number, show: Show, at: Clock = new Date()): number[] =>
   all<{ id: number }>("SELECT show_vendor_id AS id FROM table_helpers WHERE helper_id = ? AND last_day >= ?", helperId, showToday(show.timezone, at)).map((r) => r.id);
+/** Who that is, at one table. */
+export const helpersAt = (table: number, show: Show, at: Clock = new Date()): number[] => helpersOf(table).flatMap((h) => (h.helper_id !== null && counts(h, show, at) ? h.helper_id : []));
+/** Every table where they help today, at whatever show. */
+export const tablesHelped = (helperId: number, at: Clock = new Date()): number[] =>
+  all<HelperRow & { show_id: number }>("SELECT h.*, sv.show_id FROM table_helpers h JOIN show_vendors sv ON sv.id = h.show_vendor_id WHERE h.helper_id = ? AND sv.removed_at = ''", helperId).flatMap((h) => { const show = getShow(h.show_id); return show && counts(h, show, at) ? h.show_vendor_id : []; });
 /** The same with their own table. */
 export const behindTables = (userId: number, show: Show, at: Clock = new Date()): number[] =>
   [...all<{ id: number }>("SELECT id FROM show_vendors WHERE user_id = ? AND show_id = ?", userId, show.id).map((r) => r.id), ...helpsAt(userId, show, at)];
@@ -549,6 +555,7 @@ export function joinHelp(userId: number, showId: number, code: string, at: Clock
     run("DELETE FROM table_helpers WHERE show_vendor_id = ? AND helper_id = ?", b.reg.id, userId);
     run("UPDATE table_helpers SET helper_id = ?, code = '', code_until = '', last_day = ?, since = ? WHERE id = ? AND helper_id IS NULL", userId, b.show.ends_on, new Date(msOf(at)).toISOString(), b.h.id);
   });
+  stir(userId);
 }
 
 // ---------------------------------------------------------------- what others call

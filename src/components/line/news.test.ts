@@ -59,3 +59,31 @@ it("asks nothing when a page or another question has just brought the news", asy
   await N.askNews(0);
   expect(sent).toEqual([{ url: "/shows/-/live?of=line&n=b.1", body: undefined }]);
 });
+const asks = (...a: [number, string, string][]) => a.map(([id, who, card]) => ({ id, who, card }));
+it("says that somebody asks for a hold, once, and together at most once a minute", () => {
+  vi.useFakeTimers();
+  try {
+    const a = asks([3, "Bo", "Mew"]), b = asks([4, "Nina two", "Al Kaline"]);
+    N.pageNews(7, news(1, { asks: a })); expect(heard).toEqual([]);
+    N.hearNews(news(2, { asks: [...b, ...a] })); N.pageNews(7, news(2, { asks: [...b, ...a] }));
+    expect(heard).toEqual(["Nina two asks you to hold Al Kaline."]);
+    N.hearNews(news(3, { asks: [...asks([5, "Cy", "Abra"]), ...b, ...a] }));
+    N.hearNews(news(4, { asks: [...asks([7, "Dee", "Onix"], [6, "Cy", "Muk"], [5, "Cy", "Abra"]), ...a] }));
+    vi.advanceTimersByTime(30_000); expect(heard).toHaveLength(1);
+    // The first of the three is answered in the meantime, on another phone.
+    N.hearNews(news(5, { asks: asks([7, "Dee", "Onix"], [6, "Cy", "Muk"]) }));
+    vi.advanceTimersByTime(31_000); expect(heard.slice(1)).toEqual(["2 people ask you to hold cards."]);
+    // One that was answered and is open again is not new.
+    vi.advanceTimersByTime(90_000); N.hearNews(news(6)); N.hearNews(news(7, { asks: asks([7, "Dee", "Onix"]) })); expect(heard).toHaveLength(2);
+    expect(N.askWords(asks([1, "Cy", "Muk"], [2, "Cy", "Abra"]))).toBe("Cy asks you to hold 2 cards.");
+  } finally { vi.useRealTimers(); }
+});
+it("says the first number of a line on any page but the one that says every number", () => {
+  const first = (id: number) => ({ number: { id, n: id, whose: "", href: "/my-shows/a#line" } });
+  N.pageNews(7, news(1));
+  N.hearNews(news(2, first(5))); N.hearNews(news(3, first(5)));
+  expect(heard).toEqual(["Number 5 is waiting at your table."]);
+  vi.stubGlobal("location", { pathname: "/my-shows/a" });
+  N.hearNews(news(4, first(6))); expect(heard).toHaveLength(1);
+  expect(N.numberWords({ id: 1, n: 8, whose: "Vault", href: "" })).toBe("Number 8 is waiting at Vault’s table.");
+});
