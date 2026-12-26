@@ -7,6 +7,7 @@ import { Badge, type BadgeTone } from "@/components/ui";
 import { NotWho } from "@/components/NotWho";
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import { Cert } from "@/components/Cert";
+import { Compare, SETTLED, WRONG_NO, WRONG_YES, notAgreed, wrongAsk } from "@/components/Compare";
 import { Disagree } from "@/components/Disagree";
 import { MissingNote } from "@/components/missing/MissingNote";
 import { getShow, handedOverIds, noticesForCards, saidEnough, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
@@ -62,6 +63,16 @@ function opsFor(t: TradeView): TradeOp[] {
   return t.split ? [{ op: "did", label: "We did swap after all", variant: "ghost" }] : [];
 }
 
+/** After a yes, about the card they got. Beside the buttons of the trade: it changes nothing there. */
+function wrongOps({ wrong, get, other_name }: TradeView): TradeOp[] {
+  const yes: TradeOp = { op: "wrong_yes", label: WRONG_YES }, no: TradeOp = { op: "wrong_no", label: WRONG_NO };
+  return [
+    ...(wrong.mine ? [{ op: "settled", label: SETTLED } as const] : []),
+    ...(wrong.asked === null ? [] : wrong.asked === "yes" ? [no] : wrong.asked === "no" ? [yes] : [yes, no]),
+    ...(wrong.ask ? [{ op: "wrong", label: notAgreed(get), variant: "ghost", ask: wrongAsk(get, other_name) } as const] : []),
+  ];
+}
+
 export interface TradeCardProps {
   trade: TradeView;
   /** Whoever is looking. */
@@ -101,11 +112,13 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       blocked={!!t.blocker}
     />
   );
+  const wrongButtons = wrongOps(t).length > 0 && <TradeActions tradeId={t.id} ops={wrongOps(t)} otherName={t.other_name} blocked={false} />;
   const body = (
     <div className="@container space-y-4 p-4">
       {(panel || t.back) && (
-        <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={panel} out={t.out.standing ? t.out : undefined} graded={graded} level={level} still={t.still > 0 && { label: stillHave(t.still), does: `your ${t.still === 1 ? "card is" : "cards are"} on sale again in your case.` }}>{panel && buttons}</Disagree>
+        <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={panel} out={t.out.standing ? t.out : undefined} graded={graded} level={level} left={t.left} still={t.still > 0 && { label: stillHave(t.still), does: `your ${t.still === 1 ? "card is" : "cards are"} on sale again in your case.` }}>{panel && buttons}</Disagree>
       )}
+      {t.wrong.standing && <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split wrong={t.wrong} left={t.left} graded={graded} level={level}>{wrongButtons}</Disagree>}
       <div className="grid gap-5 @xl:grid-cols-2 @xl:gap-6">
         <Side level={level} mine title="You give" cards={t.give} trade={t} values={values} />
         <Side level={level} title="You get" cards={t.get} trade={t} values={values} />
@@ -158,14 +171,18 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
           {t.give.length > 0 && <p className="text-sm">{t.i_am_vendor ? `Your ${t.give.length === 1 ? "card stays" : "cards stay"} on hold until you say yes.` : "What you gave stays yours in My cards until you say yes."}</p>}
         </div>
       )}
+      {!t.split && (t.unsaid || (t.status === "accepted" && !t.says)) && <Compare get={t.get} className="text-sm" />}
       {/* Where the button was that they have just tapped. */}
       {waitsForYes(t) && !t.show_over && <p className="font-bold wrap-anywhere" data-ask-them>{askThem(t.other_name)}</p>}
-      {t.i_am_vendor && t.status === "completed" && !t.says && !t.added && t.get.length > 0 && <p className="text-sm wrap-anywhere">You can add {t.get.length === 1 ? t.get[0].name : "what you got"} to My cards once {t.other_name} has said so too.</p>}
+      {t.i_am_vendor && t.status === "completed" && !t.says && !t.added && !t.left && t.get.length > 0 && <p className="text-sm wrap-anywhere">You can add {t.get.length === 1 ? t.get[0].name : "what you got"} to My cards once {t.other_name} has said so too.</p>}
+      {t.left && t.i_am_vendor && t.status === "completed" && !t.says && <LeftDone trade={t} />}
       {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
       {/* A stop before anybody met stays what it was: a few small lines, and one question. */}
       {t.status === "cancelled" && !panel && !t.back && <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={false} graded={graded} />}
+      {t.answers.length > 0 && t.status !== "cancelled" && !panel && !t.back && !t.wrong.standing && <Disagree people={2} show={t.show && getShow(t.show.id)} me={me} answers={t.answers} split={false} graded={graded} />}
       {t.out.ask && <p className="mb-2 text-sm" data-they-have>{t.give.length > 1 ? THEY_HAVE.askMany : THEY_HAVE.ask}</p>}
       {!panel && buttons}
+      {!t.wrong.standing && wrongButtons && <div data-not-agreed>{wrongButtons}</div>}
     </div>
   );
   const frame = "min-w-0 scroll-mt-56 overflow-hidden rounded-xl border border-line bg-surface";
@@ -191,6 +208,15 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       </div>
       {body}
     </article>
+  );
+}
+
+/** The other one deleted their account: what whoever stays can do without them. */
+function LeftDone({ trade: t }: { trade: TradeView }) {
+  return (
+    <p className="text-sm wrap-anywhere" data-left>
+      <b>This person has left ShowSwap</b> and cannot answer any more. Your {t.give.length === 1 ? "card stays" : "cards stay"} marked as traded.{t.get.length > 0 && <> If you have {t.get.length === 1 ? t.get[0].name : "what you got"}, <Link href="/cards/new" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">add it to My cards</Link> yourself.</>}
+    </p>
   );
 }
 

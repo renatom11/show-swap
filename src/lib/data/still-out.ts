@@ -3,6 +3,10 @@
 // card (loop_legs.says = 'has'). It is said once per trade, until two days after the show; the other one hears it and can answer, and whoever
 // said it takes it back when they have the card. Nothing is decided here, and nobody else reads it. Until then the card is not for sale: in a
 // case it is on hold by hand, and in My cards it reads "Not with you" and cannot be promised (unavailableCollectionCards in ./trades).
+// "This is not the card we agreed on" uses the same answers and the same panel (wrongOf), after a yes in place of a stop. It is the statement of
+// whoever got the card, on a trade that stays what it is: no sale is undone, no card moves and none is taken off sale. A false slab is often
+// noticed at home, so it can be said until WRONG_DAYS after the show. Between two it is read from the steps of the trade (answersOf in
+// ./trades), between three from loop_legs.wrong_at. "It is settled" ends it at any time.
 import { getDb } from "@/lib/db";
 import { showToday, type Clock } from "@/lib/format";
 import type { Show } from "@/lib/types";
@@ -19,14 +23,24 @@ export interface Out {
   mine: boolean;
   /** Somebody says it of the viewer, and what they have answered. Null: nobody does. */
   asked: "" | "yes" | "no" | null;
-  /** Somebody has answered that they do not have it. */
+  /** Somebody has answered that they do not have it, or that it was the right card. */
   denied: boolean;
 }
 export const NOT_OUT: Out = { ask: false, standing: false, mine: false, asked: null, denied: false };
 
 export const CLAIM_DAYS = 2;
-export const claimOpen = (show: Pick<Show, "ends_on" | "timezone"> | null, at?: Clock): boolean =>
-  show !== null && showToday(show.timezone, at) <= new Date(Date.parse(`${show.ends_on}T00:00:00Z`) + CLAIM_DAYS * 86_400_000).toISOString().slice(0, 10);
+/** Two weekends: long enough to look at a slab at home, or to have it looked at. */
+export const WRONG_DAYS = 14;
+export const claimOpen = (show: Pick<Show, "ends_on" | "timezone"> | null, at?: Clock, days = CLAIM_DAYS): boolean =>
+  show !== null && showToday(show.timezone, at) <= new Date(Date.parse(`${show.ends_on}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Whether somebody says that the card they got is another one, and what the other side has answered. */
+export interface WrongSaid { on: boolean; answer: "" | "yes" | "no" }
+/** `mine`: what the viewer says of the card they got. `ofMe`: what is said of the one that the viewer gave. */
+export const wrongOf = (mine: WrongSaid, ofMe: WrongSaid, ask: boolean, others: readonly WrongSaid[] = []): Out => {
+  const all = [mine, ofMe, ...others].filter((w) => w.on);
+  return { ask: ask && !mine.on, standing: all.length > 0, mine: mine.on, asked: ofMe.on ? ofMe.answer : null, denied: all.some((w) => w.answer === "no") };
+};
 
 type Entry = { id: number; card_id: number; quantity: number; status: string; holds: number };
 const entriesOf = (userId: number, cardIds: readonly number[]) => getDb().prepare(

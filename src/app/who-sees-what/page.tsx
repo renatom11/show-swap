@@ -36,7 +36,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
     <p><b>Nobody sees them until you show them.</b> A card you put in a case at a show is public, and so is the note buyers can read. A note that came with an imported file stays with you unless you say otherwise. The SKU in your file and the place you keep a card in are seen by you and whoever helps at your table, and by nobody else.</p>
     <p>If a vendor shows a card of yours in their case, that vendor knows it is yours. Everybody else reads “Shown for a collector”.</p>
     <p>Of a card you have several of, visitors read “More than one”. You and whoever helps at your table see how many, and somebody you hold several for reads how many you keep for them. You can switch “Show how many” on in My case.</p>
-    <p>In a trade, the other person sees the cards that are in it, and once everybody in it has agreed, the cert numbers of the slabs. If you show a code, or sit down at trade night, the other person sees the few of your cards that matter to them.</p>
+    <p>In a trade, the other person sees the cards that are in it, and once everybody in it has agreed, the cert numbers of the slabs. If you say that you got another card than agreed, only the people in that trade read it. It is no mark on anybody’s table. If you show a code, or sit down at trade night, the other person sees the few of your cards that matter to them.</p>
   </> },
   { id: "walk", what: "Your walk", who: <>
     <p><b>No vendor and no organizer sees your route.</b> ShowSwap does not ask your phone where you are.</p>
@@ -60,7 +60,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   </> },
   { id: "deleted", what: "If you delete your account", who: <>
     <p><b>Your email, name, want list, walk and messages are deleted at once,</b> and your cards with them. You do it yourself, under Account.</p>
-    <p>What stays has no name on it: a hold or trade that was completed, with its cards, in the other person’s records. In a conversation they see that there were messages, not what you wrote. A show you listed stays if other vendors have a table there.</p>
+    <p>What stays has no name on it: a hold or trade that was completed, with its cards, in the other person’s records. In a conversation they see that there were messages, not what you wrote. If a trade is not settled, they still read who said what in it, without your name. You can’t open it any more, so keep a copy first. A show you listed stays if other vendors have a table there.</p>
   </> },
 ];
 

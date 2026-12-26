@@ -289,12 +289,21 @@ const THEIRS = new RegExp(String.raw`(?:^| )(?:(?:their|theyre|his|her) (?:[\p{L
 const THEIRS_AT = new RegExp(String.raw`(?:^| )the slabs?|(?:^| )the cards?|^(?:slabs?|cards?)`, "u"), AT_THEM = new RegExp(String.raw`(?:slabs?|cards?|stuff) (?:of|from|at|by) ${THEM}`, "u"), UNREAL = new RegExp(String.raw`(?: |^)${NOT_REAL}(?: |$)`, "u");
 /** "If their slabs are not real we say so", "we tell you when …". */
 const PERHAPS = /(?:^| )(?:if|when|whether|we|i|my|our|ask|unless|in case)(?= )/;
+/** What is done to a card in secret, as an accusation: "trimmed cards from D21". Of one's own table it is an honest word. */
+const TAMPERED = String.raw`(?:fakes?|counterfeits?|trimmed|trimmers?|recolou?red|doctored|altered(?! art)|tampered|bleached|resealed|forged)`;
+/** "The Gridiron guys sell trimmed cards", "the table next to me has fakes". */
+const THEY_SELL = new RegExp(String.raw`(?:^| )${THEM} ?(?:me |us |here |there )?(?:only |all |just |always )?(?:sells?|sold|has|have|had|deals? in) (?:(?!(?:no|not|never|zero) )[\p{L}\p{N}]+ ){0,2}?${TAMPERED}(?: |$)(?!(?:from|out|away) )`, "u");
+const AT_NUMBER = new RegExp(String.raw`(?:^| )${TAMPERED}(?: [\p{L}]+){0,3} (?:from|at|by|like)$`, "u"), NONE_AT = new RegExp(String.raw`(?:^| )(?:no|not|never|zero|without) (?:[\p{L}]+ ){0,2}?${TAMPERED}(?: [\p{L}]+){0,3} (?:from|at|by)$`, "u");
+/** "No dealer here sells fakes", "never buy from a dealer who …". */
+const IN_GENERAL = /(?:^| )(?:no|not|never|nobody|an?|any|some|every|which|what|who|if|when|whether|we|i|my|our|ask|unless)(?= )/;
+/** Said of the number that comes next in this line: "Tired of trimmed cards from D21?". "No trimmed cards here, find us at D21 till noon" is not. */
+const tamperedAt = (before: string): boolean => AT_NUMBER.test(before) && !NONE_AT.test(before);
 /** A warning against somebody at the show, or their cards called not real. */
 function warnsOff(text: string): boolean {
   return text.split(/[.!?;\n]+/).some((part) => {
     const whole = wordsOf(part).join(" ");
-    const theirs = THEIRS.exec(whole) ?? (THEIRS_AT.test(whole) && AT_THEM.test(whole) ? UNREAL.exec(whole) : null) ?? /(?:^| )(?:their|his|her) (?:[a-z]+ )?(?:slabs?|cards?|stuff|autographs?|packs) (?:is|are) (?:all |mostly |just )?(?:fakes?|counterfeits?)(?: |$)/.exec(whole);
-    return (theirs !== null && !PERHAPS.test(whole.slice(0, theirs.index + 1))) || part.split(/[,:]| - | – | — /).some((p) => WARNS.test(wordsOf(p).join(" ")));
+    const theirs = THEIRS.exec(whole) ?? (THEIRS_AT.test(whole) && AT_THEM.test(whole) ? UNREAL.exec(whole) : null) ?? /(?:^| )(?:their|his|her) (?:[a-z]+ )?(?:slabs?|cards?|stuff|autographs?|packs) (?:is|are) (?:all |mostly |just )?(?:fakes?|counterfeits?|trimmed|recolou?red|doctored|altered|resealed)(?: |$)/.exec(whole), sell = THEY_SELL.exec(whole);
+    return (theirs !== null && !PERHAPS.test(whole.slice(0, theirs.index + 1))) || (sell !== null && !IN_GENERAL.test(whole.slice(0, sell.index + 1))) || part.split(/[,:]| - | – | — /).some((p) => WARNS.test(wordsOf(p).join(" ")));
   });
 }
 /**
@@ -565,7 +574,7 @@ export function speaksOf(text: string, hall: Hall, strict: boolean, known: (name
     if (BOOTH.has(before)) return about;
     // "Up to B9" and "B1 to B9" are the numbers of cards.
     if (n.loose || /^(?:to|through|thru)$/.test(after) || before === "to" && /^up$|\d/.test(earlier)) continue;
-    if (AGAINST.has(before) || /^(?:beware|instead) of$|^(?:buy|bought|away) from$/.test(`${earlier} ${before}`)) return about;
+    if (tamperedAt(words.slice(0, n.from).join(" ")) || AGAINST.has(before) || /^(?:beware|instead) of$|^(?:buy|bought|away) from$/.test(`${earlier} ${before}`)) return about;
   }
   // Their own name is theirs, also where another vendor's stands inside it.
   const left = words.map(look);

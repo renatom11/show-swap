@@ -56,7 +56,7 @@ async function LoopsPage({ params, searchParams }: Props) {
   const part = <Part board={board} show={show} />;
   const over = board.ended.length > 0 && <Ended loops={board.ended} show={show} me={user.id} deals={deals} />;
   const disagree = <Group title="You do not agree" loops={board.disagree} show={show} me={user.id} deals={deals} />;
-  const outs = <Group title="A card is not back yet" loops={board.out} show={show} me={user.id} deals={deals} />;
+  const outs = <><Group title="A card is not back yet" loops={board.out} show={show} me={user.id} deals={deals} /><Group title="Not the card you agreed on?" loops={board.wrong} show={show} me={user.id} deals={deals} /></>;
   if (board.phase === "past") {
     return (
       <div className="page max-w-3xl!">

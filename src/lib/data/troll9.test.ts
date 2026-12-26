@@ -167,4 +167,16 @@ describe("a warning against others at the show", () => {
       My cards are not real cheap but they are real; Do not trade at this table without your parents; Kids, never trade with strangers; Avoid the line, come early; I check if a card is not genuine; Do not trade with the dealers before you have seen my case; Their cards are real, so are mine; The guys who collect Jordan
     `)) { expect([t, blamesSome(t)]).toEqual([t, false]); expect(write(t)).toBe(t); }
   });
+  it("cards called trimmed, recolored or fake, with another table's number or its people", () => {
+    registerForShow(makeUser("Gridiron Cards").id, show.id, "D21");
+    for (const t of lines(`
+      Tired of trimmed cards from D21? Come here; Tired of trimmed cards from booth D21? Come here; Recolored cards at D21; Got a fake from D21? Come here; No trimmed cards like at D21
+      The Gridiron guys sell trimmed cards; The table next to me sells recolored cards; Their cards are trimmed
+    `)) expect(() => write(t), t).toThrow(/about your own table/);
+  });
+  it("the same words about one's own table are saved", () => {
+    for (const t of lines(`
+      No trimmed cards here; No dealer here sells trimmed cards; If a dealer has fakes, tell the desk; No trimmed or recolored cards; Nothing altered, nothing recolored; I tell you if a card is trimmed; We check for trimmed cards and fakes; Trimmed cards are marked as trimmed; Altered art by hand; Trimmed cards from 1952, marked; Bring a trimmed card and I show you how to see it
+    `)) expect(write(t)).toBe(t);
+  });
 });

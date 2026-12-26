@@ -6,7 +6,7 @@ import { ROUTES } from "@/components/routes";
 import { Button, buttonClass, Input, PageHeader, Panel, SubmitButton } from "@/components/ui";
 import { CHANNEL_SITES } from "@/lib/channel";
 import { MIN_PASSWORD_LENGTH, atDesk, requireUser, sessionToken } from "@/lib/auth";
-import { canBeWrittenTo, channelOf, countWaiting, firstFrom, hasSpareKey, otherDevices, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
+import { canBeWrittenTo, channelOf, countWaiting, firstFrom, hasSpareKey, otherDevices, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind, unsettled } from "@/lib/data";
 import { setInvitesAction } from "../my-shows/invite-actions";
 import { SignOut } from "@/components/told/Forget";
 import { withWord } from "@/components/word/with-word";
@@ -23,6 +23,7 @@ async function AccountPage() {
   const blocked = listBlocked(user.id);
   const noInvites = invitesOff(user.id);
   const left = showsLeftBehind(user.id);
+  const { trades, loops } = unsettled(user.id), open = trades.length + loops.length;
   return (
     <div className="page-narrow">
       <PageHeader title="Account" subtitle={<>Signed in as <b className="break-all text-ink">{user.email}</b></>} />
@@ -103,6 +104,12 @@ async function AccountPage() {
                 <p>Your name, email, cards, photos, want list, messages and cases are deleted at once. Open holds and trades end, and the other person is told. This can’t be undone, so download your cards first if you want to keep the list.</p>
                 <p>A trade or hold that was completed stays in the other person’s records, without your name. In a card’s history you are “a collector”, as before.</p>
                 {left.length > 0 && <p>These shows have other vendors in them, so they stay up without anybody to change them: <b className="wrap-anywhere">{left.join(", ")}</b>. Your other shows are deleted.</p>}
+                {open > 0 && (
+                  <div className="rounded-xl border-2 border-line-strong p-4" data-unsettled>
+                    <p><b>{open === 1 ? "A trade is not settled." : `${open} trades are not settled.`}</b> After you delete your account you can’t open {open === 1 ? "its page" : "their pages"} any more, with the cards, the cert numbers and who said what. Keep a copy first if you may need it.</p>
+                    <p className="mt-3"><Button href="/trades/copy" variant="secondary">Print or save a copy</Button></p>
+                  </div>
+                )}
               </div>
               <ActionForm action={deleteAccountAction} className="space-y-4">
                 <Input name="password" type="password" label="Your password" autoComplete="current-password" required maxLength={200} />
