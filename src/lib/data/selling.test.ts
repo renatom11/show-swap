@@ -3,9 +3,10 @@ import { showToday } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
-  addCardsToCase, addCardsToList, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, getMyCard, getShow, listMyCards, listNotifications, myBuying, peopleSelling,
-  registerForShow, saveBuying, sayWhatItIs, sellNote, sellOps, sellPlan, sellableIds, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell,
+  addCardsToCase, addCardsToList, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, deleteList, getMyCard, getShow, listMyCards, listNotifications, myBuying, peopleSelling,
+  registerForShow, saveBuying, sayWhatItIs, sellNote, sellOps, sellPlan, sellableIds, sellMine, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell, unsell,
 } from ".";
+import { ANEW, GOES, LINKS, STAYS } from "./card-goes";
 import { freshDb, makeNewcomer, makeUser } from "./testkit";
 
 let fan: User, vault: User, lions: User, org: User;
@@ -107,6 +108,56 @@ describe("sold", () => {
     expect(listMyCards(fan.id, { listId: list, q: "vaporeon" })).toHaveLength(1);
     expect(getDb().prepare("SELECT cents FROM card_prices WHERE card_id = ?").all(id)).toEqual([{ cents: 5000 }]);
     expect(countMyCards(fan.id)).toBe(2);
+  });
+  it("comes back with everything that named it: every table that does is thought of", () => {
+    const db = getDb(), all = (sql: string, ...p: (string | number)[]) => db.prepare(sql).all(...p) as Record<string, string | number>[];
+    const named = all("SELECT m.name || '.' || f.\"from\" AS x FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f.\"table\" = 'cards'").map((r) => r.x as string).sort();
+    const own = [...Object.entries(GOES), ...Object.entries(LINKS)].map(([t, { by }]) => `${t}.${by}`);
+    // A new one? Say in ./card-goes.ts what becomes of it when a card is sold off the list, and of Undo.
+    expect([...STAYS, ...ANEW, ...own].sort()).toEqual(named);
+
+    const theirs = card(vault, "Theirs"), id = card(fan, "Vaporeon"), list = createList(fan.id, "Show").id, at = "2026-01-01T00:00:00.000Z";
+    addCardsToList(fan.id, list, [id]);
+    db.exec(`INSERT INTO card_prices (card_id, source, cents, basis, fetched_at) VALUES (${id}, 'ebay', 5000, 'x', '${at}');
+      INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) VALUES (${id}, 'alt', 'miss', 'k', '${at}');
+      INSERT INTO file_notes (card_id, note) VALUES (${id}, 'from grandpa'); INSERT INTO shop_marks (card_id, owner_id, sku, place) VALUES (${id}, ${fan.id}, 'V-1', 'Case A');
+      INSERT INTO loop_passes (user_id, show_id, give_card_id, get_card_id) VALUES (${fan.id}, ${show}, ${id}, ${theirs});
+      INSERT INTO bought (user_id, tap, show_id, show_card_id, name, at, card_id) VALUES (${fan.id}, 'abcdefgh1234', ${show}, 1, 'Vaporeon', '${at}', ${id});
+      INSERT INTO handovers (from_id, to_id, new_card_id, status, sold_at, created_at) VALUES (${vault.id}, ${fan.id}, ${id}, 'done', '${at}', '${at}');
+      INSERT INTO lent_cards (show_id, owner_id, vendor_id, card_id, title, state, at) VALUES (${show}, ${fan.id}, ${vault.id}, ${id}, 'Vaporeon', 'back', '${at}');`);
+    const hangs = (c: number) => own.map((x) => { const [t, by] = x.split("."); return [x, all(`SELECT * FROM ${t} WHERE ${by} = ?`, c).map((r) => ({ ...r, [by]: 0 }))]; }), before = hangs(id);
+    expect(before.filter(([, rows]) => rows.length !== 1)).toEqual([]);
+    addToSell(fan.id, show, [id]);
+    sellOps(fan.id, show, sold(1, [id, 1]));
+    expect(hangs(id).filter(([, rows]) => rows.length)).toEqual([]);
+    const taken = card(vault, "New");
+    expect(taken).toBe(id); // the old number is another's by now
+    sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
+    expect(hangs(taken).filter(([, rows]) => rows.length)).toEqual([]);
+    expect(hangs(listMyCards(fan.id)[0].id)).toEqual(before);
+  });
+  it("leaves out what is not there any more, and keeps the copies that were sold at home", () => {
+    const id = card(fan, "Vaporeon"), list = createList(fan.id, "Show").id, three = card(fan, "Jolteon", "Pokemon", "Jungle", { quantity: 3 });
+    addCardsToList(fan.id, list, [id]);
+    sellMine(fan.id, three, 1, 3);
+    addToSell(fan.id, show, [id, three]);
+    sellOps(fan.id, show, sold(1, [id, 1], [three, 2]));
+    deleteList(fan.id, list);
+    createList(vault.id, "Theirs"); // with the number of the one that went
+    sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
+    expect(getDb().prepare("SELECT * FROM list_cards").all()).toEqual([]);
+    expect(getMyCard(fan.id, three).quantity).toBe(2);
+    unsell(fan.id, three);
+    expect(getMyCard(fan.id, three).quantity).toBe(3);
+  });
+  it("undoes a sale that was written down the way it was before", () => {
+    const id = card(fan, "Vaporeon"), list = createList(fan.id, "Show").id, row = getMyCard(fan.id, id);
+    addToSell(fan.id, show, [id]);
+    getDb().prepare("DELETE FROM cards WHERE id = ?").run(id);
+    getDb().prepare("UPDATE selling_lists SET list = json_set(list, '$.sales', json(?), '$.cards', json('[]'))").run(JSON.stringify([{ at: 1, lines: [], cards: [{ id, n: 1, name: "Vaporeon", row, lists: [list], prices: [], checks: [] }] }]));
+    sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
+    expect(getMyCard(fan.id, id)).toEqual(row);
+    expect(listMyCards(fan.id, { listId: list })).toHaveLength(1);
   });
   it("gets another number when a new card has taken the old one", () => {
     const id = card(fan, "Vaporeon");

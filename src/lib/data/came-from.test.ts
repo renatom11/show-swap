@@ -4,8 +4,8 @@ import { showToday } from "@/lib/format";
 import { figureSays } from "@/lib/pricing/types";
 import type { User } from "@/lib/types";
 import {
-  acceptTrade, addBought, boughtTaps, addCardsToCase, addToSell, askAhead, askedAhead, buyIt, claimDeal, completeTrade, createCard, createShow, createWant, dealCards, deleteCard, getMyCard, getOverlap, getShow, getTradeUp, gotAt, keptFigures, loopBoard, loopOptions, joinLoop,
-  marketValues, ownValues, proposeTrade, registerForShow, saveBuying, saveLoopOffers, sellPlan, startTradeUp, unbuyIt, updateCard, withoutValue,
+  acceptTrade, addBought, boughtTaps, addCardsToCase, addToSell, askAhead, askedAhead, buyIt, claimDeal, completeTrade, createCard, createShow, createWant, dealCards, deleteCard, getMyCard, getOverlap, getShow, getTradeUp, gotAt, handoverDesk, keptFigures, loopBoard, loopOptions, joinLoop,
+  makeLot, marketValues, ownValues, proposeTrade, registerForShow, saveBuying, saveLoopOffers, sellLot, sellMine, sellOps, sellPlan, setStatus, startTradeUp, takeBack, takeByCode, unbuyIt, unsell, updateCard, withoutValue,
 } from ".";
 import { cameFrom } from "./came-from";
 import { freshDb, makeUser } from "./testkit";
@@ -47,6 +47,47 @@ describe("a card does not go back to the table it was bought at", () => {
     expect(p.tables.find((t) => t.id === regV)!.cards).toContain(`c${id}`);
     expect(p.tables.filter((t) => t.id === regD).flatMap((t) => [...t.cards, ...t.also, ...(t.named ?? [])])).not.toContain(`c${id}`);
     expect(p.bag).toEqual([]);
+  });
+  it("nor after a sale on the round that was undone: the purchase and its figure are there again", () => {
+    const id = buy(), plan = () => sellPlan(fan.id, show)!, was = { got: gotAt(fan.id, [id]), figure: keptFigures(fan.id, [id]) };
+    addToSell(fan.id, show, [id]);
+    const { tables, bag } = plan();
+    expect([was.got.size, was.figure.size]).toEqual([1, 1]);
+    sellOps(fan.id, show, [{ op: "sold", at: 1, things: [{ key: `c${id}`, n: 1 }] }]);
+    expect(gotAt(fan.id, [id]).size).toBe(0);
+    sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
+    expect({ got: gotAt(fan.id, [id]), figure: keptFigures(fan.id, [id]) }).toEqual(was);
+    expect(plan()).toMatchObject({ tables, bag });
+    // A second tap on "Add to my cards" makes no second one.
+    expect(addBought(fan.id, TAP)).toBe(id);
+    // Another person's card took its number in the meantime.
+    sellOps(fan.id, show, [{ op: "sold", at: 2, things: [{ key: `c${id}`, n: 1 }] }]);
+    expect(card(vault, "New", null)).toBe(id);
+    sellOps(fan.id, show, [{ op: "undo", at: 2 }]);
+    const now = addBought(fan.id, TAP);
+    expect(now).not.toBe(id);
+    expect([gotAt(fan.id, [now]).size, keptFigures(fan.id, [now]).size, plan().bag[0]?.key]).toEqual([1, 1, `c${now}`]);
+  });
+  it("nor after any other sale that was undone: Sold it, out of a case, handed over", () => {
+    buyIt(fan.id, sold, { tap: TAP, n: 3 });
+    const id = addBought(fan.id, TAP), saw = () => [gotAt(fan.id, [id]), keptFigures(fan.id, [id]), getMyCard(fan.id, id).quantity, cameFrom([fan.id], show).has(id)], was = saw();
+    expect(was[2]).toBe(3);
+    sellMine(fan.id, id, 3, 3); unsell(fan.id, id, 3);
+    expect(saw()).toEqual(was);
+    registerForShow(fan.id, show, "C1");
+    const entry = inCase(fan, id), sell = () => setStatus(fan.id, entry, "sold", undefined, true, undefined, false, true);
+    for (let i = 0; i < 3; i++) sell();
+    unsell(fan.id, id, 3);
+    expect(saw()).toEqual(was);
+    updateCard(fan.id, id, { quantity: 1, intent: "sale_or_trade" });
+    sell();
+    const desk = handoverDesk(fan.id, entry);
+    expect(takeByCode(vault.id, desk.state === "code" ? desk.code : "")).toMatchObject({ ok: true });
+    takeBack(fan.id, (getDb().prepare("SELECT id FROM handovers WHERE status = 'done'").get() as { id: number }).id); unsell(fan.id, id);
+    expect(saw()).toEqual([was[0], was[1], 1, true]);
+    sellLot(fan.id, makeLot(fan.id, show, { name: "Two", showCardIds: [entry, inCase(fan, card(fan, "Espeon", null))] }), "other");
+    unsell(fan.id, id);
+    expect(saw()).toEqual([was[0], was[1], 1, true]);
   });
   it("nor when that table says it buys the kind, and at a later show it may", () => {
     getDb().prepare("DELETE FROM wants").run();

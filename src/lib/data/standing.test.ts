@@ -106,7 +106,7 @@ may("the site itself tells an owner and an organizer about a name, once; nobody 
 may("called by ./organizer after its own check: a name and a number are closed at a show, or free again", "stops:closeName", "stops:openName");
 
 may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",
-  "copies:filed", "copies:sellCopy", "copies:takeCopy", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone");
+  "copies:filed", "copies:sellCopy", "copies:takeCopy", "copies:sameAnswers", "card-goes:comesBack", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone");
 may("called by a finished trade after its own check: what somebody gave is marked traded, or is theirs again", "gave-away:gaveAway", "gave-away:saidYes", "gave-away:tookFromTrade", "handover:copyDenied", "handover:copyStands", "passport:disputeMove", "trade-happened:notTraded");
 may("only takes away a word that nobody but the table read: called by ./aside and ./helping after their own check, or when the doors have closed", "aside:endWord", "aside:sweepAside");
 may("their own want list, called by ./bought and ./hold-want: what somebody bought goes off it, or comes back", "want-also:lessOf", "want-also:moreOf");

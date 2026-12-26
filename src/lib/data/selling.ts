@@ -9,6 +9,7 @@
 // Which table wants what is src/lib/sell/match.ts. There is no price here, no offer and no sum of what the cards are worth.
 import { breaksAt } from "./away";
 import { cameFrom, cameWords } from "./came-from";
+import { type Along, comesBack, goesAlong, keepsRow } from "./card-goes";
 import { crowdOn } from "./crowd";
 import { ValidationError, NotFoundError } from "./errors";
 import { HANDED, MARKED_GONE } from "./handed";
@@ -22,7 +23,7 @@ import { notify } from "./notifications";
 import { nameAt } from "./old-names";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { promisedBy, unavailableCollectionCards } from "./trades";
-import { cardIndexer, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
+import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { minuteAt, standsAt } from "./walk";
 import { setUnsaid, wantMatcher } from "./want-match";
@@ -48,7 +49,7 @@ const MAX_SALES = 40;
 
 interface Line { k: number; text: string; kind: string }
 /** Enough to put a card back the way it was. */
-interface Gone { id: number; n: number; name: string; /** Every column, when the card is gone. Left out when some copies stayed, or its history did. */ row?: Record<string, string | number | null>; lists?: number[]; prices?: Record<string, string | number | null>[]; checks?: Record<string, string | number | null>[] }
+interface Gone { id: number; n: number; name: string; /** When the card is gone: all of it. Left out when some copies stayed, or its history did. */ back?: Along }
 interface Sale { at: number; cards: Gone[]; lines: Line[] }
 interface SellList { cards: number[]; lines: Line[]; been: number[]; sales: Sale[]; /** The number the next line gets. */ next: number; /** What they said a card is, when nothing on it did: key -> kind. */ said?: Record<string, string> }
 const EMPTY = (): SellList => ({ cards: [], lines: [], been: [], sales: [], next: 1 });
@@ -390,19 +391,15 @@ export function sellOps(userId: number, showId: number, sent: unknown, at: Clock
   if (sold) settleLoopsOf(userId);
   return trouble;
 }
-/** Tables with a card in a record that has to stay: a case it stood in, a trade, a stamp, a passport. Such a card is counted down to none and not deleted. */
-const HISTORY = ["show_cards", "trade_cards", "stamps", "loop_offers", "loop_legs", "handovers", "passport_pages", "card_stories", "missing_slabs", "trade_night_cards"];
 function sell(userId: number, show: Show, l: SellList, at: number, things: { key: string; n: number }[]): string {
   const db = getDb(), n = new Map(things.map((t) => [t.key, t.n]));
   const mine = cardsOf(userId, l.cards.filter((id) => n.has(`c${id}`))), no = promised(userId, mine.map((c) => c.id), show), left = new Map(free(userId, mine).map((c) => [c.id, c.quantity])), sale: Sale = { at, cards: [], lines: l.lines.filter((x) => n.has(`l${x.k}`)) };
   for (const c of mine) {
     if (no.has(c.id) || !left.has(c.id)) continue;
     const some = Math.min(n.get(`c${c.id}`)!, left.get(c.id) ?? 0), gone: Gone = { id: c.id, n: some, name: c.name };
-    const history = some < c.quantity || HISTORY.some((t) => db.prepare(`SELECT 1 FROM ${t} WHERE card_id = ? LIMIT 1`).get(c.id) !== undefined);
-    if (history) db.prepare("UPDATE cards SET quantity = quantity - ?, updated_at = ? WHERE id = ?").run(some, nowIso(), c.id);
+    if (some < c.quantity || keepsRow(c.id)) db.prepare("UPDATE cards SET quantity = quantity - ?, updated_at = ? WHERE id = ?").run(some, nowIso(), c.id);
     else {
-      const all = (sql: string) => db.prepare(sql).all(c.id) as Record<string, string | number | null>[];
-      Object.assign(gone, { row: { ...c }, lists: (all("SELECT list_id FROM list_cards WHERE card_id = ?") as unknown as { list_id: number }[]).map((r) => r.list_id), prices: all("SELECT * FROM card_prices WHERE card_id = ?"), checks: all("SELECT * FROM card_price_checks WHERE card_id = ?") });
+      gone.back = goesAlong({ ...c });
       leavingCollection([c.id]);
       db.prepare("DELETE FROM cards WHERE id = ?").run(c.id);
     }
@@ -416,31 +413,29 @@ function sell(userId: number, show: Show, l: SellList, at: number, things: { key
   return stuck ? `${stuck.name} ${no.get(stuck.id)}, so it is still in My cards. Settle that first.` : "";
 }
 function putBack(userId: number, l: SellList, s: Sale): void {
-  const db = getDb(), index = cardIndexer();
-  const insert = (table: string, row: Record<string, string | number | null>) => {
-    const cols = Object.keys(row).filter((k) => /^[a-z_]+$/.test(k));
-    return Number(db.prepare(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${placeholders(cols.length)})`).run(...cols.map((k) => row[k])).lastInsertRowid);
-  };
+  const db = getDb();
+  // As sales were written down before ./card-goes.ts. A list goes two days after its show, so this can go soon.
+  for (const g of l.sales.flatMap((x) => x.cards) as (Gone & Partial<Along> & { lists?: number[]; prices?: Along["row"][]; checks?: Along["row"][] })[]) {
+    if (g.row && !g.back) g.back = { row: g.row, rows: { list_cards: (g.lists ?? []).map((list_id) => ({ list_id })), card_prices: g.prices ?? [], card_price_checks: g.checks ?? [] } };
+    delete g.row;
+  }
   for (const g of s.cards) {
     let id = g.id;
     // Some copies went first and the last ones later: the later sale has the card. It comes back with these copies, and that sale keeps its own.
-    const later = g.row ? undefined : l.sales.flatMap((x) => x.cards).find((x) => x !== g && x.id === g.id && x.row);
+    const later = g.back ? undefined : l.sales.flatMap((x) => x.cards).find((x) => x !== g && x.id === g.id && x.back);
     if (later) {
-      Object.assign(g, { row: { ...later.row, quantity: g.n }, lists: later.lists, prices: later.prices, checks: later.checks });
-      for (const k of ["row", "lists", "prices", "checks"] as const) delete later[k];
+      g.back = { ...later.back!, row: { ...later.back!.row, quantity: g.n } };
+      delete later.back;
     }
-    if (!g.row) {
+    if (!g.back) {
       // By name too: a card that was deleted since may have left its number to another one.
       if (!db.prepare("UPDATE cards SET quantity = quantity + ?, updated_at = ? WHERE id = ? AND owner_id = ? AND name = ?").run(g.n, nowIso(), id, userId, g.name).changes) continue;
     } else {
-      // The number may have gone to a card that was added since.
-      const { id: old, ...rest } = g.row, free = !db.prepare("SELECT 1 FROM cards WHERE id = ?").get(id);
-      id = insert("cards", { ...(free ? { id: old } : {}), ...rest, owner_id: userId });
-      index(id);
-      if (id !== g.id) for (const x of l.sales.flatMap((y) => y.cards)) if (x !== g && x.id === g.id) x.id = id;
-      for (const list of g.lists ?? []) if (db.prepare("SELECT 1 FROM lists WHERE id = ? AND owner_id = ?").get(list, userId)) insert("list_cards", { list_id: list, card_id: id });
-      for (const p of g.prices ?? []) insert("card_prices", { ...p, card_id: id });
-      for (const c of g.checks ?? []) insert("card_price_checks", { ...c, card_id: id });
+      id = comesBack(userId, g.back);
+      if (id !== g.id) {
+        for (const x of l.sales.flatMap((y) => y.cards)) if (x !== g && x.id === g.id) x.id = id;
+        if (l.said?.[`c${g.id}`]) l.said[`c${id}`] = l.said[`c${g.id}`];
+      }
     }
     if (!l.cards.includes(id)) l.cards.push(id);
   }
