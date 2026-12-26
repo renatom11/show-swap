@@ -1,3 +1,4 @@
+import { alsoSays } from "@/lib/same-day";
 import type { Metadata } from "next";
 import { askAt, cardTable, tablesOf } from "@/lib/booths";
 import Link from "@/components/Link";
@@ -42,7 +43,7 @@ import { FindBooth } from "@/components/floormap/FindBooth";
 import { withWord } from "@/components/word/with-word";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { askedEnough, breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, myEndedHold, myHolds, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, outOfCaseNow, walkOverview, whereLent } from "@/lib/data";
+import { alsoListed, askedEnough, breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, myEndedHold, myHolds, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, outOfCaseNow, walkOverview, whereLent } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase, type ShowPhase } from "@/lib/format";
@@ -139,6 +140,7 @@ async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards
   }
   const { show, entry } = found;
   const vendor = getVendor(entry.show_vendor_id);
+  const also = alsoListed([entry]).get(entry.show_card_id);
   const gone = entry.status === "sold" || entry.status === "traded";
   const grade = cardGradeLine(entry);
   const caseHref = `/shows/${show.slug}/vendors/${entry.show_vendor_id}`;
@@ -253,6 +255,7 @@ async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards
               </li>
               {entry.lent > 0 && <li data-lent>{yours ? <>This is your card. <span className="font-normal">Visitors read “Shown for a collector”.</span></> : own ? <>This card is not yours. <Link href={`${base}/lent`} className="font-bold underline decoration-2 underline-offset-4">Whose it is</Link></> : "Shown for a collector"}</li>}
               {called.has(entry.show_card_id) && <li><CallTag className="text-base! leading-6!" /></li>}
+              {also && <li data-also-at>{alsoSays(also)}</li>}
               {entry.status === "reserved" && <UnlessBought {...buyer}><li>The vendor is holding it for {held?.status === "confirmed" ? "you" : "someone"} right now.</li></UnlessBought>}
             </ul>
           )}

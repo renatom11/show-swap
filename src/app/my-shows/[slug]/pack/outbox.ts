@@ -1,6 +1,7 @@
 "use client";
 // Ticks are written to this phone first and sent when there is signal, so a tap always counts: through a dead zone, a double
 // tap, or a reload. The queue lives in localStorage; the server puts ticks in order by when they were tapped.
+import type { SameAnswer, SameAsk } from "@/lib/same-day";
 import { ourAnswer } from "@/components/answer";
 import { useSyncExternalStore } from "react";
 import type { PackDo } from "@/lib/data";
@@ -15,8 +16,10 @@ export interface OutboxState {
   trouble: "" | "offline" | "signed_out";
   /** The last tick that was refused, in words. */
   error: string;
+  /** Not put in yet: they are at another show on the same day, and that is asked first. */
+  asks: { tick: QueuedTick; ask: SameAsk }[];
 }
-const EMPTY: OutboxState = { queue: [], saved: [], trouble: "", error: "" };
+const EMPTY: OutboxState = { queue: [], saved: [], trouble: "", error: "", asks: [] };
 const TIMEOUT_MS = 12_000;
 
 function deviceId(): string {
@@ -89,6 +92,14 @@ export class Outbox {
     this.set({ queue, error: "" });
     void this.send();
   };
+  /** One answer for all of them. "There": they stay where they are, and nothing is sent. */
+  answer = (where: SameAnswer) => {
+    const { asks } = this.state;
+    let { queue } = this.state;
+    for (const { tick } of where.do === "there" ? [] : asks) queue = enqueue(queue, { ...tick, where, clock: Math.max(Date.now(), ...queue.map((t) => t.clock + 1), tick.clock + 1) });
+    this.set({ queue, asks: [] });
+    void this.send();
+  };
   clearError = () => this.set({ error: "" });
   now = () => {
     this.wait = 1500;
@@ -123,13 +134,14 @@ export class Outbox {
       this.wait = 1500;
       const sent = new Set(batch.map((t) => t.clock));
       const refused = body.results.filter((r) => r.outcome !== "saved");
+      const asks = refused.flatMap((r) => { const t = batch.findLast((x) => x.cardId === r.cardId); return r.asks && t ? [{ tick: t, ask: r.asks }] : []; }), told = refused.filter((r) => !r.asks);
       const bad = new Set(refused.map((r) => r.cardId));
       const saved = [
         ...this.state.saved.filter((s) => s.n || !batch.some((t) => t.cardId === s.cardId && family(t.do) === family(s.do))),
         ...batch.filter((t) => !bad.has(t.cardId)).map((t) => ({ ...t, saved_at: body.saved_at ?? "" })),
       ];
       // A tick made while this was on its way has another clock, so it stays in the queue.
-      this.set({ queue: this.state.queue.filter((t) => !sent.has(t.clock)), saved, trouble: "", ...(refused.length ? { error: refused[0].message } : {}) });
+      this.set({ queue: this.state.queue.filter((t) => !sent.has(t.clock)), saved, trouble: "", ...(asks.length && { asks: [...this.state.asks.filter((a) => !bad.has(a.tick.cardId)), ...asks] }), ...(told.length ? { error: told[0].message } : {}) });
       return this.send();
     }
     if (status >= 400 && status < 500) {
@@ -156,5 +168,5 @@ const none = () => () => {};
 export function useOutbox(showVendorId: number, slug: string) {
   const box = outboxFor(showVendorId, slug);
   const state = useSyncExternalStore(box?.subscribe ?? none, box?.get ?? (() => EMPTY), () => EMPTY);
-  return { state, tick: box?.tick, clearError: box?.clearError, retry: box?.now };
+  return { state, tick: box?.tick, clearError: box?.clearError, answer: box?.answer, retry: box?.now };
 }

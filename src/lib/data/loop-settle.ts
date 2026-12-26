@@ -13,6 +13,8 @@ import { declineReservation } from "./reservations";
 import { HOLDS_CARD, holdsToday, openToTrade, unavailableCollectionCards } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { anyApart } from "./standing";
+import { shownSql } from "./part";
+import { holdsAcross } from "./same-day";
 
 export type LoopStatus = "open" | "agreed" | "done" | "off";
 export type LoopEnd = "" | "declined" | "expired" | "card" | "cancelled";
@@ -33,7 +35,7 @@ export interface LegRow {
 export function loopLegs(loopId: number): LegRow[] {
   return getDb()
     .prepare(
-      `SELECT g.*, sc.held AS aside, sc.status AS sc_status, sc.gone_at AS gone_at, c.cert_number AS cert_now, c.grader AS grader_now, sc.location AS location, r.status AS hold_status, c.intent AS intent, c.quantity AS quantity,
+      `SELECT g.*, sc.held AS aside, sc.status AS sc_status, sc.gone_at AS gone_at, c.cert_number AS cert_now, c.grader AS grader_now, sc.location AS location, r.status AS hold_status, c.intent AS intent, ${shownSql()} AS quantity,
               EXISTS (SELECT 1 FROM loop_offers o WHERE o.user_id = g.giver_id AND o.show_id = l.show_id AND o.card_id = g.card_id) AS offered
        FROM loop_legs g JOIN loops l ON l.id = g.loop_id
        LEFT JOIN show_cards sc ON sc.id = g.show_card_id
@@ -184,6 +186,7 @@ function settleAll(loops: readonly LoopRow[]): void {
 
 /** Something happened to these cards. Never throws. */
 export function settleLoops(cardIds: readonly number[]): void {
+  holdsAcross(cardIds);
   settleLots(cardIds); // lots and the groups splitting them live by the same events
   const found = new Map<number, LoopRow>();
   for (const ids of chunks(cleanIds(cardIds))) {

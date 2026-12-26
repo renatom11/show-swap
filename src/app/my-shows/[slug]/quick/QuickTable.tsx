@@ -1,5 +1,7 @@
 "use client";
 
+import { SameDay } from "@/components/SameDay";
+import { together } from "@/lib/same-day";
 import Link from "@/components/Link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type SyntheticEvent } from "react";
@@ -47,7 +49,7 @@ export function QuickTable({ who, showId, slug, booth, invited, offMap, vendorId
   const box = useRef<HTMLInputElement>(null);
   const typed = useMemo(() => state.lines.filter((l) => !l.gone && !isBought(l)).reverse(), [state.lines]);
   // What the server did not take is no card, and never stands among them.
-  const refused = typed.filter((l) => l.error && l.out), lines = typed.filter((l) => !(l.error && l.out));
+  const asked = typed.filter((l) => l.asks && l.out), refused = typed.filter((l) => l.error && l.out && !l.asks), lines = typed.filter((l) => !(l.error && l.out));
   const good = lines.filter((l) => !l.error).length, waiting = state.lines.filter((l) => !isSent(l)).length;
   // As it will be once everything has arrived. Cards that were in the case before are in `shown` too.
   const total = state.shown + state.lines.filter((l) => !l.sent && !l.gone && !l.error).length - state.lines.filter((l) => l.sent && l.gone).length;
@@ -119,6 +121,7 @@ export function QuickTable({ who, showId, slug, booth, invited, offMap, vendorId
           <Button variant={full ? "primary" : "secondary"} className="mt-2" onClick={goOn}>{full ? "Go on in the long list" : "Go to the long list now"}</Button>
         </div>
       )}
+      {asked.length > 0 && <SameDay ask={together(asked.map((l) => l.asks!))!} onAnswer={(where) => { for (const l of asked) change?.(l.key, where.do === "there" ? { gone: true } : { where }); }} className="mb-4" />}
       {refused.length > 0 && (
         <section aria-labelledby="refused" className="mb-4 rounded-xl border-2 border-danger bg-surface px-4 py-2" data-refused>
           <h2 id="refused" className="type-title text-lg">Not added</h2>

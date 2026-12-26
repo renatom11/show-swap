@@ -43,6 +43,8 @@ export interface CardTileProps {
   away?: Away;
   /** "More than one", or how many where the vendor says it (copiesSay). */
   copies?: string;
+  /** Its vendor has it in a case at another show on the same day, and has not decided (alsoSays). */
+  also?: string;
 }
 
 function Name({ name, href }: { name: string; href?: string }) {
@@ -51,7 +53,7 @@ function Name({ name, href }: { name: string; href?: string }) {
 }
 const LINKED = "has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-surface";
 
-export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className, called, lot, away, mine, copies }: CardTileProps) {
+export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className, called, lot, away, mine, copies, also }: CardTileProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -84,6 +86,7 @@ export function CardTile({ card, value, location, status = "available", vendor_n
           {!gone && called && <CallTag />}
           {!closed && lot && <LotTagLine size={lot.size} booth={lot.booth} />}
         </div>
+        {!closed && also && <p className="text-sm leading-snug wrap-anywhere" data-also-at>{also}</p>}
         {(vendor_name || booth !== undefined) && (
           <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line pt-2 text-sm">
             {booth !== undefined && <BoothTag card booth={booth} />}

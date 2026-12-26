@@ -49,6 +49,7 @@ export { WRONG_DAYS } from "./still-out";
 export * from "./bring";
 export * from "./pack";
 export { lastCase, type LastCase } from "./last-case";
+export { SameDayError, alsoListed, askFirst, decideWhere, saying, sweepHeldOver, undecided, undecidedAsk, type AlsoAt, type Undecided } from "./same-day";
 export { outOfCaseNow } from "./case-out";
 export { asideOf, stillOwned, wentOf, type Went } from "./copies";
 export { copiesSay, copiesShown, setShowCopies, type CopiesShown } from "./copies-shown";

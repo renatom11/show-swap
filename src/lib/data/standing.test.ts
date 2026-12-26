@@ -53,6 +53,7 @@ may("called by ./ways-in, ./desk and ./leave-account after their own check", "na
 may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",
+  "same-day:onTheWay", "same-day:askFirst", "same-day:holdsAcross", "same-day:daysChanged", "part:partGrows",
   "case-photo:hideCasePhoto", "case-photo:endSpotsOf", "case-photo:partSpots", "case-photo:leavingPhotos", "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "line:lineAtNobody", "line:lastAnswered", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
   "hold-news:tellHold", "hold-news:holdAgain", "hold-news:tellNotComing", "hold-news:comingAgain", "told-gone:toldGone", "told-gone:knowsItIsThere", "hold-news:tellTogether", "hold-news:tellGone", "hold-news:forgetHold", "hold-news:forgetKey", "hold-news:tellHome", "hold-news:holdsBack", "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables", "selling:offSellLists",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
@@ -60,6 +61,7 @@ may("called by other functions of the data layer, after their own check",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:hideTable", "end-show:dropShow", "reports:putBack",
   "taken-photos:dropPhotos", "tries:countTry", "which-table:settleTables", "which-table:moveTables", "paper-list:paperFollows", "paper-list:lineJoined", "stops:openBooth", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
+  "same-day:sweepHeldOver",
   "case-photo:sweepCasePhotos", "guess:sweepGuesses",
   "selling:sweepSelling", "got-away:sweepAway", "after-show:sweepPastShows",
   "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "worth:correctMyWorth", "worth:noteWorth", "missing:sweepMissing", "preview:linkPicture");

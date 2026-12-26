@@ -12,6 +12,7 @@ import { showToday, type Clock } from "@/lib/format";
 import type { Show } from "@/lib/types";
 import { asideOf, putAside, putOneAside } from "./copies";
 import { applyShowCardStatus } from "./util";
+import { shownSql } from "./part";
 
 /** How it stands, for whoever is looking. */
 export interface Out {
@@ -51,8 +52,8 @@ export const wrongOf = (mine: WrongSaid, ofMe: WrongSaid, ask: boolean, others: 
 
 type Entry = { id: number; card_id: number; quantity: number; status: string; holds: number };
 const entriesOf = (userId: number, cardIds: readonly number[]) => getDb().prepare(
-  `SELECT sc.id AS id, c.id AS card_id, c.quantity AS quantity, sc.status AS status, (SELECT COUNT(*) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS holds
-   FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE c.owner_id = ? AND sc.lent = 0 AND c.id IN (SELECT value FROM json_each(?))`,
+  `SELECT sc.id AS id, c.id AS card_id, ${shownSql()} AS quantity, sc.status AS status, (SELECT COUNT(*) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS holds
+   FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE c.owner_id = ? AND sc.lent = 0 AND sc.away = 0 AND c.id IN (SELECT value FROM json_each(?))`,
 ).all(userId, JSON.stringify(cardIds)) as Entry[];
 /** Their own cards are with somebody else: nobody at their table can be promised them. Run it inside a transaction. */
 export function offSale(userId: number, cardIds: readonly number[]): void {

@@ -6,6 +6,7 @@ import type { Show, User } from "@/lib/types";
 import {
   BoothTakenError, addCardsToCase, assertBoothFree, boothHolder, createCard, createShow, createWant, deleteCard, getCard, getCase, getRegistration, moveToTable, setLocation, getShow, getVendor, hallOf, knockKinds, leaveShow, listMyCards, listNotifications, buyingRead, addToSell, myBuying, openQuickTable, quickView, sellPlan, updateCard,
   recordAsk, recordTableAsk, registerForShow, removeFromCase, requestReservation, saveQuick, saveQuickBuying, saveShowMap, searchShow, setPartial, setStatus, updateShow, wishedHere,
+  saying,
 } from "./index";
 import { surnameOnly } from "./ask-shows";
 import { sameCards } from "./import-same";
@@ -149,7 +150,7 @@ describe("ten cards", () => {
     const next = make({ name: "Great Lakes" }), here = getRegistration(me.id, show.id)!, there = openQuickTable(me.id, next.id, "A1, A2"), at = (sv: number) => getCase(sv).map((c) => [c.name, c.location, c.at_table]);
     saveQuick(me.id, next.id, [line("1", "1980 topps rickey henderson #482 psa 8"), line("2", "george brett")]);
     const [rickey] = listMyCards(me.id).filter((c) => /Rickey/.test(c.name));
-    addCardsToCase(me.id, show.id, [rickey.id]);
+    saying({ do: "later" }, () => addCardsToCase(me.id, show.id, [rickey.id]));
     updateCard(me.id, rickey.id, { notes: "small nick", variant: "Rookie" });
     const entry = () => getCase(there.id).find((c) => c.id === rickey.id);
     setLocation(me.id, entry()!.show_card_id, "behind_case"); moveToTable(me.id, [entry()!.show_card_id], "A2");
@@ -165,7 +166,7 @@ describe("ten cards", () => {
     expect(quickView(me.id, next, there).lines.map((l) => l.key)).toEqual(["line-1", "line-2"]);
     // Later, from "Add cards", it is the same card, and its line here is back as well.
     saveQuick(me.id, next.id, [line("1", "", { gone: true })]);
-    addCardsToCase(me.id, next.id, [rickey.id]);
+    saying({ do: "later" }, () => addCardsToCase(me.id, next.id, [rickey.id]));
     expect(quickView(me.id, next, there).lines.map((l) => l.key)).toEqual(["line-1", "line-2"]);
     // Deleted in My cards in between: nothing to put back, and that is said.
     saveQuick(me.id, next.id, [line("1", "", { gone: true })]); deleteCard(me.id, rickey.id);

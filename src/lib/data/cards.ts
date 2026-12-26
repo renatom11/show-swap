@@ -37,6 +37,8 @@ export interface CardFilters {
   listId?: number;
   /** Only cards that can be added to the user's own case for this show: not in it yet, and not sold or traded in another one. */
   notAtShow?: number;
+  /** Only cards that are in the user's own case for this show, and still there. */
+  inShow?: number;
   /** Only cards that are still here, or only those that are not (SOME_LEFT in ./handed.ts). */
   here?: boolean;
   went?: boolean;
@@ -109,6 +111,10 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
   if (f.notAtShow !== undefined) {
     where.push("c.id NOT IN (SELECT sc.card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ?)");
     params.push(f.notAtShow, userId);
+  }
+  if (f.inShow !== undefined) {
+    where.push("c.id IN (SELECT sc.card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ? AND sc.status IN ('available','reserved'))");
+    params.push(f.inShow, userId);
   }
   // The id of a card that was deleted can be another's by now, one that was typed in.
   if (f.only) { where.push("c.source <> 'manual' AND c.id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify([...fileListsOf(userId)[f.only].keys()])); }

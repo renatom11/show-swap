@@ -1,4 +1,5 @@
 import type { MissingNotice } from "@/lib/scan/missing";
+import type { SameAsk } from "@/lib/same-day";
 import type { SalesSaid, Uncounted } from "@/lib/data";
 import type { Question } from "@/lib/importers";
 import type { DigBox } from "@/lib/dig/boxes";
@@ -101,6 +102,8 @@ export interface ImportSaved {
   noTable: { slug: string; name: string; cards: number }[];
   /** The ones for the case of the show they came from, unless they are very many: typed, or new in the file, and not their personal collection. */
   ids?: number[];
+  /** They were to go into the case, and this is asked first (src/components/SameDay.tsx). */
+  same?: SameAsk;
   /** They are in it already, with the same tap. Or why not. */
   put?: { added: number; alreadyInCase: number; skippedSold: number; notices: number[]; tickOff?: true };
   putError?: string;

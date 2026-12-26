@@ -22,6 +22,7 @@ import { getShow } from "./shows";
 import { assertActive } from "./standing";
 import { tx } from "./util";
 import { minuteAt } from "./walk";
+import { shownSql } from "./part";
 
 interface Row { id: number; show_card_id: number; word: string; back: string; by_id: number; at: string }
 interface Line { status: string; held: number; several: number; confirmed: number; reg: number; show_id: number; owner: number }
@@ -32,7 +33,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const asideOf = (l: Pick<Line, "status" | "held" | "several" | "confirmed">) => (l.status === "sold" || l.status === "traded" ? 0 : l.several ? l.held : Number(l.status === "reserved" && !l.confirmed));
 function lineOf(owner: number, showCardId: number): Line {
   const l = getDb().prepare(
-    `SELECT sc.status, sc.held, sc.lent = 0 AND c.quantity > 1 AS several, EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS confirmed, sv.id AS reg, sv.show_id, sv.user_id AS owner
+    `SELECT sc.status, sc.held, sc.lent = 0 AND ${shownSql()} > 1 AS several, EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') OR sc.away AS confirmed, sv.id AS reg, sv.show_id, sv.user_id AS owner
      FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ?`).get(showCardId) as Line | undefined;
   if (!l || l.owner !== owner) throw new NotFoundError("That card is not in your case any more");
   return l;
@@ -137,7 +138,7 @@ export function asidesIn(reg: number, show: Show, reader: number, at: Clock = ne
   if (showPhase(show, at) !== "live") return out;
   const rows = getDb().prepare(
     `SELECT w.* FROM aside_words w JOIN show_cards sc ON sc.id = w.show_card_id JOIN cards c ON c.id = sc.card_id
-     WHERE sc.show_vendor_id = ? AND w.until > ? AND (sc.held > 0 AND sc.lent = 0 AND c.quantity > 1 OR sc.status = 'reserved' AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed')) ORDER BY w.id`,
+     WHERE sc.show_vendor_id = ? AND w.until > ? AND (sc.held > 0 AND sc.lent = 0 AND ${shownSql()} > 1 OR sc.status = 'reserved' AND NOT sc.away AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed')) ORDER BY w.id`,
   ).all(reg, iso(msOf(at))) as Row[], now = minuteAt(show, at), day = showToday(show.timezone, at);
   for (const r of rows) {
     if (showToday(show.timezone, r.at) !== day) continue;
@@ -164,7 +165,7 @@ export function asideCards(userId: number, at: Clock = new Date()): AsideCard[] 
     if (!aside.length) return [];
     const kept = new Set(holdsIn(id).filter((r) => r.status === "confirmed").map((r) => r.show_card_id)), notes = asidesIn(id, show, userId, at);
     return aside.flatMap((entry): AsideCard[] => {
-      const n = asideOf({ status: entry.status, held: entry.held ?? 0, several: Number(!entry.lent && entry.quantity > 1), confirmed: Number(kept.has(entry.show_card_id)) }), said = notes.get(entry.show_card_id) ?? [];
+      const n = asideOf({ status: entry.status, held: entry.held ?? 0, several: Number(!entry.lent && entry.quantity > 1), confirmed: Number(kept.has(entry.show_card_id) || entry.away === 1) }), said = notes.get(entry.show_card_id) ?? [];
       return n ? [{ entry, show: { id: show.id, name: show.name, slug: show.slug }, notes: said, rest: Math.max(0, n - said.length) }] : [];
     });
   });

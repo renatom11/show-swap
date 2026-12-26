@@ -1,5 +1,6 @@
 "use client";
 
+import { SameDay } from "@/components/SameDay";
 import Link from "@/components/Link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { CardRow } from "@/components/CardTile";
@@ -159,8 +160,8 @@ export function CollectionList({ who, open, cards, all, more, look, values, list
       {(selected.length > 0 || result) && (
         <div ref={told} className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
           {result && (
-            <Notice tone={result.ok ? "success" : "error"} className="flex flex-wrap items-center justify-between gap-x-3 shadow-case">
-              <span className="min-w-0 flex-1 basis-36 wrap-anywhere">{result.message}</span>
+            <Notice tone={result.ok ? "success" : result.same ? "info" : "error"} className="flex flex-wrap items-center justify-between gap-x-3 shadow-case">
+              {result.same ? <SameDay ask={result.same} disabled={pending} onAnswer={(a) => (a.do === "there" && result.same!.n === result.same!.of ? setResult(null) : run(() => bulkAddToShow(selected, Number(showChoice), location, a)))} className="w-full" /> : <span className="min-w-0 flex-1 basis-36 wrap-anywhere">{result.message}</span>}
               {result.sold && <UndoSold {...result.sold} onDone={(r) => { if (r.ok && result.again) dropSale(who, result.again); setResult(r); }} />}
               {result.fewer && <button type="button" disabled={pending} className="min-h-11 shrink-0 font-bold underline decoration-2 underline-offset-4" onClick={() => run(() => oneFewerAction(result.fewer!.id, result.fewer!.n, true))}>Undo</button>}
               {result.gone && <button type="button" disabled={pending} className="min-h-11 shrink-0 font-bold underline decoration-2 underline-offset-4" onClick={() => run(() => putBackAction(result.gone!))}>{result.gone.length === 1 ? "Put it back" : `Put all ${result.gone.length.toLocaleString("en-US")} back`}</button>}

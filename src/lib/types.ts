@@ -116,6 +116,8 @@ export interface CaseEntry extends Card {
   /** One of the vendor's several tables. "" or missing: not said. */ at_table?: string;
   /** Several copies: how many the vendor put aside by hand. For the vendor and helpers alone: no visitor is told that one of several is held. */
   held?: number;
+  /** So many of the vendor's copies are in this case (src/lib/data/part.ts). `quantity` says no more than that already. */ part?: number;
+  /** 1: on hold because the last copy is held at another show of theirs that day (src/lib/data/same-day.ts). */ away?: number;
 }
 
 /** any: graded or not. */

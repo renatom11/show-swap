@@ -1,8 +1,10 @@
 "use server";
 
+import { saying } from "@/lib/data";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { sameOf } from "@/lib/same-day";
 import { tapId } from "@/lib/tap";
 import {
   LOCATIONS, ValidationError, createList, once, deleteList, getList, getShow, removeCardsFromList, renameList,
@@ -11,7 +13,7 @@ import { plural } from "@/components/format";
 import { addUnlessMissing, noticeParam } from "../../_lib/missing";
 import { refreshPricesLater } from "../../_lib/prices";
 import { oneOf, toId, toIds, type ActionResult, type FormState } from "../_lib/options";
-import { SIGNED_OUT, failure, str, typedValues } from "../_lib/server";
+import { SIGNED_OUT, failure, refused, str, typedValues } from "../_lib/server";
 
 export async function createListAction(_prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
@@ -76,11 +78,11 @@ export async function applyListAtShowAction(listId: number, _prev: FormState, fo
     const show = getShow(showId);
     if (!show) throw new ValidationError("That show is no longer listed");
     const ids = getList(user.id, toId(listId) ?? 0).cards.map((c) => c.id);
-    const r = addUnlessMissing(user.id, showId, ids, location);
+    const r = saying(sameOf(form), () => addUnlessMissing(user.id, showId, ids, location));
     refreshPricesLater(ids);
     target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}`;
   } catch (e) {
-    return { error: failure(e).message, values: typedValues(form) };
+    return { ...refused(e), values: typedValues(form) };
   }
   revalidatePath("/my-shows", "layout");
   revalidatePath("/shows", "layout");

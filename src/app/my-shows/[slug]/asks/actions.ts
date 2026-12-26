@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { LOCATIONS, NotFoundError, ValidationError, answerAsk, cardIdsInCase, getCaseEntry, getShow, sawMissing, setLocation, splitByNotice } from "@/lib/data";
+import { sameOf } from "@/lib/same-day";
+import { LOCATIONS, NotFoundError, ValidationError, answerAsk, cardIdsInCase, getCaseEntry, getShow, sawMissing, saying, setLocation, splitByNotice } from "@/lib/data";
 import { refreshPricesLater } from "../../../_lib/prices";
 import { oneOf, toId, type FormState } from "../../../cards/_lib/options";
-import { SIGNED_OUT, failure } from "../../../cards/_lib/server";
+import { SIGNED_OUT, failure, refused } from "../../../cards/_lib/server";
 
 function refresh() {
   revalidatePath("/my-shows", "layout");
@@ -22,6 +23,7 @@ export async function answerAskAction(showId: number, cardId: number, _prev: For
   if (!user) return { error: SIGNED_OUT.message };
   let target: string;
   try {
+    if (sameOf(form)?.do === "there") return { message: "It stays at your other show." };
     const location = oneOf(form.get("location"), LOCATIONS);
     if (!location) throw new ValidationError("Say where the card is");
     const id = toId(cardId) ?? 0;
@@ -31,10 +33,10 @@ export async function answerAskAction(showId: number, cardId: number, _prev: For
     // To be read first. That page has the button that puts the card in the case.
     target = held
       ? `/missing/${held.notice.id}?case=${show!.slug}`
-      : `/my-shows/${getShow(showId)?.slug}/asks?answered=${id}&told=${answerAsk(user.id, toId(showId) ?? 0, id, location).told}`;
+      : `/my-shows/${getShow(showId)?.slug}/asks?answered=${id}&told=${saying(sameOf(form), () => answerAsk(user.id, toId(showId) ?? 0, id, location)).told}`;
     refreshPricesLater([id]);
   } catch (e) {
-    return { error: failure(e).message };
+    return refused(e);
   }
   refresh();
   redirect(target);

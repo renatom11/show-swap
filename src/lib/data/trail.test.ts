@@ -1,3 +1,4 @@
+import { saying } from "./same-day";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
@@ -217,7 +218,8 @@ describe("counts", () => {
     const v = vendor("Vault", "A1", [["Lugia"]]);
     const next = createShow(organizer.id, { name: "Second", starts_on: plus(0), timezone: ZONE });
     registerForShow(v.user.id, next.id, "B2");
-    addCardsToCase(v.user.id, next.id, [v.card.Lugia], "on_floor");
+    // At both shows on one day: that is asked now, and they decide later.
+    saying({ do: "later" }, () => addCardsToCase(v.user.id, next.id, [v.card.Lugia], "on_floor"));
     see(fan, v.user, v.id.Lugia);
     see(makeUser(), v.user, v.id.Lugia);
     const count = (s: Show) => seenCounts([v.card.Lugia], s.id).get(v.card.Lugia)!;

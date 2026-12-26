@@ -73,19 +73,19 @@ export async function POST(request: Request): Promise<Response> {
   // Look the cards up on the price sources once the vendor has their answer.
   refreshPricesLater(saved.cardIds, true);
 
-  let put: ImportSaved["put"], putError: string | undefined;
+  let put: ImportSaved["put"], putError: string | undefined, same: ImportSaved["same"];
   if (show && mine.length) {
     try {
       if (req.body.put === true) put = addUnlessMissing(req.user.id, show.id, mine, "on_floor");
     } catch (e) {
-      putError = failure(e).message;
+      ({ message: putError, same } = failure(e));
     }
     if (typed && !put) noteWaiting(req.user.id, show.id, mine);
   }
 
   const missing = [...noticesForCards(req.user.id, saved.cardIds).values()];
   sawMissing(req.user.id, missing.map((n) => n.id));
-  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, notInFile: notHere, look, count, ...(mine.length <= MOST_IDS && { ids: mine }), put, putError, sourceLabel: result.app ?? importerLabel(result.source), list: null,
+  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, notInFile: notHere, look, count, ...((mine.length <= MOST_IDS || (same && mine.length <= 2000)) && { ids: mine }), ...(same && { same }), put, putError, sourceLabel: result.app ?? importerLabel(result.source), list: null,
     noTable: listMyShows(req.user.id).flatMap((s) => { const cards = showPhase(s) === "past" ? 0 : noTableYet(req.user.id, s.show_vendor_id); return cards ? [{ slug: s.slug, name: s.name, cards }] : []; }),
     leftOut: saved.leftOut.map((l) => ({ id: l.handover_id, title: l.title, where: l.show_name, copies: l.copies })) };
   if (req.typed) Object.assign(out, putBoxes(req.user.id, req.body.boxes));

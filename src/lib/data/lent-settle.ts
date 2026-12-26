@@ -13,6 +13,7 @@ import { notify } from "./notifications";
 import { nameAt } from "./old-names";
 import { isRinger, ring } from "./ring";
 import { tx } from "./util";
+import { shownOf } from "./part";
 
 /** 'in': in the case. 'back': with its owner again. */
 export type LentState = "in" | "sold" | "traded" | "back";
@@ -43,6 +44,7 @@ export const lentHref = (r: Pick<LentFull, "slug" | "id">) => `/shows/${r.slug}/
 export function asShown<T extends CaseEntry>(e: T): T {
   const vendor_name = nameAt(e.show_id, e.vendor_id, e.vendor_name);
   if (vendor_name !== e.vendor_name) e = { ...e, vendor_name };
+  if (e.part) e = { ...e, quantity: shownOf(e.quantity, e.part) };
   return e.lent ? { ...e, owner_id: e.vendor_id, notes: "", cert_number: "", quantity: 1, external_id: "", dedupe_key: "" } : e;
 }
 

@@ -1,10 +1,12 @@
 "use server";
 // Missing slabs: the owner's notice, and what somebody who has the slab can do. The rules are in src/lib/data/missing.ts.
 
+import { saying } from "@/lib/data";
+import { sameOf } from "@/lib/same-day";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { toId, type FormState } from "@/app/cards/_lib/options";
-import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
+import { SIGNED_OUT, refused, str, typedValues } from "@/app/cards/_lib/server";
 import { noticeParam } from "@/app/_lib/missing";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -21,7 +23,7 @@ async function run(work: (userId: number) => string | void, form?: FormData, don
   try {
     to = once(user.id, await tapId(), () => work(user.id));
   } catch (e) {
-    return { error: failure(e).message, values };
+    return { ...refused(e), values };
   }
   revalidatePath("/", "layout");
   if (to) redirect(to);
@@ -55,12 +57,12 @@ export async function writeMissingAction(id: number, _prev: FormState, form: For
   return run((me) => `/inbox/${writeToMissingOwner(me, toId(id) ?? 0, str(form.get("words"), 2000))}`, form);
 }
 /** They have read the notice, and it is their card and their decision. */
-export async function missingToCaseAction(id: number, slug: string): Promise<FormState> {
+export async function missingToCaseAction(id: number, slug: string, _prev: FormState, form: FormData): Promise<FormState> {
   return run((me) => {
     const view = readMissing(me, toId(id) ?? 0);
     const show = getShowBySlug(String(slug));
     if (!view?.holding || !show) return "/my-shows";
-    const r = addCardsToCase(me, show.id, [view.holding.card_id], "on_floor");
-    return `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam({ notices: [], tickOff: r.tickOff })}`;
+    const r = saying(sameOf(form), () => addCardsToCase(me, show.id, [view.holding!.card_id], "on_floor"));
+    return `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam({ notices: [], tickOff: r.tickOff, stay: r.stay })}`;
   });
 }

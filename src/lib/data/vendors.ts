@@ -25,6 +25,7 @@ import { assertActive } from "./standing";
 import { cardsIn, compareNocase, isThere, listedCases, listedIn, type OpenCase } from "./sheets";
 import { readFirst } from "./strangers";
 import { settleTables } from "./which-table";
+import { shownOf } from "./part";
 
 /** A registration joined with the vendor's profile and case counts. */
 export type VendorSummary = ShowVendor & {
@@ -48,7 +49,7 @@ export type MyShow = Show & { show_vendor_id: number; booth: string; blurb: stri
 export interface CaseCount { there: number; gone: number; /** With several copies of a card among them: how many pieces that is. The vendor's business (./copies-shown.ts), so it is in nothing a visitor gets. */ pieces?: number }
 export function countCase(showVendorId: number, userId: number): CaseCount {
   const all = listedIn(showVendorId, userId), open = all.filter(isThere), there = open.length;
-  const cards = cardsIn(showVendorId), pieces = piecesOf(open.flatMap((c) => { const x = cards.get(c.card_id); return x ? [{ quantity: x.quantity, lent: x.owner_id !== userId }] : []; }));
+  const cards = cardsIn(showVendorId), pieces = piecesOf(open.flatMap((c) => { const x = cards.get(c.card_id); return x ? [{ quantity: shownOf(x.quantity, c.part), lent: x.owner_id !== userId }] : []; }));
   return { there, gone: all.length - there, ...(pieces > there && { pieces }) };
 }
 

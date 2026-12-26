@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import type { CaseEntry } from "@/lib/types";
 import { assertActive } from "./standing";
 import { updateRegistration } from "./vendors";
+import { shownSql } from "./part";
 
 /** Several can be had. `n`: how many, where the vendor says it. */
 export interface CopiesShown { n: number | null }
@@ -14,7 +15,7 @@ export function copiesShown(entries: readonly Pick<CaseEntry, "show_card_id" | "
   const several = entries.filter((e) => e.quantity > 1 && !e.lent).map((e) => e.show_card_id);
   if (!several.length) return new Map();
   const rows = getDb().prepare(
-    `SELECT sc.id AS id, sv.show_copies AS says, c.quantity - sc.held - (SELECT COALESCE(SUM(r.copies), 0) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS free
+    `SELECT sc.id AS id, sv.show_copies AS says, ${shownSql()} - sc.held - (SELECT COALESCE(SUM(r.copies), 0) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS free
      FROM json_each(?) j CROSS JOIN show_cards sc ON sc.id = j.value JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id`,
   ).all(JSON.stringify(several)) as { id: number; says: number; free: number }[];
   return new Map(rows.filter((r) => r.free > 1).map((r) => [r.id, { n: r.says ? r.free : null }]));

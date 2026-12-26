@@ -1,5 +1,6 @@
 // Where the packing list sends its ticks. A plain endpoint and not a server action, because the phone may be in a basement:
 // the browser needs to give up on a request, send it again, and never have the page reload under the vendor's thumb.
+import { sameAnswer } from "@/lib/same-day";
 import { revalidatePath } from "next/cache";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { oneOf, toId } from "@/app/cards/_lib/options";
@@ -24,7 +25,7 @@ function readTicks(body: unknown): PackTick[] | null {
     const cardId = toId(t?.cardId);
     const what = oneOf(t?.do, PACK_DOES);
     if (!cardId || !what) return null;
-    ticks.push({ cardId, do: what, device: String(t.device ?? "").slice(0, 40), clock: count(t.clock), ageMs: count(t.ageMs), ...(count(t.n) > 0 && { n: count(t.n) }), held: t.held === "aside" || t.held === "other" ? t.held : t.held === true, ...(count(t.took) > 0 && { took: count(t.took) }) });
+    ticks.push({ cardId, do: what, device: String(t.device ?? "").slice(0, 40), clock: count(t.clock), ageMs: count(t.ageMs), ...(count(t.n) > 0 && { n: count(t.n) }), ...(t.where !== undefined && { where: sameAnswer(t.where) }), held: t.held === "aside" || t.held === "other" ? t.held : t.held === true, ...(count(t.took) > 0 && { took: count(t.took) }) });
   }
   return ticks;
 }

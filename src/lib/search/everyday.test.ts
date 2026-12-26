@@ -1,7 +1,7 @@
 // How people ask at a table, against one sheet of cards: every question with the right answer. Each is asked in the show, in My cards, at the
 // vendor's own table and in the copy on a phone. The answers were written before the rules; do not bend one to fit a rule.
 import { beforeAll, describe, expect, it } from "vitest";
-import { addCardsToCase, askEveryShow, askedAtTable, askingAt, createShow, createWant, getShow, listMyCards, listWants, meantAmongMine, meantAtShow, organizerAsks, pocketUpdate, registerForShow, saveImport, searchShow, whoHasIt } from "@/lib/data";
+import { addCardsToCase, askEveryShow, askedAtTable, askingAt, createShow, createWant, getShow, listMyCards, listWants, meantAmongMine, meantAtShow, organizerAsks, pocketUpdate, registerForShow, saveImport, searchShow, whoHasIt, saying } from "@/lib/data";
 import { getDb } from "@/lib/db";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { readAgain } from "@/lib/db/read-again";
@@ -154,7 +154,7 @@ it("at the table two letters are enough for a nickname, and the whole question i
   expect(["MJ", "mj ", "ud", "mo"].map(isEnough)).toEqual([true, true, false, false]);
   const next = createShow(org.id, { name: "Third Show", starts_on: showToday("UTC"), ends_on: showToday("UTC"), timezone: "UTC" }), of = (key: string) => [...ids].find(([, k]) => k === key)![0];
   registerForShow(sam.id, next.id, "A1"); registerForShow(bo.id, next.id, "B2");
-  addCardsToCase(sam.id, next.id, ["isi", "kobe"].map(of));
+  saying({ do: "later" }, () => addCardsToCase(sam.id, next.id, ["isi", "kobe"].map(of)));
   const at = (who: User, q: string) => { const r = whoHasIt(who.id, next.id, q); return [r.home!.map((c) => ids.get(c.card_id)).sort().join(" "), r.booths.map((b) => b.vendor).join(" "), r.meant ?? ""]; };
   expect(at(sam, "Isaiah Thomas")).toEqual(["isiRc", "", "isiah thomas"]);
   expect(at(bo, "Isaiah Thomas")).toEqual(["", "Sam", "isiah thomas"]);

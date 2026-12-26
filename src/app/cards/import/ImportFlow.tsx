@@ -588,7 +588,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sell, s
           {saved.leftOut.length > 0 && <LeftOutCards cards={saved.leftOut} source={saved.sourceLabel} />}
           {saved.missing.map((n) => <MissingNote key={n.id} notice={n} named />)}
           {saved.listError && <Notice tone="error">Your cards were saved, but not added to a list: {saved.listError}</Notice>}
-          {saved.putError && <Notice tone="error">Your cards were saved, but they are not in your case: {saved.putError}</Notice>}
+          {saved.putError && !(saved.same && saved.ids?.length) && <Notice tone="error">Your cards were saved, but they are not in your case: {saved.putError}</Notice>}
           {forShow && saved.put ? (
             <Panel title={`Your case at ${forShow.name}`}>
               <p className="mb-4 font-bold">
@@ -619,7 +619,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sell, s
             </Panel>
           ) : <Panel title={`Next: put them in ${forShow ? `your case at ${forShow.name}` : "a case at a show"}`}>
             {forShow && saved.ids?.length ? (
-              <ActionForm action={addCardsAction.bind(null, forShow.id)} className="space-y-3">
+              <ActionForm action={addCardsAction.bind(null, forShow.id)} first={saved.same && { error: saved.putError, same: saved.same }} className="space-y-3">
                 {saved.ids.map((id) => <input key={id} type="hidden" name="card" value={id} />)}
                 <input type="hidden" name="location" value="on_floor" />
                 <p className="font-bold">Visitors do not see them yet.</p>
