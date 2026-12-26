@@ -103,7 +103,7 @@ has it above every scene. A wrong one is corrected (`correctWord`), three a day 
 
 **On a phone whose owner asks for it** (`src/lib/data/word-ring.ts`, `WordTick.tsx`), off for everybody until they tick "Also when the organizer writes to everybody" in Alerts or on the help page: one ring for each new word, none for a
 correction or for an older one that stands alone again, none for a vendor who turned the notes off, and "ShowSwap is not an alarm" always beside the tick. The locked screen has the show's name and none of the organizer's words. There the words stay under
-the header, below "Your turn", until "OK": two lines each; on a small or much enlarged screen only the newest, and nothing where that would take half of it (`WordStays.tsx`). The tick is on the phone's row (`push_devices.words`) and in its own note, so it asks nothing more. The organizer reads only "A few phones ring."
+the header, below "Your turn", until "OK": two lines each; on a much enlarged screen only the newest (`WordStays.tsx`). All that stays under the header shares a third of the screen (`src/lib/strips.ts`): "Your turn" first, short where it has to be. The tick is on the phone's row (`push_devices.words`) and in its own note, so it asks nothing more. The organizer reads only "A few phones ring."
 Everybody whom the word follows has it as a line in Alerts for the day, made when Alerts is read: it says what became of it, and has a dot only with the tick.
 
 They can also take a table off the show (`takeOff`, `letBack`): `show_vendors.removed_at` hides it from visitors and nothing is deleted. The vendor reads who did it,

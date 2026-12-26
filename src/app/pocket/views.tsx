@@ -467,17 +467,17 @@ export function WalkView({ copy, base, mine, unsent = 0, last, trouble, now }: V
       {trouble && <p role="alert" className="mb-3 font-bold text-danger-text">{trouble}</p>}
       <BoughtHere copy={copy} mine={mine} />
       {(mine.stops.length > 0 || unsent > 0) && live && <p className="rounded-lg border border-line-strong px-4 py-3" role="status" data-ticks>{unsent === 1 && last?.maybe && last.unsent ? <><b>We don’t know yet if {tapped} arrived.</b> We look as soon as there is signal.</> : unsent ? <><b>{unsent === 1 ? "1 tap is" : `${unsent} taps are`} not sent yet.</b> {unsent === 1 ? "It waits" : "They wait"} on this phone and {unsent === 1 ? "goes" : "go"} out as soon as there is signal.</> : came ? <><b>It arrived:</b> {tapped}.</> : "You can go on without signal. What you tap here is sent once there is some."}</p>}
-      <div className="mt-5 grid items-start gap-6 md:grid-cols-2">
+      <div className="mt-5 grid grid-cols-1 items-start gap-6 md:grid-cols-2">
         {copy.map && cells.some((s) => s.path.length) && (
           <WalkMap showId={0} map={copy.map} stops={cells.filter((s) => s.path.length)} done={done.map((d) => d.booth)} start={mine.start} live={false} />
         )}
         <ol className="space-y-3">
           {mine.stops.map((s, at) => (
             <li key={stopNumber(s)} className="rounded-xl border border-line bg-surface p-4" data-walk-stop>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <span className="type-number grid size-9 shrink-0 place-items-center rounded-full bg-ink text-lg text-bg">{s.number}</span>
                 <BoothTag booth={s.booth} was={s.was} />
-                <a href={`${base}/vendors/${s.show_vendor_id}`} className={`min-w-0 wrap-anywhere ${LINK}`}>{s.vendor_name}</a>
+                <a href={`${base}/vendors/${s.show_vendor_id}`} className={`min-w-0 flex-1 basis-28 wrap-anywhere ${LINK}`}>{s.vendor_name}</a>
               </div>
               {s.back && <p className="mt-2 font-bold wrap-anywhere">{s.back}</p>}
               {s.directions.length > 0 && <p className="mt-2 text-sm text-muted">{s.directions.join(" ")}</p>}

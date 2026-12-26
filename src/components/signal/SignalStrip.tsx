@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { cx } from "@/components/cx";
-import { useHeight } from "@/components/height";
+import { useHeight, useRoom } from "@/components/height";
 import { Button } from "@/components/ui/Button";
 import { NOTHING, again, forget, onSignal, signalNow, tapsOf, told, type Tap } from "./wire";
 
@@ -25,6 +25,8 @@ function words(t: Tap): [string, string] {
 /** What asks for a tap stands first. */
 const asks = (t: Tap) => Number(t.is === "no" || t.is === "heard");
 const KEEP_MS = 15_000;
+/** One line of it, and what a finger needs. */
+const LINE = 44;
 
 /**
  * On every page, and empty as long as every tap gets its answer: what became of one that did not (./wire). `who` undefined: the saved copy, which
@@ -51,16 +53,18 @@ export function SignalStrip({ who }: { who: number | null | undefined }) {
     return () => clearTimeout(t);
   }, [taps, page]);
   const some = page || taps.length > 0;
-  useHeight(box, "--notes-h", some);
+  // Under "Your turn" on a much enlarged screen that can be one line, which scrolls in itself; with no room for that it scrolls with the page.
+  const { room, wide } = useRoom("--notes-h"), stays = wide === 0 || room >= LINE;
+  useHeight(box, "--notes-h", some && stays);
   const open = (t: Tap) => { forget(t.id); location.assign(t.path); };
   return (
     <>
       <p ref={region} role="status" className="sr-only" />
       {some && (
-        <div ref={box} className={cx("sticky z-30 max-h-[34dvh] in-[body:has([data-line-called])]:max-h-[20dvh] divide-y divide-line overflow-y-auto border-b-2 border-line-strong bg-surface text-[min(1rem,22px)] leading-snug", who === undefined ? "top-0" : "top-(--header-h)")} data-signal>
+        <div ref={box} className={cx(stays && "sticky", "z-30 divide-y divide-line overflow-y-auto border-b-2 border-line-strong bg-surface text-[min(1rem,22px)] leading-snug max-[17rem]:text-sm", who === undefined ? "top-0" : "top-(--header-h)")} style={stays ? { maxHeight: room } : undefined} data-signal>
           {page && <p className="page-x py-2"><b>{PAGE[0]}</b>{PAGE[1]}</p>}
           {[...taps].sort((a, b) => asks(b) - asks(a)).map((t) => (
-            <div key={t.id} className="page-x flex flex-wrap items-center gap-x-4 gap-y-1 py-2" data-tap={t.is}>
+            <div key={t.id} className="page-x flex flex-wrap items-center gap-x-4 gap-y-1 py-2 max-[17rem]:py-1" data-tap={t.is}>
               <p className="wrap-anywhere"><b>{words(t)[0]}</b>{words(t)[1]}</p>
               {asks(t) > 0 && (
                 <p className="flex flex-wrap gap-2">

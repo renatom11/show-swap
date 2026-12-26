@@ -1,18 +1,18 @@
 "use client";
 // Only on a phone whose owner ticked "Also when the organizer writes to everybody" (../ring/WordTick.tsx): when the strip has scrolled away, its words stay
-// under the header until "OK", two lines each. "Your turn" stands above them. Together with the header they never take more than half of the screen. On a
-// small or much enlarged one only the newest stays (in up to four of the very short lines there), the older one after its "OK"; and where even that
+// under the header until "OK", two lines each. "Your turn" stands above them. All that stays there takes a third of the screen at most (@/lib/strips). On a
+// much enlarged one only the newest stays (in up to four of the very short lines there), the older one after its "OK"; and where even that
 // does not fit, as under a tall "Your turn", the strip only scrolls, as it does for everybody.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { wordFrom, type Word } from "@/lib/word";
-import { useHeight } from "../height";
+import { useHeight, useRoom } from "../height";
 
-/** Less room than this: two at once would be two halves of a sentence. */
-const LOW = 150, NONE = 3;
+/** Narrower than this, as at 150% on a phone, two at once would be two halves of a sentence. */
+const NARROW = 272, NONE = 3;
 export function WordStays({ lines, strip, onOk }: { lines: readonly Word[]; strip: RefObject<HTMLDivElement | null>; onOk: (ids: number[]) => void }) {
-  const [gone, setGone] = useState(false), [room, setRoom] = useState(0), [fit, setFit] = useState({ key: "", less: 0 });
-  const top = useRef<HTMLElement>(null), bar = useRef<HTMLDivElement>(null);
-  const key = `${lines.map((w) => w.id).join()} ${room}`, less = fit.key === key ? fit.less : lines.length > 1 && room < LOW ? 1 : 0, on = gone && room > 0 && less < NONE;
+  const { room, wide } = useRoom("--word-h"), [gone, setGone] = useState(false), [fit, setFit] = useState({ key: "", less: 0 });
+  const bar = useRef<HTMLDivElement>(null);
+  const key = `${lines.map((w) => w.id).join()} ${room} ${wide}`, less = fit.key === key ? fit.less : lines.length > 1 && wide < NARROW ? 1 : 0, on = gone && room > 0 && less < NONE;
   useEffect(() => {
     const el = strip.current;
     if (!el) return;
@@ -21,14 +21,6 @@ export function WordStays({ lines, strip, onOk }: { lines: readonly Word[]; stri
     seeing.observe(el);
     return () => seeing.disconnect();
   }, [strip]);
-  useEffect(() => {
-    // What the bars above leave of the upper half: --call-h comes and goes with "Your turn".
-    const look = () => { if (top.current) setRoom(Math.floor(innerHeight / 2 - top.current.getBoundingClientRect().top)); }, moved = new MutationObserver(look);
-    look();
-    moved.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-    addEventListener("resize", look);
-    return () => { moved.disconnect(); removeEventListener("resize", look); };
-  }, []);
   useLayoutEffect(() => {
     if (on && bar.current && bar.current.offsetHeight > room) setFit({ key, less: less + 1 });
   }, [on, room, key, less]);
@@ -36,7 +28,6 @@ export function WordStays({ lines, strip, onOk }: { lines: readonly Word[]; stri
   const shown = less ? lines.slice(0, 1) : lines, back = () => { strip.current?.scrollIntoView({ block: "center" }); strip.current?.focus({ preventScroll: true }); };
   return (
     <>
-      <i ref={top} aria-hidden="true" className="pointer-events-none fixed top-[calc(var(--top-h)+var(--call-h,0px))] h-0 print:hidden" />
       {on && (
         <div ref={bar} className="fixed inset-x-0 top-[calc(var(--top-h)+var(--call-h,0px))] z-20 border-b-2 border-line-strong bg-sunken text-sm leading-snug print:hidden" data-word-stays={less}>
           <div className="page-x flex items-center gap-x-3 py-1">

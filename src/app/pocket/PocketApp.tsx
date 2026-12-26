@@ -27,6 +27,7 @@ import { keptHunt } from "@/components/kids/kept";
 import { KidsHunt } from "@/components/kids/KidsHunt";
 import { KeptTable } from "@/components/trade-night/KeptTable";
 import { keptTable } from "@/components/trade-night/kept";
+import { PocketBar } from "./PocketBar";
 import { NotebookView } from "./ToldView";
 import { CopiesView } from "./CopiesView";
 import { OWN_PAGES, OwnView } from "./OwnView";
@@ -192,7 +193,7 @@ export function PocketApp() {
   const [kind, id, part] = (path?.[2] ?? "").split("/");
   return (
     <>
-      <div className="sticky top-(--notes-h,0px) z-40 border-b border-line bg-surface" data-pocket-bar>
+      <PocketBar>
         <div className="page-x flex min-h-15 flex-wrap items-center justify-between gap-x-5 gap-y-1 py-2">
           <a href={here!} className="flex min-h-11 items-center text-xl" aria-label="The whole show"><Logo /></a>
           <p className="min-w-0 flex-1 basis-52 text-sm leading-snug" role="status">
@@ -202,7 +203,7 @@ export function PocketApp() {
           </p>
           {signal && <a href={live} data-live="1" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-bold text-on-primary">Open the live page</a>}
         </div>
-      </div>
+      </PocketBar>
       <WordLine of={loaded!.slug} first={onlyThose(copy.show.word, (w) => w.until > now)} saved />
       {kind === "map" ? <MapView {...props} />
         : kind === "way" ? <WayView {...props} />
