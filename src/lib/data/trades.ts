@@ -30,6 +30,7 @@ import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, showTodayS
 import { hushHold } from "./ring";
 import { getShow } from "./shows";
 import { NOT_OUT, WRONG_DAYS, claimOpen, offSale, wrongOf, type Out, type WrongSaid } from "./still-out";
+import { ownerOf, returnsOf } from "./given-back";
 import { getRegistration } from "./vendors";
 import { postMessage } from "./message-post";
 import { assertActive, assertReach, isGoneAccount, pauseOf, whyApart } from "./standing";
@@ -112,8 +113,8 @@ export interface TradeView {
   out: Out;
   /** It took place, and somebody says that the card they got is not the one you agreed on. */
   wrong: Out;
-  /** Who has given back what they got (giveBack in ./trade-happened.ts), as long as the other side has not said that both have their own again. */
-  gave: { mine: boolean; theirs: boolean };
+  /** Whether cards of it were given back: what each one says, and what is asked (./given-back.ts). */
+  gave: Gave;
   /** Both have their own cards again, and both have said so. */
   undone: boolean;
   /** The other one has deleted their account: no answer comes any more. */
@@ -125,9 +126,39 @@ export interface TradeView {
 }
 
 export type { Out } from "./still-out";
+/** "I gave it back" and "We both have our own again", for whoever is looking. Only the yes of the other one makes it so. */
+export interface Gave {
+  /** Somebody has said it, now or before. */
+  any: boolean;
+  /** Something is open. `over`: whoever is looking has said what they can, and the other one has left. */
+  standing: boolean;
+  over: boolean;
+  /** What the viewer says, until the other one says yes. */
+  mine: { kind: "gave" | "both"; no: boolean } | null;
+  /** What the other one says, until the viewer says yes: do they have these cards of theirs again? None: they have them, and are asked about both sides. */
+  asked: { kind: "gave" | "both"; no: boolean; cards: string[] } | null;
+  /** The viewer's own cards, and those of the other one, that are not with them again. */
+  out: { mine: string[]; theirs: string[] };
+  /** Some of the viewer's, and of the other one's, are home. */
+  home: { mine: boolean; theirs: boolean };
+  can: { gave: boolean; both: boolean; own: boolean; settle: boolean };
+}
+const NOTHING_BACK: Gave = { any: false, standing: false, over: false, mine: null, asked: null, out: { mine: [], theirs: [] }, home: { mine: false, theirs: false }, can: { gave: false, both: false, own: false, settle: false } };
+function gaveOf(t: TradeRow, viewer: number, wrong: Out): Gave {
+  const r = returnsOf(t), other = t.attendee_id + t.vendor_id - viewer;
+  if (t.status !== "completed" || (!r.any && !wrong.agreed && !wrong.standing)) return NOTHING_BACK;
+  const left = isGoneAccount(other), of = (who: number, home: boolean) => r.lines.filter((l) => ownerOf(t, l.side) === who && l.home === home), mine = r.claims.get(viewer), theirs = r.claims.get(other), open = mine && mine.answer !== "yes", asked = theirs && theirs.answer !== "yes", may = r.any || !!wrong.agreed || left;
+  return {
+    any: r.any, standing: r.standing, over: left && !asked && !of(viewer, false).length || left && theirs?.answer === "no",
+    mine: open ? { kind: mine.kind, no: mine.answer === "no" } : null,
+    asked: asked ? { kind: theirs.kind, no: theirs.answer === "no", cards: of(viewer, false).filter((l) => theirs.kind === "both" || l.claimed).map((l) => l.name) } : null,
+    out: { mine: of(viewer, false).map((l) => l.name), theirs: of(other, false).map((l) => l.name) }, home: { mine: of(viewer, true).length > 0, theirs: of(other, true).length > 0 },
+    can: { gave: may && !open && of(other, false).length > 0, both: may && !left && !(open && mine.kind === "both") && !(theirs && asked && theirs.kind === "both"), own: left && of(viewer, false).length > 0, settle: !open && !asked && r.short.includes(viewer) },
+  };
+}
 /** What somebody said about it. "back": they took their last answer back. "": they have not answered. */
-export interface Said { name: string; said: "yes" | "no" | "back" | "agreed" | "stopped" | "has" | "has_it" | "has_not" | "got_back" | "wrong" | "wrong_yes" | "wrong_no" | "settled" | "gave_back" | "both_back" | ""; at: string; /** Whose card is with whom, or "it". */ what?: string }
-const SAID_BY: Record<string, Said["said"]> = { completed: "yes", did: "yes", stands: "yes", swapped: "yes", did_not: "no", not_yet: "no", back: "back", unsay: "back", accepted: "agreed", cancelled: "stopped", has: "has", has_it: "has_it", has_not: "has_not", got_back: "got_back", wrong: "wrong", wrong_yes: "wrong_yes", wrong_no: "wrong_no", settled: "settled", gave_back: "gave_back", gave_all: "gave_back", both_back: "both_back" };
+export interface Said { name: string; said: "yes" | "no" | "back" | "agreed" | "stopped" | "has" | "has_it" | "has_not" | "got_back" | "wrong" | "wrong_yes" | "wrong_no" | "settled" | "gave_back" | "says_gave" | "both_back" | "have_again" | "not_again" | "claim_off" | "have_own" | ""; at: string; /** Whose card is with whom, or "it". */ what?: string }
+const SAID_BY: Record<string, Said["said"]> = { completed: "yes", did: "yes", stands: "yes", swapped: "yes", did_not: "no", not_yet: "no", back: "back", unsay: "back", accepted: "agreed", cancelled: "stopped", has: "has", has_it: "has_it", has_not: "has_not", got_back: "got_back", wrong: "wrong", wrong_yes: "wrong_yes", wrong_no: "wrong_no", settled: "settled", gave_back: "gave_back", gave_all: "gave_back", both_back: "both_back", says_gave: "says_gave", says_both: "both_back", have_again: "have_again", not_again: "not_again", claim_off: "claim_off", have_own: "have_own" };
 
 export interface TradeRow {
   id: number; thread_id: number; show_id: number | null; attendee_id: number; vendor_id: number; proposer_id: number;
@@ -321,25 +352,33 @@ export function answersOf(t: TradeRow, viewer = 0): Pick<TradeView, "split" | "b
   const dealt = t.status === "completed" || (t.status === "accepted" && t.says === "yes");
   const rows = getDb().prepare(
     `SELECT tm.event AS event, m.sender_id AS who, m.created_at AS at, u.name AS name FROM trade_messages tm JOIN messages m ON m.id = tm.message_id JOIN users u ON u.id = m.sender_id
-     WHERE tm.trade_id = ? AND tm.event IN ('accepted','completed','did','stands','swapped','did_not','not_yet','back','unsay','cancelled','has','has_it','has_not','got_back','wrong','wrong_yes','wrong_no','settled','gave_back','gave_all','both_back') ORDER BY tm.message_id`,
+     WHERE tm.trade_id = ? AND tm.event IN ('accepted','completed','did','stands','swapped','did_not','not_yet','back','unsay','cancelled','has','has_it','has_not','got_back','wrong','wrong_yes','wrong_no','settled','gave_back','gave_all','both_back','says_gave','says_both','have_again','not_again','claim_off','have_own') ORDER BY tm.message_id`,
   ).all(t.id) as { event: string; who: number; at: string; name: string }[];
   if (dealt && !viewer) return { split: false, back: false, answers: [], out: NOT_OUT, wrong: NOT_OUT };
   const told = (r: (typeof rows)[number]): Said => {
     const got = namesOf(t, r.who === t.vendor_id ? "attendee" : "vendor");
-    return { name: r.name, said: SAID_BY[r.event], at: r.at, ...(r.event === "wrong" ? { what: wrongWhat(got) } : /^gave/.test(r.event) && { what: `${r.event === "gave_back" ? "a card" : got.length > 1 ? "the cards" : "the card"} back` }) };
+    // The word before it, of the other one: that they gave it back, or that both have their own.
+    const all = (who: number) => returnsOf(t).lines.every((l) => ownerOf(t, l.side) === who || l.home || l.claimed);
+    const both = () => rows.slice(0, rows.indexOf(r)).findLast((x) => x.who !== r.who && x.event.startsWith("says_"))?.event === "says_both";
+    const what = r.event === "wrong" ? wrongWhat(got) : /^gave/.test(r.event) ? `${r.event === "gave_back" ? "a card" : got.length > 1 ? "the cards" : "the card"} back` : r.event === "says_gave" ? (got.length > 1 ? (all(r.who) ? "the cards were given back" : "a card was given back") : `${nameList(got)} was given back`)
+      : r.event === "have_again" ? (both() ? "you both have your own cards again" : "they have it again") : r.event === "not_again" ? (both() ? "you do not both have your own" : "they do not have it again") : "";
+    return { name: r.name, said: SAID_BY[r.event], at: r.at, ...(what && { what }) };
   };
-  if (t.status === "cancelled" && rows.at(-1)?.event === "both_back") return { split: false, back: false, answers: rows.filter((r) => r.event !== "accepted").slice(-10).map(told), out: NOT_OUT, wrong: NOT_OUT, undone: true };
+  if (t.status === "cancelled" && /^(?:both_back|have_again)$/.test(rows.at(-1)?.event ?? "")) return { split: false, back: false, answers: rows.filter((r) => r.event !== "accepted").slice(-10).map(told), out: NOT_OUT, wrong: NOT_OUT, undone: true };
   if (dealt) {
     const says = (who: number): WrongSaid => {
       const last = rows.findLastIndex((r) => r.who === who && (r.event === "wrong" || r.event === "settled")), on = rows[last]?.event === "wrong";
       return { on, left: on && isGoneAccount(who), answer: (on && rows.slice(last).findLast((r) => r.who !== who && /^wrong_/.test(r.event))?.event.slice(6) as WrongSaid["answer"]) || "" };
     };
     const other = t.attendee_id + t.vendor_id - viewer, mine = says(viewer), ofMe = says(other), got = namesOf(t, viewer === t.vendor_id ? "attendee" : "vendor").length > 0;
-    const times = rows.filter((r) => r.event === "wrong" && r.who === viewer).length, gaveAll = (who: number) => rows.some((r) => r.event === "gave_all" && r.who === who) && !hasOne(t, who);
-    const wrong = { ...wrongOf(mine, ofMe, got && times < MOST_WRONG && claimOpen(showOf(t), undefined, WRONG_DAYS)), ...(times === MOST_WRONG - 1 && { last: true }) }, gave = { mine: gaveAll(viewer), theirs: gaveAll(other) };
-    if (!rows.some((r) => r.event === "wrong" || /^gave/.test(r.event))) return { split: false, back: false, answers: [], out: NOT_OUT, wrong };
+    const times = rows.filter((r) => r.event === "wrong" && r.who === viewer).length, back = returnsOf(t);
+    const said = { ...wrongOf(mine, ofMe, got && !back.any && times < MOST_WRONG && claimOpen(showOf(t), undefined, WRONG_DAYS)), ...(times === MOST_WRONG - 1 && { last: true }) }, gave = gaveOf(t, viewer, said);
+    // One page for both: it is open as long as either is.
+    const wrong: Out = gave.standing ? { ...said, standing: true, over: gave.over && (!said.standing || !!said.over) } : said;
+    if (!back.any && !rows.some((r) => r.event === "wrong")) return { split: false, back: false, answers: [], out: NOT_OUT, wrong };
     const answers = rows.filter((r) => r.event !== "accepted").slice(-10).map(told);
     for (const [who, w] of [[viewer, ofMe], [other, mine]] as const) if (w.on && !w.answer) answers.push({ name: nameById(who), said: "", at: "" });
+    for (const who of [viewer, other]) if (back.claims.get(t.attendee_id + t.vendor_id - who)?.answer === "" && answers.at(-1)?.said !== "") answers.push({ name: nameById(who), said: "", at: "" });
     return { split: false, back: false, answers, out: NOT_OUT, wrong, gave };
   }
   if (t.status !== "cancelled" && t.status !== "accepted") return { split: false, back: false, answers: [], out: NOT_OUT, wrong: NOT_OUT };
@@ -364,8 +403,6 @@ export function answersOf(t: TradeRow, viewer = 0): Pick<TradeView, "split" | "b
   if (standing && !answer) answers.push({ name: other!, said: "", at: "" });
   return { split, back, answers, out, wrong };
 }
-/** A card that this trade brought them is in their cards right now. */
-const hasOne = (t: TradeRow, who: number) => getDb().prepare("SELECT 1 FROM trade_cards tc JOIN handovers h ON h.deal = 't:' || tc.id AND h.to_id = ? AND h.status = 'done' WHERE tc.trade_id = ?").get(who, t.id) !== undefined;
 const nameById = (id: number) => (getDb().prepare("SELECT name FROM users WHERE id = ?").get(id) as { name: string }).name;
 const namesOf = (t: TradeRow, side: TradeSide) => (getDb().prepare("SELECT name FROM trade_cards WHERE trade_id = ? AND side = ? ORDER BY id").all(t.id, side) as { name: string }[]).map((c) => c.name);
 /** Said twice at most: once more when it was not settled after all. */
@@ -422,9 +459,10 @@ export function toView(trade: TradeRow, userId: number): TradeView {
     taken_out: before.filter((b) => !rows.some((r) => same(b, r))).map((b) => b.name),
     says: trade.says,
     added,
-    unsaid: iAmVendor ? trade.status === "accepted" && trade.says === "yes" : trade.status === "completed" && !trade.says && !added,
+    // Somebody has said since that a card was given back: that is asked instead.
+    unsaid: said.gave?.standing ? false : iAmVendor ? trade.status === "accepted" && trade.says === "yes" : trade.status === "completed" && !trade.says && !added,
     stands: trade.says === "no" && db.prepare("SELECT 1 FROM trade_messages WHERE trade_id = ? AND event = 'stands'").get(trade.id) !== undefined,
-    gave: { mine: false, theirs: false }, undone: false, ...said,
+    gave: NOTHING_BACK, undone: false, ...said,
     left: isGoneAccount(iAmVendor ? trade.attendee_id : trade.vendor_id),
     still: iAmVendor && said.split && trade.says === "no" ? stillTraded(trade, rows).length : 0,
     blocker: trade.status === "pending" ? blockerFor(trade, rows, show, userId, gone) : null,
@@ -446,7 +484,7 @@ export function listTrades(userId: number): TradeView[] {
 
 /** Trades that the other side called done, where they have not said yet whether that is right (./trade-happened.ts). Without a show: at those that are not over. */
 export function tradesToConfirm(userId: number, showId?: number): { id: number; thread_id: number; who: string; give: string[]; get: string[] }[] {
-  const rows = getDb().prepare("SELECT t.*, u.name AS who FROM trades t JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me WHERE t.attendee_id = @me AND t.status = 'completed' AND t.says = '' OR t.vendor_id = @me AND t.status = 'accepted' AND t.says = 'yes' ORDER BY t.updated_at, t.id").all({ me: userId }) as (TradeRow & { who: string })[];
+  const rows = getDb().prepare("SELECT t.*, u.name AS who FROM trades t JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me WHERE t.attendee_id = @me AND t.status = 'completed' AND t.says = '' AND NOT EXISTS (SELECT 1 FROM trade_cards b WHERE b.trade_id = t.id AND b.back_at <> '') OR t.vendor_id = @me AND t.status = 'accepted' AND t.says = 'yes' ORDER BY t.updated_at, t.id").all({ me: userId }) as (TradeRow & { who: string })[];
   return rows.flatMap((t) => {
     const show = showId === undefined ? showOf(t) : null;
     if (showId === undefined ? !show || showPhase(show) === "past" : t.show_id !== showId) return [];
@@ -462,6 +500,18 @@ export function tradesTheySaid(userId: number, show: Pick<Show, "id" | "timezone
   return rows.filter((t) => showToday(show.timezone, t.said) === showToday(show.timezone, at) && !answersOf(loadTrade(userId, t.id), userId).wrong.standing).map(({ id, thread_id, who }) => {
     const t = loadTrade(userId, id), cards = cardRows(t), got = cards.filter((c) => (c.side === "vendor") === (t.attendee_id === userId));
     return { id, thread_id, who, card: nameList((got.length ? got : cards).map((c) => c.name)) };
+  });
+}
+/** Trades at this show in which it is open whether cards were given back: until both have said the same, they are not over ("What now?"). */
+export function backOpenAt(userId: number, showId: number): { of: string; text: string; href: string }[] {
+  const rows = getDb().prepare("SELECT t.* FROM trades t WHERE (t.attendee_id = @me OR t.vendor_id = @me) AND t.show_id = @show AND t.status = 'completed' AND EXISTS (SELECT 1 FROM trade_messages tm WHERE tm.trade_id = t.id AND tm.event IN ('says_gave','says_both','gave_all')) ORDER BY t.updated_at DESC").all({ me: userId, show: showId }) as TradeRow[];
+  return rows.flatMap((t) => {
+    const { gave: g } = answersOf(t, userId), who = nameById(t.attendee_id + t.vendor_id - userId);
+    if (!g?.standing || g.over) return [];
+    const text = g.mine?.no || g.asked?.no ? `You and ${who} do not agree whether you have your own cards again.`
+      : g.asked ? (g.asked.cards.length ? `${who} says that your ${nameList(g.asked.cards)} ${g.asked.cards.length > 1 ? "were" : "was"} given back. Do you have ${g.asked.cards.length > 1 ? "them" : "it"} again?` : `${who} says that you both have your own cards again. Is that right?`)
+      : g.mine ? `${who} has not said yet whether they have their card again.` : `A card of your trade with ${who} is not back yet.`;
+    return [{ of: rowKey(t), text, href: `/inbox/${t.thread_id}#trade-${t.id}` }];
   });
 }
 /** How many proposals are waiting for my answer, and trades for my word that they took place. */

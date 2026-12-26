@@ -4,6 +4,7 @@ import { nextNumber } from "@/lib/db/numbers";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { assertHome } from "./given-back";
 import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut, SOME_LEFT, STILL_HERE } from "./handed";
 import { sportIn } from "@/lib/tables/line";
 import { asPrinted } from "@/lib/search/match";
@@ -229,6 +230,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   const before = getMyCard(userId, cardId);
   if (isSoldCopy(before)) patch = { ...patch, quantity: undefined }; // one that went is not counted here (./copies.ts)
   if (isHandedOver(cardId)) throw new ValidationError(HANDED_MESSAGE);
+  if (patch.quantity !== undefined) try { assertHome(cardId); } catch { patch = { ...patch, quantity: undefined }; } // how many they have says nothing about it (./given-back.ts)
   if (patch.notes && namesPrice(patch.notes)) throw new ValidationError(NO_PRICES);
   if (ON_THE_CARD.some((f) => patch[f] !== undefined && String(patch[f] ?? "").trim() !== String(before[f] ?? ""))) assertNotLent(userId, [cardId]);
   if (patch.intent !== undefined) lentIntent(userId, [cardId], patch.intent);

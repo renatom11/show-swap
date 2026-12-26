@@ -108,16 +108,17 @@ may("called by ./organizer after its own check: a name and a number are closed a
 
 may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",
   "copies:filed", "copies:sellCopy", "copies:takeCopy", "copies:sameAnswers", "card-goes:comesBack", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone");
-may("called by a finished trade after its own check: what somebody gave is marked traded, or is theirs again", "gave-away:gaveAway", "gave-away:saidYes", "gave-away:tookFromTrade", "handover:copyDenied", "handover:copyStands", "passport:disputeMove", "trade-happened:notTraded");
+may("called by a finished trade after its own check: what somebody gave is marked traded, or is theirs again", "gave-away:gaveAway", "gave-away:saidYes", "gave-away:tookFromTrade", "handover:copyDenied", "handover:copyStands", "trade-happened:freeze", "trade-happened:unfreeze", "passport:disputeMove", "trade-happened:notTraded");
 may("only takes away a word that nobody but the table read: called by ./aside and ./helping after their own check, or when the doors have closed", "aside:endWord", "aside:sweepAside");
 may("their own want list, called by ./bought and ./hold-want: what somebody bought goes off it, or comes back", "want-also:lessOf", "want-also:moreOf");
 
 may("called by a finished check in ./trades, ./trade-happened and ./loops: a card that is with somebody else is not for sale, or is again", "still-out:offSale", "still-out:onSaleAgain");
 may("it only ends something: they have their own card back, and it is for sale as before", "trade-happened:gotBack");
 may("it only ends something: they say that the card they got is settled", "trade-happened:wrongSettled");
+may("it only ends something: they take back that they gave the card back", "trade-happened:backOff");
 may("marks alerts about one trade as read once it is settled, inside a function that checks for itself", "news:notApart");
 may("writes no row: only who is asked again, in memory, after the function that did something has checked", "news:stirTable", "news:lineMoved", "helping:helpersAt");
-may("asks assertActive() for everything but that", "loops:cardOut", "loops:wrongCard");
+may("asks assertActive() for everything but that", "loops:cardOut", "loops:wrongCard", "loops:legAgain");
 
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);

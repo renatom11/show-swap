@@ -495,7 +495,9 @@ CREATE TABLE IF NOT EXISTS trade_cards (
   condition      TEXT NOT NULL DEFAULT '',
   grader         TEXT NOT NULL DEFAULT '',
   grade          TEXT NOT NULL DEFAULT '',
-  image_url      TEXT NOT NULL DEFAULT ''
+  image_url      TEXT NOT NULL DEFAULT '',
+  back_at        TEXT NOT NULL DEFAULT '',    -- since when whoever got it says that they gave it back (src/lib/data/given-back.ts)
+  back_ok        TEXT NOT NULL DEFAULT ''     -- 'yes': it is with its owner again, by the owner's own yes
 );
 CREATE INDEX IF NOT EXISTS trade_cards_trade ON trade_cards(trade_id);
 CREATE INDEX IF NOT EXISTS trade_cards_card ON trade_cards(card_id);
@@ -733,7 +735,9 @@ CREATE TABLE IF NOT EXISTS loop_legs (
   wrong_at       TEXT NOT NULL DEFAULT '',    -- since when the receiver says that it is not the card you agreed on. '': they do not say so, or it is settled
   wrong_says     TEXT NOT NULL DEFAULT '',    -- what the giver answers to that: 'yes' or 'no'
   wrong_says_at  TEXT NOT NULL DEFAULT '',
-  back_at        TEXT NOT NULL DEFAULT '',    -- when the receiver gave the card back to whoever it came from (giveBack in src/lib/data/trade-happened.ts)
+  back_at        TEXT NOT NULL DEFAULT '',    -- when the receiver said that they gave the card back (src/lib/data/given-back.ts)
+  back_says      TEXT NOT NULL DEFAULT '',    -- what the giver answers to that: 'yes' (only then it is theirs again) or 'no'
+  back_says_at   TEXT NOT NULL DEFAULT '',
   got            TEXT NOT NULL DEFAULT '',    -- what the receiver answers to 'has': 'yes' or 'no'
   got_at         TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (loop_id, pos)

@@ -12,19 +12,22 @@
 //  - The other person can say it first ("We swapped the cards"). That is a question to the vendor and changes nothing else: the trade stays agreed,
 //    the cards stay on hold and promised, and only their own walk leaves the table out. No answer never becomes a yes. After the vendor's no the two
 //    disagree, until the other person takes it back (`yes` false) or the vendor says yes.
-//  - Whoever has added a card of the trade to theirs has it, so they give it back first.
+//  - Whoever has added a card of the trade to theirs has it, so they give it back first. From then on nobody can say any more that you did not swap.
 import { getDb } from "@/lib/db";
 import type { Clock } from "@/lib/format";
 import { setStatus } from "./case";
 import { NotAllowedError, ValidationError } from "./errors";
-import { askKey, cameKey, saidYes } from "./gave-away";
-import { cameBy, copyDenied, copyStands, returnCard } from "./handover";
+import { askKey, cameKey, gaveAway, saidYes } from "./gave-away";
+import { backMarks, ownerOf, returnsOf, type Claim } from "./given-back";
+import { assertReturnable, cameBy, copyDenied, copyStands, haveItAgain, returnCard } from "./handover";
 import { forgetKey } from "./hold-news";
 import { notApart, notKey } from "./news";
 import { notSold } from "./kept-sales";
 import { notify, rowKey } from "./notifications";
 import { assertActive, isGoneAccount } from "./standing";
 import { settleLoops } from "./loop-settle";
+import { settleMissing } from "./missing-settle";
+import { offSellLists } from "./selling";
 import { WRONG_DAYS, offSale, onSaleAgain } from "./still-out";
 import { answersOf, cardRows, completeTrade, getTrade, loadTrade, sayTrade, setTradeStatus, stillTraded, toView, tookIt, wrongWhat, type TradeRow, type TradeView, nameList } from "./trades";
 import { nowIso, tx } from "./util";
@@ -98,12 +101,13 @@ export function tradeHappened(userId: number, tradeId: number, yes: boolean): Tr
     }
     if (yes) { if (t.says !== "yes") saidYes(t); }
     else if (!off) {
+      if (returnsOf(t).any) throw new ValidationError("One of you says that a card was given back. Say on the trade which cards you have");
       const got = rows.find((r) => tookIt(t, r));
-      if (got) throw new ValidationError(`You have added ${got.name} to your cards. If you do not have it, open it in My cards and tap “Give it back” first`);
-      for (const r of rows) if (r.side === "attendee" && r.card_id !== null) mineAgain(t, r.id, r.card_id);
+      if (got) throw new ValidationError(`You have added ${got.name} to your cards. If you do not have it, open it in My cards and tap “Give it back”. The vendor is asked then whether they have it`);
       for (const id of holds) db.prepare("UPDATE reservations SET status = 'cancelled', outcome = '', was = '', not_me = 'trade' WHERE id = ? AND status = 'completed'").run(id);
       setTradeStatus(t.id, "cancelled");
       db.prepare("UPDATE trades SET says = 'no' WHERE id = ?").run(t.id);
+      for (const r of rows) if (r.side === "attendee" && r.card_id !== null) mineAgain(t, r.id, r.card_id);
       forgetKey(t.vendor_id, cameKey(t));
       forgetKey(userId, askKey(t));
       // Told once, however often they change their mind.
@@ -225,81 +229,214 @@ export function answerWrong(userId: number, tradeId: number, yes: boolean): Trad
 /** Whoever said it takes it back, at any time. Also a paused person, because it only ends something. */
 export function wrongSettled(userId: number, tradeId: number): TradeView {
   return tx(() => {
-    const t = loadTrade(userId, tradeId);
-    if (!answersOf(t, userId).wrong.mine) throw new ValidationError("There is nothing to take back here. Look at the trade again");
+    const t = loadTrade(userId, tradeId), back = returnsOf(t);
+    if (back.standing && [...back.claims.values()].some((c) => c.answer !== "yes")) throw new ValidationError("One of you says that a card was given back. Settle that first: answer it, or take it back");
+    if (!answersOf(t, userId).wrong.mine && !back.short.includes(userId)) throw new ValidationError("There is nothing to take back here. Look at the trade again");
     sayTrade(userId, t, "settled", "It is settled.");
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
 
-// "Give it back". The card goes back at once, but what was given for it does not: that is with somebody else, and only they can say that it went
-// back too. So both read on the trade who gave a card back and when, and the trade counts until the other one says that everybody has their own again.
+// "Give it back" and "We both have our own again": one says it, the other is asked, and only their yes moves a card (./given-back.ts).
 
+/** So often one person can say it on one trade: enough for every mistake, and too few to pester somebody with. */
+const MOST_SAID = 6;
 const received = (t: TradeRow, userId: number) => cardRows(t).filter((r) => (r.side === "vendor") === (userId === t.attendee_id));
-/** Everything that this trade brought them is no longer in their cards, and is with whoever gave it. Run it inside a transaction. */
-function sendBack(t: TradeRow, userId: number): void {
-  const db = getDb();
-  for (const r of received(t, userId)) {
-    const h = db.prepare("SELECT new_card_id AS id FROM handovers WHERE deal = ? AND to_id = ? AND status = 'done' AND new_card_id IS NOT NULL").get(`t:${r.id}`, userId) as { id: number } | undefined;
-    if (h) returnCard(userId, h.id, new Date(), false);
-    else if (r.side === "attendee" && r.card_id !== null) mineAgain(t, r.id, r.card_id);
+const them = (n: number) => (n === 1 ? "it" : "them");
+/** The entry that whoever got this card has of it in My cards. */
+const copyOf = (t: TradeRow, r: { id: number; side: "attendee" | "vendor"; card_id: number | null }) => {
+  const owner = ownerOf(t, r.side);
+  return getDb().prepare("SELECT id, new_card_id AS card FROM handovers WHERE from_id = ? AND to_id = ? AND status = 'done' AND (deal = ? OR deal = '' AND card_id = ? AND done_at >= ?) ORDER BY id DESC LIMIT 1")
+    .get(owner, t.attendee_id + t.vendor_id - owner, `t:${r.id}`, r.card_id, t.created_at) as { id: number; card: number | null } | undefined;
+};
+/** They say that they gave this card of theirs back: it stays where it is, marked as gone, so nobody can sell it. Run it inside a transaction. */
+export function freeze(userId: number, cardId: number): void {
+  assertReturnable(userId, cardId);
+  const now = nowIso();
+  getDb().prepare("INSERT OR REPLACE INTO sales_kept (card_id, show_id, status, at, location, added_at) VALUES (?, NULL, 'traded', ?, 'off_site', ?)").run(cardId, now, now);
+  offSellLists(userId, [cardId]);
+  settleMissing([cardId]);
+  settleLoops([cardId]);
+}
+export const unfreeze = (cardId: number): void => void getDb().prepare("DELETE FROM sales_kept WHERE card_id = ? AND show_id IS NULL AND status = 'traded'").run(cardId);
+
+/** The card of this line is with its owner again, and for sale if it was. The entry that the other one had of it goes. Write down first that it is home. */
+function comesHome(t: TradeRow, line: number): void {
+  const db = getDb(), r = cardRows(t).find((x) => x.id === line)!, owner = ownerOf(t, r.side), other = t.attendee_id + t.vendor_id - owner, copy = copyOf(t, r);
+  if (copy && isGoneAccount(other)) copyDenied(owner, copy.id);
+  else if (copy?.card) returnCard(other, copy.card, new Date(), false);
+  else if (copy) haveItAgain(owner, copy.id);
+  else if (r.side === "attendee" && r.card_id !== null) mineAgain(t, r.id, r.card_id);
+  if (r.side === "attendee" && r.card_id !== null) db.prepare("UPDATE cards SET mine_at = ? WHERE id = ?").run(nowIso(), r.card_id);
+  for (const x of stillTraded(t, cardRows(t))) if (x.id === line) {
+    const e = setStatus(owner, x.show_card_id!, "available");
+    db.prepare("UPDATE trade_cards SET show_card_id = ?, card_id = ? WHERE id = ?").run(e.id, e.card_id, x.id);
   }
-  if (userId === t.attendee_id) for (const r of stillTraded(t, cardRows(t))) {
-    const e = setStatus(t.vendor_id, r.show_card_id!, "available");
-    db.prepare("UPDATE trade_cards SET show_card_id = ?, card_id = ? WHERE id = ?").run(e.id, e.card_id, r.id);
+  // Out of the case since: the mark is in My cards.
+  if (r.side === "vendor" && r.card_id !== null && cameHome(r.card_id, owner)) notTraded(owner, r.card_id);
+}
+const cameHome = (cardId: number, owner: number) => getDb().prepare("SELECT 1 FROM cards WHERE id = ? AND owner_id = ?").get(cardId, owner) !== undefined;
+function allHome(t: TradeRow, lines: readonly number[]): void {
+  const now = nowIso(), ok = getDb().prepare("UPDATE trade_cards SET back_ok = 'yes', back_at = CASE back_at WHEN '' THEN ? ELSE back_at END WHERE id = ?");
+  for (const id of lines) ok.run(now, id);
+  for (const id of lines) comesHome(t, id);
+}
+const tellBack = (t: TradeRow, from: number, what: string, text: string): void => {
+  const to = t.attendee_id + t.vendor_id - from, dedupeKey = notKey(rowKey(t), t.show_id, `gave:${what}`);
+  notApart([from], rowKey(t));
+  if (isGoneAccount(to)) return;
+  forgetKey(to, dedupeKey);
+  notify(to, { kind: "trade", dedupeKey, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(from)} ${text}` });
+};
+/** Whoever says anything about a card that went back says with it that you swapped. */
+function asSwapped(t: TradeRow, userId: number): TradeRow {
+  if (t.says === "yes" || userId !== t.attendee_id) return t;
+  saidYes(t, false);
+  return loadTrade(userId, t.id);
+}
+
+/** From the first word about giving back, every card that is not home counts as traded, also one that its owner has marked "I still have it" since. One yes brings it back. */
+function stillGone(t: TradeRow): void {
+  const home = new Set(returnsOf(t).lines.filter((l) => l.home).map((l) => l.id)), db = getDb();
+  for (const r of cardRows(t)) {
+    if (home.has(r.id) || r.card_id === null || (r.side === "attendee" && t.says !== "yes") || (db.prepare("SELECT quantity AS n FROM cards WHERE id = ?").get(r.card_id) as { n: number } | undefined)?.n !== 1) continue;
+    const went = gaveAway(r.card_id, t.attendee_id + t.vendor_id - ownerOf(t, r.side));
+    if (went !== r.card_id) db.prepare("UPDATE trade_cards SET card_id = ? WHERE id = ?").run(went, r.id);
   }
 }
-/** `all`: everything they got. */
-function saidBack(t: TradeRow, userId: number, names: string[], all: boolean): void {
-  const other = t.attendee_id + t.vendor_id - userId, dedupeKey = notKey(rowKey(t), t.show_id, `gave:${userId}`);
-  sayTrade(userId, t, all ? "gave_all" : "gave_back", `I gave ${nameList(names)} back.`);
-  forgetKey(other, dedupeKey);
-  notify(other, { kind: "trade", dedupeKey, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} gave ${nameList(names)} back, from your trade. Do they have their own back too? Say so on the trade.` });
-}
-/** A card of theirs goes back to whoever it came from. When a trade brought it, both sides read that there. Returns where that is. */
-export function giveBack(userId: number, cardId: number, at: Clock = new Date()): string | null {
+
+/** `kind` "gave": "I gave it back". "both": "We both have our own again". `line`: from the page of one card in My cards. Nothing comes home by it. */
+function sayBack(userId: number, tradeId: number, kind: Claim["kind"], line = 0): TradeView {
   return tx(() => {
-    const from = cameBy(userId, cardId), db = getDb(), trade = from && "trade" in from ? loadTrade(userId, from.trade) : null;
-    returnCard(userId, cardId, at, !trade);
-    if (from && "loop" in from) {
-      db.prepare("UPDATE loop_legs SET back_at = ? WHERE loop_id = ? AND pos = ? AND receiver_id = ?").run(nowIso(), from.loop, from.pos, userId);
-      const at = db.prepare("SELECT s.slug FROM loops l JOIN shows s ON s.id = l.show_id WHERE l.id = ?").get(from.loop) as { slug: string } | undefined;
-      return at ? `/shows/${at.slug}/loops#loop-${from.loop}` : null;
+    let t = loadTrade(userId, tradeId);
+    const { undone, wrong } = answersOf(t, userId), was = returnsOf(t), other = t.attendee_id + t.vendor_id - userId, left = isGoneAccount(other), mine = was.claims.get(userId), theirs = was.claims.get(other);
+    if (undone) return toView(t, userId);
+    if (t.status !== "completed") throw new ValidationError("You can say that only of a trade that took place. Look at the trade again");
+    if (kind === "both" && left) throw new ValidationError("This person has left ShowSwap and cannot answer. Say what you have yourself");
+    if (!line && !was.any && !wrong.agreed && !(left && wrong.standing)) throw new ValidationError("You can say that once you both say that it was another card. Look at the trade again");
+    // Both have said the same: that is each one's yes to the other.
+    if (kind === "both" && theirs?.kind === "both" && theirs.answer !== "yes") return haveAgain(userId, tradeId, true);
+    const got = was.lines.filter((l) => ownerOf(t, l.side) === other && !l.home && !l.claimed && (!line || l.id === line)), open = mine && mine.answer !== "yes" ? mine : undefined;
+    if (open && !(line && got.length)) {
+      if (open.kind === kind || line) return toView(t, userId);
+      if (open.kind === "both") throw new ValidationError("You have said that you both have your own again. Take that back first");
     }
-    if (!trade || !from || !("trade" in from)) return null;
-    const got = received(trade, userId), line = got.find((r) => r.id === from.line);
-    saidBack(trade, userId, [line?.name ?? "a card"], !db.prepare("SELECT 1 FROM trade_cards tc WHERE tc.trade_id = ? AND tc.side = ? AND tc.id <> ? AND NOT EXISTS (SELECT 1 FROM handovers h WHERE h.deal = 't:' || tc.id AND h.status = 'back')").get(trade.id, got[0].side, from.line));
-    // They had said the same before: then both have their own again.
-    if (answersOf(loadTrade(userId, trade.id), userId).gave?.mine && answersOf(trade, userId).gave?.theirs) undo(trade, userId);
-    return `/inbox/${trade.thread_id}#trade-${trade.id}`;
+    if (kind === "gave" && !got.length) return toView(t, userId);
+    if ((was.times.get(userId) ?? 0) >= MOST_SAID) throw new ValidationError("You have said that many times on this trade. Go over and talk, or ask the staff");
+    // "We both have" is a yes as well, to what the other one says of this one's card.
+    if (kind === "both" && theirs?.kind === "gave" && theirs.answer !== "yes") haveAgain(userId, tradeId, true);
+    t = asSwapped(loadTrade(userId, tradeId), userId);
+    if (t.says !== "yes") forgetKey(t.attendee_id, askKey(t));
+    const at = nowIso();
+    for (const r of received(t, userId)) if (got.some((l) => l.id === r.id)) {
+      const copy = copyOf(t, r);
+      if (copy?.card) freeze(userId, copy.card);
+      getDb().prepare("UPDATE trade_cards SET back_at = ? WHERE id = ?").run(at, r.id);
+    }
+    stillGone(t);
+    const now = returnsOf(t), of = (who: number, all = true) => now.lines.filter((l) => ownerOf(t, l.side) === who && (all || (l.claimed && !l.home))).map((l) => l.name);
+    const asked = of(other, kind === "both"), home = now.lines.every((l) => ownerOf(t, l.side) !== other || l.home);
+    if (kind === "gave") {
+      sayTrade(userId, t, "says_gave", `I gave ${nameList(asked)} back. Do you have ${them(asked.length)} again?`);
+      tellBack(t, userId, `said:${userId}`, `says that your ${nameList(asked)} ${asked.length === 1 ? "was" : "were"} given back. Do you have ${them(asked.length)} again? Answer on the trade.`);
+    } else {
+      sayTrade(userId, t, "says_both", "We both have our own cards again. Is that right?");
+      tellBack(t, userId, `said:${userId}`, home ? `says that they have their ${nameList(of(userId))} again too. Is that right? Answer on the trade.`
+        : `says that you both have your own cards again. ${asked.length ? `Do you have your ${nameList(asked)} again?` : "Is that right?"} Answer on the trade.`);
+    }
+    return toView(loadTrade(userId, tradeId), userId);
   });
 }
-/** "I gave it back", said on the trade: for whoever got a card, after both agreed that it was another one. */
+/** "I gave it back", said on the trade, for everything they got. */
 export function givenBack(userId: number, tradeId: number): TradeView {
   assertActive(userId);
-  return tx(() => {
-    const t = loadTrade(userId, tradeId), { wrong, gave } = answersOf(t, userId);
-    if (gave?.mine) return toView(t, userId);
-    if (!wrong.mine || !wrong.agreed || t.status !== "completed") throw new ValidationError("You can say that once you both say that it was another card. Look at the trade again");
-    const names = received(t, userId).map((r) => r.name);
-    sendBack(t, userId);
-    saidBack(t, userId, names, true);
-    if (gave?.theirs) undo(t, userId);
-    return toView(loadTrade(userId, tradeId), userId);
-  });
+  return sayBack(userId, tradeId, "gave");
 }
-/** The other one's word, after somebody gave back what they got: what they gave for it is with them again too. Only then does the trade count for nobody. */
+/** "We both have our own again." */
 export function bothBack(userId: number, tradeId: number): TradeView {
   assertActive(userId);
+  return sayBack(userId, tradeId, "both");
+}
+/** "Do you have your Lugia again?", answered by whoever it belongs to. A no can become a yes later, and a yes stands. */
+export function haveAgain(userId: number, tradeId: number, yes: boolean): TradeView {
+  assertActive(userId);
   return tx(() => {
-    const t = loadTrade(userId, tradeId), said = answersOf(t, userId);
-    if (said.undone) return toView(t, userId);
-    if (!said.gave?.theirs || t.status !== "completed" || isGoneAccount(t.attendee_id + t.vendor_id - userId)) throw new ValidationError("They have not said that they gave your card back. Look at the trade again");
-    sendBack(t, userId);
-    undo(t, userId);
+    let t = loadTrade(userId, tradeId);
+    const other = t.attendee_id + t.vendor_id - userId, was = returnsOf(t), claim = was.claims.get(other);
+    if (yes && (claim?.answer === "yes" || answersOf(t, userId).undone)) return toView(t, userId);
+    if (!claim || claim.answer === "yes" || t.status !== "completed") throw new ValidationError(claim ? "You have said yes to that already. Look at the trade again" : "Nobody says that you have your card again. Look at the trade again");
+    if (claim.answer === "no" && !yes) return toView(t, userId);
+    t = asSwapped(t, userId);
+    const both = claim.kind === "both", own = was.lines.filter((l) => ownerOf(t, l.side) === userId && !l.home && (both || l.claimed)), names = own.map((l) => l.name);
+    if (!yes) {
+      sayTrade(userId, t, "not_again", both ? "No, we do not both have our own cards again." : `No, I do not have ${nameList(names)} again.`);
+      tellBack(t, userId, `no:${userId}`, both ? "says no: you do not both have your own cards again. See what to do now." : `says that they do not have their ${nameList(names)} again. See what to do now.`);
+      return toView(loadTrade(userId, tradeId), userId);
+    }
+    allHome(t, (both ? was.lines.filter((l) => !l.home) : own).map((l) => l.id));
+    sayTrade(userId, t, "have_again", both || !names.length ? "Yes, we both have our own cards again." : `Yes, I have ${nameList(names)} again.`);
+    if (returnsOf(t).lines.every((l) => l.home)) undo(t, userId);
+    else tellBack(t, userId, `yes:${userId}`, `says that they have their ${nameList(names)} again.`);
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
+/** Whoever said that a card was given back takes it back, as long as the other one has not said yes. Also a paused person, because it only ends something. */
+export function backOff(userId: number, tradeId: number): TradeView {
+  return tx(() => {
+    const t = loadTrade(userId, tradeId), was = returnsOf(t), mine = was.claims.get(userId);
+    if (t.status !== "completed" || !mine || mine.answer === "yes") throw new ValidationError("There is nothing to take back here. Look at the trade again");
+    for (const r of received(t, userId)) if (was.lines.find((l) => l.id === r.id)?.claimed) {
+      const copy = copyOf(t, r);
+      if (copy?.card) unfreeze(copy.card);
+      getDb().prepare("UPDATE trade_cards SET back_at = '' WHERE id = ?").run(r.id);
+    }
+    sayTrade(userId, t, "claim_off", "Took back what I said about the cards being back.");
+    forgetKey(t.attendee_id + t.vendor_id - userId, notKey(rowKey(t), t.show_id, `gave:said:${userId}`));
+    if (!returnsOf(t).standing) notApart([userId, t.attendee_id + t.vendor_id - userId], rowKey(t));
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+/** The other one has deleted their account, and no answer comes any more: whoever stays says that they have their own card again. It counts as theirs, and says nothing about the one who left. */
+export function haveOwn(userId: number, tradeId: number): TradeView {
+  assertActive(userId);
+  return tx(() => {
+    const t = loadTrade(userId, tradeId), was = returnsOf(t), { wrong } = answersOf(t, userId), own = was.lines.filter((l) => ownerOf(t, l.side) === userId && !l.home);
+    if (!isGoneAccount(t.attendee_id + t.vendor_id - userId)) throw new ValidationError("Say it so that the other one is asked: tap “We both have our own again”");
+    if (t.status !== "completed" || (!was.any && !wrong.standing)) throw new ValidationError("There is nothing open on this trade. Look at it again");
+    if (!own.length) return toView(t, userId);
+    allHome(t, own.map((l) => l.id));
+    sayTrade(userId, t, "have_own", `I have ${nameList(own.map((l) => l.name))} again.`);
+    notApart([userId], rowKey(t));
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+
+/** A card of theirs goes back to whoever it came from. One from a trade only when that person says that they have it. Returns where that is asked. */
+export function giveBack(userId: number, cardId: number, at: Clock = new Date()): string | null {
+  return tx(() => {
+    const from = cameBy(userId, cardId);
+    if (!from) { returnCard(userId, cardId, at); return null; }
+    if ("loop" in from) return legBack(userId, from.loop, from.pos, cardId);
+    const t = loadTrade(userId, from.trade);
+    if (t.status !== "completed") throw new ValidationError(`This trade is not done yet. Say on it first that you swapped the cards, or ask ${nameOf(t.attendee_id + t.vendor_id - userId)} to take this one back`);
+    sayBack(userId, t.id, "gave", from.line);
+    return `/inbox/${t.thread_id}#trade-${t.id}`;
+  });
+}
+/** The same between three, about one card: the one they got. It stands on its own row. */
+function legBack(userId: number, loopId: number, pos: number, cardId: number): string | null {
+  const db = getDb(), g = db.prepare("SELECT g.*, l.show_id, l.created_at, l.size, l.status, s.slug, s.name AS show FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id WHERE g.loop_id = ? AND g.pos = ? AND g.receiver_id = ?").get(loopId, pos, userId) as { giver_id: number; title: string; back_at: string; show_id: number; created_at: string; size: number; slug: string; show: string } | undefined;
+  if (!g) { returnCard(userId, cardId); return null; }
+  const href = `/shows/${g.slug}/loops#loop-${loopId}`;
+  if (g.back_at) return href;
+  freeze(userId, cardId);
+  db.prepare("UPDATE loop_legs SET back_at = ?, back_says = '', back_says_at = '' WHERE loop_id = ? AND pos = ?").run(nowIso(), loopId, pos);
+  const dedupeKey = notKey(`loop:${rowKey({ id: loopId, created_at: g.created_at })}`, g.show_id, `gave:said:${pos}`);
+  forgetKey(g.giver_id, dedupeKey);
+  if (!isGoneAccount(g.giver_id)) notify(g.giver_id, { kind: "loop", dedupeKey, href, text: `${nameOf(userId)} says that your ${g.title} was given back, from your ${g.size === 2 ? "swap" : "three-way trade"} at ${g.show}. Do you have it again? Answer on the trade.` });
+  return href;
+}
+/** Both have their own again, and both have said so. */
 function undo(t: TradeRow, userId: number): void {
   const db = getDb(), other = t.attendee_id + t.vendor_id - userId;
   for (const r of cardRows(t)) if (r.reservation_id) db.prepare("UPDATE reservations SET status = 'cancelled', outcome = '', was = '' WHERE id = ? AND status = 'completed'").run(r.reservation_id);
@@ -307,19 +444,19 @@ function undo(t: TradeRow, userId: number): void {
   db.prepare("UPDATE trades SET says = '' WHERE id = ?").run(t.id);
   forgetKey(t.vendor_id, cameKey(t));
   forgetKey(t.attendee_id, askKey(t));
-  sayTrade(userId, t, "both_back", "We both have our own cards again.");
-  notify(other, { kind: "trade", dedupeKey: `undone:${rowKey(t)}`, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that you both have your own cards again. The trade counts no more.` });
+  notApart([userId, other], rowKey(t));
+  if (!isGoneAccount(other)) notify(other, { kind: "trade", dedupeKey: `undone:${rowKey(t)}`, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says too that you both have your own cards again. The trade counts no more.` });
 }
-/** What "Give it back" asks first on the page of a card that a trade brought them: who gets it, and what they gave for it. Null: no trade did. */
-export function returnAsk(userId: number, cardId: number): { who: string; gave: string[]; three: boolean; done: boolean } | null {
-  const from = cameBy(userId, cardId), db = getDb();
+/** What "Give it back" asks first on the page of a card that a trade brought them: who is asked then, and what they gave for it. Null: no trade did. */
+export function returnAsk(userId: number, cardId: number): { who: string; gave: string[]; /** The other one has deleted their account. */ left: boolean; /** They have said it. */ said: boolean } | null {
+  const from = cameBy(userId, cardId), db = getDb(), said = backMarks(userId, [cardId]).size > 0;
   if (!from) return null;
   if ("loop" in from) {
     const legs = db.prepare("SELECT pos, giver_id, receiver_id, title FROM loop_legs WHERE loop_id = ?").all(from.loop) as { pos: number; giver_id: number; receiver_id: number; title: string }[], leg = legs.find((g) => g.pos === from.pos && g.receiver_id === userId);
-    return leg ? { who: nameOf(leg.giver_id), gave: legs.filter((g) => g.giver_id === userId).map((g) => g.title), three: true, done: false } : null;
+    return leg ? { who: nameOf(leg.giver_id), gave: legs.filter((g) => g.giver_id === userId).map((g) => g.title), left: isGoneAccount(leg.giver_id), said } : null;
   }
-  const t = loadTrade(userId, from.trade);
-  return { who: nameOf(t.attendee_id + t.vendor_id - userId), gave: cardRows(t).filter((r) => (r.side === "vendor") === (userId === t.vendor_id)).map((r) => r.name), three: false, done: !!answersOf(t, userId).gave?.theirs };
+  const t = loadTrade(userId, from.trade), other = t.attendee_id + t.vendor_id - userId, home = new Set(returnsOf(t).lines.filter((l) => l.home).map((l) => l.id));
+  return { who: nameOf(other), gave: cardRows(t).filter((r) => ownerOf(t, r.side) === userId && !home.has(r.id)).map((r) => r.name), left: isGoneAccount(other), said };
 }
 /** "Lugia for Jordan", as this person sees it: what they get comes first. */
 function bothWays(t: TradeRow, viewer: number): string {

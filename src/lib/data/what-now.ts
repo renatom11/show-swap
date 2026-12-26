@@ -32,7 +32,7 @@ import { turnSays } from "@/lib/line/words";
 import { noCards } from "@/lib/tables/none";
 import { loopsTheySaid, loopsToConfirm } from "./loops";
 import { apartAt } from "./news";
-import { tradesTheySaid, tradesToConfirm } from "./trades";
+import { backOpenAt, tradesTheySaid, tradesToConfirm } from "./trades";
 import { countTrail } from "./trail";
 import { countCase } from "./vendors";
 import { tx } from "./util";
@@ -143,8 +143,11 @@ function answers(userId: number, show: Show, now: number): Fact[] {
   ];
 }
 
-/** Somebody says that you did not swap, or that somebody has their card. Until it was opened or is settled. */
-const apart = (userId: number, show: Show): Fact[] => apartAt(userId, show.id).map((a) => ({ kind: "apart", ...a }));
+/** Somebody says that you did not swap, or that somebody has their card. Until it was opened or is settled. Whether cards were given back: until it is settled. */
+function apart(userId: number, show: Show): Fact[] {
+  const told = apartAt(userId, show.id), open = backOpenAt(userId, show.id);
+  return [...open, ...told.filter((a) => !open.some((o) => o.of === a.of))].map((a) => ({ kind: "apart", ...a }));
+}
 const toConfirm = (userId: number, show: Show): Fact[] => [...tradesToConfirm(userId, show.id), ...loopsToConfirm(userId, show.id).map((l) => ({ ...l, thread_id: 0 }))]
   .map((t) => ({ kind: "done", id: t.id, thread: t.thread_id, who: t.who, get: joined(t.get), give: joined(t.give) }));
 

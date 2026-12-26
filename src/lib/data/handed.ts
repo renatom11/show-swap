@@ -3,6 +3,7 @@
 import { getDb } from "@/lib/db";
 import { ValidationError } from "./errors";
 import { nowIso } from "@/lib/format";
+import { assertHome } from "./given-back";
 
 const HAS_IT = (alias: string) => `EXISTS (SELECT 1 FROM handovers ho WHERE ho.card_id = ${alias}.id AND ho.status = 'done' AND ho.whole = 1)`;
 /** SQL: this card row is a record only. The card itself went to somebody else's collection, or it is a copy that was sold (./copies.ts). */
@@ -33,8 +34,9 @@ export function handedOverIds(cardIds: readonly number[]): Set<number> {
 
 export const HANDED_MESSAGE = "This card was handed over and is in the buyer’s collection now. If that was a mistake, open “Hand it over” on the card and take it back";
 
-/** A card that was marked gone is being put back. Refuses when it is in somebody else's collection; ends a code nobody used. */
+/** A card that was marked gone is being put back. Refuses when it is in somebody else's collection, or went in a trade that is not settled; ends a code nobody used. */
 export function saleUndone(showCardId: number, cardId: number, single: boolean): void {
+  assertHome(cardId);
   if (single && isHandedOver(cardId)) throw new ValidationError(HANDED_MESSAGE);
   getDb()
     .prepare(`UPDATE handovers SET status = 'off', done_at = ? WHERE status IN ('open','held') AND ${single ? "card_id" : "show_card_id"} = ?`)

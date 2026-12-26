@@ -15,7 +15,7 @@ import { MarketQuotes } from "@/components/MarketQuotes";
 import { TryPriceAgain } from "@/components/TryPriceAgain";
 import { rawCardWords } from "@/lib/guess/eye";
 import { myGuesses } from "../../_lib/eye";
-import { besideKind, showToSellAt, wentOf, outOfCase, cardMarket, fileNotesOf, getCard, getPassport, getStories, gotAt, openToday, keptFigures, ownValues, isDisputed, isHandedOver, myMissing, noticesForCards, promisedBy, sawMissing, whereLent } from "@/lib/data";
+import { backMarks, besideKind, showToSellAt, wentOf, outOfCase, cardMarket, fileNotesOf, getCard, getPassport, getStories, gotAt, openToday, keptFigures, ownValues, isDisputed, isHandedOver, myMissing, noticesForCards, promisedBy, sawMissing, whereLent } from "@/lib/data";
 import { plural } from "@/components/format";
 import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm, NotSoldForm } from "../_components/CardForm";
@@ -61,14 +61,15 @@ async function EditCardPage({ params, searchParams }: RouteProps<"id">) {
   const eye = card.grader ? "" : rawCardWords(await myGuesses(user));
   // The raw card in their hand, while they stand in a hall with one like it in a slab.
   const hall = card.grader ? null : showToSellAt(user.id), like = hall && besideKind(hall, card, user.id);
-  const gone = wentOf(user.id, [card.id]).get(card.id), promised = gone?.as ? undefined : promisedBy(user.id).get(card.id);
+  const gone = wentOf(user.id, [card.id]).get(card.id), back = backMarks(user.id, [card.id]).get(card.id), promised = gone?.as ? undefined : promisedBy(user.id).get(card.id);
   const travelled = passport && passport.shows > 0 && `Its passport: ${plural(passport.shows, "show")}${passport.moves ? `, ${plural(passport.moves, "new owner")}` : ""}`;
   return (
     <div className="page-narrow">
       <p className="mb-1 text-sm"><Link href={fromCase ? `/my-shows/${fromCase}` : "/cards"} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{fromCase ? "My case" : "My cards"}</Link></p>
       <PageHeader title="Edit card" subtitle={cardTitle(card)} />
       {sp.found && <Notice tone="success" className="mb-5">Good to hear. The notice is over, and everybody who was told knows. If the card is in a case, check where it says the card is.</Notice>}
-      {gone && <Notice className="mb-5">{wentWords(gone, card.quantity) || `${gone.as === "traded" ? "It is marked traded" : `You marked it ${gone.as}`}`}. {outOfCase(user.id, card.id) === null ? "If that was a mistake, put it back on sale in the case it went from." : <NotSoldForm cardId={card.id} one={!gone.as || gone.sold + gone.traded > 1} />}</Notice>}
+      {back && <Notice className="mb-5"><b>{back.words}.</b> Nobody can sell it before both sides have said the same. <Link href={back.href} className="font-bold underline underline-offset-4">Open the trade</Link></Notice>}
+      {gone && !back && <Notice className="mb-5">{wentWords(gone, card.quantity) || `${gone.as === "traded" ? "It is marked traded" : `You marked it ${gone.as}`}`}. {outOfCase(user.id, card.id) === null ? "If that was a mistake, put it back on sale in the case it went from." : <NotSoldForm cardId={card.id} one={!gone.as || gone.sold + gone.traded > 1} />}</Notice>}
       {promised && <Notice className="mb-5">{promisedWords(promised)}. {promised.out ? "When you have it back, say so on the trade." : promised.asks ? "Is that right?" : "If nothing comes of the trade, stop it, and you can offer the card again."} <Link href={promised.href} className="font-bold underline underline-offset-4">{promised.asks ? "Answer on the trade" : "Open the trade"}</Link></Notice>}
       {isDisputed(card.id, user.id) && <Notice className="mb-5"><b>Disputed.</b> The person you got this from says that the trade never happened, so they count it as theirs. If you do not have it, delete it below.</Notice>}
       {notice && <MissingNote notice={notice} className="mb-5" />}

@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import type { User } from "@/lib/types";
 import {
-  acceptTrade, addCardsToCase, cancelTrade, promisedBy, sellOps, tradeHappened, getCase, addToSell, askAhead, askedAhead, asksAheadWaiting, claimDeal, completeTrade, countMyCards, createCard, createShow, dealCards, getCard, getShow, getTrade, giveBack,
+  acceptTrade, addCardsToCase, cancelTrade, promisedBy, sellOps, tradeHappened, getCase, addToSell, askAhead, askedAhead, asksAheadWaiting, claimDeal, completeTrade, countMyCards, createCard, createShow, dealCards, getCard, getShow, getTrade, giveBack, haveAgain,
   listMyCards, notSold, outOfCase, proposeTrade, registerForShow, saveBuying, sellNote, sellPlan, sellableIds, unavailableCollectionCards, updateCard, wentOf,
 } from ".";
 import { freshDb, makeUser } from "./testkit";
@@ -109,7 +109,10 @@ describe("a card given in a finished trade", () => {
       const got = listMyCards(vault.id).filter((c) => c.name === `Typhlosion ${quantity}`);
       // The row of a card that went to somebody counts nothing, as after any handover. Of two, one is left.
       expect([got.length, getCard(mine)!.quantity, no(mine) !== undefined]).toEqual([1, quantity - 1, quantity === 1]);
+      // Vault says that it went back, and only Casey's yes brings it home.
       giveBack(vault.id, got[0].id);
+      expect([getCard(mine)!.quantity, no(mine) !== undefined]).toEqual([quantity - 1, quantity === 1]);
+      haveAgain(fan.id, Number(getDb().prepare("SELECT MAX(id) FROM trades").pluck().get()), true);
       expect([getCard(mine)!.quantity, as(mine), no(mine)]).toEqual([quantity, null, undefined]);
     }
   });

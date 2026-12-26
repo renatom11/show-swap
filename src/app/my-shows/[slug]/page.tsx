@@ -19,7 +19,7 @@ import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
-import { buyingOf, myDigBoxes, asidesIn, backTimes, cameFor, tradedFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, twiceFor, salesKept, withoutSport } from "@/lib/data";
+import { backMarks, buyingOf, myDigBoxes, asidesIn, backTimes, cameFor, tradedFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, twiceFor, salesKept, withoutSport } from "@/lib/data";
 import { NoNumber } from "../_components/NoNumber";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
@@ -142,14 +142,14 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
   const values = caseValues(reg.id, inCase.map((e) => ({ card_id: e.id })));
   const covered = phase === "past" ? null : coveredCards(reg);
   const others = inCase.some((e) => e.lent) ? notMine(user.id, show.id) : [], whose = new Map(others.map((o) => [o.show_card_id, { owner: o.owner, cert: o.cert }]));
-  const went = inCase.filter((e) => e.status === "traded").map((e) => e.id), came = cameFor(user.id, went), got = tradedFor(user.id, went);
+  const went = inCase.filter((e) => e.status === "traded").map((e) => e.id), came = cameFor(user.id, went), got = tradedFor(user.id, went), backs = backMarks(user.id, went);
   const hereToo = new Set(inCase.map((e) => e.id)), rest = stillOwned(user.id, [...new Set(inCase.flatMap((e) => (isSoldCopy(e) && !hereToo.has(e.copy_of!) ? e.copy_of! : [])))]);
   const entries: CaseItem[] = inCase.map((e) => ({
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,
     image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
     ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), table: tables.length ? e.at_table ?? "" : undefined, ...(marks.get(e.id)?.place && { place: marks.get(e.id)!.place }), ...(notes.has(e.id) && { note: notes.get(e.id) }),
-    of: whose.get(e.show_card_id), came: came.get(e.id), ...(got.has(e.id) && { got: got.get(e.id) }),
+    of: whose.get(e.show_card_id), ...(backs.has(e.id) && { back: backs.get(e.id) }), came: came.get(e.id), ...(got.has(e.id) && { got: got.get(e.id) }),
     stamp: phase === "live" && e.intent === "pc" && !e.lent, lot: lotOf.get(e.show_card_id), value: values[e.id] ?? null, quantity: e.quantity, copy_of: isSoldCopy(e) ? e.copy_of! : undefined, ...(isSoldCopy(e) && rest.has(e.copy_of!) && { rest: rest.get(e.copy_of!) }),
     cover: covered?.has(e.show_card_id) ? "on" : covered && canCover(e) ? "can" : undefined,
   }));

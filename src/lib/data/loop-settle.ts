@@ -6,6 +6,7 @@ import { showPhase, type Clock } from "@/lib/format";
 import type { CardLocation, Intent, ReservationStatus, Show, ShowCardStatus } from "@/lib/types";
 import { lotReason, lotTag } from "./lot-guard";
 import { settleLots } from "./lot-settle";
+import { LEG_OPEN } from "./given-back";
 import { forgetKey } from "./hold-news";
 import { notApart, notKey } from "./news";
 import { notify, rowKey } from "./notifications";
@@ -24,7 +25,7 @@ export interface LoopRow {
 export const tradeName = (size: number) => (size === 2 ? "swap" : "three-way trade");
 export interface LegRow {
   loop_id: number; pos: number; giver_id: number; receiver_id: number; card_id: number | null; from_case: number;
-  show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no"; says: "" | "yes" | "back" | "has" | "got"; got: "" | "yes" | "no"; got_at: string; wrong_at: string; back_at: string; wrong_says: "" | "yes" | "no"; wrong_says_at: string; said_at: string; grader: string; cert_number: string;
+  show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no"; says: "" | "yes" | "back" | "has" | "got"; got: "" | "yes" | "no"; got_at: string; wrong_at: string; back_at: string; back_says: "" | "yes" | "no"; back_says_at: string; /** 1: the receiver says that they gave it back, and the giver has not said yes (./given-back.ts). */ back_open: number; wrong_says: "" | "yes" | "no"; wrong_says_at: string; said_at: string; grader: string; cert_number: string;
   /** Joined, for a card from a case. */
   sc_status: ShowCardStatus | null; gone_at: string | null; cert_now: string | null; grader_now: string | null; location: CardLocation | null; hold_status: ReservationStatus | null;
   intent: Intent | null; quantity: number | null; aside: number | null; offered: number;
@@ -33,7 +34,7 @@ export interface LegRow {
 export function loopLegs(loopId: number): LegRow[] {
   return getDb()
     .prepare(
-      `SELECT g.*, sc.held AS aside, sc.status AS sc_status, sc.gone_at AS gone_at, c.cert_number AS cert_now, c.grader AS grader_now, sc.location AS location, r.status AS hold_status, c.intent AS intent, c.quantity AS quantity,
+      `SELECT g.*, ${LEG_OPEN} AS back_open, sc.held AS aside, sc.status AS sc_status, sc.gone_at AS gone_at, c.cert_number AS cert_now, c.grader AS grader_now, sc.location AS location, r.status AS hold_status, c.intent AS intent, c.quantity AS quantity,
               EXISTS (SELECT 1 FROM loop_offers o WHERE o.user_id = g.giver_id AND o.show_id = l.show_id AND o.card_id = g.card_id) AS offered
        FROM loop_legs g JOIN loops l ON l.id = g.loop_id
        LEFT JOIN show_cards sc ON sc.id = g.show_card_id
