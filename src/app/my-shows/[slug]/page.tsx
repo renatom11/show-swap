@@ -19,7 +19,7 @@ import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
-import { myDigBoxes, asidesIn, backTimes, cameFor, tradedFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept, withoutSport } from "@/lib/data";
+import { myDigBoxes, asidesIn, backTimes, cameFor, tradedFor, lineAsk, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, ownNotes, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, twiceFor, salesKept, withoutSport } from "@/lib/data";
 import { NoNumber } from "../_components/NoNumber";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
@@ -36,6 +36,7 @@ import { NewName, OldLine } from "@/components/NewName";
 import { FromOrganizer, OrganizerNotes } from "../_components/FromOrganizer";
 import { MoreTools, NowList, ToolRow } from "../_components/CaseTop";
 import { ReadBetter } from "../_components/ReadBetter";
+import { TwiceHere } from "../_components/TwiceHere";
 import { Invitation } from "../_components/Invitation";
 import { JoinForm } from "../_components/JoinForm";
 import { caseCount } from "../_lib/caseCount";
@@ -202,6 +203,7 @@ async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
       )}
 
       {toId(first(sp.moved)) && <Notice tone="success" className="mb-4">{plural(toId(first(sp.moved))!, "card")} at the right table now.</Notice>}
+      <TwiceHere found={twiceFor(user.id)} />
       <ReadBetter found={readAgainFor(user.id)} />
       {noSport > 0 && <p className="mb-4 rounded-xl border border-line-strong bg-surface px-3 py-2 md:px-4"><b>{plural(noSport, "card")} {noSport === 1 ? "has" : "have"} no sport.</b> People who look at Baseball, for example, do not find {noSport === 1 ? "it" : "them"}. <Link href={`/my-shows/${show.slug}/sport`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Say what {noSport === 1 ? "it is" : "they are"}</Link></p>}
       <SendKept who={user.id} slug={show.slug} />

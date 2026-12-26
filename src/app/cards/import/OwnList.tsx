@@ -135,12 +135,12 @@ export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, onFix
 
 /** Lines that are cards of theirs already, from an earlier list. */
 export function KnownLines({ known, busy, onAgain }: { known: readonly KnownRow[]; busy: boolean; onAgain: (at: number) => void }) {
-  const here = known.filter((k) => !k.gone), gone = known.filter((k) => k.gone);
+  const here = known.filter((k) => !k.gone), gone = known.filter((k) => k.gone), old = here.filter((k) => k.old).length;
   return (
     <>
       {here.length > 0 && (
         <details className="rounded-xl border border-line-strong bg-surface px-4">
-          <summary className="min-h-12 content-center py-2"><b>{plural(here.length, "line")} {here.length === 1 ? "is" : "are"} in your cards already.</b> {here.length === 1 ? "It is" : "They are"} not added again.</summary>
+          <summary className="min-h-12 content-center py-2"><b>{plural(here.length, "line")} {here.length === 1 ? "is" : "are"} in your cards already.</b> {here.length === 1 ? "It is" : "They are"} not added again.{old > 0 && ` ${old === here.length ? (old === 1 ? "It is" : "All are") : `${old} ${old === 1 ? "is" : "are"}`} read better when you save.`}</summary>
           <ul className="space-y-1 pb-3 text-sm wrap-anywhere">{here.map((k) => <li key={k.at}><b>{k.name}</b>{k.have > 1 && ` × ${k.have}`} <span className="text-muted">{k.about}</span></li>)}</ul>
         </details>
       )}

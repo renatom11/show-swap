@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  answerReadAgain, assertBoothFree, backIntoCase, getOrCreateThread, lostHold, type LostHold, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
+  answerReadAgain, keepOne, leaveTwice, twoAgain, assertBoothFree, backIntoCase, getOrCreateThread, lostHold, type LostHold, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
   lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, letAsideGo, sayAside, sellAside, sayPlaces, shelfLetter, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
@@ -179,6 +179,26 @@ export async function readAgainAction(_prev: FormState, form: FormData): Promise
   }
   refresh();
   return { said: op === "yes" ? `${plural(n, "card")} changed` : op === "seen" ? "All right" : "They stay as you wrote them" };
+}
+
+/** "You have 19 cards twice": one of each, two again, or left as they are. */
+export async function twiceAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  const op = form.get("op");
+  let said: string;
+  try {
+    if (op === "one") {
+      const { one, both } = keepOne(user.id, toIds(form.getAll("card").map(String)), form.get("copies") === "list" ? "list" : "was");
+      said = `${plural(one, "card")} ${one === 1 ? "is" : "are"} there once now${both ? `. ${both} ${both === 1 ? "stays" : "stay"} twice, because somebody waits for ${both === 1 ? "it" : "them"} or ${both === 1 ? "it is" : "they are"} part of a deal` : ""}`;
+    } else if (op === "undo") { const n = twoAgain(user.id); said = n ? `${plural(n, "card")} ${n === 1 ? "is" : "are"} there twice again` : "Nothing to undo: they were changed or sold since"; }
+    else { leaveTwice(user.id); said = "All right"; }
+  } catch (e) {
+    return { error: failure(e).message };
+  }
+  refresh();
+  revalidatePath("/cards", "layout");
+  return { said };
 }
 
 /** "Bring over my last case": what it holds is read here again, not taken from the page. */

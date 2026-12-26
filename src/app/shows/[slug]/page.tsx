@@ -69,6 +69,7 @@ import { KeepTyped } from "./_components/KeepTyped";
 import { NarrowForm } from "./_components/NarrowForm";
 import { LastVendors } from "./_components/LastVendors";
 import { SearchMap } from "./map/SearchMap";
+import { foundWord } from "@/lib/tables/packs";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -273,7 +274,8 @@ async function ShowPage({ params, searchParams }: Props) {
 
   // What is on, for the closed control on a phone.
   const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], (location ?? wishes.at) && LOCATION_SHORT[(location ?? wishes.at)!], byTaste ? "Cards you may like first" : sort && `Value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
-  const count = total === 0 ? (only ? `${plural(only.cards.length, "card")} listed only as “${properLabel(only.surname)}”` : spot?.help || spot?.worth ? "Looking for a card instead?" : spot && about && !spot.vendors.some(serves) ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
+  const word = entries.length === total ? foundWord(entries) : "card";
+  const count = total === 0 ? (only ? `${plural(only.cards.length, "card")} listed only as “${properLabel(only.surname)}”` : spot?.help || spot?.worth ? "Looking for a card instead?" : spot && about && !spot.vendors.some(serves) ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, word)}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
   const chipRows = (
     <>
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={on.length ? on : ""} />}
@@ -504,7 +506,7 @@ async function ShowPage({ params, searchParams }: Props) {
                     </Panel>
                   )}
                   {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}
-                  {(q || filtered) && <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />}
+                  {(q || filtered) && <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} word={word} />}
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
                   {entries.some((e) => values[e.id]) && <NotThePrice at={phase === "past" ? "the vendor" : undefined} />}
                   {grid}

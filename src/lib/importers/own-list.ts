@@ -2,6 +2,7 @@
 // is no card is told apart, and what they put right is written into the same CSV. In the browser, like ./plain-list.ts; want lists do not use it.
 import { MAX_DIG_NAME, saysPrice, withoutPrice } from "@/lib/dig/boxes";
 import { MAKERS, howMany } from "@/lib/tables/line";
+import { SEALED } from "@/lib/tables/packs";
 import { isGame, readSaid, type SaidYear } from "@/lib/tables/year";
 import { asCsv, type ListLine, type PlainList } from "./plain-list";
 
@@ -23,8 +24,6 @@ export interface Fixes {
 }
 export interface FixedLine { at: number; said: string; name: string; year: string; set: string; condition: string; pack: boolean; /** No year and no set: only its name finds it. */ hard: boolean }
 
-/** Sealed ones are no box to dig through, and "Black Lotus Box Topper" is a card. */
-const SEALED = /\b(?:(?:wax|cello|rack|hobby|booster|blister|blaster|mega|jumbo|fat|sealed|unopened|retail|foil)\s+(?:packs?|box(?:es)?|cases?)|packs|team (?:bag|set)s?|(?:complete|factory) sets?|elite trainer box(?:es)?|etbs?)\b|\b(?:pack|lot)$/i;
 const BOX = /\b(?:monster|shoe|dollar|quarter|dime|nickel|penny|bargain|bulk|cheap|row|long|white|cards?|commons?)\s+(?:(?:white|card)\s+)?(?:box(?:es)?|bins?|binders?)\b(?!\s+topper)|\b(?:box(?:es)?|bins?|binders?)\s*(?:$|:|(?:of|full of|with)\b)/i;
 const EACH = /[\s,]*(?:\b(?:for|at)\s+)?\b(?:(?:an?|one|two|five|\d+)\s+)?(?:dollars?|bucks?|quarters?|dimes?|nickels?|cents?)\s+(?:each|apiece|a (?:card|piece)|per card)\b/gi;
 

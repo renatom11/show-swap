@@ -203,3 +203,23 @@ describe("a table nobody is at today", () => {
     expect(getCase(at(ortegas))).toHaveLength(2);
   });
 });
+
+describe("a table that the map does not have", () => {
+  const more = (name: string, booth: string, card: string) => { const u = makeUser(name); registerForShow(u.id, show.id, booth); addCardsToCase(u.id, show.id, saveImport(u.id, "generic", [imported({ name: card, category: "", dedupe_key: `${name}${card}` })]).cardIds); return u; };
+  it("is among those to walk to, with where to ask, also when it is the only one", async () => {
+    more("Dot", "F33", "Kaline");
+    expect(text(await search("kaline"))).toMatch(/2 booths to walk to.*D09.*F33.*Dot.*1 card.*F33 is not on the map\. Ask at the entrance\./);
+    more("Sal", "", "Dave Bing");
+    expect(text(await search("dave bing"))).toMatch(/1 table to walk to.*Sal.*Sal has not given a booth number\. Ask at the entrance\./);
+    expect(text(await search("mantle"))).not.toContain("not on the map");
+  });
+  it("and what is only packs or bags is not called cards", async () => {
+    more("Dot", "F33", "Misc. Tigers team bag");
+    more("Sal", "A01", "Old Wax Packs");
+    for (const ask of [search, (q: string) => saved(ShowView, { q })]) {
+      expect(text(await ask("team bag"))).toMatch(/1 bag\b/);
+      expect(text(await ask("wax pack"))).toMatch(/1 pack\b/);
+      expect(text(await ask("kaline"))).toMatch(/1 card\b/);
+    }
+  });
+});

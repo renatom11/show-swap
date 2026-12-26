@@ -7,6 +7,7 @@ import { updateCard } from "./cards";
 import { NotAllowedError, ValidationError } from "./errors";
 import { MARKED_GONE, isHandedOver } from "./handed";
 import { assertActive } from "./standing";
+import { twinIds } from "./twice";
 import { tx } from "./util";
 
 export interface Offer { id: number; was: { name: string; about: string }; is: { name: string; about: string }; /** What a yes sends back. */ key: string }
@@ -30,7 +31,7 @@ const offered = (userId: number, ids: readonly number[]): (Offer & { better: Bet
 export function readAgainFor(userId: number): ReadAgain | null {
   const row = rowOf(userId);
   if (!row) return null;
-  const moved = cardsOf(userId, row.moved).filter((c) => c.category === "Non-sport").map((c) => c.name), offers = offered(userId, row.cards).map(({ id, was, is, key }) => ({ id, was, is, key }));
+  const moved = cardsOf(userId, row.moved).filter((c) => c.category === "Non-sport").map((c) => c.name), twins = twinIds(userId), offers = offered(userId, row.cards).filter((o) => !twins.has(o.id)).map(({ id, was, is, key }) => ({ id, was, is, key }));
   return moved.length || offers.length ? { moved, offers } : null;
 }
 /** "yes" to what was on the screen, "no" to all of it, or "seen": the kinds that moved were read. Returns the cards that changed. */

@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SALES_SAID, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteLines, noteSeen, rowsByKey, updateCard, noticesForCards, myDigBoxes, sameCards, saveDigBox, saveImport, sawMissing, settled } from "@/lib/data";
+import { INTENTS, SALES_SAID, dropBoxesAsCards, readLines, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteLines, noteSeen, rowsByKey, updateCard, noticesForCards, myDigBoxes, sameCards, saveDigBox, saveImport, sawMissing, settled } from "@/lib/data";
 import { addUnlessMissing } from "@/app/_lib/missing";
 import { saysPrice, withoutPrice } from "@/lib/dig/boxes";
 import { refreshPricesLater } from "@/app/_lib/prices";
@@ -42,12 +42,14 @@ export async function POST(request: Request): Promise<Response> {
     if (sales === undefined && !req.typed && [...countsIn(req.user.id, result.source, owned, keyed).values()].some((c) => c.asks)) return json({ error: "Copies were sold at your table. Go back, read the file again, and say whether they are already taken off in it." }, 409);
     here.push(...twins.values(), ...stays.map(([, k]) => k.id));
     for (const [at, k] of stays) if (sheet!.sheet.counts.has(at) && k.says !== k.have) updateCard(req.user.id, k.id, { quantity: k.says });
-    filled = fillSame(req.user.id, keyed, twins);
+    filled = fillSame(req.user.id, keyed, twins) + (sheet ? readLines(req.user.id, sheet.old) : 0);
+    if (sheet) dropBoxesAsCards(req.user.id, sheet.sheet.boxes);
     cards = cards.filter((_, i) => !twins.has(keyed[i].dedupe_key));
     noteSeen(req.user.id);
     saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom, req.typed, sales ?? "");
     if (sheet) {
       const rows = rowsByKey(req.user.id, result.source);
+      noteLines(req.user.id, known.flatMap(([at, k]) => { const words = sheet.sheet.words.get(at); return words ? [[words, k.id] as const] : []; }));
       noteLines(req.user.id, whole.flatMap((c, i) => { const id = twins.get(c.dedupe_key) ?? rows.get(c.dedupe_key)?.id, words = sheet.sheet.words.get(lineOf(result.cards[i])); return id && words ? [[words, id] as const] : []; }));
     }
     if (sales !== undefined && !req.typed) noteSalesSaid(req.user.id, sales);

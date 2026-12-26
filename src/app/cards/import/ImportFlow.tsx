@@ -62,7 +62,7 @@ async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: 
 /** What goes along with a list: the words of each line, so that the same line next week is the same card, and what was said about it. */
 function sheetOf(sheet: OwnList, fixes: Fixes, sports?: [at: number, sport: string][]) {
   const cards = sheet.lines.filter((l) => l.kind !== "box" || fixes.boxes[l.said] === false), on = (of: Record<string, boolean>) => Object.keys(of).filter((k) => of[k]).map(Number);
-  return { words: cards.map((l) => [l.at, l.words]), sports: sports ?? cards.flatMap((l) => (fixes.sports[l.said] === undefined ? [] : [[l.at, fixes.sports[l.said]]])), again: on(fixes.again), counts: on(fixes.counts) };
+  return { words: cards.map((l) => [l.at, l.words]), sports: sports ?? cards.flatMap((l) => (fixes.sports[l.said] === undefined ? [] : [[l.at, fixes.sports[l.said]]])), again: on(fixes.again), counts: on(fixes.counts), boxes: sheet.lines.filter((l) => l.kind === "box" && fixes.boxes[l.said] !== false).map((l) => l.bare) };
 }
 const roomy = () => innerHeight > 28 * parseFloat(getComputedStyle(document.documentElement).fontSize);
 export function ImportFlow({ who, choices, lists: initialLists, forShow, sample, typing }: ImportFlowProps) {
@@ -201,15 +201,15 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const warnings = [...fileNotes, ...(sent?.warnings ?? []), ...(preview?.warnings ?? [])];
   const unused = [...new Set([...(sent?.money ?? []), ...(preview?.unused ?? [])])];
   const flagged = Math.max(preview?.flagged ?? 0, warnings.length);
-  const known = preview?.known ?? [], knownAt = new Set(known.map((k) => k.at)), stays = known.filter((k) => !k.gone);
+  const known = preview?.known ?? [], knownAt = new Set(known.map((k) => k.at)), stays = known.filter((k) => !k.gone), better = stays.filter((k) => k.old), oldAt = new Set(better.map((k) => k.at));
   /** Lines of their own: each of them is meant for the show. */
   const typed = Boolean(typing || sent?.list), toCase = preview && forShow && defaultIntent !== "pc" ? preview.forCase[typed ? "typed" : "fresh"] + stays.length : 0;
   const boxes = sent?.sheet && sent.boxesOf ? sent.boxesOf(sent.sheet, fixes) : [], lines = sent?.fixed?.lines.filter((l) => !knownAt.has(l.at)) ?? [], packs = lines.filter((l) => l.pack).length, hard = lines.filter((l) => l.hard), word = packs ? "line" : "card", priced = sent?.sheet?.lines.filter((l) => l.priced) ?? [];
   const refix = (next: Partial<Fixes>) => runPreview(text, answers, { ...fixes, ...next });
   const left = preview ? preview.lines - preview.rows.length : 0;
   /** Nothing is chosen for them, and nothing is saved before they have said. */
-  const bySaid = new Map(lines.map((l) => [l.at, l])), asks = sent?.sheet && {
-    lines: sent.sheet.lines.filter((l) => !knownAt.has(l.at)), bare: sent.fixed!.bare.filter((l) => !knownAt.has(l.at)), boxes, had: preview?.boxes ?? [], counts: stays.filter((k) => k.says > 1 && k.says !== k.have),
+  const bySaid = new Map(sent?.fixed?.lines.map((l) => [l.at, l])), asks = sent?.sheet && {
+    lines: sent.sheet.lines.filter((l) => !knownAt.has(l.at)), bare: sent.fixed!.bare.filter((l) => !knownAt.has(l.at) || oldAt.has(l.at)), boxes, had: preview?.boxes ?? [], counts: stays.filter((k) => k.says > 1 && k.says !== k.have),
     sports: (preview?.sports ?? []).flatMap(([at, sport]) => { const l = bySaid.get(at); return l ? [{ key: l.said, label: `${l.name}${l.year && ` ${l.year}`}`, sport }] : []; }),
   }, steps = asks ? askedAbout(asks) : [], unsaid = steps.some((k) => !done.includes(k));
   const waits = Boolean(preview?.question?.must && !answers.same), open = unsaid || Boolean(preview?.question && answers[preview.question.id] === undefined);
@@ -217,7 +217,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const sold = preview && preview.count > 0 && !waits && !sent?.list ? preview.sales : null, asksSold = sold !== null && sales === null, may = preview !== null && (preview.count > 0 || stays.length > 0) && !isSample && !waits && !asksSold;
   const moves = preview?.changes.total[sales ?? ""].n ?? 0;
   // A line that says what is here already changes nothing. A file brings its cards up to date.
-  const toSave = preview ? preview.newCount + (sent?.list ? 0 : preview.updateCount) : 0, toFill = preview?.fillCount ?? 0;
+  const toSave = preview ? preview.newCount + (sent?.list ? 0 : preview.updateCount) : 0, toFill = (preview?.fillCount ?? 0) + better.length;
   const does = [toSave > 0 && `Save ${plural(toSave, word)}`, toFill > 0 && `${toSave ? "fill" : "Fill"} in ${plural(toFill, "card")}`].filter(Boolean).join(", ");
   const which = !does ? plural(toCase, "card") : toCase === (preview?.count ?? 0) + stays.length ? (toCase === 1 ? "it" : toCase > toSave + toFill ? `all ${toCase.toLocaleString("en-US")}` : "them") : toCase === preview?.newCount ? `the ${toCase.toLocaleString("en-US")} new` : toCase.toLocaleString("en-US");
   const both = `${does ? `${does} and put` : "Put"} ${which} in my case`;
@@ -351,6 +351,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
 
           {preview.question && <AskOnce question={preview.question} answer={answers[preview.question.id] ?? (preview.question.must ? undefined : "")} busy={busy} typed={Boolean(sent?.list)} onAnswer={(id, value) => void runPreview(text, id === "name" ? { name: value } : { ...answers, [id]: value })} />}
 
+          {preview.boxed && preview.boxed.length > 0 && <Notice><b>{preview.boxed.map((b) => b.name).join(", ")}</b> {preview.boxed.length === 1 ? "is a card in your cards. It is this box, so the card goes" : "are cards in your cards. They are these boxes, so the cards go"} when you save.</Notice>}
           {known.length > 0 && <KnownLines known={known} busy={busy} onAgain={(at) => void refix({ again: { ...fixes.again, [at]: true } })} />}
 
           {asks && steps.length > 0 && <ListAsks about={asks} steps={steps} done={done} onDone={setDone} fixes={fixes} maker={sent!.sheet!.maker} busy={busy} onFix={refix} onSays={(said, says) => setFixes({ ...fixes, says: { ...fixes.says, [said]: says } })} />}

@@ -5,6 +5,7 @@ import { SOURCES, ValidationError, asBefore, countsIn, knownLines, matchImport, 
 import { IMPORTERS, detectSource, importCsv, parseCsv, type Answers, type ImportResult } from "@/lib/importers";
 import { readCapped } from "@/lib/body";
 import { rowOfCard } from "@/lib/importers/engine";
+import type { ImportedCard } from "@/lib/importers/types";
 import { MAKERS } from "@/lib/tables/line";
 import { isGame } from "@/lib/tables/year";
 import type { CardSource, User } from "@/lib/types";
@@ -102,30 +103,30 @@ export function readCards(userId: number, result: ImportResult, typed: boolean) 
 }
 
 /** What only the phone knows about a pasted list, by the number of the line: the words of each, and what was said about single ones. */
-interface Sheet { words: Map<number, string>; /** Gone, and here again. */ again: Set<number>; sports: Map<number, string>; /** The list is right about how many. */ counts: Set<number> }
+interface Sheet { words: Map<number, string>; /** Gone, and here again. */ again: Set<number>; sports: Map<number, string>; /** The list is right about how many. */ counts: Set<number>; /** The words of the lines that are boxes. */ boxes: string[] }
 const pairs = (v: unknown): [number, string][] => (Array.isArray(v) ? (v as unknown[]).flatMap((p) => (Array.isArray(p) && Number.isSafeInteger(p[0]) && typeof p[1] === "string" ? [[p[0] as number, p[1].slice(0, 300)] as [number, string]] : [])) : []);
 const numbers = (v: unknown) => new Set((Array.isArray(v) ? (v as unknown[]) : []).filter((n): n is number => Number.isSafeInteger(n)));
 function sheetOf(req: ImportRequest): Sheet | null {
   const s = req.typed && req.body.sheet && typeof req.body.sheet === "object" ? (req.body.sheet as Record<string, unknown>) : null;
-  return s && { words: new Map(pairs(s.words)), again: numbers(s.again), sports: new Map(pairs(s.sports).map(([at, v]) => [at, v.trim().slice(0, 40)])), counts: numbers(s.counts) };
+  return s && { words: new Map(pairs(s.words)), again: numbers(s.again), sports: new Map(pairs(s.sports).map(([at, v]) => [at, v.trim().slice(0, 40)])), counts: numbers(s.counts), boxes: (Array.isArray(s.boxes) ? (s.boxes as unknown[]) : []).filter((b): b is string => typeof b === "string").slice(0, 20).map((b) => b.slice(0, 300)) };
 }
 export const lineOf = (card: Parameters<typeof rowOfCard>[0]) => (rowOfCard(card) ?? 1) - 2;
 /**
  * The lines that are cards of theirs already are taken out of `result`, and the others get their sport. `guess`: for the page, which shows it
  * before anything is saved; saving takes only what the page sends.
  */
-export function readSheet(req: ImportRequest, result: ImportResult, guess: boolean): { sheet: Sheet; known: Map<number, KnownLine & { says: number }>; sports: Map<number, string>; asks: boolean } | null {
+export function readSheet(req: ImportRequest, result: ImportResult, guess: boolean): { sheet: Sheet; known: Map<number, KnownLine & { says: number }>; sports: Map<number, string>; asks: boolean; /** Those that were read worse once, by the card here: what the line says today. */ old: Map<number, ImportedCard> } | null {
   const sheet = sheetOf(req);
   if (!sheet) return null;
-  const all = result.cards, found = knownLines(req.user.id, sheet.words), known = new Map<number, KnownLine & { says: number }>();
-  for (const c of all) { const at = lineOf(c), k = found.get(at); if (k && !(k.gone && sheet.again.has(at))) known.set(at, { ...k, says: c.quantity }); }
+  const all = result.cards, found = knownLines(req.user.id, sheet.words, new Map(result.cards.map((c) => [lineOf(c), c]))), unread = new Map<number, ImportedCard>(), known = new Map<number, KnownLine & { says: number }>();
+  for (const c of all) { const at = lineOf(c), k = found.get(at); if (k && !(k.gone && sheet.again.has(at))) { known.set(at, { ...k, says: c.quantity }); if (k.old && !k.gone) unread.set(k.id, c); } }
   result.cards = all.filter((c) => !known.has(lineOf(c)));
-  const open = result.cards.filter((c) => !c.category), of = guess && open.length ? sportGuesser(req.user.id) : null, sports = new Map(open.map((c) => [lineOf(c), sheet.sports.get(lineOf(c)) ?? of?.(c.name) ?? ""]));
+  const open = [...result.cards, ...[...unread.values()].filter((c) => !known.get(lineOf(c))!.category)].filter((c) => !c.category), of = guess && open.length ? sportGuesser(req.user.id) : null, sports = new Map(open.map((c) => [lineOf(c), sheet.sports.get(lineOf(c)) ?? of?.(c.name) ?? ""]));
   const games = all.filter((c) => isGame(c.category)).length, old = all.filter((c) => MAKERS.test(c.set_name) || (c.year !== null && c.year < 1996)).length;
   // Half of the names are athletes, or most of the cards are old ones. A list of a card game is asked nothing.
   const asks = !guess || old > games || (!games && [...sports.values()].filter(Boolean).length * 2 > open.length);
   if (asks) for (const c of open) c.category = sports.get(lineOf(c))!;
-  return { sheet, known, sports, asks: asks && open.length > 0 };
+  return { sheet, known, sports, old: unread, asks: asks && open.length > 0 };
 }
 
 /** The app whose export these headings look like, or null when the file cannot be read that far. */
