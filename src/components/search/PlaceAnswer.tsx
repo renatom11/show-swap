@@ -10,6 +10,7 @@ import { FairNumber } from "@/components/FairNumber";
 import { NamesASum } from "@/components/NamesASum";
 import { SoldCards } from "@/components/search/SoldLately";
 import type { KindTable } from "@/lib/kids/types";
+import { SHOW_STAFF, STAFF_HASH } from "@/lib/across/cant-talk";
 import { BOTHERED, LEAVE, LEAVING, NOT_THIS_WAY, SORRY, URGENT, serves, urgentOf, type Place, type PlaceVendor } from "@/lib/search/place";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
@@ -65,6 +66,8 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
         </div>
       )}
       {p.help && !((now || p.leave) && saved) && (saved ? <p className="py-2 leading-snug"><b>{p.sorry ? "Sorry about a trade?" : "Lost something, or a problem?"}</b> Ask at the {p.sorry ? "table" : "entrance"}.</p> : <Link href={`${base}/help${p.bothered ? `#${BOTHERED}` : p.leave ? `#${LEAVING}` : p.sorry ? `#${SORRY}` : ""}`} className={LINK}>{now ? "More, and where the help desk is" : p.leave ? "The same on the help page" : p.sorry ? "Sorry about a trade? What to do" : "Lost something, or a problem? What to do"}</Link>)}
+      {/* The help page is not in the copy; the screen for the staff is. */}
+      {saved && p.help && !p.leave && !p.sorry && <a href={STAFF_HASH} className={LINK}>{SHOW_STAFF}</a>}
       {p.hours && <p className="py-2 leading-snug"><b>Door times:</b> {hours || (saved ? "not in this saved copy. Ask at the entrance." : "the organizer has not said. Ask at the entrance.")}</p>}
       {p.worth && <div className="py-2 leading-snug">{p.sum && <NamesASum open />}<b className="block text-lg">What is a card worth?</b><FairNumber className="mt-1" />{!saved && <SoldCards className="mt-1" />}{!p.sum && <NamesASum className="mt-1" />}</div>}
       {p.gift && (

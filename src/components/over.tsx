@@ -2,7 +2,7 @@
 // Something that opens over a page for a link like #across or #say, so that a list of links can hold one like any other and the phone's back
 // button closes it. What is in it comes to the phone at the tap (src/components/across, src/components/say).
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { liveUrl, showUrl } from "@/lib/pocket/names";
+import { POCKET_PATH, liveUrl, showUrl } from "@/lib/pocket/names";
 
 const moved = "over:moved";
 function subscribe(f: () => void) {
@@ -59,7 +59,7 @@ export function useLate<T>(wanted: boolean, slug: string, load: () => Promise<T>
       if (gone) return;
       gone = true;
       const saved = navigator.serviceWorker?.controller && await caches.match(showUrl(slug)).catch(() => undefined);
-      if (saved) location.replace(`${location.pathname.startsWith("/shows/") ? location.pathname : `/shows/${slug}`}?saved=1${location.hash}`);
+      if (saved) location.replace(`${POCKET_PATH.test(location.pathname) ? location.pathname : `/shows/${slug}`}?saved=1${location.hash}`);
       else setLost(true);
     };
     const timer = setTimeout(other, PATIENCE);

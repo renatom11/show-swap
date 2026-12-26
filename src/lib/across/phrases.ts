@@ -47,10 +47,11 @@ export const PHRASES = {
   think: say("Thank you. I will think about it.", "Gracias. Lo voy a pensar.", "ありがとうございます。少し考えます。", "谢谢，我再考虑一下。", "謝謝，我再考慮一下。", "감사합니다. 조금 더 생각해 볼게요.", "Merci. Je vais y réfléchir."),
   thanks: say("Thank you very much!", "¡Muchas gracias!", "ありがとうございました！", "非常感谢！", "非常感謝！", "정말 감사합니다!", "Merci beaucoup !"),
   // ---- What either of them may have to say first ----
-  deaf: say("I do not hear well. Could you answer on this phone, please?", "No oigo bien. ¿Puede responder en este teléfono, por favor?", "耳が聞こえにくいです。この画面で答えていただけますか？", "我听力不好，可以在这个手机上回答吗？", "我聽力不好，可以在這支手機上回答嗎？", "제가 귀가 잘 안 들려요. 이 휴대폰으로 답해 주시겠어요?", "J’entends mal. Pouvez-vous répondre sur ce téléphone, s’il vous plaît ?"),
+  // The English says it so that nobody speaks louder. The others keep "I do not hear well" until somebody who speaks them has read the new words.
+  deaf: say("I cannot hear you. Could you answer on this phone, please?", "No oigo bien. ¿Puede responder en este teléfono, por favor?", "耳が聞こえにくいです。この画面で答えていただけますか？", "我听力不好，可以在这个手机上回答吗？", "我聽力不好，可以在這支手機上回答嗎？", "제가 귀가 잘 안 들려요. 이 휴대폰으로 답해 주시겠어요?", "J’entends mal. Pouvez-vous répondre sur ce téléphone, s’il vous plaît ?"),
   // The same one in the list of whoever asks. Once tapped it is on for the day.
-  deafMine: say("I do not hear well", "No oigo bien", "耳が聞こえにくいです", "我听力不好", "我聽力不好", "귀가 잘 안 들려요", "J’entends mal"),
-  deafOn: say("“I do not hear well” is on for today, only on this phone.", "«No oigo bien» está activado por hoy, solo en este teléfono.", "「耳が聞こえにくいです」は今日だけ、この端末だけでオンです。", "“我听力不好”今天有效，仅限这个手机。", "「我聽力不好」今天有效，僅限這支手機。", "‘귀가 잘 안 들려요’가 오늘 하루 이 휴대폰에서만 켜져 있어요.", "« J’entends mal » est activé pour aujourd’hui, sur ce téléphone seulement."),
+  deafMine: say("I cannot hear you", "No oigo bien", "耳が聞こえにくいです", "我听力不好", "我聽力不好", "귀가 잘 안 들려요", "J’entends mal"),
+  deafOn: say("“I cannot hear you” is on for today, only on this phone.", "«No oigo bien» está activado por hoy, solo en este teléfono.", "「耳が聞こえにくいです」は今日だけ、この端末だけでオンです。", "“我听力不好”今天有效，仅限这个手机。", "「我聽力不好」今天有效，僅限這支手機。", "‘귀가 잘 안 들려요’가 오늘 하루 이 휴대폰에서만 켜져 있어요.", "« J’entends mal » est activé pour aujourd’hui, sur ce téléphone seulement."),
   deafOff: say("Switch it off", "Desactivar", "オフにする", "关掉", "關掉", "끄기", "Désactiver"),
   // Read by somebody who reads this very language, so it names it.
   speak: say("I do not speak English. Could you answer on this phone, please?", "No hablo español. ¿Puede responder en este teléfono, por favor?", "日本語が話せません。この画面で答えていただけますか？", "我不会说中文，可以在这个手机上回答吗？", "我不會說中文，可以在這支手機上回答嗎？", "제가 한국어를 못해요. 이 휴대폰으로 답해 주시겠어요?", "Je ne parle pas français. Pouvez-vous répondre sur ce téléphone, s’il vous plaît ?"),

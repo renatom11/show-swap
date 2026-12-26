@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { allNames } from "@/components/across/names";
 import { facts, knownOf, nameIn, printed, type AcrossCard } from "./card";
 import { LANGS, LANG_NAME, PHRASES, type Lang, type Phrase } from "./phrases";
+import { CHILD, STAFF_ANSWERS, STAFF_SAYS, STAFF_TO_WORDS, TO_STAFF } from "./staff";
 import { ENDS, START, TALK, TO_WORDS, WRITES, WRITTEN, answersTo, follow, fresh, opening, questions, starts, times, type Ask, type Known, type Moment } from "./talk";
 
 const keys = Object.keys(PHRASES) as Phrase[], asks = Object.keys(TALK) as Ask[];
@@ -120,7 +121,7 @@ describe("the conversation", () => {
       expect([...got].sort()).toEqual(all.filter((k) => k !== "tellYou").sort());
     }
   });
-  it.each(sides)("has “I do not hear well” among the first four until it is on: %s", (_, start) => {
+  it.each(sides)("has “I cannot hear you” among the first four until it is on: %s", (_, start) => {
     const now = starts({ ...start, asked: [] });
     expect([now.length, now.includes("deaf")]).toEqual([START, true]);
     expect(starts({ ...start, asked: [], deaf: true })).not.toContain("deaf");
@@ -199,8 +200,20 @@ describe("the card between them", () => {
   });
 });
 
+describe("to the staff of the show", () => {
+  it("says four things in English, and lets staff write first and never answer with the voice alone", () => {
+    expect(STAFF_SAYS.map((s) => TO_STAFF[s])).toEqual(["I am looking for my child.", "I lost something.", "Somebody is sick or hurt.", "Somebody is bothering me. Please stay with me."]);
+    expect(CHILD).toBe("Name, age, clothes");
+    for (const all of [STAFF_ANSWERS, STAFF_TO_WORDS]) { expect(all[0]).toBe(WRITES); expect(all).not.toContain("tellYou"); expect(all.length).toBeLessThanOrEqual(4); }
+  });
+  it("says “I cannot hear you” in English, and the old sentence where nobody has read the new one", () => {
+    expect([PHRASES.deaf.en, PHRASES.deafMine.en]).toEqual(["I cannot hear you. Could you answer on this phone, please?", "I cannot hear you"]);
+    expect([PHRASES.deafMine.es, PHRASES.deafMine.fr, PHRASES.deafMine.ja]).toEqual(["No oigo bien", "J’entends mal", "耳が聞こえにくいです"]);
+  });
+});
+
 describe("what it must never do", () => {
-  const source = ["components/across/Screen.tsx", "components/across/Across.tsx", "components/across/names.ts", "lib/across/talk.ts", "lib/across/card.ts"].map((f) => readFileSync(`src/${f}`, "utf8")).join("\n");
+  const source = ["components/across/Screen.tsx", "components/across/Across.tsx", "components/across/names.ts", "lib/across/staff.ts", "lib/across/talk.ts", "lib/across/card.ts"].map((f) => readFileSync(`src/${f}`, "utf8")).join("\n");
   it("sends nothing, and stores only the two languages and the day somebody said that they do not hear", () => {
     expect(source).not.toMatch(/\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|EventSource|use server|indexedDB|sessionStorage|document\.cookie/);
     expect(source.match(/localStorage\.setItem\([^;]*/g)).toEqual(["localStorage.setItem(KEPT, JSON.stringify(now))"]);
@@ -209,6 +222,14 @@ describe("what it must never do", () => {
   it("fills in no number, and forgets the last one with the screen", () => {
     expect(source).toContain('const [number, setNumber] = useState(""), [theirs, setTheirs] = useState("");');
     expect(source.match(/setNumber\([^)]*\)/g)).toEqual(['setNumber("")']);
+  });
+  it("remembers nothing of what was shown to the staff", () => {
+    // `keep` is the only one that writes, and nothing on that screen calls it: no language to choose, no switch, no "I cannot hear you" to tap.
+    expect(source).toContain('staff ? { me: "en", them: "en", deaf: today() } : keptAtStart()');
+    expect(source.match(/<Pick /g)).toHaveLength(3);
+    expect(source.match(/\{!staff && (?:!?mineFirst && )?<Pick /g)).toHaveLength(3);
+    expect(source).toContain("const globe = !staff && (");
+    expect(source).toContain("{deaf && !staff && panel");
   });
   it("has one field, for words, and brings no market value", () => {
     expect(source.match(/<(input|textarea)\b/g)).toEqual(["<textarea"]);

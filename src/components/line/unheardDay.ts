@@ -29,7 +29,7 @@ export function sayNo(id: number): void {
   refused = [...noes(), String(id)].slice(-12);
   try { localStorage.setItem(NO, JSON.stringify([today(), ...refused])); } catch { /* for as long as the page is open */ }
 }
-/** "I do not hear well" is on for today on this phone, and they have not answered for this number yet. */
+/** "I cannot hear you" is on for today on this phone, and they have not answered for this number yet. */
 export function asksFor(id: number): boolean {
   try { return (JSON.parse(localStorage.getItem("showswap-across") ?? "null") as { deaf?: string } | null)?.deaf === today() && !noes().includes(String(id)); } catch { return false; }
 }
