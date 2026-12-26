@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import { offerFromCopy } from "@/lib/offered/copy";
 import { FEWEST } from "@/lib/offered/few";
-import { NONE, type OfferAnswer, type Shape } from "@/lib/offered/match";
+import { NONE, isSame, saysAsMuch, whichCard, type OfferAnswer, type Shape } from "@/lib/offered/match";
 import { FEW_EARLY, FEW_NOTE, likeWords, ownWords, sumUp } from "@/lib/offered/words";
 import type { PocketShow } from "@/lib/pocket/format";
 import { BOUGHT } from "@/lib/tables/line";
@@ -188,6 +188,34 @@ describe("I bought it", () => {
     expect(mine()[0].id).not.toBe(theirs.id);
     expect(alerts(fan)).toHaveLength(1);
     expect(alerts(fan)[0]).toContain("booth A1");
+  });
+  it("does not take over a name that is still a whole line: what was typed is read as the long list reads it", () => {
+    const old = { name: "Topps Nolan Ryan rookie", category: "Baseball", set_name: "", card_number: "", variant: "", year: 1968, grader: "PSA", grade: "5" };
+    list(me, old);
+    const said = "1968 topps nolan ryan psa 4", a = look(said), RYAN = { name: "Nolan Ryan", set_name: "Topps", year: 1968, category: "Baseball" };
+    expect(a.card).toEqual({ of: 0, name: "Nolan Ryan", line: "1968 Topps" });
+    expect(a.own).toHaveLength(1);
+    buy("1", said);
+    expect(mine().find((c) => c.grade === "4")).toMatchObject({ ...RYAN, variant: "", grader: "PSA" });
+    // The next one: the old line is a copy of the clean card, and no second choice. Also in the copy on a phone.
+    const next = look("1968 topps nolan ryan psa 7");
+    expect([next.picks, next.card]).toEqual([[], expect.objectContaining({ name: "Nolan Ryan", line: "1968 Topps" })]);
+    expect(next.own.map((o) => o.shape).sort()).toEqual(["PSA 4", "PSA 5"]);
+    const at = { show_vendor_id: 1, vendor_name: "Me", booth: "A1", status: "available", location: "on_floor", intent: "for_sale", condition: "", category: "Baseball", card_number: "", variant: "", year: 1968, grader: "PSA" } as const;
+    const messy = { ...at, show_card_id: 1, name: old.name, set_name: "", grade: "5" }, clean = { ...at, show_card_id: 2, name: "Nolan Ryan", set_name: "Topps", grade: "4" };
+    expect(whichCard([messy, clean], "1968 topps nolan ryan", 0)).toMatchObject({ card: clean, picks: [] });
+    expect([isSame(messy, clean), isSame({ ...messy, year: 1969 }, clean), isSame({ ...messy, name: "Topps Reid Ryan rookie" }, clean)]).toEqual([true, false, false]);
+    expect([saysAsMuch("1968 topps nolan ryan", messy), saysAsMuch("nolan ryan", messy), saysAsMuch("1968 topps nolan ryan", clean)]).toEqual([true, false, false]);
+    // Less was typed than the card says: then its own words, read the same way. Also from a phone that sends the old line.
+    getDb().prepare("DELETE FROM show_cards WHERE card_id IN (SELECT id FROM cards WHERE grade = '4')").run();
+    const b = look("nolan ryan psa 6");
+    expect(b.card).toMatchObject({ name: "Nolan Ryan", line: "1968 Topps · Rookie" });
+    buy("2", `${b.card!.name} 1968 Topps Rookie`, { of: b.card!.of, grader: "PSA", grade: "6" });
+    buy("3", "Topps Nolan Ryan rookie 1968", { of: b.card!.of, grader: "PSA", grade: "7" });
+    for (const g of ["6", "7"]) expect(mine().find((c) => c.grade === g), g).toMatchObject({ ...RYAN, variant: "Rookie" });
+    // A listing that says it better still gives everything.
+    list(them, { ...old, name: "Nolan Ryan", set_name: "Topps", card_number: "177", variant: "Rookie", grade: "8" });
+    expect(look("1968 topps nolan ryan 177 psa 4").card).toMatchObject({ name: "Nolan Ryan", line: "1968 Topps · #177 · Rookie" });
   });
   it("is one card, however often it is sent, and one alert", () => {
     const [fan] = wanting("lugia aquapolis", 1);

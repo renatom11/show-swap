@@ -4,7 +4,7 @@ import { cardSetLine } from "@/components/format";
 import { meantInPocket, searchPocket } from "@/lib/pocket/find";
 import type { PocketShow } from "@/lib/pocket/format";
 import type { Asked } from "./ask";
-import { NONE, NO_OFFER, cardKey, isSaid, likeIt, otherTables, ownHere, readOffer, shapeWord, whichCard, type OfferAnswer } from "./match";
+import { NONE, NO_OFFER, isSaid, isSame, likeIt, otherTables, ownHere, readOffer, saysAsMuch, shapeWord, whichCard, type OfferAnswer } from "./match";
 
 /** `skip`: tables of people this vendor has blocked. */
 export function offerFromCopy(show: PocketShow, me: number, ask: Asked, skip: readonly number[] = []): OfferAnswer {
@@ -18,9 +18,9 @@ export function offerFromCopy(show: PocketShow, me: number, ask: Asked, skip: re
   const which = whichCard(found, words, ask.of), card = which.card;
   if (!card && which.picks.length) return { ...out, picks: which.picks, more: which.more };
   if (!card) return { ...out, card: { of: 0, name: words, line: "" } };
-  const same = found.filter((c) => cardKey(c) === cardKey(card)), priced = likeIt(same, shape).find((c) => c.value && c.value.source !== "import");
+  const same = found.filter((c) => isSame(c, card)), priced = likeIt(same, shape).find((c) => c.value && c.value.source !== "import");
   return {
-    ...out, card: { of: card.show_card_id, name: card.name, line: cardSetLine(card) }, tables: otherTables(same, me), own: ownHere(same, me),
+    ...out, card: saysAsMuch(words, card) ? { of: 0, name: words, line: "" } : { of: card.show_card_id, name: card.name, line: cardSetLine(card) }, tables: otherTables(same, me), own: ownHere(same, me),
     market: priced ? {
       for: shapeWord(priced) === shapeWord(shape) ? "" : shapeWord(priced) || "one that is not graded",
       quotes: [{ card_id: 0, source: priced.value!.source, cents: priced.value!.cents, basis: "From the copy on this phone", url: "", fetched_at: `${priced.value!.day}T12:00:00.000Z` }],

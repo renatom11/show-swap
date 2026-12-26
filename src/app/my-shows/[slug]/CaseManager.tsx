@@ -19,10 +19,12 @@ import { useLook } from "@/components/search/useLook";
 import { Button, Checkbox, Notice, Select } from "@/components/ui";
 import { layOut } from "@/lib/boxes/layout";
 import { properLabel } from "@/lib/search/label";
+import { askedOf } from "@/lib/search/either";
+import { isEnough } from "@/lib/search/meaning";
 import { lookIn } from "@/lib/search/look";
 import { asPrinted } from "@/lib/search/match";
 import { skuFirst } from "@/lib/search/sku";
-import { askedFor } from "@/lib/search/spoken";
+import { kindAsked } from "@/lib/search/spoken";
 import { cardSearchText } from "@/lib/db/text";
 import { unpackRows, type PackedRows } from "@/lib/rows";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
@@ -41,7 +43,7 @@ import { HomeNote, homeUnsaid } from "./HomeNote";
 import { JustTaken, setTaken, useTaken } from "./JustTaken";
 import { placeWords } from "@/lib/boxes/plan";
 import { FIND_ID, askCase, noteAsks, onAskCase, type Asks } from "./who/AskFor";
-import { MIN_LENGTH, WhoHasIt } from "./who/WhoHasIt";
+import { WhoHasIt } from "./who/WhoHasIt";
 
 export type CaseItem = CardTileData & {
   show_card_id: number;
@@ -462,7 +464,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
 
   const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
-  const asked = askedFor(query);
+  const asked = askedOf(query);
   const look = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked, (i) => i.note), { only, exactly, noted } = look;
   const { hits, found: matches } = skuFirst(items, query, look.found, (these, words) => lookIn(these, (i) => cardSearchText({ cert_number: "", ...i }), words, false, (i) => i.note).found), meant = hits ? "" : look.meant;
   // "Griffey 89": number 89, and then those of 1989.
@@ -470,7 +472,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   // The last one was put back: this is the whole case again.
   if (kind && !pending && !items.some((i) => i.status === kind)) setKind(null);
   const visible = kind ? items.filter((i) => i.status === kind) : hideGone ? matches.filter((i) => !isGone(i)) : matches;
-  const asking = asked.length >= MIN_LENGTH;
+  const asking = isEnough(asked);
   // Asked for by name at the table: those rows are ready to change.
   const few = asking && matches.filter((i) => !isCopy(i)).length <= FEW;
   const { boxes, say } = useBoxes(plan ?? NO_BOXES, showSlug);
@@ -564,7 +566,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       {room && !just && !hits && (
         <WhoHasIt
           slug={showSlug} showVendorId={room.showVendorId} vendorName={room.vendorName} skip={room.skip} q={asked} exactly={exactly}
-          inCase={matches.length > 0} mine={matches.some((i) => i.status === "available" && i.location !== "off_site" && i.intent !== "pc")} onSent={() => setQuery("")}
+          inCase={matches.length > 0} mine={matches.some((i) => i.status === "available" && i.location !== "off_site" && i.intent !== "pc")} onSent={() => setQuery("")} onAsk={setQuery} shown={meant}
+          unsaid={kindAsked(asked) !== "" && !matches.length && items.some((i) => !i.category.trim())}
         />
       )}
       {visible.length === 0 && !(room && asking) && (

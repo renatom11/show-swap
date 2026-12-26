@@ -39,8 +39,11 @@ describe("a slip of the thumb", () => {
     expect(meant("jordon", card("Michael Jordan"))).toBeNull();
     expect(meant("beth", card("Seth Rollins"))).toBeNull();
     expect(meant("jaylin williams", card("Jalen Williams"))).toBeNull();
-    // Bradey is a surname: only Tom makes it Brady.
-    expect(meant("bradey", card("Tom Brady"))).toBeNull();
+    expect(meant("jovic", card("Nikola Jokic"))).toBeNull();
+    expect(meant("binder", card("Chief Bender"))).toBeNull();
+    expect(meant("jim bradey", card("Tom Brady"))).toBeNull();
+    // It sounds the same, and the page says what is shown.
+    expect(meant("bradey", card("Tom Brady"))?.q).toBe("brady");
     expect(meant("tom bradey", card("Tom Brady"))?.q).toBe("tom brady");
   });
   it("names the Pokemon even when nobody has it", () => {

@@ -1,6 +1,8 @@
 // A search box over cards that are already on the phone: a vendor's own case, a packing list, the cards without a number.
-import { meantAmong, type NamedCard } from "./correct";
+import { meantAmong, meantBy, scopeWith, type NamedCard } from "./correct";
+import { bothOf, isTwo } from "./either";
 import { asPrinted, matchesNeedles, searchNeedles } from "./match";
+import { askedFor } from "./spoken";
 import { isOnly, surnameIn } from "./surname";
 
 type Kind = { name: string; category: string; set_name?: string };
@@ -17,6 +19,14 @@ export interface Look<T> {
 }
 /** `textOf`: the card's search text. `guess`: false after somebody said that they meant what they typed. `noteOf`: the owner's own words about it (noteText), on their own screen. */
 export function lookIn<T extends NamedCard>(items: readonly T[], textOf: (item: T) => string, q: string, guess = true, noteOf?: (item: T) => string | undefined): Look<T> {
+  // "Kobe or LeBron": a card of both, then one of each.
+  if (!isTwo(q)) return lookFor(items, textOf, q, guess, noteOf);
+  const both = lookFor(items, textOf, askedFor(q), false, noteOf);
+  if (both.found.length || !guess) return both;
+  const scope = scopeWith(items, items.map(textOf)), any = bothOf(q, { finds: scope.finds, meant: (p) => meantBy(p, scope) });
+  return any ? { ...lookFor(items, textOf, any, false), meant: any, nothing: true } : lookFor(items, textOf, askedFor(q), true, noteOf);
+}
+function lookFor<T extends NamedCard>(items: readonly T[], textOf: (item: T) => string, q: string, guess: boolean, noteOf?: (item: T) => string | undefined): Look<T> {
   const needles = searchNeedles(q);
   if (!needles) return { found: [...items], meant: "", nothing: false };
   const texts = items.map(textOf);

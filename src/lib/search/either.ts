@@ -2,13 +2,15 @@
 // both, has been looked for before, and each of the two has to be here by itself. Pure text.
 import { normalizeText } from "@/lib/db/text";
 import type { Asking } from "./ask";
-import { plainName } from "./match";
+import type { Meant } from "./correct";
+import { EITHER, plainName } from "./match";
 import type { PlaceVendor } from "./place";
 import { speciesNames } from "./names";
 import { askedFor } from "./spoken";
+import { BRANDS } from "./words";
 
-const JOIN = /\s(?:or|and|ou|et|oder|und|&)\s|,/i, OR = /\s(?:or|ou|oder)\s/i;
-const CUT = /\s*,\s*(?:(?:or|and|ou|et|oder|und|&)\s+)?|\s+(?:or|and|ou|et|oder|und|&)\s+/i;
+const JOIN = /\s(?:or|and|ou|et|oder|und|&)\s|,|(?<=\p{L}{2})\s*\/\s*(?=\p{L}{2})/iu, OR = /\s(?:or|ou|oder)\s/i;
+const CUT = /\s*,\s*(?:(?:or|and|ou|et|oder|und|&)\s+)?|\s+(?:or|and|ou|et|oder|und|&)\s+|(?<=\p{L}{2})\s*\/\s*(?=\p{L}{2})/iu;
 /** They say how a card is, and not which: "charizard holo or reverse", "psa 9 or 10". */
 const HOW = new Set("psa bgs bvg cgc sgc tag gem mint near nm lp mp hp raw graded ungraded slab slabs holo holos reverse foil rookie rookies rc auto autos autograph signed 1st first second edition ed shadowless unlimited promo promos japanese english french german ex gx v vmax vstar card cards new old modern vintage base alt full art other others any more".split(" "));
 /** One name, also where no card of it is. */
@@ -50,4 +52,24 @@ export function eitherIn<V extends PlaceVendor>(said: string, at: Pick<Asking<V>
   }
   if (missing && (!any.length || vendors.size)) return null;
   return { any: [...new Map(any.map((a) => [normalizeText(a), a])).values()], vendors: [...vendors.values()] };
+}
+
+const MAKERS = new Set(BRANDS.split(" "));
+/** "Do you have Kobe or LeBron?" as "Kobe or LeBron", and everything that is one thing as askedFor has it: "bins 10, 11 and 12", "Griffey, Topps". */
+export function askedOf(text: string): string {
+  const said = text.trim().slice(0, 200), parts = JOIN.test(` ${said} `) ? said.split(CUT).map((p) => p.trim()).filter(Boolean) : [];
+  const what = parts.map((p) => normalizeText(askedFor(p)).split(" ").some((w) => w.length > 2 && !MAKERS.has(w)) && names(p) ? askedFor(p) : "");
+  return parts.length < 2 || parts.length > MOST || what.includes("") || SETS.test(normalizeText(said)) ? askedFor(text) : what.join(OR.test(said) ? " or " : " and ");
+}
+export const isTwo = (asked: string): boolean => / (?:or|and) /.test(asked) && askedOf(asked) === asked;
+/**
+ * The cards of each, for a vendor's own table and collection, as one search (EITHER in ./match.ts). Also of "Kobe and LeBron" the one that is here: a
+ * customer who hears "no" goes to another table for the Kobe that lies in this case. "" for what is one thing, or when neither is here.
+ */
+export function bothOf(asked: string, at: { finds(q: string): boolean; meant(q: string): Meant | null }): string {
+  if (!isTwo(asked)) return "";
+  const one = askedFor(asked);
+  if (at.finds(one)) return "";
+  const both = eitherIn(asked, { ...at, place: () => null }, false) ?? (at.meant(one)?.found && !at.meant(one)!.odd ? null : eitherIn(asked.replaceAll(" and ", " or "), { ...at, place: () => null }, false));
+  return both?.any.join(EITHER) ?? "";
 }

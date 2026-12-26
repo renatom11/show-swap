@@ -11,6 +11,7 @@ import { clausesOf } from "@/lib/sell/clauses";
 import { kindsIn, limitsOf, nameIn, type Limits, type Not } from "@/lib/sell/limits";
 import { KINDS, MAX_LINE, MAX_NAME, MAX_NAMES, buyingWords, cleanBuying, isBuying, thingOfLine, type Buying } from "@/lib/sell/kinds";
 import { speciesIn } from "@/lib/kids/species";
+import { printOnly } from "@/lib/tables/better";
 import { readWhole } from "@/lib/tables/card";
 import { isNonSport } from "@/lib/tables/nonsport";
 import { NO_CARDS } from "@/lib/tables/none";
@@ -189,7 +190,7 @@ function saidOf(line: CardLine): string {
 }
 /** A listing of the same card, for what is printed on it. The number of one that is gone may be another card's by now, so the words have to agree. */
 function printOf(of: number, text: string): Pick<Fields, "name" | "category" | "set_name" | "card_number" | "year" | "variant"> | null {
-  const c = of > 0 && (getDb().prepare("SELECT c.name, c.category, c.set_name, c.card_number, c.year, c.variant FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND sv.removed_at = ''").get(of) as Card | undefined);
+  const row = of > 0 && (getDb().prepare("SELECT c.name, c.category, c.set_name, c.card_number, c.year, c.variant FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND sv.removed_at = ''").get(of) as Card | undefined), c = row && printOnly(row);
   const said = new Set(normalizeText(text).split(" "));
   return c && normalizeText(`${c.name} ${c.set_name}`).split(" ").every((w) => said.has(w)) ? { name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant } : null;
 }

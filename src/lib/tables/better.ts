@@ -37,3 +37,8 @@ export function shapeOf(c: Read): Pick<Read, "condition" | "grader" | "grade"> |
 export const isMisfiled = (c: Read): boolean => c.category !== "Non-sport" && isNonSport(`${c.name} ${c.set_name}`);
 /** What stands under the name, with its shape. */
 export const aboutOf = (c: Read, b: Better = c): string => [lineAbout({ ...b, copies: 1 }), c.grade ? `${c.grader} ${c.grade}`.trim() : c.condition, b !== c && b.category].filter(Boolean).join(", ");
+/** What is printed on a card, for another copy of it: from a name that still has its maker and "rookie" in it, what is read out of it today. */
+export function printOnly<C extends Pick<Read, "name" | "category" | "set_name" | "card_number" | "year" | "variant">>(c: C): C {
+  const b = betterOf({ condition: "", grader: "", grade: "", ...c });
+  return b ? { ...c, ...b } : c;
+}

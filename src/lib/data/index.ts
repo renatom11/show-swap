@@ -96,7 +96,7 @@ export * from "./last-known";
 export * from "./trade-night";
 export { MAX_POST_LINKS, keepPost, openPost, postDesk, postNews, type LeftPicture, type PostDesk, type PostNews } from "./post";
 export { backOn, hallDesk, linkPicture, pictureAlt, pictureVersion, type PreviewKind } from "./preview";
-export { meantAmongMine, meantAnywhere, meantAtShow } from "./meant";
+export { meantAmongMine, meantAnywhere, meantAtShow, nearAmongMine } from "./meant";
 export * from "./boxes";
 export * from "./dig";
 export {

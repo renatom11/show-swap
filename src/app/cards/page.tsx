@@ -8,10 +8,10 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { kindAsked } from "@/lib/search/spoken";
-import { Instead, KindUnsaid } from "@/components/search/Instead";
+import { AlsoNamed, Instead, KindUnsaid } from "@/components/search/Instead";
 import { requireUser } from "@/lib/auth";
 import { noteOff } from "@/lib/sell/kinds";
-import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
+import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { SpareLine } from "../_home/SpareLine";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
@@ -54,6 +54,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
     filters = { ...filters, q: meant.q };
     matching = countMyCards(user.id, filters);
   }
+  const near = q && matching && !meant ? nearAmongMine(user.id, q) : "";
   const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
   const current = Math.min(page, pages);
   const mine = listMyCards(user.id, { ...filters, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }), fileNotes = fileNotesOf(user.id, mine.map((c) => c.id)), went = wentOf(user.id, mine.map((c) => c.id)), promised = promisedBy(user.id), marks = shopMarksOf(user.id, mine.map((c) => c.id));
@@ -167,6 +168,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
           </div>
           {open.length > 0 && <NotesFromFiles notes={open.slice(0, 500)} count={open.length} />}
           {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} />}
+          {near && <AlsoNamed near={near} to={href({ q: near })} />}
           {kindAsked(q) && <KindUnsaid q={q} cards={countUnsaid(user.id)} className="mb-3" />}
           {/* Also with nothing left in it: what was just done can be taken back there. */}
           <CollectionList sellAt={sellAt} cards={cards} all={all?.slice(0, MAX_PICKED)} more={(all?.length ?? 0) > MAX_PICKED} look={only === "look"} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />

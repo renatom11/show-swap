@@ -52,7 +52,7 @@ export const SHORTHAND: Record<string, string> = {
   autograph: "auto", autographed: "auto*", autographs: "auto*",
   "alt art": "alternate art", "alternate art": "alt art", aa: "alt* art", "full art": "fa", fa: "full art",
   sir: "special illustration", ir: "illustration rare", sar: "special art rare",
-  "first edition": "1st edition", "first ed": "1st ed*", "1st edition": "first edition | 1st ed", rh: "reverse holo*", holofoil: "holo*",
+  "first edition": "1st ed*", "first ed": "1st ed*", "1st edition": "first ed* | 1st ed", "1st ed": "first ed*", rh: "reverse holo*", holofoil: "holo*",
   yg: "young guns", ygs: "young guns", ud: "upper deck", opc: "o pee chee", "o pee chee": "opc", opeechee: "o pee chee | opc", spa: "sp authentic", nt: "national treasures",
   dragons: "dragon*", ghosts: "ghost*", bugs: "bug*", fairies: "fairy*",
   junior: "jr", jr: "junior", senior: "sr", sr: "senior",

@@ -23,7 +23,7 @@ import { ASKS, didWords, low, replyWords, type HelpAct, type HelpAsk } from "@/l
 import { unpackRows, type PackedRows } from "@/lib/rows";
 import { lookIn } from "@/lib/search/look";
 import { skuFirst } from "@/lib/search/sku";
-import { askedFor } from "@/lib/search/spoken";
+import { askedOf } from "@/lib/search/either";
 import { OfferHere, useOfferSoon } from "@/components/offered/OfferHere";
 import { forget, helpTap, onSent, tapKey, useHelpTaps } from "./taps";
 
@@ -49,7 +49,7 @@ export function HelpTable({ who, base, desk, cards: packed, line }: { who: numbe
   useOfferSoon(true);
   useEffect(() => onSent(() => router.refresh()), [router]);
   const cards = unpackRows(packed), byId = new Map(cards.map((c) => [c.id, c]));
-  const asked = askedFor(query), lines = cards.filter((c) => !c.copy), look = useLook(lines, (c) => cardSearchText({ cert_number: "", ...c }), asked);
+  const asked = askedOf(query), lines = cards.filter((c) => !c.copy), look = useLook(lines, (c) => cardSearchText({ cert_number: "", ...c }), asked);
   // The vendor's own number, read off the back of the card.
   const { hits, found } = skuFirst(lines, query, look.found, (these, words) => lookIn(these, (c) => cardSearchText({ cert_number: "", ...c }), words, false).found), only = look.only, meant = hits ? "" : look.meant;
   const looking = asked.length > 1 && !selling;

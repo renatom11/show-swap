@@ -1,7 +1,7 @@
 // "Every dealer writes Koufax, and every customer types Sandy Koufax." After the cards with the whole name come those whose whole name is the
 // surname, by themselves and never counted with the others: nobody has said that it is him. Sports only: "Mew" is no surname.
 import { gameKey, isSport } from "@/lib/boxes/sets";
-import { tokenize } from "./match";
+import { EITHER, tokenize } from "./match";
 import { spansOf } from "./meaning";
 import { standing } from "./names";
 import { BRANDS } from "./words";
@@ -23,7 +23,7 @@ const nameOf = (c: Named) => { const t = tokenize(c.name); while (t.length > 1 &
  * for "yasiel puig", and a phone without signal has no list of names.
  */
 export function surnameIn(q: string, found: readonly Named[], own = false): { surname: string; rest: string } | null {
-  const said = tokenize(q);
+  const said = q.includes(EITHER) ? [] : tokenize(q);
   if (said.length < 2 || said.length > 8) return null;
   const who = found.filter(sport).map(nameOf).find((n) => n.length > 1 && n.every((w) => said.includes(w)));
   // Nobody here has the whole name: a word that is a first name, or a player's, and the next one.

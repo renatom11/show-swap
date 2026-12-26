@@ -193,3 +193,6 @@ export function spansOf(tokens: readonly string[]): Span[] {
 export function properWords(tokens: readonly string[]): string[] {
   return spansOf(tokens).flatMap((s) => s.proper ?? s.typed);
 }
+
+/** Enough to look for while somebody types: three letters, or a name in two, "MJ". */
+export const isEnough = (q: string): boolean => q.trim().length >= 3 || Object.hasOwn(NICKNAMES, q.trim().toLowerCase());

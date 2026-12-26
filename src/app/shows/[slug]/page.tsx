@@ -16,7 +16,7 @@ import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
 import { SoldLately } from "@/components/search/SoldLately";
 import { kindAsked } from "@/lib/search/spoken";
-import { Instead, ONLY_NAMED } from "@/components/search/Instead";
+import { AlsoNamed, Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
 import { serves } from "@/lib/search/place";
 import { AtTable, BoxLines, EachAlone, OnlySurname, TypeFirst } from "@/components/search/Beside";
@@ -444,6 +444,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                 <Link href={href({ exact: "1" })} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</Link>
               </p>
             ) : meant?.found && !table && <Instead q={q} meant={meant.q} named={u.named} grades={u.grade && otherGrades(u.grade, entries, total)} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
+            {u.near && <AlsoNamed near={u.near} to={`${base}?q=${encodeURIComponent(properLabel(u.near))}`} className="-mt-2 mb-3" />}
             {u.named && u.any && !wish && <Instead q={q} meant={words} named back={href({ exact: "1" })} className="-mt-2 mb-3" />}
             {table && total > 0 && <AtTable vendor={table.name} what={what} elsewhere={elsewhere} href={href({ q: what })} />}
             {u.any && total > 0 && <EachAlone parts={u.any} href={(one) => href({ q: table && !elsewhere ? `${table.name} ${one}` : one })} />}

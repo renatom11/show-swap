@@ -11,7 +11,7 @@ import { AtTable, BoxLines, EachAlone, TypeFirst } from "@/components/search/Bes
 import { NamesASum } from "@/components/NamesASum";
 import { SoldCards, SoldLately } from "@/components/search/SoldLately";
 import { kindAsked } from "@/lib/search/spoken";
-import { Instead, ONLY_NAMED } from "@/components/search/Instead";
+import { AlsoNamed, Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
@@ -124,6 +124,7 @@ export default async function SearchPage({ searchParams }: Props) {
           </p>
           {wishes ? <p className="leading-snug" data-wish>Showing <b>{wished}</b>.{wishes.type && " By the types in the games. A card can show another one."}{asked.named && ONLY_NAMED} <Link href={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} className={LINK}>Only “{typed}”</Link></p>
             : (meant || asked.named) && !table && <Instead q={typed} meant={meant?.q ?? asked.words} named={asked.named} grades={asked.grade && otherGrades(asked.grade, results, total)} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
+          {asked.near && <AlsoNamed near={asked.near} to={`${ROUTES.search}?q=${encodeURIComponent(properLabel(asked.near))}`} />}
           {table && <AtTable vendor={table} what={asked.words && properLabel(q)} elsewhere={elsewhere} href={`${ROUTES.search}?q=${encodeURIComponent(asked.words ? q : about)}`} />}
           {asked.any && <EachAlone parts={asked.any} href={(one) => `${ROUTES.search}?q=${encodeURIComponent(one)}`} />}
           {typeCount > 0 && <TypeFirst type={type!.type} count={typeCount} href={`${ROUTES.search}?q=${type!.type}+type`} />}

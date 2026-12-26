@@ -7,8 +7,10 @@
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { backWords } from "@/lib/away";
 import type { FloorMap } from "@/lib/floormap";
-import { isGone, isHere, meantInPocket, searchPocket } from "@/lib/pocket/find";
+import { isGone, isHere, meantInPocket, nearInPocket, searchPocket } from "@/lib/pocket/find";
 import type { PocketCard, PocketShow } from "@/lib/pocket/format";
+import { bothOf } from "@/lib/search/either";
+import { askedFor } from "@/lib/search/spoken";
 import { isOnly, surnameIn } from "@/lib/search/surname";
 import { waysFrom, type Way } from "@/lib/route/say";
 import type { Card, CardLocation, Intent, ShowCardStatus } from "@/lib/types";
@@ -45,10 +47,14 @@ export interface RoomAnswer {
   q: string;
   /** Nobody has what was typed, and this is about what was probably meant (src/lib/search/correct.ts). */
   meant?: string;
+  /** Somebody here with a name like the one that was typed, beside those who have it (nameNear in src/lib/search/correct.ts). */
+  near?: string;
   /** Null: not known, the phone has no signal. */
   home: HomeCard[] | null;
   /** How many there are at home in all, when `home` is only the first of them. */
   homeAll?: number;
+  /** `home` is about `near`: of the name as typed they have none. */
+  homeOf?: string;
   /** It was about a place of their own, "bin 12": all of it is in `home`, and the hall was not asked. */
   own?: true;
   booths: OtherBooth[];
@@ -129,17 +135,17 @@ export const lineOf = (c: Parameters<typeof cardSetLine>[0] & Parameters<typeof 
 
 /** What the copy on this phone can say. It knows no turns, no breaks, no cards at home and nobody's blocks but the vendor's own (`skip`). */
 export function answerFromCopy(show: PocketShow, me: number, q: string, skip: readonly number[] = []): RoomAnswer {
-  const all = searchPocket(show, { q });
-  const meant = all.length ? null : meantInPocket(show, q);
+  const said = askedFor(q), all = searchPocket(show, { q: said }), any = all.length ? "" : bothOf(q, { finds: (p) => searchPocket(show, { q: p }).length > 0, meant: (p) => meantInPocket(show, p) });
+  const meant = all.length ? null : any ? { q: any, found: true } : meantInPocket(show, said), near = all.length ? nearInPocket(show, said) : "";
   const theirs = (list: readonly PocketCard[]) => list.filter((c) => c.show_vendor_id !== me && !skip.includes(c.show_vendor_id));
   // As whoHasIt: those with the whole name, and else those that say only the surname.
-  const whole = theirs(meant?.found ? searchPocket(show, { q: meant.q }) : all), name = whole.some((c) => !isGone(c)) ? null : surnameIn(meant?.found ? meant.q : q, all, true);
+  const whole = theirs(meant?.found ? searchPocket(show, { q: meant.q }) : all), name = whole.some((c) => !isGone(c)) ? null : surnameIn(meant?.found ? meant.q : said, all, true);
   const only = name ? theirs(searchPocket(show, { q: name.rest })).filter((c) => !isGone(c) && isOnly(c, name.surname)) : [], found = only.length ? only : whole;
   const from = show.vendors.find((v) => v.id === me)?.booth ?? "";
   const away = found.filter((c) => !isGone(c) && !isHere(c));
   return {
     q, home: null, booths: boothsWith(found.filter(isHere), show.map, from), apart: boothsWith(away.filter((c) => c.intent !== "pc"), null, from), gone: found.some(isGone), sighting: "",
-    ...(meant?.found && { meant: meant.q }),
+    ...(meant?.found && { meant: meant.q }), ...(near && { near }),
   };
 }
 

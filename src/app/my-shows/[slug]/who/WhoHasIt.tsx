@@ -7,7 +7,9 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { onSaved, readShow, type Copy } from "@/components/pocket/store";
 import { fetchFor } from "@/lib/search/load";
-import { leftOut } from "@/lib/search/correct";
+import { allOf, leftOut } from "@/lib/search/correct";
+import { AlsoNamed } from "@/components/search/Instead";
+import { isEnough } from "@/lib/search/meaning";
 import { kindAsked } from "@/lib/search/spoken";
 import { properLabel } from "@/lib/search/label";
 import { Button } from "@/components/ui";
@@ -17,7 +19,6 @@ import { HandOver, type HandOverProps } from "./HandOver";
 import { useOutbox } from "./outbox";
 
 /** Two letters match half the hall. */
-export const MIN_LENGTH = 3;
 const DEBOUNCE_MS = 150;
 /** Then the copy on the phone answers, and the live answer takes its place when it comes. */
 const PATIENCE_MS = 900;
@@ -39,12 +40,18 @@ export interface WhoProps {
   /** Registrations of people this vendor has blocked, for the answer from the copy. */
   skip: number[];
   onSent: () => void;
+  /** Asks for another name. */
+  onAsk: (q: string) => void;
+  /** A sport or a game was asked for, and cards in this case do not say theirs: the vendor looks there first. */
+  unsaid?: boolean;
+  /** What the case shows instead of what was typed. */
+  shown?: string;
 }
 interface Heard { q: string; answer: RoomAnswer; /** Set when it comes from the copy on this phone: how old that is. */ saved: string }
 const NOTHING: RoomAnswer = { q: "", home: [], booths: [], apart: [], gone: false, sighting: "" };
 interface Sent { key: string; vendor: string; booth: string }
 
-export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, mine, skip, onSent }: WhoProps) {
+export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, mine, skip, onSent, onAsk, unsaid, shown }: WhoProps) {
   const [copy, setCopy] = useState<Copy | null>(null);
   const [heard, setHeard] = useState<Heard | null>(null);
   /** Neither the server nor a copy could answer this. */
@@ -53,7 +60,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
   const [sent, setSent] = useState<Sent | null>(null);
   const [all, setAll] = useState("");
   const { state: box, say } = useOutbox(showVendorId, slug);
-  const asking = q.length >= MIN_LENGTH;
+  const asking = isEnough(q);
 
   useEffect(() => {
     const load = () => void readShow(slug).then(setCopy);
@@ -131,7 +138,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
   const list = (
     <>
       <ul className="divide-y divide-line">
-        {(all === q ? booths : booths.slice(0, SHOWN)).map((b, i) => <Row key={b.show_vendor_id} b={b} first={i === 0 && !mine} onShow={() => show(b)} />)}
+        {(all === q ? booths : booths.slice(0, SHOWN)).map((b, i) => <Row key={b.show_vendor_id} b={b} first={i === 0 && !mine && !unsaid} onShow={() => show(b)} />)}
       </ul>
       {booths.length > SHOWN && all !== q && <Button variant="ghost" size="sm" onClick={() => setAll(q)}>{booths.length - SHOWN} more</Button>}
       {(booths.length > 1 || now?.saved) && (
@@ -156,7 +163,8 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
       {asking && !answer && lost !== q && !mine && <p className="mt-3 min-h-11 text-muted">Looking round the room…</p>}
       {answer && (
         <div className={cx("mt-3 space-y-3", !settled && "opacity-60")}>
-          {answer.meant && !inCase && <p className="leading-snug" data-meant>{leftOut(q, answer.meant) ? `No card here with ${leftOut(q, answer.meant)}` : `Nobody has “${q}”`}. This is for <b>{properLabel(answer.meant)}</b>.</p>}
+          {answer.near && answer.near !== shown && <AlsoNamed near={answer.near} to={() => onAsk(properLabel(answer.near!))} />}
+          {answer.meant && !inCase && !allOf(q, answer.meant) && <p className="leading-snug" data-meant>{leftOut(q, answer.meant) ? `No card here with ${leftOut(q, answer.meant)}` : `Nobody has “${q}”`}. This is for <b>{properLabel(answer.meant)}</b>.</p>}
           {home.length > 0 && (
             <div className="rounded-xl border-2 border-primary bg-surface px-3 py-2.5 md:px-4" data-home>
               <p className="type-title text-lg">{inCase ? "And" : "You own"} {home.length === 1 ? "one" : (answer.homeAll ?? home.length).toLocaleString("en-US")} that {home.length === 1 ? "is" : "are"} not in this case</p>
@@ -170,7 +178,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
                   </li>
                 ))}
               </ul>
-              {answer.homeAll && <Link href={`/cards?q=${encodeURIComponent(answer.meant ?? q)}`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4" data-all-home>See all of them in My cards</Link>}
+              {answer.homeAll && <Link href={`/cards?q=${encodeURIComponent((answer.meant ?? answer.homeOf ?? q).replaceAll("\n", " or "))}`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4" data-all-home>See all of them in My cards</Link>}
             </div>
           )}
           {answer.own && !home.length && !inCase && <p className="leading-snug" data-none-there>None of your cards there fits. Try the name alone.</p>}
@@ -181,7 +189,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
             </details>
           ) : (
             <section aria-label="Who here has it" className="rounded-xl border-2 border-line-strong bg-surface px-3 pt-2.5 pb-3 md:px-4">
-              <h3 className="type-title text-lg">{booths.length === 1 ? `${booths[0].booth || booths[0].vendor} has it` : `${booths.length} booths here have it`}</h3>
+              <h3 className="type-title text-lg">{unsaid ? `Others that say ${kindAsked(q)}` : booths.length === 1 ? `${booths[0].booth || booths[0].vendor} has it` : `${booths.length} booths here have it`}</h3>
               {list}
             </section>
           ))}

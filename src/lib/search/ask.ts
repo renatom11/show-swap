@@ -83,6 +83,8 @@ export interface Asking<V extends PlaceVendor = PlaceVendor> {
   /** There is a card with these words. */
   finds(q: string): boolean;
   meant(q: string): Meant | null;
+  /** A name here that is spelled a little differently (nameNear in ./correct.ts). */
+  near?(q: string): string;
   /** There is a Pokemon of that type. */
   has(type: PokemonType): boolean;
   kinds: readonly string[];
@@ -112,6 +114,8 @@ export interface Understood<V extends PlaceVendor = PlaceVendor> {
   named?: boolean;
   /** Names in it that are perhaps meant: for a button. */
   maybe?: readonly string[];
+  /** The words are here, and so is this name, spelled a little differently: a way to it. */
+  near?: string;
   /** It is a question, and nothing here answers it: no card that nobody has. */
   lost: boolean;
 }
@@ -143,6 +147,8 @@ export function understand<V extends PlaceVendor>(q: string, found: boolean, at:
   if (only && !at.finds(only)) found = false;
   const u = asCards(q, found, at);
   // No card, no place and no name: "raw cards", "penny sleeves". The tables that sell no cards have written what they do.
+  const near = found && q && !u.spot && !u.wishes ? at.near?.(q) : "";
+  if (near) return { ...u, near };
   if (!q || found || u.spot || u.wishes || u.any || u.types || u.tables || u.meant?.found || (u.words && at.finds(u.words))) return u;
   const tables = whoDoes(q, at.vendors);
   return tables.length ? { ...u, spot: { ...LINE, vendors: tables, whole: true }, words: "", meant: null, maybe: undefined, lost: false } : u;

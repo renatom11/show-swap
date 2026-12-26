@@ -9,7 +9,7 @@ import { normalizeText } from "@/lib/db/text";
 import type { PriceQuote } from "@/lib/pricing/types";
 import { sameCondition } from "@/lib/shape";
 import { askedFor } from "@/lib/search/spoken";
-import { readLine } from "@/lib/tables/line";
+import { MAKERS, readLine } from "@/lib/tables/line";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
 
 export interface Shape { grader: string; grade: string; condition: string }
@@ -21,7 +21,7 @@ export const shapeWord = (s: Shape) => (isSlab(s) ? `${s.grader} ${s.grade}`.tri
 const sameShape = (a: Shape, b: Shape) => normalizeText(shapeWord(a)) === normalizeText(shapeWord(b)) || (!isSlab(a) && !isSlab(b) && sameCondition(a.condition, b.condition));
 
 /** A card in a case here, from the database or from the phone's copy. */
-export type HallCard = PrintedCard & { show_card_id: number; show_vendor_id: number; vendor_name: string; booth: string; status: ShowCardStatus; location: CardLocation; intent: Intent };
+export type HallCard = PrintedCard & { show_card_id: number; show_vendor_id: number; vendor_name: string; booth: string; status: ShowCardStatus; location: CardLocation; intent: Intent; /** Read again: its name was a whole line. */ line?: true };
 
 /** What was typed, without the shape of the card and without the words people say around it. */
 export function readOffer(text: string): { words: string; shape: Shape } {
@@ -35,6 +35,19 @@ export const NONE = -1;
 export const MOST_PICKS = 8;
 const plainKey = (c: PrintedCard) => [c.name, c.set_name, c.card_number, c.variant].map(normalizeText).join("|");
 export const cardKey = (c: PrintedCard) => printingOf(c)?.key ?? `=${plainKey(c)}`;
+/** "Topps Nolan Ryan rookie", 1968, no set: typed as one line once, and its maker is still part of its name. */
+const isLine = (c: HallCard) => c.line === true || (!c.set_name && MAKERS.test(c.name));
+const wordsOf = (text: string) => new Set(normalizeText(text).split(" ").filter((w) => w && w !== "rookie" && w !== "rc"));
+const within = (a: ReadonlySet<string>, b: ReadonlySet<string>) => [...a].every((w) => b.has(w));
+/** The same card. One that is still a whole line says less, and is a copy of the one with the same name, set and year. */
+export function isSame(a: HallCard, b: HallCard): boolean {
+  if (cardKey(a) === cardKey(b)) return true;
+  if (isLine(a) === isLine(b) || a.year !== b.year) return false;
+  const x = wordsOf(`${a.name} ${a.set_name}`), y = wordsOf(`${b.name} ${b.set_name}`);
+  return x.size === y.size && within(x, y);
+}
+/** What was typed says all that this whole line says: then its name is no better. */
+export const saysAsMuch = (typed: string, c: HallCard) => isLine(c) && within(wordsOf(`${c.name} ${c.set_name} ${c.year ?? ""}`), wordsOf(typed));
 const pickOf = (c: HallCard): OfferPick => ({ of: c.show_card_id, name: c.name, line: cardSetLine(c) });
 
 export interface Which<C> { /** Null: not known, or not yet. */ card: C | null; picks: OfferPick[]; /** More than can be listed. */ more: boolean }
@@ -54,7 +67,7 @@ export function whichCard<C extends HallCard>(found: readonly C[], words: string
   }
   // "pikachu": the ones that are called just that before "Ash's Pikachu".
   const exact = (c: C) => Number(!` ${normalizeText(words)} `.includes(` ${normalizeText(c.name)} `));
-  const all = [...kinds.values()].sort((a, b) => exact(a) - exact(b));
+  const all = [...kinds.values()].filter((c, _, every) => !isLine(c) || !every.some((x) => !isLine(x) && isSame(x, c))).sort((a, b) => exact(a) - exact(b));
   if (!all.length) return none;
   if (all.length === 1 && (words.includes(" ") || normalizeText(all[0].name) === normalizeText(words))) return { card: all[0], picks: [], more: false };
   return { card: null, picks: all.slice(0, MOST_PICKS).map(pickOf), more: all.length > MOST_PICKS };

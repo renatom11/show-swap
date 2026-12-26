@@ -10,12 +10,14 @@ import { getDb, kept } from "@/lib/db";
 import { cardSearchText } from "@/lib/db/text";
 import { cardSetLine } from "@/components/format";
 import { showPhase, showToday, type Clock } from "@/lib/format";
-import { NONE, NO_OFFER, cardKey, isSaid, isSlab, likeIt, otherTables, ownHere, readOffer, shapeWord, whichCard, type HallCard, type OfferAnswer, type OwnOne, type Shape } from "@/lib/offered/match";
+import { NONE, NO_OFFER, cardKey, isSaid, isSame, isSlab, likeIt, otherTables, ownHere, readOffer, shapeWord, whichCard, type HallCard, type OfferAnswer, type OwnOne, type Shape } from "@/lib/offered/match";
 import { getQuotes, marketLinks, type PriceableCard } from "@/lib/pricing";
 import { step } from "@/lib/hall-gaps/words";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import { identify } from "@/lib/sets/identify";
 import { askedFor } from "@/lib/search/spoken";
+import { printOnly } from "@/lib/tables/better";
+import { readWhole } from "@/lib/tables/card";
 import { LINE_CONDITIONS, LINE_GRADERS, LINE_GRADES, readLine } from "@/lib/tables/line";
 import type { Card, Show, ShowVendor } from "@/lib/types";
 import { ownCardsLeft } from "./case-desk";
@@ -30,6 +32,8 @@ import { getRegistration } from "./vendors";
 
 type Print = Pick<Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant">;
 type Hall = HallCard & { card_id: number };
+/** "Topps Nolan Ryan rookie": a name that was a whole line, as one is read today. */
+const readNow = (c: Hall): Hall => { const now = printOnly(c); return now === c ? c : { ...now, line: true }; };
 
 /** Every shape a card can be in. Who looks for the card is whoever would take one of these. */
 const SHAPES: readonly Shape[] = [
@@ -62,7 +66,7 @@ function lookingFor(userId: number, showId: number, cards: readonly { print: Pri
 
 function hallCard(l: Listed, at: ReadonlyMap<number, { name: string; booth: string }>): Hall {
   const c = cardsIn(l.show_vendor_id).get(l.card_id)!, v = at.get(l.show_vendor_id)!;
-  return { ...c, card_id: l.card_id, show_card_id: l.id, show_vendor_id: l.show_vendor_id, vendor_name: v.name, booth: l.table || v.booth, status: l.status, location: l.location, intent: l.intent };
+  return readNow({ ...c, card_id: l.card_id, show_card_id: l.id, show_vendor_id: l.show_vendor_id, vendor_name: v.name, booth: l.table || v.booth, status: l.status, location: l.location, intent: l.intent });
 }
 /** The cards of this hall that these words find, without the tables of people the vendor does not deal with. */
 function inHall(userId: number, showId: number, words: string): Hall[] {
@@ -77,7 +81,7 @@ function elsewhere(words: string): Hall[] {
   return ids.length ? (getDb().prepare(
     `SELECT c.*, c.id AS card_id, sc.id AS show_card_id, sc.show_vendor_id AS show_vendor_id, '' AS vendor_name, '' AS booth, 'sold' AS status, 'off_site' AS location
      FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value CROSS JOIN show_cards sc ON sc.card_id = c.id CROSS JOIN show_vendors sv ON sv.id = sc.show_vendor_id AND sv.removed_at = '' ORDER BY sc.id`,
-  ).all(JSON.stringify(ids)) as Hall[]) : [];
+  ).all(JSON.stringify(ids)) as Hall[]).map(readNow) : [];
 }
 /** The vendor's own copies that are in no case here. */
 function atHome(userId: number, words: string, key: string, here: ReadonlySet<number>): OwnOne[] {
@@ -86,7 +90,7 @@ function atHome(userId: number, words: string, key: string, here: ReadonlySet<nu
   const ids = ownCardsLeft(userId).filter((c) => !here.has(c.card_id) && matchesNeedles(c.text, needles)).slice(0, 12).map((c) => c.card_id);
   if (!ids.length) return [];
   const cards = getDb().prepare("SELECT c.* FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value").all(JSON.stringify(ids)) as Card[];
-  return cards.filter((c) => !key || cardKey(c) === key).map((c) => ({ id: 0, shape: shapeWord(c), at: "" }));
+  return cards.map(printOnly).filter((c) => !key || cardKey(c) === key).map((c) => ({ id: 0, shape: shapeWord(c), at: "" }));
 }
 /** The soonest show after this one that they have a table at. */
 function nextShow(userId: number, room: Show, at: Clock): Show | null {
@@ -126,9 +130,12 @@ export function offeredCard(userId: number, show: Show, ask: OfferAsk, helper = 
   if (!which.card && which.picks.length) return { ...out, picks: which.picks, more: which.more };
 
   const card = which.card, line = readPrint(ask.text, card);
-  const same = card ? found.filter((c) => cardKey(c) === cardKey(card)) : [];
+  const same = card ? found.filter((c) => isSame(c, card)) : [];
   const [look] = lookingFor(userId, show.id, [{ print: line, shape }]);
   out.card = card ? { of: card.show_card_id, name: card.name, line: cardSetLine(card) } : { of: 0, name: line.name, line: [line.year, line.card_number && `#${line.card_number}`].filter(Boolean).join(" · ") };
+  // The name of a card that was one line is no better than what was typed now. Then that is what is kept, read as the long list reads it.
+  const now = card?.line ? readWhole(askedFor(ask.text)) : null;
+  if (now?.set_name && now.name.toLowerCase() === card!.name.toLowerCase()) out.card = { of: 0, name: now.name, line: cardSetLine(now) };
   Object.assign(out, look);
   out.tables = otherTables(same, reg.id);
   out.own = ownHere(same, reg.id);
