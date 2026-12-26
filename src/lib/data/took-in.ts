@@ -58,7 +58,7 @@ export function cameToAdd(userId: number, showId: number, at?: Clock): DealCard[
 /** A card from one typed line, for somebody in the middle of something else. In My cards, and nowhere else. */
 export function addFromLine(userId: number, showId: number, line: string, intent?: Card["intent"]): Card {
   assertActive(userId);
-  return createCard(userId, { ...cardOf(showId, { key: "", text: line }), ...(intent && { intent }) });
+  return createCard(userId, { ...cardOf(showId, { key: "", text: line }, undefined, userId), ...(intent && { intent }) });
 }
 
 /** Vendor only: what they got for this card. Said twice, the first one stands. */

@@ -4,8 +4,9 @@ import type { Question } from "@/lib/importers";
 import type { Fixes } from "@/lib/importers/own-list";
 import type { CardSource, Intent } from "@/lib/types";
 
-export const NO_FIXES: Fixes = { years: {}, boxes: {}, says: {}, brand: null, edits: {} };
+export const NO_FIXES: Fixes = { years: {}, boxes: {}, says: {}, brand: null, edits: {}, sports: {}, again: {}, counts: {} };
 
+export type KnownRow = { at: number; id: number; name: string; about: string; have: number; gone: boolean; /** How many the line says. */ says: number };
 export interface PreviewRow {
   /** The line of a pasted list it is from, counted from 0. */
   at?: number;
@@ -68,6 +69,8 @@ export interface ImportPreview {
   /** Headings that were used for nothing, and those only the vendor and their helpers see. */
   unused: string[];
   kept: string[];
+  /** Of a pasted list: lines that are cards of theirs already and are not in the numbers above, the sport of each card that says none ("": nobody knows; left out: no question), and their boxes. */
+  known?: KnownRow[]; sports?: [at: number, sport: string][]; boxes?: string[];
   /** What to type to find what lies in one place of theirs, "Bin 12". "" when the file has no places. */
   find: string;
 }

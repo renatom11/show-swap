@@ -87,5 +87,7 @@ export function fits(a: Look, b: Look, byCert = false): number | null {
     if (told !== "same") open++;
   }
   // The same name alone says little: a number, a cert, or the very set with the very name.
-  return slab || (a.number && b.number) || (exact && a.set && b.set && sets(a, b) === "same") ? open : null;
+  // A line of a sheet has often no more than a name and a year. The same line again is the same card, and one that only lacks the brand is asked about.
+  const line = !byCert && exact && (open === 0 || (a.years.length > 0 && b.years.length > 0));
+  return slab || line || (a.number && b.number) || (exact && a.set && b.set && sets(a, b) === "same") ? open : null;
 }

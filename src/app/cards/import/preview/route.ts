@@ -1,7 +1,6 @@
-import { detectedSource, importerLabel, json, parse, readCards, readImportRequest } from "../importing";
-import { SALES_SAID, casesOf, countsIn, doubtsIn, handedOverKeys, salesSaid, shopMarksOf, noticesFor, notInFile, sameCards, sawMissing, settled, type Count } from "@/lib/data";
+import { detectedSource, importerLabel, json, lineOf, parse, readCards, readImportRequest, readSheet } from "../importing";
+import { SALES_SAID, casesOf, countsIn, doubtsIn, handedOverKeys, myDigBoxes, salesSaid, shopMarksOf, noticesFor, notInFile, sameCards, sawMissing, settled, type Count } from "@/lib/data";
 import { placeWays } from "@/lib/search/sku";
-import { rowOfCard } from "@/lib/importers/engine";
 import type { ImportedCard } from "@/lib/importers/types";
 import { ROWS_STEP, type ImportPreview, type MoreRows } from "../types";
 
@@ -15,6 +14,8 @@ export async function POST(request: Request): Promise<Response> {
   if (req instanceof Response) return req;
   const result = parse(req.csv, req.source, req.answers);
   if (result instanceof Response) return result;
+
+  const sheet = readSheet(req, result, true);
 
   // Reading a file as the wrong app's export still "works", with columns landing in the wrong places. Say so.
   let looksLike: string | null = null;
@@ -40,9 +41,9 @@ export async function POST(request: Request): Promise<Response> {
     if (c.intent !== "pc" && !handed.has(c.dedupe_key)) { forCase.typed++; if (added) forCase.fresh++; }
   }
   // A list has no row that says 0, so its cards stand as they were read.
-  const at = req.typed ? new Map(keyed.map((c, i) => [c, rowOfCard(result.cards[i])])) : null;
+  const at = req.typed ? new Map(keyed.map((c, i) => [c, lineOf(result.cards[i])])) : null;
   const line = (c: (typeof cards)[number]) => ({
-    ...(at?.get(c) && { at: at.get(c)! - 2 }),
+    ...(at && { at: at.get(c) }),
     name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant,
     condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
     market_cents: c.market_cents, notes: c.notes, intent: c.intent ?? null, isNew: isNew(c.dedupe_key), handedOver: handed.has(c.dedupe_key), same: twins.has(c.dedupe_key), asked: waits && keys.has(c.dedupe_key),
@@ -83,6 +84,7 @@ export async function POST(request: Request): Promise<Response> {
   const changed = moves.toSorted((a, b) => order(a) - order(b)), unknown = none.filter((c) => { const r = owned.get(c.dedupe_key); return !r || r.handed; });
   const warnings = [...result.warnings, ...(unknown.length ? [`${unknown.length === 1 ? `${unknown[0].name} has` : `${unknown.length.toLocaleString("en-US")} cards have`} quantity 0 and ${unknown.length === 1 ? "is not here, so it was" : "are not here, so they were"} skipped${unknown.length === 1 ? "" : `: ${unknown.slice(0, 5).map((c) => c.name).join(", ")}${unknown.length > 5 ? "…" : ""}`}`] : [])];
   const preview: ImportPreview = {
+    ...(sheet && { known: [...sheet.known].map(([at, k]) => ({ at, ...k })), boxes: myDigBoxes(req.user.id).map((b) => b.name).filter(Boolean), ...(sheet.asks && { sports: [...sheet.sports] }) }),
     changes: {
       rows: changed.slice(0, MOST_CHANGES).map((c) => ({ id: c.id, name: called(c), was: c.was, now: c.now, inCase: inCase.has(c.id), promised: c.promised })),
       total: Object.fromEntries(SALES_SAID.map((s) => { const on = moves.filter((c) => c.now[s] !== c.was); return [s, { n: on.length, inCase: on.filter((c) => inCase.has(c.id)).length }]; })) as ImportPreview["changes"]["total"],

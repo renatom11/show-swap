@@ -1,13 +1,13 @@
 "use client";
 // A pasted list of their own, before it is saved: what a line can mean twice, and every line where a wrong one is put right. One finger, large text.
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
+import { SportAsk, sportCount, type SportLine } from "@/components/SportAsk";
 import { Badge, Button, Checkbox, Input, Select } from "@/components/ui";
 import type { FixedLine, Fixes, LineEdit, OwnLine, SaidBox } from "@/lib/importers/own-list";
-import type { PreviewRow } from "./types";
+import type { KnownRow, PreviewRow } from "./types";
 
-type Fix = (next: Partial<Fixes>) => void;
 const Ask = ({ title, children, busy }: { title: string; children: ReactNode; busy: boolean }) => (
   <fieldset className="rounded-xl border-2 border-ink bg-surface p-4" aria-busy={busy}>
     <legend className="type-title float-left mb-1 w-full text-lg wrap-break-word">{title}</legend>
@@ -18,37 +18,82 @@ const Tap = ({ on, busy, onTap, children }: { on?: boolean; busy: boolean; onTap
   <button type="button" aria-pressed={on} onClick={() => { if (!busy && !on) onTap(); }} className={cx("min-h-12 max-w-full rounded-lg border-2 px-4 py-2 text-left font-bold wrap-anywhere", busy && "opacity-60", on ? "border-primary ring-2 ring-primary" : "border-line-strong hover:border-ink")}>{children}</button>
 );
 
-export function ListAsks({ lines, fixes, boxes, bare, maker, busy, onFix, onSays }: {
-  lines: readonly OwnLine[]; fixes: Fixes; boxes: readonly SaidBox[]; /** A year, and nobody who made it. */ bare: readonly FixedLine[]; maker: string; busy: boolean; onFix: Fix; onSays: (said: string, says: string) => void;
+/** The questions about a list, one after the other: `key` says which are answered. */
+interface About { lines: readonly OwnLine[]; bare: readonly FixedLine[]; sports: readonly SportLine[]; counts: readonly KnownRow[]; /** Their boxes by name: those are not asked about again. */ had: readonly string[]; boxes: readonly SaidBox[] }
+export const askedAbout = (a: About): string[] => [
+  ...a.lines.filter((l) => l.kind === "box" && !a.had.some((n) => n.toLowerCase() === a.boxes.find((b) => b.said === l.said)?.name.toLowerCase())).map((l) => `box ${l.said}`),
+  ...(a.counts.length ? ["count"] : []), ...(a.lines.some((l) => l.ask) ? ["year"] : []), ...(a.sports.length ? ["sport"] : []), ...(a.bare.length ? ["brand"] : []),
+];
+
+export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, onFix, onSays }: {
+  about: About; steps: readonly string[]; done: readonly string[]; onDone: (done: string[]) => void; fixes: Fixes; maker: string; busy: boolean; onFix: (next: Partial<Fixes>) => Promise<boolean>; onSays: (said: string, says: string) => void;
 }) {
-  const [picks, setPicks] = useState<ReadonlySet<string> | null>(null);
-  const numbers = lines.filter((l) => l.ask), years = (yes: boolean, of: readonly OwnLine[]) => onFix({ years: { ...fixes.years, ...Object.fromEntries(of.map((l) => [l.said, yes])) } });
-  const brand = fixes.brand, called = (l: FixedLine) => `${l.name}${l.year && ` ${l.year}`}`, one = bare.length === 1;
-  const choose = (of: Iterable<string>) => { setPicks(null); onFix({ brand: { name: maker, lines: [...of] } }); };
+  const [picks, setPicks] = useState<ReadonlySet<string> | null>(null), top = useRef<HTMLDivElement>(null);
+  const { lines, boxes, bare, sports, counts } = about, now = steps.find((k) => !done.includes(k)), brand = fixes.brand;
+  const numbers = lines.filter((l) => l.ask), years = (yes: boolean, of: readonly OwnLine[]) => void onFix({ years: { ...fixes.years, ...Object.fromEntries(of.map((l) => [l.said, yes])) } });
+  // The next one stands where this one was. Whoever reads it large, or hears it, is taken to its beginning.
+  const step = useRef(now);
+  useEffect(() => { if (step.current === now) return; step.current = now; top.current?.focus({ preventScroll: true }); top.current?.scrollIntoView({ block: now ? "start" : "nearest" }); }, [now]);
+  const go = () => { if (now) onDone([...done, now]); }, fix = (next: Partial<Fixes>) => void onFix(next).then((ok) => { if (ok) go(); });
+  const choose = (of: Iterable<string>) => { setPicks(null); fix({ brand: { name: maker, lines: [...of] } }); };
+  const called = (l: FixedLine) => `${l.name}${l.year && ` ${l.year}`}`, one = bare.length === 1, box = lines.find((l) => now === `box ${l.said}`), as = box && boxes.find((b) => b.said === box.said);
+  const next = <Button size="lg" className="mt-4" disabled={busy} onClick={go}>Next</Button>;
+  const told = (k: string) => {
+    if (k === "count") return `Copies: ${counts.filter((c) => fixes.counts[String(c.at)]).length || "none"} changed`;
+    if (k === "year") return `${plural(numbers.filter((l) => fixes.years[l.said]).length, "number")} read as the year`;
+    if (k === "sport") return sportCount(sports);
+    if (k === "brand") return brand?.lines.length ? `${plural(brand.lines.length, "card")} ${brand.lines.length === 1 ? "is" : "are"} ${brand.name}` : "No brand is added";
+    const l = lines.find((x) => k === `box ${x.said}`), b = l && boxes.find((x) => x.said === l.said);
+    return `${b?.name || l?.bare}: ${b ? "a box people dig through" : "a card"}`;
+  };
   return (
-    <>
-      {lines.filter((l) => l.kind === "box").map((l) => {
-        const box = boxes.find((b) => b.said === l.said);
-        return (
-          <Ask key={l.at} title="Is this a box people dig through?" busy={busy}>
-            <p className="wrap-anywhere">You wrote: <b>{l.said}</b></p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Tap on={Boolean(box)} busy={busy} onTap={() => onFix({ boxes: { ...fixes.boxes, [l.said]: true } })}>Yes, a box</Tap>
-              <Tap on={!box} busy={busy} onTap={() => onFix({ boxes: { ...fixes.boxes, [l.said]: false } })}>No, a card</Tap>
+    <div className="space-y-3">
+      {steps.some((k) => done.includes(k)) && (
+        <ul className="divide-y divide-line rounded-xl border border-line-strong bg-surface px-4">
+          {steps.filter((k) => done.includes(k)).map((k) => (
+            <li key={k} className="flex flex-wrap items-center gap-x-3 py-1">
+              <span className="min-w-[min(9rem,100%)] flex-1 wrap-anywhere">{told(k)}</span>
+              <button type="button" disabled={busy} onClick={() => { onDone(done.filter((d) => d !== k)); if (k === "brand") void onFix({ brand: null }); }} className="min-h-11 font-bold underline underline-offset-4">Change<span className="sr-only"> this answer</span></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div ref={top} tabIndex={-1} className="scroll-mt-20 space-y-3 outline-none">
+      {steps.length > 1 && now && <p className="text-sm font-bold text-muted">Question {steps.indexOf(now) + 1} of {steps.length}</p>}
+      {box && (
+        <Ask title="Is this a box people dig through?" busy={busy}>
+          <p className="wrap-anywhere">You wrote: <b>{box.said}</b></p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Tap on={Boolean(as)} busy={busy} onTap={() => void onFix({ boxes: { ...fixes.boxes, [box.said]: true } })}>Yes, a box</Tap>
+            <Tap on={!as} busy={busy} onTap={() => void onFix({ boxes: { ...fixes.boxes, [box.said]: false } })}>No, a card</Tap>
+          </div>
+          {as && (
+            <div className="mt-3 space-y-2">
+              <Input label="What is in it?" value={fixes.says[box.said] ?? as.says} onChange={(e) => onSays(box.said, e.target.value)} maxLength={300} autoComplete="off" placeholder="1970s baseball, Tigers, commons" hint="People search for this. Empty means “Mixed cards”." />
+              <p className="text-sm text-muted wrap-anywhere">It goes with the boxes on your table{as.name && <> as <b>{as.name}</b></>}, not with your cards.{box.priced || as.name !== box.bare ? " A price is left out." : ""}</p>
             </div>
-            {box && (
-              <div className="mt-3 space-y-2">
-                <Input label="What is in it?" value={fixes.says[l.said] ?? box.says} onChange={(e) => onSays(l.said, e.target.value)} maxLength={300} autoComplete="off" placeholder="1970s baseball, Tigers, commons" hint="People search for this. Empty means “Mixed cards”." />
-                <p className="text-sm text-muted wrap-anywhere">It goes with the boxes on your table{box.name && <> as <b>{box.name}</b></>}, not with your cards.{l.priced || box.name !== l.bare ? " A price is left out." : ""}</p>
-              </div>
-            )}
-          </Ask>
-        );
-      })}
-      {numbers.length > 0 && (
+          )}
+          {next}
+        </Ask>
+      )}
+      {now === "count" && (
+        <Ask title="How many do you have now?" busy={busy}>
+          <ul className="divide-y divide-line">
+            {counts.map((c) => (
+              <li key={c.at} className="flex flex-wrap items-center gap-2 py-2">
+                <b className="min-w-[min(9rem,100%)] flex-1 wrap-anywhere">{c.name}{c.about && <span className="block text-sm font-normal text-muted">{c.about}</span>}</b>
+                <Tap on={!fixes.counts[String(c.at)]} busy={busy} onTap={() => void onFix({ counts: { ...fixes.counts, [c.at]: false } })}>{c.have}, as here</Tap>
+                <Tap on={Boolean(fixes.counts[String(c.at)])} busy={busy} onTap={() => void onFix({ counts: { ...fixes.counts, [c.at]: true } })}>{c.says}, as on the list</Tap>
+              </li>
+            ))}
+          </ul>
+          {next}
+        </Ask>
+      )}
+      {now === "year" && (
         <Ask title={numbers.length === 1 ? "Is this number the year?" : "Are these numbers the year?"} busy={busy}>
           {numbers.length > 1 && <Tap busy={busy} on={numbers.every((l) => fixes.years[l.said])} onTap={() => years(true, numbers)}>Yes, all {numbers.length}</Tap>}
-          <ul className="mt-2 max-h-[28rem] divide-y divide-line overflow-y-auto">
+          <ul className="mt-2 divide-y divide-line">
             {numbers.map((l) => (
               <li key={l.at} className="flex flex-wrap items-center gap-2 py-2">
                 <b className="min-w-[min(9rem,100%)] flex-1 wrap-anywhere">{l.said}</b>
@@ -57,24 +102,19 @@ export function ListAsks({ lines, fixes, boxes, bare, maker, busy, onFix, onSays
               </li>
             ))}
           </ul>
+          {next}
         </Ask>
       )}
-      {brand ? (
-        <p className="flex flex-wrap items-center gap-x-3 rounded-xl border border-line-strong bg-surface px-4 py-2" role="status">
-          <b>{brand.lines.length ? `${plural(brand.lines.length, "card")} ${brand.lines.length === 1 ? "is" : "are"} ${brand.name} now.` : "No brand is added."}</b>
-          <button type="button" disabled={busy} onClick={() => onFix({ brand: null })} className="min-h-11 font-bold underline underline-offset-4">Undo</button>
-        </p>
-      ) : bare.length > 0 && (
+      {now === "sport" && <Ask title={sports.length === 1 ? "What is this card?" : "What are these cards?"} busy={busy}><SportAsk lines={sports} busy={busy} onSay={(said) => fix({ sports: { ...fixes.sports, ...said } })} /></Ask>}
+      {now === "brand" && (
         <Ask title={`No brand given on ${plural(bare.length, "line")}. ${one ? "Is this" : "Are these"} ${maker}?`} busy={busy}>
           {picks ? (
             <>
               <p className="text-sm text-muted">Take the tick off where it is not {maker}.</p>
               <ul className="mt-1 divide-y divide-line">
-                {bare.map((l) => <li key={l.at} className="wrap-anywhere"><Checkbox label={called(l)} checked={picks.has(l.said)} onChange={(e) => { const next = new Set(picks); if (e.target.checked) next.add(l.said); else next.delete(l.said); setPicks(next); }} /></li>)}
+                {bare.map((l) => <li key={l.at} className="wrap-anywhere"><Checkbox label={called(l)} checked={picks.has(l.said)} onChange={(e) => { const all = new Set(picks); if (e.target.checked) all.add(l.said); else all.delete(l.said); setPicks(all); }} /></li>)}
               </ul>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="lg" disabled={busy} className="h-auto! min-h-12 py-2 whitespace-normal" onClick={() => choose(picks)}>{picks.size ? `${picks.size === 1 ? "1 is" : `${picks.size} are`} ${maker}` : "None of them"}</Button>
-              </div>
+              <Button size="lg" disabled={busy} className="mt-3 h-auto! min-h-12 py-2 whitespace-normal" onClick={() => choose(picks)}>{picks.size ? `${picks.size === 1 ? "1 is" : `${picks.size} are`} ${maker}` : "None of them"}</Button>
             </>
           ) : (
             <>
@@ -88,13 +128,38 @@ export function ListAsks({ lines, fixes, boxes, bare, maker, busy, onFix, onSays
           )}
         </Ask>
       )}
+      </div>
+    </div>
+  );
+}
+
+/** Lines that are cards of theirs already, from an earlier list. */
+export function KnownLines({ known, busy, onAgain }: { known: readonly KnownRow[]; busy: boolean; onAgain: (at: number) => void }) {
+  const here = known.filter((k) => !k.gone), gone = known.filter((k) => k.gone);
+  return (
+    <>
+      {here.length > 0 && (
+        <details className="rounded-xl border border-line-strong bg-surface px-4">
+          <summary className="min-h-12 content-center py-2"><b>{plural(here.length, "line")} {here.length === 1 ? "is" : "are"} in your cards already.</b> {here.length === 1 ? "It is" : "They are"} not added again.</summary>
+          <ul className="space-y-1 pb-3 text-sm wrap-anywhere">{here.map((k) => <li key={k.at}><b>{k.name}</b>{k.have > 1 && ` × ${k.have}`} <span className="text-muted">{k.about}</span></li>)}</ul>
+        </details>
+      )}
+      {gone.length > 0 && (
+        <div className="rounded-xl border border-line-strong bg-surface px-4 py-3">
+          <p><b>{plural(gone.length, "line")} you had before and sold or gave away.</b> {gone.length === 1 ? "It is" : "They are"} not added again.</p>
+          <ul className="mt-1 divide-y divide-line">
+            {gone.map((k) => <li key={k.at} className="flex flex-wrap items-center gap-x-3 py-2"><span className="min-w-[min(9rem,100%)] flex-1 wrap-anywhere"><b>{k.name}</b> <span className="text-sm text-muted">{k.about}</span></span><Button size="sm" variant="secondary" disabled={busy} onClick={() => onAgain(k.at)}>I have one again<span className="sr-only">: {k.name}</span></Button></li>)}
+          </ul>
+        </div>
+      )}
     </>
   );
 }
 
+const KINDS = ["Baseball", "Basketball", "Football", "Hockey", "Soccer", "Non-sport", "Pokemon", "Magic", "Yu-Gi-Oh!"];
 const OLD = [["NM", "near mint"], ["EX-MT", ""], ["EX", "excellent"], ["VG-EX", ""], ["VG", "very good"], ["GD", "good"], ["FR", "fair"], ["PR", "poor"]], GAME = [["NM", "near mint"], ["LP", "light wear"], ["MP", "some wear"], ["HP", "heavy wear"], ["DMG", "damaged"]];
 function Edit({ row, busy, onDone, onCancel }: { row: PreviewRow; busy: boolean; onDone: (e: LineEdit) => void; onCancel: () => void }) {
-  const [e, setE] = useState({ name: row.name, year: String(row.year ?? ""), set: row.set_name, condition: row.condition }), [wrong, setWrong] = useState("");
+  const [e, setE] = useState({ name: row.name, year: String(row.year ?? ""), set: row.set_name, condition: row.condition, category: row.category }), [wrong, setWrong] = useState("");
   const words = (row.year ?? 9999) < 1996 || OLD.some(([v]) => v === row.condition && v !== "NM") ? OLD : row.category === "Pokemon" ? GAME : [...OLD, ...GAME.slice(1)];
   const done = () => {
     const yy = e.year.trim().replace(/^['’]/, ""), year = /^\d\d$/.test(yy) ? String(Number(yy) > (new Date().getFullYear() + 1) % 100 ? 1900 + Number(yy) : 2000 + Number(yy)) : yy;
@@ -107,6 +172,7 @@ function Edit({ row, busy, onDone, onCancel }: { row: PreviewRow; busy: boolean;
       <Input label="Name" value={e.name} onChange={(x) => setE({ ...e, name: x.target.value })} maxLength={200} autoComplete="off" autoFocus />
       <Input label="Year" value={e.year} onChange={(x) => setE({ ...e, year: x.target.value })} inputMode="numeric" maxLength={5} autoComplete="off" />
       <Input label="Brand or set" value={e.set} onChange={(x) => setE({ ...e, set: x.target.value })} maxLength={100} autoComplete="off" />
+      <Select label="Sport or game" value={e.category} onChange={(x) => setE({ ...e, category: x.target.value })} options={[{ value: "", label: "Not said" }, ...[...new Set([...(e.category ? [e.category] : []), ...KINDS])].map((k) => ({ value: k, label: k }))]} />
       {!row.grade && <Select label="Condition" value={e.condition} onChange={(x) => setE({ ...e, condition: x.target.value })} options={[{ value: "", label: "Not said" }, ...(e.condition && !words.some(([v]) => v === e.condition) ? [{ value: e.condition, label: e.condition }] : []), ...words.map(([value, says]) => ({ value, label: says ? `${value}, ${says}` : value }))]} />}
       {wrong && <p role="alert" className="font-bold text-danger-text">{wrong}</p>}
       <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>{busy ? "One moment…" : "Done"}</Button><Button variant="secondary" onClick={onCancel}>Cancel</Button></div>

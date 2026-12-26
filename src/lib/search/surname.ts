@@ -11,7 +11,7 @@ const NO_NAME = new Set(`${BRANDS} vintage graded slabbed raw near mint excellen
 const JUNIOR = /^(?:jr|sr|junior|senior|ii|iii|iv)$/;
 const LETTERS = /^[a-z]{2,}$/;
 type Named = { name: string; category: string; set_name?: string };
-const MAKERS = new Set(BRANDS.split(" ").filter((w) => !/^(?:score|select|stadium|star|sp|ud|leaf|finest)$/.test(w)));
+const MAKERS = new Set(BRANDS.split(" ").filter((w) => !/^(?:score|select|stadium|star|sp|ud|leaf|finest)$/.test(w)).concat("opc", "chee"));
 /** A pasted list says no sport: "1960 Topps Yastrzemski rookie #148". Then the maker does. */
 const sport = (c: Named) => (c.category.trim() ? isSport(c.category) && gameKey(c.category) !== "non sport" : tokenize(c.set_name).some((w) => MAKERS.has(w)));
 const nameOf = (c: Named) => { const t = tokenize(c.name); while (t.length > 1 && JUNIOR.test(t[t.length - 1])) t.pop(); return t; };
@@ -36,5 +36,7 @@ export function surnameIn(q: string, found: readonly Named[], own = false): { su
 /** Shown on one page; the rest behind "See all". */
 export const MOST_ONLY = 4;
 export interface SurnameCard { show_card_id: number; name: string; set_name: string; year: number | null; card_number: string; variant: string; grader: string; grade: string; /** Of a raw card. */ condition?: string; vendor_name: string; booth: string }
+/** "Gretzky (creased)", "Cash - pinhole": what somebody noted beside the name is no part of it. */
+const noRemark = (name: string) => name.replace(/[([][^)\]]*[)\]]?/g, " ").replace(/\s[-–—]\s.*$/, "");
 /** The card says that name and no more. */
-export const isOnly = (c: Named, surname: string): boolean => sport(c) && nameOf(c).join(" ") === surname;
+export const isOnly = (c: Named, surname: string): boolean => sport(c) && nameOf({ ...c, name: noRemark(c.name) }).join(" ") === surname;

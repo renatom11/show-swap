@@ -997,7 +997,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type and its number above the first card. "A water pokemon" is searched as "water pokemon" (`withoutArticle`). "Water or fire" shows the first and has a line to the other.
 - **Short years** (`isShortYear` in `meaning.ts`): "griffey 89" is a card with that number and also one of 1989, in every search and for wants; the number comes first (`firstOf`).
   Not after a grader, a set code, "bin" or "no.", nor beside another number, and with a Pokemon only from 96 on. "'89" is only the year, "#89" only the number.
-- **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others. A pasted list names no sport; then the maker in the set does. Where nothing with the whole name is still for sale they come first, and no page says that nobody has listed it.
+- **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others. A remark beside it, "Gretzky (creased)", is no part of the name. A pasted list names no sport; then the maker in the set does. Where nothing with the whole name is still for sale they come first, and no page says that nobody has listed it.
   A vendor's search in their own cards ("Do you have it?", My cards, "Add cards", a helper's table, the copy on the phone) knows them too, with any word before the surname taken for a first name, and says "that says only “Clemente”". One's own count as found, so nothing is noted for the organizer.
 
 - **Places** (`place.ts`): on a show's page a booth number, a vendor (three letters that begin a word of the name are enough), "restroom", "food",
@@ -1343,6 +1343,15 @@ have their year read from the front or the end of the name. Where it could be a 
 page asks and leaves it until somebody says. "67 Topps G" is GD. No brand is made up: one question covers all lines without one. "4 monster boxes $1 each card" goes with the boxes
 people dig through, without the price. Each line has "Change" for name, year, brand and condition. Answers hang on the words of the line, so they hold after "Back". Lines with neither
 year nor brand are named before saving and after. Older cards of that kind are offered once in My case (`read_again_year`).
+The quick table reads such a line with the same function, and asks nothing: "83 Boggs" is 1983 beside other old cards, "99 Wayne Gretzky" stays as typed. The questions stand one after the other,
+and the ones that are answered are one line each with "Change". Saving is possible at any time.
+
+**"What are these cards?"** (`data/sports.ts`, `components/SportAsk.tsx`): a sheet names no sport, and then "Baseball" does not show the table. The site takes the sport from cards with the same name, the vendor's
+own first and then those in cases, only when all of them agree, never from the brand (OPC made hockey and baseball). It shows the numbers and asks once for the whole list; what nobody knows
+stays open. A list of a card game and a file are not asked. A sport somebody gave a card is not changed by a later import. My case has one line for cards from before, which leads to `/my-shows/<slug>/sport`.
+
+**The same sheet next week** (`list_lines`, `data/list-lines.ts`): the words of each line, without how many, are kept with the card that came of it. A line that is here already is not added and not asked
+about, whatever was answered or put right since, but it goes into the case of this show. Another number of copies is asked about. One that was sold comes back only with "I have one again".
 
 **The check page** shows 25 lines of a file (a pasted list all of them, up to 500), and one tap the rest: 500 at a time (`ROWS_STEP`), which the same address reads again with `from`.
 

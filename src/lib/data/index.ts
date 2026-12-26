@@ -103,6 +103,8 @@ export { backOn, hallDesk, linkPicture, pictureAlt, pictureVersion, type Preview
 export { meantAmongMine, meantAnywhere, meantAtShow, nearAmongMine } from "./meant";
 export * from "./boxes";
 export * from "./dig";
+export { knownLines, noteLines, type KnownLine } from "./list-lines";
+export { saySports, sportGuesser, withoutSport } from "./sports";
 export {
   CASE_PHOTO_BYTES, CASE_PHOTO_CAPS, CASE_PHOTO_DAYS, CASE_PHOTO_SIDE, SPOT_CAPS, answerSpot, askSpot, casePhotoBytes, casePhotoChecked, casePhotos, dropCasePhoto, inCasePhoto, myCasePhotos, mySpots, saveCasePhoto, setCaseDot, setCaseDots,
   spotsWaiting, sweepCasePhotos, type DotInput, type MyCasePhotos, type SpotAsked,
