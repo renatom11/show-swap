@@ -13,7 +13,7 @@ export interface BroughtCard {
   /** Its card_search and card_slots rows. */
   text: string; set_key: string; slot: string; total: number | null;
 }
-export interface NightWant { id: number; query: string; form: "any" | "graded" | "raw"; min_grade: number | null }
+export interface NightWant { id: number; query: string; form: "any" | "graded" | "raw"; min_grade: number | null; game?: string }
 export interface NightSet { key: string; name: string; total: number | null; printing: Printing; missing: ReadonlySet<string> }
 export interface Guest<C extends BroughtCard = BroughtCard> { id: number; cards: readonly C[]; wants: readonly NightWant[]; sets: readonly NightSet[] }
 

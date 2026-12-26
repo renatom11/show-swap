@@ -33,9 +33,10 @@ describe("one card in several lines", () => {
 describe("what is no card", () => {
   it("headings and notes are left out and named", () => {
     const r = readWants("// One Piece, red zoro\n#deck red\nLeader: 1 OP01-001 Roronoa Zoro\nCharacters (12)\n4xOP01-025\n\nCreatures (12)\n2 Fury\nLands\n17 Island\nMain deck 60\n== Sideboard ==\n1 Duress\nLeader");
-    expect(r.wants.map((w) => [w.query, w.copies])).toEqual([["OP01-001 Roronoa Zoro", 1], ["OP01-025", 4], ["Fury", 2], ["Island", 17], ["Duress", 1]]);
+    expect(r.wants.map((w) => [w.query, w.copies])).toEqual([["OP01-001 Roronoa Zoro", 1], ["OP01-025", 4], ["Fury", 2], ["Duress", 1]]);
+    expect(r.basics.map((w) => [w.query, w.copies])).toEqual([["Island", 17]]);
     expect(r.left).toEqual(["// One Piece, red zoro", "#deck red", "Characters (12)", "Creatures (12)", "Lands", "Main deck 60", "== Sideboard ==", "Leader"]);
-    expect([r.lines, r.skipped]).toEqual([5, []]);
+    expect([r.lines, r.skipped]).toEqual([4, []]);
   });
   it.each(["Creature Feature", "Leader's Stakes", "Land Tax", "Events Horizon", "Stage 2 Charizard", "Main Event Elvis", "Monster Reborn", "Trap Hole", "Lands End 12", "Character Rare Pikachu", "Unit 01", "#122 Namath", "#RC12 Mahomes", "#5 Bench", "Spell Pierce", "Battle of Wits", "#Lugia 9/111"])("%s stays a line", (l) => expect(readWants(`${l}\nMew 5/64`).left).toEqual([]));
   it.each([["17 Island", ["Island", 17]], ["10 Fire Energy", ["Fire Energy", 10]], ["12 Snow-Covered Forest", ["Snow-Covered Forest", 12]], ["10 Cloverfield", ["10 Cloverfield", 1]], ["71 Topps Clemente", ["71 Topps Clemente", 1]], ["12 Island of Wak-Wak", ["12 Island of Wak-Wak", 1]]])("%s", (l, is) => expect(read(l)).toEqual([is]));

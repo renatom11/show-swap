@@ -237,7 +237,7 @@ export function warmUpResult(answers: readonly Answer[], showId: number, viewerI
     const hits = room.find({ user_id: viewerId ?? 0, query, form, min_grade: null });
     // Half the room is no want; and everything it finds may be on the list by other words.
     if (cards.length >= 30 && hits.length > cards.length / 3) return 0;
-    const covered = !listed(query, form) && have.some((w) => { const theirs = new Set(room.find({ user_id: viewerId ?? 0, query: w.query, form: w.form, min_grade: w.min_grade })); return hits.length > 0 && hits.every((h) => theirs.has(h)); });
+    const covered = !listed(query, form) && have.some((w) => { const theirs = new Set(room.find({ user_id: viewerId ?? 0, query: w.query, form: w.form, min_grade: w.min_grade, game: w.game })); return hits.length > 0 && hits.every((h) => theirs.has(h)); });
     return covered ? 0 : hits.length;
   };
   return {

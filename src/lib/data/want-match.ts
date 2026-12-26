@@ -6,11 +6,13 @@ import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
 import { codeIn, deckSearches } from "@/lib/search/deck";
 import { gradeIn, partsOfLine, saysRookie, saysWhich, withoutRookie } from "@/lib/search/line";
-import { matchesNeedles, searchNeedles } from "@/lib/search/match";
+import { WHOLE, matchesNeedles, searchNeedles } from "@/lib/search/match";
 import type { Way } from "@/lib/search/meaning";
 import { SPORTS_SAID } from "@/lib/search/words";
 import { sameNumber } from "@/lib/pricing/cardtext";
+import { kindsOf } from "@/lib/sell/kinds";
 import { saidSet } from "@/lib/sets/said";
+import { DECK_GAMES, basicOf, isExport, isThatBasic } from "@/lib/wants/deck";
 import { notify, rowKey } from "./notifications";
 import { nameAt } from "./old-names";
 import { isOneOf, shownLookup, shownWith } from "./shown";
@@ -22,7 +24,7 @@ import { twinsOf } from "./want-twins";
 export interface MatchableCard { owner_id: number; text: string; grader: string; grade: string }
 /** For "rookie". Most cards that are matched carry it. */
 const yearOf = (c: object): number | null => ("year" in c && typeof c.year === "number" ? c.year : null);
-export type WantCriteria = Pick<Want, "user_id" | "query" | "form" | "min_grade">;
+export type WantCriteria = Pick<Want, "user_id" | "query" | "form" | "min_grade"> & Partial<Pick<Want, "game">>;
 
 /** "10" -> 10, "GEM MT 9.5" -> 9.5, "Authentic" -> null. */
 export function gradeNumber(grade: string): number | null {
@@ -55,6 +57,31 @@ const yearsShown = (query: string): number[] => {
   const ids = [...shownLookup()(query)];
   return ids.length ? (getDb().prepare("SELECT DISTINCT year FROM cards WHERE id IN (SELECT value FROM json_each(?)) AND year IS NOT NULL").pluck().all(JSON.stringify(ids)) as number[]) : [];
 };
+type Printed = Pick<Card, "name" | "category" | "set_name" | "year">;
+/** The game of a card, "" when it does not say one that is known. */
+const games = new Map<string, string>();
+function gameOf(c: Printed): string {
+  const key = JSON.stringify([c.category, c.set_name]);
+  let is = games.get(key);
+  if (is === undefined) {
+    is = (kindsOf(c).kinds[0] ?? "").split(":")[0];
+    if (!KNOWN.has(is)) is = "";
+    if (games.size > 5000) games.clear();
+    games.set(key, is);
+  }
+  return is;
+}
+const KNOWN = new Set([...DECK_GAMES, "lorcana", "flesh and blood", "star wars unlimited", "digimon", "football", "basketball", "baseball", "hockey", "soccer", "racing", "wrestling", "ufc", "non sport"]);
+/** What is printed on a card in memory, or read for the few that a line of a deck could mean. */
+function printedOn(): (c: object) => Printed | null {
+  const had = new Map<number, Printed | null>();
+  return (c) => {
+    if ("name" in c && "category" in c && "set_name" in c) return c as Printed;
+    const id = "card_id" in c ? Number(c.card_id) : 0;
+    if (!had.has(id)) had.set(id, id ? (getDb().prepare("SELECT name, category, set_name, year FROM cards WHERE id = ?").get(id) as Printed | undefined) ?? null : null);
+    return had.get(id)!;
+  };
+}
 /**
  * This is the one place that decides which cards a want means, for everything that goes by wants. The words are read as a search reads them
  * (src/lib/search/match.ts), with two differences:
@@ -63,11 +90,15 @@ const yearsShown = (query: string): number[] => {
  *     rookie cards are from one year: the one of the cards here that do say it, or else the first there is of that card here.
  *   - The code of a set, "(LTR) 103", need not be on the card (src/lib/search/deck.ts). At each show the cards that have it come alone; where none has, it is
  *     the card with that name, and whoever shows it says so (setUnsaid).
+ *   - A line of a deck ("Swamp (ANA) 3", or any with a `game`) has its words written out, so "Swamp" does not begin "Swampert". A card of another game is never it,
+ *     and a basic land is only a card with that name.
  * `look`: the places in `cards` of those with all words of a search.
  */
-function meaning<C extends Omit<MatchableCard, "text">>(cards: readonly C[], look: (query: string) => Iterable<number>, year = (i: number) => yearOf(cards[i])): (want: WantCriteria) => C[] {
-  const exact = (want: WantCriteria): Set<number> => {
-    const grade = gradeIn(want.query), fits = (i: number) => rightKind(want, cards[i]) && isNumber(want.query, cards[i]) && (grade === null || gradeNumber(cards[i].grade) === grade);
+function meaning<C extends Omit<MatchableCard, "text">>(cards: readonly C[], find: (query: string) => Iterable<number>, year = (i: number) => yearOf(cards[i])): (want: WantCriteria) => C[] {
+  const printed = printedOn();
+  const exact = (want: WantCriteria, line: string): Set<number> => {
+    const whole = Boolean(want.game) || isExport(line), basic = whole && basicOf(line) !== null, look = (query: string) => find(whole ? WHOLE + query : query);
+    const grade = gradeIn(want.query), ofGame = (i: number) => { const c = want.game || basic ? printed(cards[i]) : null, is = c && want.game ? gameOf(c) : ""; return !c || ((!is || is === want.game) && (!basic || isThatBasic(line, c.name))); }, fits = (i: number) => rightKind(want, cards[i]) && ofGame(i) && isNumber(want.query, cards[i]) && (grade === null || gradeNumber(cards[i].grade) === grade);
     const [q, bare, plain] = wordings(want.query), found = new Set([...look(q)].filter(fits)), unsaid = withoutSport(want.query);
     if (unsaid) for (const i of look(unsaid)) { const c = cards[i]; if ("category" in c && /^(?:sports?(?: cards?)?)?$/i.test(String(c.category).trim()) && fits(i)) found.add(i); }
     const more = bare ? [...look(bare)].filter(fits) : [];
@@ -79,11 +110,11 @@ function meaning<C extends Omit<MatchableCard, "text">>(cards: readonly C[], loo
     return found;
   };
   return (want) => {
-    const [first, ...others] = deckSearches(want.query), found = exact({ ...want, query: first[0] });
+    const [first, ...others] = deckSearches(want.query), found = exact({ ...want, query: first[0] }, want.query);
     if (others.length) {
       const had = new Set([...found].map((i) => standing(cards[i])));
       for (const queries of others) {
-        const more = queries.flatMap((query) => [...exact({ ...want, query })]).filter((i) => !had.has(standing(cards[i])));
+        const more = queries.flatMap((query) => [...exact({ ...want, query }, want.query)]).filter((i) => !had.has(standing(cards[i])));
         for (const i of more) { found.add(i); had.add(standing(cards[i])); }
       }
     }

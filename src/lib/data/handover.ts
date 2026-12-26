@@ -735,7 +735,7 @@ export function arrival(userId: number, cardId: number): Arrival {
   });
   const { text } = db.prepare("SELECT text FROM card_search WHERE card_id = ?").get(cardId) as { text: string };
   // A want never matches its own owner's cards. This one was somebody else's a moment ago.
-  const find = wantMatcher([{ owner_id: 0, text, grader: card.grader, grade: card.grade } satisfies MatchableCard]);
+  const find = wantMatcher([{ card_id: cardId, owner_id: 0, text, grader: card.grader, grade: card.grade } satisfies MatchableCard & { card_id: number }]);
   // Two of the four they need, and the list says so already: they still look for two.
   const counted = new Set((db.prepare("SELECT want_id AS id FROM reservations WHERE requester_id = ? AND want_took > 0 UNION SELECT j.value ->> 0 FROM reservations r, json_each(r.want_also) j WHERE r.requester_id = ? AND r.want_also <> ''").all(userId, userId) as { id: number }[]).map((r) => r.id));
   const wants = (db.prepare("SELECT * FROM wants WHERE user_id = ? AND paused < 2 ORDER BY id").all(userId) as Want[]).filter((w) => find(w).length > 0 && !counted.has(w.id));

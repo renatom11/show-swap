@@ -23,7 +23,7 @@ beforeEach(() => { freshDb(); [theo, dex] = [makeUser("Theo"), makeUser("Dex")];
 describe("what counts as had", () => {
   it("Theo's deck: three playsets are complete, and the rest is missing", () => {
     card("Lightning Bolt", 4, { set_name: "Magic 2011", card_number: "149" }); card("Counterspell", 4, { set_name: "Mercadian Masques", card_number: "69" }); card("Roronoa Zoro", 4, { card_number: "OP01-025" });
-    expect(have("Deck\n4 Lightning Bolt (M11) 149\n4 Counterspell (MMQ) 69\n17 Island\n4xOP01025\n1 Fatal Push (AER) 57")).toEqual([[4, 4], [4, 4], [17, 0], [4, 4], [1, 0]]);
+    expect(have("Deck\n4 Lightning Bolt (M11) 149\n4 Counterspell (MMQ) 69\n17 Island\n4xOP01025\n1 Fatal Push (AER) 57")).toEqual([[4, 4], [4, 4], [4, 4], [1, 0]]);
   });
   it("2 + 1 in the sideboard, 1 owned: 2 are missing, and no copy counts twice", () => {
     card("Thoughtseize");
@@ -50,6 +50,17 @@ describe("what counts as had", () => {
     card("Ampharos", 4);
     expect(have("4 Ampharos - Dana\n4 Ampharos")).toEqual([[4, 0], [4, 4]]);
   });
+});
+
+it("in their case for sale or trade: said apart, and counted when they say so, after what is free", () => {
+  caseOf(theo, [card("Path to Exile", 4, { intent: "for_sale" })]);
+  const wants = readWants("6 Path to Exile").wants.map((w, id) => ({ id, query: w.query, whom: "", copies: w.copies, form: "any" as const })), all = (sale: boolean) => haveOf(wants, { "Path to Exile": ownFree(theo.id, ["Path to Exile"])[0] ?? [] }, sale).get(0) ?? 0;
+  expect([all(false), all(true)]).toEqual([0, 4]);
+  card("Path to Exile");
+  expect([all(false), all(true)]).toEqual([1, 5]);
+  // Not what somebody has on hold there.
+  getDb().prepare("UPDATE show_cards SET status = 'reserved'").run();
+  expect([all(false), all(true)]).toEqual([1, 1]);
 });
 
 describe("what does not count as had", () => {

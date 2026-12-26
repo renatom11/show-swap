@@ -2,7 +2,8 @@ import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import { withoutOne } from "@/lib/search/deck";
 import { codeAt, properWords } from "@/lib/search/meaning";
-import type { CardLocation, Intent, Show, Want, WantForm } from "@/lib/types";
+import type { Card, CardLocation, Intent, Show, Want, WantForm } from "@/lib/types";
+import { isDeckGame } from "@/lib/wants/deck";
 import { besideOf, copiesAfter, type Again } from "@/lib/wants/same";
 import type { GlobalCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -39,6 +40,8 @@ export interface WantInput {
   note?: string;
   /** How many they need. Left out: as it was, or one. */
   copies?: number;
+  /** Of a pasted deck: only cards of this game count. Left out: as it was, until they write another card. */
+  game?: string;
 }
 export const MAX_COPIES = 99;
 
@@ -70,7 +73,7 @@ export function isVagueWant(query: string): boolean {
   return telling.join("").replace(/[^\p{L}]/gu, "").length < 3;
 }
 
-export interface OpenCard extends Omit<MatchableCard, "text"> { show_card_id: number; card_id: number; show_id: number; intent: Intent; location: CardLocation; status: string }
+export interface OpenCard extends Omit<MatchableCard, "text">, Pick<Card, "name" | "category" | "set_name"> { show_card_id: number; card_id: number; show_id: number; intent: Intent; location: CardLocation; status: string }
 
 /** Every card still to be had at a show that has not ended and that one of these wants could mean: soonest show first, then by name. */
 export function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): OpenCard[] {
@@ -78,7 +81,7 @@ export function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): Op
   const only = meantBy(wants);
   return getDb()
     .prepare(
-      `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, CASE WHEN sc.lent > 0 THEN sv.user_id ELSE c.owner_id END AS owner_id, c.grader AS grader, c.grade AS grade, c.year AS year, c.intent AS intent, sc.location AS location, sc.status AS status
+      `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, CASE WHEN sc.lent > 0 THEN sv.user_id ELSE c.owner_id END AS owner_id, c.grader AS grader, c.grade AS grade, c.year AS year, c.name AS name, c.category AS category, c.set_name AS set_name, c.intent AS intent, sc.location AS location, sc.status AS status
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
        JOIN cards c ON c.id = sc.card_id
        WHERE sv.removed_at = '' AND s.called_off = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved') AND ${only.sql}
@@ -133,7 +136,7 @@ const alreadyOn = (query: string, had: string) => new ValidationError(`“${quer
 const oneLine = (query: unknown) => withoutOne(String(query ?? "").replace(/\s+/g, " ").trim());
 
 /** Checks everything about a want before it is saved. `current`: the want being edited. `longer`: is told of a want for the same card that does not say the sport yet, which this one may replace. */
-function clean(userId: number, input: WantInput, current?: Want, own = ownWants(userId), crowd: Crowd = crowdOf([String(input.query ?? "")]), line: Line = linesWith(userId, own, [oneLine(input.query)]), longer?: (w: Want) => void): Pick<Want, "query" | "form" | "min_grade" | "show_id" | "note" | "copies"> {
+function clean(userId: number, input: WantInput, current?: Want, own = ownWants(userId), crowd: Crowd = crowdOf([String(input.query ?? "")]), line: Line = linesWith(userId, own, [oneLine(input.query)]), longer?: (w: Want) => void): Pick<Want, "query" | "form" | "min_grade" | "show_id" | "note" | "copies" | "game"> {
   const query = oneLine(input.query);
   if (!query) throw new ValidationError("Write down the card you are looking for");
   if (query.length > MAX_WANT_LENGTH) throw new ValidationError(`Keep it under ${MAX_WANT_LENGTH} characters: a name, a set, a number`);
@@ -166,7 +169,8 @@ function clean(userId: number, input: WantInput, current?: Want, own = ownWants(
     const many = crowd(query);
     if (many) throw new ValidationError(`“${query}” matches ${many.n} of the ${many.all} cards on show right now. Add a word, like a name or a number.`);
   }
-  return { query, form, min_grade, show_id, note, copies };
+  const game = isDeckGame(input.game) ? input.game : current?.query === query ? current.game : "";
+  return { query, form, min_grade, show_id, note, copies, game };
 }
 
 /** Put something on your want list. Sends no alerts: what is already on show is listed with the want. */
@@ -193,8 +197,8 @@ function sayMore(userId: number, old: Want, w: Pick<Want, "query" | "copies">): 
 function insertWant(userId: number, w: ReturnType<typeof clean>): number {
   const now = nowIso();
   return Number(getDb()
-    .prepare("INSERT INTO wants (user_id, query, form, min_grade, show_id, note, copies, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(userId, w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, now, now).lastInsertRowid);
+    .prepare("INSERT INTO wants (user_id, query, form, min_grade, show_id, note, copies, game, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(userId, w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, w.game, now, now).lastInsertRowid);
 }
 
 /** One at least, unless what is in My cards was counted already: nothing but a purchase makes a want one that was bought. */
@@ -246,6 +250,8 @@ export function createWants(userId: number, inputs: readonly ListedInput[], agai
           const now = copiesAfter(again!, on.copies, input.copies ?? 1, gotFor(userId, on.id, input.missing));
           if (now !== on.copies) getDb().prepare("UPDATE wants SET copies = ?, updated_at = ? WHERE id = ?").run(now, nowIso(), on.id);
           on.copies = now;
+          // The same words again, and now it is known of which game.
+          if (isDeckGame(input.game) && !on.game && normalizeText(on.query) === normalizeText(oneLine(input.query))) { getDb().prepare("UPDATE wants SET game = ? WHERE id = ?").run(input.game, on.id); on.game = input.game; }
           const query = oneLine(input.query);
           if (!input.with && saysSport(query) && !saysSport(on.query) && query.length <= MAX_WANT_LENGTH) sayMore(userId, on, { query, copies: now });
           return { id: on.id, now };
@@ -284,8 +290,8 @@ export function updateWant(userId: number, wantId: number, input: WantInput): Wa
   // A vendor who was asked for the card they wanted before must not go on looking for it.
   if ((["query", "form", "min_grade", "show_id"] as const).some((k) => w[k] !== old[k])) withdrawSightingAsks(userId, { wantId });
   getDb()
-    .prepare("UPDATE wants SET query = ?, form = ?, min_grade = ?, show_id = ?, note = ?, copies = ?, updated_at = ? WHERE id = ?")
-    .run(w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, nowIso(), wantId);
+    .prepare("UPDATE wants SET query = ?, form = ?, min_grade = ?, show_id = ?, note = ?, copies = ?, game = ?, updated_at = ? WHERE id = ?")
+    .run(w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, w.game, nowIso(), wantId);
   return ownWant(userId, wantId);
 }
 

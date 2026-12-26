@@ -1,6 +1,6 @@
 // "You have 1 in My cards. Missing: 3", next to a line of a list that is pasted onto the want list. Said too often, somebody goes home without the
 // card, so a copy counts only when it is surely that card and surely free: not sold, promised, on hold, reported missing, lent, or in their case
-// for others to take. Whatever is in doubt is looked for, as it was before.
+// for others to take: those are told apart, and counted when they say so. Whatever is in doubt is looked for, as it was before.
 import { getDb } from "@/lib/db";
 import { normalizeText } from "@/lib/db/text";
 import { FLAG, codeIn, withoutOne } from "@/lib/search/deck";
@@ -27,6 +27,7 @@ function isIt(query: string, card: Printed, text: string): boolean {
   return Boolean(numbered) || normalizeText(card.name.split(" // ")[0]).split(" ").every((w) => words.includes(` ${w} `));
 }
 
+const slab = (c: { grader: string; grade: string }): 0 | 1 => (c.grader.trim() || c.grade.trim() ? 1 : 0);
 /** Owner only. By the place of each line, the cards in My cards that are it, with how many of each are free. */
 export function ownFree(userId: number, lines: readonly string[]): Record<number, Own[]> {
   const cards = ownCardsLeft(userId).filter((c) => c.quantity > 0);
@@ -39,12 +40,15 @@ export function ownFree(userId: number, lines: readonly string[]): Record<number
   const out = new Set([...unavailableCollectionCards(ids).keys(), ...myMissingIds(userId, ids), ...(db.prepare(
     `SELECT sc.card_id AS id FROM json_each(?) j CROSS JOIN show_cards sc ON sc.card_id = j.value JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
      WHERE sc.status IN ('available','reserved') AND s.ends_on >= (SELECT value FROM json_each(?) WHERE key = s.timezone)
-       AND (c.intent <> 'pc' OR sc.status = 'reserved' OR sc.held > 0 OR ${IN_LOT} OR EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status IN ('pending','confirmed')))`,
-  ).all(json, holdsToday()) as { id: number }[]).map((r) => r.id)]), promised = promisedBy(userId);
+       AND (sc.status = 'reserved' OR sc.held > 0 OR ${IN_LOT} OR EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status IN ('pending','confirmed')))`,
+  ).all(json, holdsToday()) as { id: number }[]).map((r) => r.id)]), promised = promisedBy(userId), sale = new Set((db.prepare(
+    `SELECT sc.card_id AS id FROM json_each(?) j CROSS JOIN show_cards sc ON sc.card_id = j.value JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
+     WHERE sc.status = 'available' AND c.intent <> 'pc' AND s.ends_on >= (SELECT value FROM json_each(?) WHERE key = s.timezone)`,
+  ).all(json, holdsToday()) as { id: number }[]).map((r) => r.id));
   return Object.fromEntries(found.flatMap((l, i) => {
     const own = l.flatMap((c): Own[] => {
       const n = c.quantity - (promised.get(c.card_id)?.n ?? 0);
-      return n > 0 && !out.has(c.card_id) && isIt(lines[i], printed.get(c.card_id)!, c.text) ? [[c.card_id, n, c.grader.trim() || c.grade.trim() ? 1 : 0]] : [];
+      return n > 0 && !out.has(c.card_id) && isIt(lines[i], printed.get(c.card_id)!, c.text) ? [sale.has(c.card_id) ? [c.card_id, n, slab(c), 1] : [c.card_id, n, slab(c)]] : [];
     });
     return own.length ? [[i, own]] : [];
   }));

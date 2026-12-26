@@ -217,7 +217,7 @@ export function gotAway(userId: number, show: Show, at: Clock = new Date()): Awa
     function rest(now: Now): Away {
       const other = now.is === "coming" ? null : elsewhere(card);
       if (other) return see(other, now);
-      const text = texts.get(card.id) ?? "", self = wantMatcher([{ owner_id: card.owner_id, text, grader: card.grader, grade: card.grade }]);
+      const text = texts.get(card.id) ?? "", self = wantMatcher([{ card_id: card.id, owner_id: card.owner_id, text, grader: card.grader, grade: card.grade }]);
       return say(now, null, { do: "tell", covered: wants.find((w) => self(w).length)?.query ?? "" });
     }
   });
@@ -240,7 +240,7 @@ export function tellOfAnother(userId: number, showCardId: number): Want {
 export function askToBring(userId: number, showCardId: number, showId: number, at: Clock = new Date()): void {
   assertActive(userId);
   const { card, text } = open(userId, showCardId);
-  const db = getDb(), self = wantMatcher([{ owner_id: card.owner_id, text, grader: card.grader, grade: card.grade }]);
+  const db = getDb(), self = wantMatcher([{ card_id: card.id, owner_id: card.owner_id, text, grader: card.grader, grade: card.grade }]);
   // One question per want, vendor and show. A want that has asked this vendor for another card leaves this one to a want of its own.
   const busy = new Set((db.prepare("SELECT want_id AS id FROM sighting_asks WHERE user_id = ? AND vendor_id = ? AND show_id = ? AND card_id <> ?").all(userId, card.vendor_id, showId, card.id) as { id: number }[]).map((r) => r.id));
   const want = activeWants(userId).find((w) => !busy.has(w.id) && self(w).length) ?? tellOfAnother(userId, showCardId);

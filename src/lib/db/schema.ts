@@ -365,6 +365,7 @@ CREATE TABLE IF NOT EXISTS wants (
   paused     INTEGER NOT NULL DEFAULT 0,        -- 1 = kept on the list, but no alerts and not counted for vendors. 2 = bought: the same, and off the list
   note       TEXT NOT NULL DEFAULT '',          -- "For Tom": for its owner alone, no vendor and no friend sees it
   copies     INTEGER NOT NULL DEFAULT 1,        -- how many of them they still need
+  game       TEXT NOT NULL DEFAULT '',          -- 'magic': pasted with a deck of that game, and only its cards count (src/lib/wants/deck.ts)
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
