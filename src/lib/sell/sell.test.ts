@@ -103,6 +103,19 @@ describe("which tables", () => {
     chooseTables(cards, big);
     expect(performance.now() - t).toBeLessThan(3000);
   });
+  it("is quick line by line too, at a show with 300 tables that all say what they buy", () => {
+    const kinds = ["football", "baseball", "basketball", "hockey", "magic", "one piece"], cards = many(400, (i) => card(`C${i}`, ["Pokemon", "Football", "Basketball", "Magic"][i % 4], "", 2022));
+    const lines = many(12, (i) => thingOfLine(`l${i + 1}`, `${i + 2}00 ${kinds[i % 6]} and ${kinds[(i + 1) % 6]} cards`));
+    const big = many(300, () => 0 as never).map((_, i) => dealer(i + 1, { [kinds[i % 6]]: 50 + i }, { says: says({ kinds: [kinds[i % 6]], line: `${kinds[i % 6]}, old and new. Rookies first.` }) }));
+    const t = performance.now(), c = chooseTables([...cards, ...lines], big, MAX_STOPS, fitOf, { wants: asksFor, asked: new Set([300]), no: new Set() });
+    expect(performance.now() - t).toBeLessThan(5000);
+    expect(c.stops.map((s) => s.id)).toContain(300);
+    expect(new Set([...c.stops, ...c.others!].map((s) => s.id)).size).toBe(c.stops.length + c.others!.length);
+  });
+  it("reads every sport that a line of theirs names", () => {
+    expect(thingOfLine("l1", "About 600 baseball and football cards, 1970s to 1990s, four shoe boxes").kinds).toEqual(["football", "baseball"]);
+    expect(thingOfLine("", "baseball and football").kinds).toEqual(["football"]);
+  });
   it("says what a case shows in plain numbers", () => {
     expect(dealsLine(hall[4], [card("QB", "Football", "Prizm", 2020)])).toBe("All 120 cards in their case are Football");
     expect(dealsLine(hall[5], [card("QB", "Football", "Prizm", 2020)])).toBe("Of the 120 cards in their case, 60 are Football");

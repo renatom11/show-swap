@@ -33,7 +33,7 @@ import { clockText, planRoute } from "@/lib/route";
 import { KINDS, WHEN_WORDS, buyingWords, kindFits, kindLabel, kindsOf, saysMoney, thingOfCard, thingOfLine, type KindOf, type Thing } from "@/lib/sell/kinds";
 import { leavesOut, limitsOf, whichSport } from "@/lib/sell/limits";
 import { MAX_STOPS, asksFor, chooseTables, dealsLine, fitOf, type Dealer } from "@/lib/sell/match";
-import { MAX_AHEAD, cleanOps, type AskState, type SellCard, type SellPlan, type SellTable, type Sold } from "@/lib/sell/plan";
+import { MAX_AHEAD, cleanOps, stopSays, type AskState, type SellCard, type SellPlan, type SellTable, type Sold } from "@/lib/sell/plan";
 import { isUnclear, readTyped, withSport } from "@/lib/sell/typed";
 import { openCases } from "./sheets";
 import { shownWith } from "./shown";
@@ -302,7 +302,10 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   const things = thingsOn(l, showId, cards, (id) => values[id]?.cents ?? null), unsure = things.filter(isUnclear).map((t) => ({ key: t.key, years: t.kinds.length > 0 }));
   const by = new Map(things.map((t) => [t.key, t]));
   const dealers = dealersAt(userId, show, cards, at), dealer = new Map(dealers.map((d) => [d.id, d])), been = new Set(l.been);
-  const choice = chooseTables(things, dealers.filter((d) => !been.has(d.id)), Math.max(3, MAX_STOPS - been.size));
+  // A question ends with the last card it was about. A "not today" stands: it was about the table.
+  const asks = new Map((getDb().prepare("SELECT a.show_vendor_id AS id, a.status AS status, a.things AS things FROM sell_asks a JOIN show_vendors sv ON sv.id = a.show_vendor_id WHERE a.user_id = ? AND sv.show_id = ?").all(userId, showId) as { id: number; status: AskState; things: string }[])
+    .filter((a) => a.status === "no" || (JSON.parse(a.things) as string[]).some((k) => by.has(k))).map((a) => [a.id, a.status]));
+  const choice = chooseTables(things, dealers.filter((d) => !been.has(d.id)), Math.max(3, MAX_STOPS - been.size), fitOf, { wants: asksFor, asked: new Set(asks.keys()), no: new Set([...asks].filter(([, s]) => s === "no").map(([id]) => id)) });
 
   // ---- In walking order. Whoever buys at a quiet hour or before closing comes last, while it is neither ----
   const map = getShowMap(showId), now = live ? minuteAt(show, at) : null, crowd = live && map ? crowdOn(show, map, at)?.areas ?? [] : [], doors = live ? doorsNow(show, at) : null;
@@ -318,9 +321,6 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   const legs = new Map(route?.legs.map((x) => [x.id, x]));
   const order = route ? [...route.legs.map((x) => x.id), ...route.unreachable] : choice.stops.map((s) => s.id);
 
-  // A question ends with the last card it was about. A "not today" stands: it was about the table.
-  const asks = new Map((getDb().prepare("SELECT a.show_vendor_id AS id, a.status AS status, a.things AS things FROM sell_asks a JOIN show_vendors sv ON sv.id = a.show_vendor_id WHERE a.user_id = ? AND sv.show_id = ?").all(userId, showId) as { id: number; status: AskState; things: string }[])
-    .filter((a) => a.status === "no" || (JSON.parse(a.things) as string[]).some((k) => by.has(k))).map((a) => [a.id, a.status]));
   const tables = order.map((id): SellTable => {
     const s = choice.stops.find((x) => x.id === id)!, d = dealer.get(id)!, leg = legs.get(id), gone = away.get(id);
     const own = [...s.cards, ...s.also].map((k) => by.get(k)!);
@@ -331,6 +331,10 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
       away: gone ? { about: gone.about, until: gone.until } : null, steps: leg?.steps ?? [], path: leg?.path ?? [], onMap: Boolean(leg), trades: (d.trades ?? 0) > 0,
     };
   });
+  const others = (choice.others ?? []).map(({ id, keys }) => {
+    const d = dealer.get(id)!, own = keys.map((k) => by.get(k)!), why = d.says ? "says" as const : d.wants?.size ? "wants" as const : "deals" as const;
+    return { id, vendor: d.name, booth: d.booth, want: stopSays({ why, away: null, cards: keys, also: [], named: own.filter((t) => asksFor(d, t)).map((t) => t.key) }, false).want };
+  });
   const kinds = (t: Thing) => t.kinds.map(kindLabel)[0], asked = new Set(unsure.map((a) => a.key));
   /** Somebody buys the kind, and their own words leave this one out. */
   const notThis = (t: Thing) => dealers.some((d) => d.says && kindFits(d.says.kinds, t) && leavesOut(limitsOf(d.says.line), t, false, d.says.kinds.includes("sport:old")));
@@ -340,7 +344,7 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
       ...cards.map((c): [string, SellCard] => [`c${c.id}`, { key: `c${c.id}`, name: c.name, count: c.quantity, value: values[c.id] as MarketValue | null ?? null, face: { name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url } }]),
       ...l.lines.map((x): [string, SellCard] => [`l${x.k}`, { key: `l${x.k}`, name: x.text, count: 1, value: null, face: null }]),
     ]),
-    tables, done: l.been.flatMap((id) => { const d = dealer.get(id); return d ? [{ id, vendor: d.name, booth: d.booth }] : []; }),
+    tables, ...(others.length && { others }), done: l.been.flatMap((id) => { const d = dealer.get(id); return d ? [{ id, vendor: d.name, booth: d.booth }] : []; }),
     loose: choice.loose.map((x) => { const d = dealer.get(x.id)!; return { key: x.key, vendor: d.name, booth: d.booth }; }),
     asks: unsure,
     bag: choice.none.filter((x) => !asked.has(x.key)).map(({ key, full }) => {

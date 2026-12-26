@@ -50,6 +50,8 @@ export interface SellPlan {
   phase: "upcoming" | "live" | "past";
   cards: Record<string, SellCard>;
   tables: SellTable[];
+  /** Not on the round, and they might want some of it too. `want`: as stopSays has it. Left out: none, or an old copy on the phone. */
+  others?: { id: number; vendor: string; booth: string; want: string }[];
   /** Tables they have been to. */
   done: { id: number; vendor: string; booth: string }[];
   /** Somebody would look, but not enough of them for a stop. */
@@ -149,7 +151,7 @@ export function applyOps(plan: SellPlan, ops: readonly SellOp[]): SellPlan {
   // Undone sales are left out before, not turned back.
   const has = (k: string) => k in p.cards;
   return {
-    ...p, tables: p.tables.map((t) => ({ ...t, cards: t.cards.filter(has), also: t.also.filter(has) })).filter((t) => t.cards.length + t.also.length > 0),
+    ...p, ...(p.others && !Object.keys(p.cards).length && { others: [] }), tables: p.tables.map((t) => ({ ...t, cards: t.cards.filter(has), also: t.also.filter(has) })).filter((t) => t.cards.length + t.also.length > 0),
     loose: p.loose.filter((x) => has(x.key)), bag: p.bag.filter((x) => has(x.key)), ...(p.asks && { asks: p.asks.filter((x) => has(x.key)) }),
   };
 }
