@@ -31,7 +31,7 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
   const band =
     r ? { tone: BAND.waiting, title: r.split ? "Not counted" : r.answers.some((a) => a.said === "yes") ? "Not counted yet" : "Not swapped", text: r.split ? NOT_COUNTED : "" } :
     off ? { tone: BAND.waiting, title: "Stopped", text: l.ended_text } :
-    said ? { tone: BAND.asked, title: "You say you swapped", text: l.left.length ? askThem(...l.left) : "" }
+    said ? { tone: BAND.asked, title: "You say you swapped", text: l.left.length && !l.wrong.standing ? askThem(...l.left) : "" }
     : asked ? { tone: BAND.asked, title: `${l.says} says you swapped the cards`, text: "Is that right? You can answer below." }
     : l.status === "agreed" ? { tone: BAND.agreed, title: `Everyone is in${l.meet?.when ? `: ${l.meet.when}` : ""}`, text: table ? `Meet at ${table}.` : "" }
     : l.status === "open" && l.mine ? { tone: BAND.waiting, title: `${l.yes} of ${size} have said yes`, text: `The rest can answer until ${l.answer_by}. Nothing is held yet.` }
@@ -48,7 +48,7 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
       <div className="p-4">
         {r && (
           <div className="mb-5">
-            <Disagree people={size} show={show} me={me} answers={r.answers} left={l.gone} split={r.split} asked={!r.mine} graded={l.certs.some((c) => c.cert !== null)}
+            <Disagree people={size} show={show} me={me} answers={r.answers} left={l.gone} split={r.split} agreed={r.split && l.wrong.agreed} asked={!r.mine} graded={l.certs.some((c) => c.cert !== null)}
               still={r.still && { label: STILL, does: cases ? "your card is on sale again in your case." : "your card counts as yours again in My cards." }}>
               <Change loop={l} act={act} />
             </Disagree>
@@ -64,7 +64,7 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
         )}
         {l.wrong.standing && (
           <div className="mb-5">
-            <Disagree people={size} show={show} me={me} answers={l.wrongAnswers} split wrong={l.wrong} left={l.gone} graded={l.certs.some((c) => c.cert !== null)}>
+            <Disagree people={size} show={show} me={me} answers={l.wrongAnswers} split wrong={l.wrong} agreed={l.wrong.agreed} left={l.gone} graded={l.certs.some((c) => c.cert !== null)}>
               <Wrong loop={l} get={get} act={act} />
             </Disagree>
           </div>
@@ -110,6 +110,7 @@ export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: 
           </div>
           {l.can_finish && !asked && <p className="mt-2 text-sm text-muted">Tap “Cards swapped” once everything has gone round. Your card is marked traded then, and the others are asked too.</p>}
         </ActionForm>}
+        {!l.wrong.standing && l.wrongAnswers.length > 0 && <div className="mt-4"><Disagree people={size} show={show} me={me} answers={l.wrongAnswers} split={false} graded={false} /></div>}
         {!l.wrong.standing && l.wrong.ask && <Wrong loop={l} get={get} act={act} />}
       </div>
     </article>

@@ -21,6 +21,8 @@ import TradesPage from "./page";
 import { answerTrade } from "./actions";
 import CopyPage from "./copy/page";
 import { TradeCard } from "./_components/TradeCard";
+import { PassportPanel } from "@/app/cards/_components/PassportPanel";
+import { wrongAsk } from "@/components/Compare";
 
 let org: User, vault: User, casey: User, paldea: User, show: number;
 const slab = (u: User, name: string, cert: string) => D.createCard(u.id, { name, category: "Pokemon", set_name: "Jungle", intent: "for_trade", grader: "PSA", grade: "9", cert_number: cert }).id;
@@ -145,12 +147,63 @@ describe("between two", () => {
     expect(p).toMatch(/This person has left ShowSwap and cannot answer any more\. Your card stays marked as traded\. If you have Jordan, add it to My cards yourself\./);
     expect(words(await show_(vault, AccountPage))).not.toContain("not settled");
   });
-  it("a disagreement stays readable for whoever stays, and a statement of somebody who left asks nothing any more", async () => {
+  it("a disagreement stays readable for whoever stays, and a statement of somebody who left can still be answered", async () => {
     D.completeTrade(vault.id, t); D.tradeHappened(casey.id, t, false); leave(casey);
-    expect(steps(html(vault))).toMatch(/This person has left ShowSwap\. They cannot answer here or read this\. You can still change your own answer/);
+    expect(steps(html(vault))).toMatch(/This person has left ShowSwap\. They cannot answer here or read this\. You can still give or change your own answer/);
     getDb().prepare("DELETE FROM trade_messages WHERE event = 'did_not'").run(); getDb().prepare("UPDATE trades SET status = 'completed', says = 'yes'").run();
     D.sayTrade(casey.id, D.getTrade(vault.id, t), "wrong", "x");
-    expect(html(vault)).not.toContain("data-disagree"); expect(words(html(vault))).toContain("Somebody who left says that Lugia is not the card you agreed on");
+    // VICTOR-28: what the one who stays has to say about it is written down too.
+    expect(steps(html(vault))).toMatch(/Somebody who left says that Lugia is not the card you agreed on.*Vault has not answered.*Yes, it was another card/);
+    expect(words(await show_(vault, TradesPage))).toContain("Not the card you agreed on?");
+    expect((await press(vault, "wrong_no")).error).toBeUndefined();
+    expect(steps(html(vault))).toMatch(/Vault says no, it was the right card/); expect(D.unsettled(vault.id).trades).toEqual([]);
+    expect(words(await show_(vault, TradesPage))).toMatch(/Earlier .*Somebody who left/); expect(D.listNotifications(casey.id)).toEqual([]);
+  });
+
+  const added = () => { D.completeTrade(vault.id, t); D.claimDeal(casey.id, D.dealCards(casey.id)[0].deal); return D.listMyCards(casey.id).find((c) => c.name === "Lugia")!; };
+  it("VICTOR-27: giving the card back asks first, says what becomes of both, and stands on the trade and the copy for both", async () => {
+    const got = added(); await press(casey, "wrong");
+    const panel = words(renderToStaticMarkup(createElement(PassportPanel, { card: got, userId: casey.id })));
+    expect(panel).toMatch(/Give it back Only when Vault has the card in their hands again\. It leaves My cards and counts as theirs\. Your Jordan does not come back with this\. It stays marked traded until Vault says that you have it again too\./);
+    expect(renderToStaticMarkup(createElement(PassportPanel, { card: got, userId: casey.id }))).toMatch(/<details[^>]*data-give-back.*<button.*<\/details>/);
+    expect(D.giveBack(casey.id, got.id)).toBe(`/inbox/${D.getTrade(casey.id, t).thread_id}#trade-${t}`);
+    expect(D.getCaseEntry(entry(lugia))!.status).toBe("available");
+    // One side's word: what was given for it stays where it is, and the trade stays what it is.
+    expect(D.getTrade(vault.id, t)).toMatchObject({ status: "completed", gave: { theirs: true } }); expect(D.promisedBy(casey.id).get(jordan) ?? D.wentOf(casey.id, [jordan]).get(jordan)).toBeTruthy();
+    for (const u of [casey, vault]) for (const p of [html(u), await show_(u, CopyPage)]) expect(words(p)).toMatch(/Casey gave the card back, \d+:\d\d [AP]M on /);
+    expect(words(html(casey))).toContain("Your Jordan stays marked traded until Vault says here that you both have your own again.");
+    expect(D.listNotifications(vault.id)[0].text).toBe("Casey gave Lugia back, from your trade. Do they have their own back too? Say so on the trade.");
+    expect((await press(casey, "both_back")).error).toMatch(/They have not said/);
+    expect((await press(vault, "both_back")).error).toBeUndefined();
+    for (const u of [casey, vault]) { expect(words(html(u))).toMatch(/Given back You both have your own cards again\. This trade does not count\..*Vault says that you both have your own cards again/); expect(html(u)).not.toContain("data-disagree"); expect(D.newsOf(u.id).holds.filter((h) => h.apart)).toEqual([]); }
+    expect(D.wentOf(casey.id, [jordan]).get(jordan)?.as).toBeFalsy(); expect(D.listMyCards(casey.id).filter((c) => c.quantity > 0).map((c) => c.name)).toEqual(["Jordan"]);
+    expect(D.listMyCards(vault.id).filter((c) => c.quantity > 0).map((c) => c.name)).toEqual(["Lugia"]); expect(D.unsettled(vault.id).trades).toEqual([]);
+  });
+  it("the vendor's card of it comes back out of their cards too, and a second “Give it back” is the other one's word", () => {
+    const got = added(); D.claimDeal(vault.id, D.dealCards(vault.id)[0].deal);
+    const theirs = D.listMyCards(vault.id).find((c) => c.name === "Jordan")!;
+    D.giveBack(casey.id, got.id); expect(D.returnAsk(vault.id, theirs.id)).toMatchObject({ who: "Casey", gave: ["Lugia"], done: true });
+    D.giveBack(vault.id, theirs.id);
+    expect(D.getTrade(casey.id, t)).toMatchObject({ status: "cancelled", undone: true });
+    expect([vault, casey].map((u) => D.listMyCards(u.id).filter((c) => c.quantity > 0).map((c) => c.name))).toEqual([["Lugia"], ["Jordan"]]);
+  });
+  it("VICTOR-29: once both say that it was another card, both read what to do, and nobody is asked for a yes or told that they do not agree", async () => {
+    const WHAT = "You both say that it was another card. Bring both slabs back to the table, or swap the right one. Then say here which it was.";
+    D.completeTrade(vault.id, t); await press(casey, "wrong"); await press(vault, "wrong_yes");
+    for (const u of [casey, vault]) { expect(steps(html(u))).toContain(WHAT); expect(html(u)).not.toContain("data-ask-them"); expect(steps(html(u))).not.toMatch(/does not know|do not agree/); }
+    expect(D.tradesTheySaid(vault.id, D.getShow(show)!)).toEqual([]);
+    expect(steps(html(casey))).toMatch(/It is settled I gave it back/);
+    await press(casey, "did_not");
+    for (const u of [casey, vault]) { expect(steps(html(u))).toContain(WHAT); expect(words(html(u))).not.toMatch(/You two do not agree|as long as you do not agree/); }
+    await press(casey, "did"); expect((await press(vault, "gave_back")).error).toMatch(/both say that it was another card/);
+    expect((await press(casey, "gave_back")).error).toBeUndefined(); expect(D.getCaseEntry(entry(lugia))!.status).toBe("available");
+    await press(vault, "both_back"); expect(D.getTrade(casey.id, t).undone).toBe(true);
+  });
+  it("the second time says that it is the last one", async () => {
+    D.completeTrade(vault.id, t); D.tradeHappened(casey.id, t, true);
+    expect(D.getTrade(casey.id, t).wrong.last).toBeUndefined(); await press(casey, "wrong"); await press(casey, "settled");
+    expect(D.getTrade(casey.id, t).wrong).toMatchObject({ ask: true, last: true });
+    expect(wrongAsk([{ name: "Lugia", cert: "1" }], "Vault", true).text).toMatch(/this is the last time you can say it\.$/);
   });
 });
 
@@ -189,6 +242,11 @@ describe("between three", () => {
     await press(paldea, "wrong_no"); expect(steps(await page(vault))).toContain("You three do not agree");
     expect(D.getLoop(casey.id, id).status).toBe("done");
     expect((await press(vault, "settled")).error).toMatch(/nothing to take back/);
+    await press(paldea, "wrong_yes");
+    for (const u of [casey, vault, paldea]) expect(steps(await page(u))).toMatch(/You agree that it was another card\. Bring the slabs back to the table, or swap the right one\./);
+    const got = D.claimDeal(casey.id, D.dealCards(casey.id)[0].deal).card_id;
+    expect(D.returnAsk(casey.id, got)).toMatchObject({ who: "Paldea", three: true }); expect(D.giveBack(casey.id, got)).toMatch(/\/loops#loop-/);
+    for (const u of [casey, vault, paldea]) expect(steps(await page(u))).toMatch(/Casey gave .*Umbreon.* back, \d/);
     await press(casey, "settled");
     for (const u of [casey, vault, paldea]) expect(await page(u)).not.toContain("data-disagree");
     daysAgo(15); expect((await press(casey, "wrong")).error).toMatch(/14 days/);

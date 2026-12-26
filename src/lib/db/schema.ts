@@ -720,6 +720,7 @@ CREATE TABLE IF NOT EXISTS loop_legs (
   wrong_at       TEXT NOT NULL DEFAULT '',    -- since when the receiver says that it is not the card you agreed on. '': they do not say so, or it is settled
   wrong_says     TEXT NOT NULL DEFAULT '',    -- what the giver answers to that: 'yes' or 'no'
   wrong_says_at  TEXT NOT NULL DEFAULT '',
+  back_at        TEXT NOT NULL DEFAULT '',    -- when the receiver gave the card back to whoever it came from (giveBack in src/lib/data/trade-happened.ts)
   got            TEXT NOT NULL DEFAULT '',    -- what the receiver answers to 'has': 'yes' or 'no'
   got_at         TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (loop_id, pos)

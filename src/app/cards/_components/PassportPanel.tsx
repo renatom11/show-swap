@@ -1,7 +1,7 @@
 import { giveBackAction, nameInPassportsAction, undoHandoverAction } from "@/app/handover/actions";
 import { Passport } from "@/components/passport/Passport";
 import { SubmitButton } from "@/components/ui";
-import { cardJourney, getPassport } from "@/lib/data";
+import { cardJourney, getPassport, returnAsk } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { ActionForm } from "./ActionForm";
 
@@ -11,7 +11,8 @@ const LINK = "inline min-h-11! px-0! font-bold underline decoration-2 underline-
 export function PassportPanel({ card, userId, className }: { card: Card; userId: number; className?: string }) {
   const passport = getPassport(card.id);
   if (!passport) return card.quantity > 1 ? <p className={`text-sm text-muted ${className ?? ""}`}>A passport belongs to one card. This entry stands for {card.quantity}, so each copy gets its own when you hand it over.</p> : null;
-  const { from, named } = cardJourney(userId, card.id);
+  const { from, named } = cardJourney(userId, card.id), deal = from?.can_give_back ? returnAsk(userId, card.id) : null;
+  const gave = deal?.gave.join(" and "), many = (deal?.gave.length ?? 0) > 1;
   return (
     <Passport passport={passport} className={className}>
       <div className="mt-4 space-y-1 border-t border-current/15 pt-3 text-sm">
@@ -23,7 +24,18 @@ export function PassportPanel({ card, userId, className }: { card: Card; userId:
         {from?.can_give_back && (
           <ActionForm action={giveBackAction.bind(null, card.id)}>
             <span>{from.name[0].toUpperCase() + from.name.slice(1)} handed you this{from.show_name && ` at ${from.show_name}`}. Not yours after all? </span>
-            <SubmitButton variant="ghost" size="sm" className={LINK} pendingLabel="Giving it back…">Give it back</SubmitButton>
+            {/* What they gave for it does not come back with it, so that is said first. Opened without a script too. */}
+            {deal ? (
+              <details data-give-back>
+                <summary className="min-h-11 w-fit cursor-pointer py-2.5 font-bold underline decoration-2 underline-offset-4">Give it back</summary>
+                <p className="wrap-anywhere"><b>Only when {deal.who} has the card in their hands again.</b> It leaves My cards and counts as theirs.</p>
+                <p className="mt-2 wrap-anywhere">
+                  {deal.done ? `${deal.who} has said the same of what you gave. Then you both have your own cards again, and the trade counts no more.`
+                    : <>{gave && <><b>Your {gave} {many ? "do" : "does"} not come back with this.</b> {many ? "They stay" : "It stays"} marked traded{deal.three ? ". " : ` until ${deal.who} says that you have ${many ? "them" : "it"} again too. `}</>}Everybody in the trade reads on its page that you gave this card back, and when.</>}
+                </p>
+                <SubmitButton variant="secondary" size="sm" className="mt-3" pendingLabel="Giving it back…">Yes, I gave it back</SubmitButton>
+              </details>
+            ) : <SubmitButton variant="ghost" size="sm" className={LINK} pendingLabel="Giving it back…">Give it back</SubmitButton>}
           </ActionForm>
         )}
       </div>

@@ -6,19 +6,19 @@ import { refreshPricesLater } from "@/app/_lib/prices";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser, safeNext } from "@/lib/auth";
 import {
-  answerHave, answerWrong, gotBack, notTheCard, theyHave, wrongSettled, acceptTrade, addFromLine, answerSwapped, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, once, proposeTrade, saySwapped, stillMine, tradeHappened, tradeStands, withdrawTrade, type TradeView,
+  answerHave, answerWrong, bothBack, givenBack, gotBack, notTheCard, theyHave, wrongSettled, acceptTrade, addFromLine, answerSwapped, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, once, proposeTrade, saySwapped, stillMine, tradeHappened, tradeStands, withdrawTrade, type TradeView,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 
 export interface TradeActionState { error?: string; said?: string; /** Where to go on: the trade, when it now says what to do. */ at?: string }
-const SAID: Record<string, string> = { wrong: "Written down. The page says what to do now.", wrong_yes: "Written down: it was another card.", wrong_no: "Written down: it was the right card.", settled: "Written down: it is settled.", they_have: "Written down. The page says what to do now.", have_it: "Written down: you have it.", have_not: "Written down: you do not have it.", got_back: "Written down: you have it back.", accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is stopped.", complete: "Marked as traded.", did: "Written down: you swapped the cards.", did_not: "Written down: you did not swap.", back: "Taken back. You both say now that you did not swap.", stands: "Written down: you say that you did swap.", swapped: "Now ask them to tap “Yes, we swapped” on their own phone.", unsay: "Taken back. The trade is as you agreed it.", not_yet: "Written down. The trade is as you agreed it." };
+const SAID: Record<string, string> = { wrong: "Written down. The page says what to do now.", wrong_yes: "Written down: it was another card.", wrong_no: "Written down: it was the right card.", settled: "Written down: it is settled.", gave_back: "Written down: you gave it back.", both_back: "Written down: you both have your own cards again.", they_have: "Written down. The page says what to do now.", have_it: "Written down: you have it.", have_not: "Written down: you do not have it.", got_back: "Written down: you have it back.", accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is stopped.", complete: "Marked as traded.", did: "Written down: you swapped the cards.", did_not: "Written down: you did not swap.", back: "Taken back. You both say now that you did not swap.", stands: "Written down: you say that you did swap.", swapped: "Now ask them to tap “Yes, we swapped” on their own phone.", unsay: "Taken back. The trade is as you agreed it.", not_yet: "Written down. The trade is as you agreed it." };
 
 const ANSWERS: Record<string, (userId: number, tradeId: number) => TradeView> = {
   accept: acceptTrade, decline: declineTrade, withdraw: withdrawTrade, cancel: cancelTrade, complete: completeTrade,
   did: (me, id) => tradeHappened(me, id, true), did_not: (me, id) => tradeHappened(me, id, false), stands: tradeStands, back: stillMine,
   swapped: (me, id) => saySwapped(me, id, true), unsay: (me, id) => saySwapped(me, id, false), not_yet: (me, id) => answerSwapped(me, id, false),
   they_have: theyHave, have_it: (me, id) => answerHave(me, id, true), have_not: (me, id) => answerHave(me, id, false), got_back: gotBack,
-  wrong: notTheCard, wrong_yes: (me, id) => answerWrong(me, id, true), wrong_no: (me, id) => answerWrong(me, id, false), settled: wrongSettled,
+  wrong: notTheCard, wrong_yes: (me, id) => answerWrong(me, id, true), wrong_no: (me, id) => answerWrong(me, id, false), settled: wrongSettled, gave_back: givenBack, both_back: bothBack,
 };
 
 /** One form, several buttons: `op` says which was pressed. The data layer checks who may do what. */
