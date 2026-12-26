@@ -100,7 +100,7 @@ const COUNT = ["nobody", "one person", "two people", "three people", "four peopl
 export const beforeWords = (n: number) => (n === 0 ? "You are next" : `${COUNT[n] ?? `${n} people`} before you`.replace(/^./, (c) => c.toUpperCase()));
 export const waitWords = (n: MyNumber) => (n.about ? `About ${n.about} minutes at the pace so far` : "");
 /** On the locked screen of a phone as well (src/lib/ring/words.ts). */
-export const GO_AND_WAIT = "Go to the table and wait there: they call your number when they are free.";
+export const GO_AND_WAIT = "Go to the table and wait there. When they are free, this phone shows it, and they call your number.";
 /** Nobody has been called there yet, and perhaps nobody looks at the numbers: then waiting for a call may be for nothing. */
 const GO_AND_SHOW = "Go to the table and show them your number.";
 /** The one thing to do for whoever is next. */
@@ -145,5 +145,5 @@ export const NO_HOLD = "A number keeps your place, not a card.";
 export function turnSays(n: MyNumber, there: boolean): { title: string; text: string } {
   const at = n.booth || n.vendor;
   if (n.state === "called") return { title: there ? `It is your turn at ${at}` : `It is your turn at ${at}. Go there first`, text: `Number ${n.number}. Your place is kept until ${n.until}.` };
-  return { title: there ? `Your turn is close, and you are at ${at}` : `Your turn is close at ${at}. Go there first`, text: `Number ${n.number}. ${there ? "Wait there: they call it when they are free." : "They call it when they are free."}` };
+  return { title: there ? `Your turn is close, and you are at ${at}` : `Your turn is close at ${at}. Go there first`, text: `Number ${n.number}. ${there ? "Wait there. " : ""}When they are free, this phone shows it, and they call it.` };
 }

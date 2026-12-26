@@ -232,6 +232,11 @@ describe("one known word in a whole sentence", () => {
     expect(ask(short).spot, short).not.toBeNull();
     expect({ ...ask(long), words: "" }).toEqual({ ...ask(short), words: "" });
   });
+  it.each(["Where is the nearest emergency exit?", "the fire alarm is ringing, what do we do", "How do we evacuate the hall"])("knows that they have to leave: %s", (q) => expect(ask(q).spot).toMatchObject({ leave: true, mark: null }));
+  it("still finds the fire cards", () => {
+    expect([ask("fire energy").spot, ask("fire").spot]).toEqual([null, null]);
+    expect(ask("fire").wishes ?? ask("fire").words).toBeTruthy();
+  });
   it("says when the way out was asked for", () => expect(ask("Where is the way out?").spot).toMatchObject({ exit: true, mark: "entrance" }));
   it("shows what is there for the money when nothing else was said", () => {
     for (const q of ["what can I get for 20 dollars", "What can I get for $20?", "I only have 20 dollars to spend", "something nice under 20 dollars"]) expect(ask(q), q).toMatchObject({ words: "", wishes: { max: 20, buy: true }, lost: false });

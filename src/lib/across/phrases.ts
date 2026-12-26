@@ -32,6 +32,10 @@ export const PHRASES = {
   browse: say("May I look through your binders?", "¿Puedo ver sus carpetas?", "バインダーを見てもいいですか？", "可以看看您的卡册吗？", "可以看看您的卡冊嗎？", "바인더를 봐도 될까요?", "Puis-je regarder vos classeurs ?"),
   buyCards: say("Do you buy cards?", "¿Compra cartas?", "カードの買取はしていますか？", "您收卡吗？", "您收卡嗎？", "카드도 매입하시나요?", "Achetez-vous des cartes ?"),
   swap: say("Do you trade cards?", "¿Hace intercambios de cartas?", "カードのトレードはしていますか？", "可以换卡吗？", "可以換卡嗎？", "카드 교환도 하시나요?", "Faites-vous des échanges ?"),
+  /** Under it stands the number that the visitor wrote. */
+  less: say("Would you take this for it?", "¿La vendería por esto?", "この金額で売っていただけますか？", "这个价可以卖吗？", "這個價錢可以賣嗎？", "이 가격에 파실 수 있나요?", "La vendriez-vous à ce prix ?"),
+  lessMine: say("Would you take less?", "¿La vendería por menos?", "もう少し安くなりますか？", "可以便宜一点吗？", "可以便宜一點嗎？", "조금 깎아 주실 수 있나요?", "Accepteriez-vous moins ?"),
+  another: say("Another number", "Otra cantidad", "別の金額を書く", "换个价", "換個價錢", "다른 금액", "Un autre montant"),
   hold: say("Could you keep it for me for a little while?", "¿Me la puede guardar un rato?", "少しの間、取り置きしていただけますか？", "可以帮我留一会儿吗？", "可以幫我留一下嗎？", "잠시 따로 보관해 주실 수 있나요?", "Pouvez-vous me la garder un petit moment ?"),
   take: say("I would like to take it, please.", "Me la llevo, por favor.", "これをください。", "我要这张，谢谢。", "我要這張，謝謝。", "이 카드로 할게요.", "Je la prends, s’il vous plaît."),
   cash: say("Do you only take cash?", "¿Solo acepta efectivo?", "お支払いは現金だけですか？", "只收现金吗？", "只收現金嗎？", "현금만 받으시나요?", "Acceptez-vous seulement les espèces ?"),
@@ -40,6 +44,10 @@ export const PHRASES = {
   thanks: say("Thank you very much!", "¡Muchas gracias!", "ありがとうございました！", "非常感谢！", "非常感謝！", "정말 감사합니다!", "Merci beaucoup !"),
   // ---- What either of them may have to say first ----
   deaf: say("I do not hear well. Could you answer on this phone, please?", "No oigo bien. ¿Puede responder en este teléfono, por favor?", "耳が聞こえにくいです。この画面で答えていただけますか？", "我听力不好，可以在这个手机上回答吗？", "我聽力不好，可以在這支手機上回答嗎？", "제가 귀가 잘 안 들려요. 이 휴대폰으로 답해 주시겠어요?", "J’entends mal. Pouvez-vous répondre sur ce téléphone, s’il vous plaît ?"),
+  // The same one in the list of whoever asks. Once tapped it is on for the day.
+  deafMine: say("I do not hear well", "No oigo bien", "耳が聞こえにくいです", "我听力不好", "我聽力不好", "귀가 잘 안 들려요", "J’entends mal"),
+  deafOn: say("“I do not hear well” is on for today, only on this phone.", "«No oigo bien» está activado por hoy, solo en este teléfono.", "「耳が聞こえにくいです」は今日だけ、この端末だけでオンです。", "“我听力不好”今天有效，仅限这个手机。", "「我聽力不好」今天有效，僅限這支手機。", "‘귀가 잘 안 들려요’가 오늘 하루 이 휴대폰에서만 켜져 있어요.", "« J’entends mal » est activé pour aujourd’hui, sur ce téléphone seulement."),
+  deafOff: say("Switch it off", "Desactivar", "オフにする", "关掉", "關掉", "끄기", "Désactiver"),
   // Read by somebody who reads this very language, so it names it.
   speak: say("I do not speak English. Could you answer on this phone, please?", "No hablo español. ¿Puede responder en este teléfono, por favor?", "日本語が話せません。この画面で答えていただけますか？", "我不会说中文，可以在这个手机上回答吗？", "我不會說中文，可以在這支手機上回答嗎？", "제가 한국어를 못해요. 이 휴대폰으로 답해 주시겠어요?", "Je ne parle pas français. Pouvez-vous répondre sur ce téléphone, s’il vous plaît ?"),
   // The same one in the list of whoever asks.
@@ -76,6 +84,9 @@ export const PHRASES = {
   onlyTrade: say("Only for trade", "Solo para cambio", "トレードのみです", "只换不卖", "只換不賣", "교환만 합니다", "Seulement pour un échange"),
   notSale: say("Sorry, it is not for sale", "Lo siento, no está a la venta", "申し訳ありません、これは販売していません", "不好意思，这张不卖", "不好意思，這張不賣", "죄송하지만 판매하지 않습니다", "Non, elle n’est pas à vendre"),
   glass: say("Sorry, only through the glass", "Lo siento, solo a través del vidrio", "申し訳ありません、ケース越しにご覧ください", "不好意思，只能隔着玻璃看", "不好意思，只能隔著玻璃看", "죄송하지만 유리 너머로만 봐 주세요", "Non, seulement à travers la vitre"),
+  agree: say("Yes", "Sí", "はい、いいですよ", "可以", "可以", "네, 좋아요", "Oui"),
+  refuse: say("No", "No, lo siento", "すみません、できません", "不行", "不行", "아니요, 어려워요", "Non"),
+  writeNumber: say("Write a number", "Escribir una cantidad", "金額を書く", "写个价", "寫個價錢", "금액 적기", "Écrire un montant"),
   tellYou: say("Let me tell you", "Ahora se lo digo", "今お伝えします", "我告诉您", "我告訴您", "말씀드릴게요", "Je vous le dis tout de suite"),
   // Opens a field on their side: the figure goes from one side of the screen to the other, and nowhere else.
   writeHere: say("Write it down", "Escribirlo", "書いて見せる", "写给对方看", "寫給對方看", "적어서 보여 주기", "L’écrire"),
@@ -147,6 +158,8 @@ export const PHRASES = {
   yourWords: say("Your words", "Sus palabras", "見せたい文", "想说的话", "想說的話", "하고 싶은 말", "Votre texte"),
   asIs: say("Shown large, just as you type it. It is not translated.", "Se muestra en grande, tal como lo escribe. No se traduce.", "入力したまま大きく表示します。翻訳はされません。", "按您输入的内容放大显示，不会翻译。", "按您輸入的內容放大顯示，不會翻譯。", "입력한 그대로 크게 보여 줍니다. 번역되지 않아요.", "Affiché en grand, tel que vous l’écrivez. Ce n’est pas traduit."),
   showWords: say("Show it", "Mostrar", "見せる", "显示", "顯示", "보여 주기", "Montrer"),
+  yourNumber: say("Your number", "Su cantidad", "ご希望の金額", "您的出价", "您的出價", "원하는 금액", "Votre montant"),
+  full: say("There is no more room. Please check the end.", "No queda más espacio. Revise el final, por favor.", "これ以上は入力できません。最後の部分をご確認ください。", "写满了，请检查结尾。", "寫滿了，請檢查結尾。", "더 이상 쓸 수 없어요. 끝부분을 확인해 주세요.", "Il n’y a plus de place. Vérifiez la fin, s’il vous plaît."),
   whatTime: say("Come back at what time?", "¿A qué hora?", "何時がいいですか？", "几点再来？", "幾點再來？", "몇 시가 좋을까요?", "À quelle heure ?"),
   youAsk: say("You ask", "Usted pregunta", "あなたの質問", "您问", "您問", "내 질문", "Vous demandez"),
   waiting: say("They tap their answer on their side.", "La otra persona toca su respuesta en su lado.", "相手が向こう側で答えをタップします。", "请等对方点选回答。", "請等對方點選回答。", "상대방이 답을 누를 거예요.", "L’autre personne touche sa réponse de son côté."),
