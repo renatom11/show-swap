@@ -12,7 +12,7 @@ import { AlsoNamed, Instead, KindUnsaid } from "@/components/search/Instead";
 import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { noteOff } from "@/lib/sell/kinds";
-import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, gotAt, openToday, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
+import { FILE_LISTS, INTENTS, SOURCES, casesOf, countHere, countHereBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, gotAt, openToday, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf, type CardsHere } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
 import { NotesFromFiles } from "./_components/NotesFromFiles";
@@ -28,6 +28,9 @@ const SAVED: Record<string, string> = {
   updated: "Card saved.",
   deleted: "Card deleted.",
 };
+
+/** "6 sold or traded". Of some there are just none left, and nobody said why. */
+const goneWords = (n: CardsHere) => (n.zero ? "sold, traded or gone" : "sold or traded");
 
 function first(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v) ?? "";
@@ -45,19 +48,22 @@ async function MyCardsPage({ searchParams }: RouteProps) {
   const page = Math.max(1, toId(first(sp.page)) ?? 1);
   const saved = SAVED[first(sp.saved)];
 
-  const bySource = countCardsBySource(user.id);
-  const total = Object.values(bySource).reduce((a, b) => a + (b ?? 0), 0);
+  // What is still here, or with the link beside its number what was sold or traded. The lists of an import have only what is here.
+  const rest = first(sp.gone) === "1" && !only, bySource = countHereBySource(user.id), side = (n?: CardsHere) => n?.[rest ? "gone" : "here"] ?? 0;
+  const every = Object.values(bySource).reduce((a, b) => ({ here: a.here + b.here, gone: a.gone + b.gone, zero: a.zero + b.zero }), { here: 0, gone: 0, zero: 0 }), total = every.here + every.gone;
+  const filtered = Boolean(q || intent || source || listId || only);
   let filters = { q, intent, source, listId, only };
-  let matching = countMyCards(user.id, filters);
-  const meant = q && !matching && first(sp.exact) !== "1" ? meantAmongMine(user.id, q) : null;
+  let found = filtered ? countHere(user.id, filters) : every;
+  const meant = q && !found.here && !found.gone && first(sp.exact) !== "1" ? meantAmongMine(user.id, q) : null;
   if (meant?.found) {
     filters = { ...filters, q: meant.q };
-    matching = countMyCards(user.id, filters);
+    found = countHere(user.id, filters);
   }
+  const matching = side(found), others = only ? 0 : rest ? found.here : found.gone;
   const near = q && matching && !meant ? nearAmongMine(user.id, q) : "";
   const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
   const current = Math.min(page, pages);
-  const mine = listMyCards(user.id, { ...filters, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }), fileNotes = fileNotesOf(user.id, mine.map((c) => c.id)), went = wentOf(user.id, mine.map((c) => c.id)), promised = promisedBy(user.id), marks = shopMarksOf(user.id, mine.map((c) => c.id));
+  const mine = listMyCards(user.id, { ...filters, [rest ? "went" : "here"]: true, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }), fileNotes = fileNotesOf(user.id, mine.map((c) => c.id)), went = wentOf(user.id, mine.map((c) => c.id)), promised = promisedBy(user.id), marks = shopMarksOf(user.id, mine.map((c) => c.id));
   const at = only ? casesOf(user.id, mine.map((c) => c.id)) : new Map<number, { show: string }>(), all = only ? listMyCardIds(user.id, filters) : undefined;
   const values = ownValues(mine.map((c) => c.id), user.id);
   const bought = gotAt(user.id, mine.map((c) => c.id));
@@ -80,16 +86,15 @@ async function MyCardsPage({ searchParams }: RouteProps) {
 
   const href = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
-    const all = { q, intent, source, list: listId ? String(listId) : undefined, only, ...patch };
+    const all = { q, intent, source, list: listId ? String(listId) : undefined, only, gone: rest ? "1" : undefined, ...patch };
     for (const [k, v] of Object.entries(all)) if (v) next.set(k, v);
     const s = next.toString();
     return s ? `/cards?${s}` : "/cards";
   };
   const tabs: TabItem[] = [
-    { key: "all", label: "All", href: href({ source: undefined }), count: total },
-    ...SOURCES.filter((s) => bySource[s]).map((s) => ({ key: s, label: SOURCE_LABEL[s], href: href({ source: s }), count: bySource[s] })),
+    { key: "all", label: "All", href: href({ source: undefined }), count: side(every) },
+    ...SOURCES.filter((s) => bySource[s]).map((s) => ({ key: s, label: SOURCE_LABEL[s], href: href({ source: s }), count: side(bySource[s]) })),
   ];
-  const filtered = Boolean(q || intent || source || listId || only);
 
   return (
     <div className="page">
@@ -125,6 +130,7 @@ async function MyCardsPage({ searchParams }: RouteProps) {
         <>
           <Form action="/cards" prefetch={false}>
             {source && <input type="hidden" name="source" value={source} />}
+            {rest && <input type="hidden" name="gone" value="1" />}
             <label htmlFor="cards-q" className="sr-only">Search your cards</label>
             <div className="flex flex-wrap gap-2">
               <div className="relative min-w-0 grow-999 basis-36">
@@ -161,9 +167,10 @@ async function MyCardsPage({ searchParams }: RouteProps) {
 
           <div className="mt-2 mb-2 flex min-h-11 flex-wrap items-center gap-x-4">
             <p className="text-sm text-muted" aria-live="polite">
-              {filtered ? `${plural(matching, "card")} of ${total.toLocaleString("en-US")} match` : plural(total, "card")}
+              {filtered ? `${plural(matching, "card")} of ${side(every).toLocaleString("en-US")} ${rest ? goneWords(every) : "here"} match` : `${plural(matching, "card")} ${rest ? goneWords(every) : "here"}`}
               {pages > 1 && `, page ${current} of ${pages}`}
             </p>
+            {others > 0 && <Link href={href({ gone: rest ? undefined : "1" })} className="inline-flex min-h-11 items-center text-sm font-bold underline decoration-2 underline-offset-4">{rest ? `${plural(others, "card")} here` : `${others.toLocaleString("en-US")} ${goneWords(found)}`}</Link>}
             {filtered && <Link href="/cards" className="inline-flex min-h-11 items-center text-sm font-bold underline decoration-2 underline-offset-4">Clear</Link>}
           </div>
           {open.length > 0 && <NotesFromFiles notes={open.slice(0, 500)} count={open.length} />}
@@ -173,8 +180,8 @@ async function MyCardsPage({ searchParams }: RouteProps) {
           {/* Also with nothing left in it: what was just done can be taken back there. */}
           <CollectionList who={user.id} open={openToday()} sellAt={sellAt} cards={cards} all={all?.slice(0, MAX_PICKED)} more={(all?.length ?? 0) > MAX_PICKED} look={only === "look"} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
           {cards.length === 0 && (
-            <EmptyState title={only && !q ? "Nothing left to look at" : "No cards match"} action={<Button href="/cards" variant="secondary">Show all cards</Button>}>
-              {only && !q ? "The next file you import can bring something again." : "Try fewer words, or clear the filters."}
+            <EmptyState title={only && !q ? "Nothing left to look at" : others ? rest ? filtered ? "None of these were sold or traded" : "Nothing is marked sold or traded" : filtered ? "None of these are here any more" : "No cards here any more" : "No cards match"} action={others ? <Button href={href({ gone: rest ? undefined : "1" })} variant="secondary">{rest ? `See ${plural(others, "card")} here` : `See ${others.toLocaleString("en-US")} ${goneWords(found)}`}</Button> : <Button href="/cards" variant="secondary">Show all cards</Button>}>
+              {only && !q ? "The next file you import can bring something again." : others ? null : "Try fewer words, or clear the filters."}
             </EmptyState>
           )}
 

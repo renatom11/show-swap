@@ -12,7 +12,7 @@ import { PRINTINGS, fitsPrinting, identify, printingOf, setLabel, splitKey, type
 import { saidSet } from "@/lib/sets/said";
 import { canLookUp, fetchSetList, type SetList } from "@/lib/sets/tcgdex";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { MARKED_GONE } from "./handed";
+import { STILL_HERE } from "./handed";
 import { MAX_NOTE, cleanNote } from "./note";
 import { slotRows } from "./sheets";
 import { assertOneOf, nowIso, tx } from "./util";
@@ -50,7 +50,7 @@ export interface BuiltSet {
 const withNotes = (chases: readonly SetChase[], sets: readonly BuiltSet[]): BuiltSet[] => sets.map((s, i) => (chases[i].note ? { ...s, note: chases[i].note } : s));
 
 /** A card of somebody's that is still theirs. */
-export const STILL_OWNED = `c.quantity > 0 AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})`;
+export const STILL_OWNED = STILL_HERE("c");
 
 function ownedCards(userId: number): SlotCard[] {
   return getDb()

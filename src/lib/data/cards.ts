@@ -4,7 +4,7 @@ import { nextNumber } from "@/lib/db/numbers";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
+import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut, SOME_LEFT, STILL_HERE } from "./handed";
 import { sportIn } from "@/lib/tables/line";
 import { asPrinted } from "@/lib/search/match";
 import { isSport } from "@/lib/boxes/sets";
@@ -37,7 +37,8 @@ export interface CardFilters {
   listId?: number;
   /** Only cards that can be added to the user's own case for this show: not in it yet, and not sold or traded in another one. */
   notAtShow?: number;
-  /** Only cards that were sold or traded, the last copy of them. */
+  /** Only cards that are still here, or only those that are not (SOME_LEFT in ./handed.ts). */
+  here?: boolean;
   went?: boolean;
   /** Only cards on one of the lists that imports leave, and not sold since (./file-lists.ts). What lies in a case at a show comes first. */
   only?: FileList;
@@ -111,7 +112,7 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
   }
   // The id of a card that was deleted can be another's by now, one that was typed in.
   if (f.only) { where.push("c.source <> 'manual' AND c.id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify([...fileListsOf(userId)[f.only].keys()])); }
-  if (f.notAtShow !== undefined || f.went || f.only) where.push(`${f.went ? "" : "NOT "}(c.quantity <= 1 AND ${MARKED_GONE("c")})`);
+  if (f.notAtShow !== undefined || f.went || f.here || f.only) where.push(`${f.went ? "NOT " : ""}${SOME_LEFT("c")}`);
   if (f.graded) where.push("c.grader <> ''");
   // "bin 12" is what lies there and no card besides: it can all go into the case at once.
   const there = cardsByPlace(userId, f.q);
@@ -147,8 +148,22 @@ export function countMyCards(userId: number, filters: CardFilters = {}): number 
   return (getDb().prepare(`SELECT COUNT(*) AS n FROM cards c WHERE ${where}`).get(...params) as { n: number }).n;
 }
 
+/** `zero` of `gone`: nobody said that they were sold, there are just none left. */
+export interface CardsHere { here: number; gone: number; zero: number }
+const COUNTED = `COALESCE(SUM(${SOME_LEFT("c")}), 0) AS here, COALESCE(SUM(NOT ${SOME_LEFT("c")}), 0) AS gone, COALESCE(SUM(c.quantity < 1 AND NOT ${MARKED_GONE("c")}), 0) AS zero`;
+/** Both numbers of "245 cards here, 6 sold or traded" for the cards that match, in one go through them. */
+export function countHere(userId: number, filters: CardFilters = {}): CardsHere {
+  const { where, params } = whereFor(userId, filters);
+  return getDb().prepare(`SELECT ${COUNTED} FROM cards c WHERE ${where}`).get(...params) as CardsHere;
+}
+/** The same of everything they have, by where it came from. */
+export function countHereBySource(userId: number): Partial<Record<CardSource, CardsHere>> {
+  const rows = getDb().prepare(`SELECT c.source, ${COUNTED} FROM cards c WHERE c.owner_id = ? AND NOT ${HANDED("c")} GROUP BY c.source`).all(userId) as (CardsHere & { source: CardSource })[];
+  return Object.fromEntries(rows.map(({ source, ...n }) => [source, n]));
+}
+
 /** Those of their cards that say neither a sport nor a game: "hockey" does not find them. */
-export const countUnsaid = (userId: number): number => (getDb().prepare(`SELECT COUNT(*) AS n FROM cards c WHERE c.owner_id = ? AND c.category = '' AND NOT ${HANDED("c")} AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})`).get(userId) as { n: number }).n;
+export const countUnsaid = (userId: number): number => (getDb().prepare(`SELECT COUNT(*) AS n FROM cards c WHERE c.owner_id = ? AND c.category = '' AND ${STILL_HERE("c")}`).get(userId) as { n: number }).n;
 
 /** Public read by id (cards are visible to anyone once in a case). Null when missing. */
 export function getCard(cardId: number): Card | null {
