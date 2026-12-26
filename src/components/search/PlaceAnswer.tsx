@@ -36,6 +36,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
   const base = `/shows/${slug}`, index = boothIndex(map?.booths.map((b) => b.label) ?? []);
   const has = p.mark && map?.landmarks.some((m) => m.kind === p.mark), glad = p.kids ? kids() : [], dig = p.boxes ? boxes() : [];
   const walk = (to: string) => <Link href={wayHref(slug, to)} className={LINK}>{HOW_TO_WALK}</Link>;
+  const digAt = (t: PlaceVendor) => <li key={t.id}><Link href={saved ? `${base}/vendors/${t.id}` : `${base}/dig/${t.id}`} className={LINK}><span className="min-w-0 wrap-anywhere">{t.booth && `${t.booth}: `}{t.name}</span></Link></li>;
   return (
     <section id="in-the-hall" aria-label="In the hall" className={cx("max-w-2xl divide-y divide-line rounded-xl border-2 border-line-strong bg-surface px-4 py-1", className)} data-place>
       {now && (
@@ -86,7 +87,8 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
       {p.boxes && (
         <div className="py-1">
           <p className="leading-snug">{dig.length ? <><b>Boxes to dig through.</b> These tables say what is in theirs. Prices are not on ShowSwap: ask at the table.</> : <><b>No table here has said yet what is in its boxes.</b> Many bring some all the same: ask when you walk past.</>}</p>
-          {dig.length > 0 && <ul>{dig.slice(0, NAMED).map((t) => <li key={t.id}><Link href={saved ? `${base}/vendors/${t.id}` : `${base}/dig/${t.id}`} className={LINK}><span className="min-w-0 wrap-anywhere">{t.booth && `${t.booth}: `}{t.name}</span></Link></li>)}</ul>}
+          {dig.length > 0 && <ul>{dig.slice(0, NAMED).map(digAt)}</ul>}
+          {dig.length > NAMED && <details><summary className="w-fit min-h-11 content-center font-bold underline decoration-2 underline-offset-4">{dig.length - NAMED} more</summary><ul>{dig.slice(NAMED).map(digAt)}</ul></details>}
         </div>
       )}
       {p.booth && !p.vendors.length && (
@@ -113,4 +115,4 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
 
 /** The same in one sentence, for whoever hears the page. */
 export const placeSays = (p: Place): string =>
-  p.child || p.hurt || p.bothered ? `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}` : p.leave ? `${LEAVE.title}. ${LEAVE.lines.join(" ")} ${LEAVE.last}` : p.mark || p.help ? (p.exit ? `${NOT_THIS_WAY} Going home, the way out is the entrance` : p.mark ? [LANDMARK_LABEL[p.mark], ...p.vendors.filter(serves).map((v) => `${v.name}, booth ${v.booth}`)].join("; ") : p.sorry ? "Sorry about a trade?" : "Lost something, or a problem?") : p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.kids ? "Tables glad to see kids" : p.worth ? "What is a card worth? Look at what the same card sold for lately" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : p.meet ? TOGETHER : p.hours ? "Door times" : "";
+  p.child || p.hurt || p.bothered ? `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}` : p.leave ? `${LEAVE.title}. ${LEAVE.lines.join(" ")} ${LEAVE.last}` : p.mark || p.help ? (p.exit ? `${NOT_THIS_WAY} Going home, the way out is the entrance` : p.mark ? [LANDMARK_LABEL[p.mark], ...p.vendors.filter(serves).map((v) => `${v.name}, booth ${v.booth}`)].join("; ") : p.sorry ? "Sorry about a trade?" : "Lost something, or a problem?") : p.vendors.length ? (p.boxes ? "Boxes to dig through; " : "") + p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.kids ? "Tables glad to see kids" : p.worth ? "What is a card worth? Look at what the same card sold for lately" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : p.meet ? TOGETHER : p.hours ? "Door times" : "";

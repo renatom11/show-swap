@@ -8,10 +8,11 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/server", async (whole) => ({ ...(await whole<object>()), after: () => {} }));
 vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who }));
 
+import { askedAbout } from "@/app/cards/import/OwnList";
 import { POST as preview } from "@/app/cards/import/preview/route";
 import { POST as save } from "@/app/cards/import/save/route";
 import { NO_FIXES, type ImportPreview, type ImportSaved } from "@/app/cards/import/types";
-import { addCardsToCase, addToWalk, answerReadAgain, createShow, getCard, getRegistration, keepOne, leaveTwice, requestReservation, setStatus, twiceFor, twoAgain, updateCard, listMyCards, myDigBoxes, readAgainFor, registerForShow, saveImport, saySports, searchShow, surnameOnly, todayIso, withoutSport } from "@/lib/data";
+import { addCardsToCase, addToWalk, answerReadAgain, createShow, getCard, getRegistration, keepOne, leaveTwice, requestReservation, setStatus, twiceFor, twoAgain, updateCard, listMyCards, myDigBoxes, readAgainFor, saveDigBox, digBoxesAt, registerForShow, saveImport, saySports, searchShow, surnameOnly, todayIso, withoutSport } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import { readAgain } from "@/lib/db/read-again";
@@ -90,7 +91,7 @@ describe("the 45 lines of a sheet from the attic", () => {
   });
   it("the box is no card, and the packs are packs", () => {
     const { boxes, fixed, brief, own } = read(DOT);
-    expect(boxes).toEqual([{ said: "4 monster boxes $1 each card", name: "4 monster boxes", kind: "box", says: "" }]);
+    expect(boxes).toEqual([{ said: "4 monster boxes $1 each card", line: "4 monster boxes", name: "4 monster boxes", kind: "box", says: "" }]);
     expect(own.lines.filter((l) => l.priced).map((l) => l.said)).toEqual(["4 monster boxes $1 each card"]);
     expect(fixed.lines.filter((l) => l.pack).map((l) => l.name)).toEqual(["Misc. Tigers team bag", "Old Wax Packs", "Wax pack", "Wax pack"]);
     expect(brief.join()).not.toMatch(/monster|card/i);
@@ -157,6 +158,32 @@ describe("saved, and found", () => {
     expect(myDigBoxes(dot.id)).toMatchObject([{ name: "4 monster boxes", says: ["Mixed cards"], sort: "" }]);
     await send(save, body);
     expect(myDigBoxes(dot.id)).toHaveLength(1);
+  });
+  it("boxes that are on the page already are asked about, and stay there once with the words they chose", async () => {
+    const LIST = "4 monster boxes $1 each card\n75 Yount RC\n83 Boggs\nDollar boxes: 1950s Topps", ONE = "4 monster boxes $1 each card";
+    const go = async (text: string, fixes: Partial<Fixes> = {}) => { const { fixed, boxes } = read(text, fixes), body = { csv: fixed.text, source: "generic", answers: {}, lines: true, typed: true, show: show.id, put: true, boxes, all: true, sheet: { words: [], sports: [], again: [], counts: [], boxes: [] } }; const had = (await send<ImportPreview>(preview, body)).boxes!; return { asks: askedAbout({ lines: read(text, fixes).own.lines, bare: [], sports: [], counts: [], had, boxes }).filter((k) => k.startsWith("box")), had, saved: () => send<ImportSaved>(save, body) }; };
+    saveDigBox(dot.id, { key: "mine", name: "4 long white boxes", says: "Baseball and hockey", sort: "name" });
+    const first = await go(LIST, { same: { [ONE]: { key: "mine", name: "4 monster boxes", says: "Baseball, hockey, Tigers" } } });
+    expect([first.asks.length, first.had.map((h) => h.name)]).toEqual([2, ["4 long white boxes"]]);
+    expect((await first.saved()).boxes).toEqual(["4 monster boxes", "1950s Topps"]);
+    const both = [{ key: "mine", name: "4 monster boxes", says: ["Baseball", "hockey", "Tigers"], sort: "name" }, { name: "", says: ["1950s Topps"] }];
+    expect(myDigBoxes(dot.id)).toMatchObject(both);
+    // Next week, and after they gave it another name themselves: nothing is asked and nothing is there twice.
+    saveDigBox(dot.id, { key: "mine", name: "White boxes", says: "Baseball", sort: "name" });
+    const again = await go(LIST);
+    expect(again.asks).toEqual([]);
+    await again.saved();
+    expect(myDigBoxes(dot.id)).toMatchObject([{ key: "mine", name: "White boxes", says: ["Baseball"] }, both[1]]);
+    // What they wrote on their list is nobody else's business.
+    expect(JSON.stringify(digBoxesAt(show.id))).not.toContain("monster");
+    // Another number is asked about again. "No" keeps both, and a price is no name.
+    const five = "5 monster boxes", more = await go(`${five}\n75 Yount RC`, { same: { [five]: null } });
+    expect(more.asks).toHaveLength(1);
+    await more.saved();
+    expect(myDigBoxes(dot.id).map((b) => b.name)).toEqual(["White boxes", "", "5 monster boxes"]);
+    await (await go("6 monster boxes\n75 Yount RC", { same: { "6 monster boxes": { key: "mine", name: "$1 box", says: "" } } })).saved();
+    expect(myDigBoxes(dot.id)[0]).toMatchObject({ name: "White boxes", says: ["Baseball"] });
+    expect(myDigBoxes(dot.id)).toHaveLength(3);
   });
   it("cards from before are offered once, and only to whom a number is a year", () => {
     const pat = makeUser("Pat"), rows = ["Yaz 67", "75 Yount", "83 Boggs", "Wayne Gretzky 99"].map((name) => imported({ name, category: "", dedupe_key: name }));

@@ -1,6 +1,7 @@
 // A pasted list of the vendor's own cards, on the page where it is looked over before it is saved. What a line can mean twice is asked here, what
 // is no card is told apart, and what they put right is written into the same CSV. In the browser, like ./plain-list.ts; want lists do not use it.
 import { MAX_DIG_NAME, saysPrice, withoutPrice } from "@/lib/dig/boxes";
+import { BOX_KINDS } from "@/lib/dig/names";
 import { MAKERS, howMany } from "@/lib/tables/line";
 import { SEALED } from "@/lib/tables/packs";
 import { isGame, readSaid, type SaidYear } from "@/lib/tables/year";
@@ -16,6 +17,7 @@ export interface Fixes {
   /** Is it the year? */ years: Record<string, boolean>;
   /** false: it is a card after all. */ boxes: Record<string, boolean>;
   /** What is in the box. */ says: Record<string, string>;
+  /** Which of the boxes on their page it is, and what that is called from now on. null: none of them, so both stay. */ same: Record<string, SameBox | null>;
   /** These are from that maker. */ brand: { name: string; lines: string[] } | null;
   edits: Record<string, LineEdit>;
   /** Baseball, by line. */ sports: Record<string, string>;
@@ -25,7 +27,7 @@ export interface Fixes {
 }
 export interface FixedLine { at: number; said: string; name: string; year: string; set: string; condition: string; pack: boolean; /** No year and no set: only its name finds it. */ hard: boolean }
 
-const BOX = /\b(?:monster|shoe|dollar|quarter|dime|nickel|penny|bargain|bulk|cheap|row|long|white|cards?|commons?)\s+(?:(?:white|card)\s+)?(?:box(?:es)?|bins?|binders?)\b(?!\s+topper)|\b(?:box(?:es)?|bins?|binders?)\s*(?:$|:|(?:of|full of|with)\b)/i;
+const BOX = new RegExp(`\\b(?:${BOX_KINDS})\\s+(?:(?:white|card)\\s+)?(?:box(?:es)?|bins?|binders?)\\b(?!\\s+topper)|\\b(?:box(?:es)?|bins?|binders?)\\s*(?:$|:|(?:of|full of|with)\\b)`, "i");
 const EACH = /[\s,]*(?:\b(?:for|at)\s+)?\b(?:(?:an?|one|two|five|\d+)\s+)?(?:dollars?|bucks?|quarters?|dimes?|nickels?|cents?)\s+(?:each|apiece|a (?:card|piece)|per card)\b/gi;
 
 const FEW = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"], N = `(1\\d|20|[1-9]|${FEW.join("|")})`;
@@ -122,12 +124,14 @@ export function withFixes(own: OwnList, fixes: Fixes): { text: string; lines: Fi
   return { text: asCsv(rows), lines: out, bare };
 }
 
-export interface SaidBox { said: string; name: string; kind: "box" | "binder"; /** "": they have not said what is in it. */ says: string }
+export interface SameBox { key: string; name: string; says: string }
+export interface SaidBox { said: string; /** The line without what it costs: the same next week. */ line: string; same?: SameBox | null; name: string; kind: "box" | "binder"; /** "": they have not said what is in it. */ says: string }
 /** The lines that are boxes, without what they cost. */
 export function boxesOf(own: OwnList, fixes: Fixes): SaidBox[] {
   return own.lines.filter((l) => isBox(l, fixes)).map((l) => {
     const words = l.bare.replace(EACH, " ").replace(/\s+/g, " ").trim(), m = /^(.*?\b(box(?:es)?|bins?|binders?))\b\s*(?:(?::|\bfull of\b|\bof\b|\bwith\b)\s*(.+))?$/i.exec(words.replace(/\s+cards?$/i, ""));
     const name = (m?.[1] ?? words).replace(/\b(?:dollar|quarter|dime|nickel|penny|cheap|bargain)\s+/gi, "").trim();
-    return { said: l.said, kind: /binder/i.test(m?.[2] ?? "") ? "binder" : "box", name: saysPrice(name) || /^(?:box(?:es)?|bins?|binders?)$/i.test(name) ? "" : name.slice(0, MAX_DIG_NAME).trim(), says: withoutPrice(fixes.says[l.said] ?? m?.[3] ?? "") };
+    const kind = /binder/i.test(m?.[2] ?? "") ? "binder" : "box", called = saysPrice(name) || /^(?:box(?:es)?|bins?|binders?)$/i.test(name) ? "" : name.slice(0, MAX_DIG_NAME).trim(), inside = withoutPrice(m?.[3] ?? "");
+    return { said: l.said, line: `${called || kind}${inside && `: ${inside}`}`.toLowerCase().slice(0, 120).trim(), kind, name: called, says: fixes.says[l.said] === undefined ? inside : withoutPrice(fixes.says[l.said]), ...(fixes.same[l.said] !== undefined && { same: fixes.same[l.said] }) };
   });
 }

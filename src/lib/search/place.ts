@@ -1,6 +1,6 @@
 // When the words in a show's search box name a booth, a vendor or a place in the hall. Read once, here, for the box on the show page and for the
 // one in the copy on a phone. Only the whole search counts: "lost origin" and "stage 1" are cards, and cards are searched as ever.
-import { asksForBoxes } from "@/lib/dig/boxes";
+import { asksForBoxes } from "@/lib/dig/names";
 import { LANDMARKS, boothIndex, boothKey, isNoBooth, matchBooths, type FloorMap, type LandmarkKind } from "@/lib/floormap";
 import { aboutGrading, noCards } from "@/lib/tables/none";
 import { urgent } from "./missing";
@@ -39,7 +39,7 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   sell?: boolean;
   /** A present, and no word of what it should be. */
   gift?: boolean;
-  /** Boxes to dig through. "Dollar box" is a price, and ShowSwap has none. */
+  /** Boxes to dig through, beside a table with those words in its name. "Dollar box" is a price, and ShowSwap has none. */
   boxes?: boolean;
   /** Friends who came together: the page to split the hall and to say where to meet. */
   meet?: boolean;
@@ -95,7 +95,8 @@ const SELL = /^(?:(?:my |a |our )?(?:grand(?:father|mother|pa|ma|dad|parents)|gr
 const MEET = /^(?:(?:where )?(?:(?:to|do we|can we|shall we|should we) )?meet(?: ?up)?(?: (?:here|(?:with )?my (?:friends?|group)))?|meet(?:ing|up) (?:points?|places?|spots?)|find (?:my|our) (?:group|friends)|(?:here|hunt) together|split the hall)$/;
 const HOURS = /^(?:(?:opening|closing|door|show) (?:hours|times?)|hours|closing)$/;
 const GIFT = /^(?:an? )?(?:(?:birthday|christmas) )?(?:gift|present|cadeau)s?(?: ideas?)?$/;
-const BOXES = /^(?:(?:dollar|buck|quarter|dime|nickel|penny|cheap|bargain|discount|value|bulk|1|50 ?cents?|50c|99 ?cents?|99c) )?(?:box|boxes|bins?|boxs)$/;
+/** With a word before it: src/lib/dig/names.ts. */
+const BOXES = /^(?:box|boxes|bins?|boxs)$/;
 /** "What is my card worth", "fair offer". With a name in it ("what is my charizard worth") the card is looked for. */
 const WORTH = /^(?:(?:what|how much)(?: is|s| are| would)? (?:(?:my|our|this|these|a|the|some|old) )*(?:cards?|slabs?|collection)(?: (?:be|really))? worth|(?:what|whats|what is|how much is|is (?:this|that|it)) (?:a |it )?(?:fair|good) (?:offer|price|value|number|deal)|(?:a )?(?:fair|good|low) (?:offer|price|value|deal)s?|(?:card|market) (?:values?|worth)|value of (?:my|a) cards?|worth|low ?ball(?:ed|s)?|(?:the |his |her |their |this )?offer (?:is |was )?too low|is (?:this|that|the|his|her|their) offer fair)(?: (?:for (?:my|a|this) cards?|here|please))*$/;
 /** "What is it worth", said about nothing that a search could know. */
@@ -183,7 +184,7 @@ export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | nu
   if (p.sorry) return "Sorry about a trade? Here is what to do";
   if (p.help) return "Lost something, or a problem? Here is what to do";
   if (p.sell) return "Found a box of cards, or selling yours? See who to show them to";
-  if (p.boxes) return "Boxes to dig through: search for them";
+  if (p.boxes) return `${p.vendors.length ? `${tablesIn(p, about)} · ` : ""}Boxes to dig through: search for them`;
   if (p.meet) return TOGETHER;
   if (p.hours) return "The door times: search for them";
   if (p.worth) return "What is a card worth? Search for it to see how to find out";

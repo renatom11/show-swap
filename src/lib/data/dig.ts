@@ -31,7 +31,7 @@ function write(userId: number, boxes: readonly DigBox[]): void {
 }
 
 /** One box, new or changed. `says`: as they typed it, or, for one that is put back, the list as it was; `at`: where it stood then. */
-export function saveDigBox(userId: number, input: { key: string; name?: string; kind?: string; says: string | string[]; sort: string; from?: string; at?: number }): DigBox {
+export function saveDigBox(userId: number, input: { key: string; name?: string; kind?: string; says: string | string[]; sort: string; from?: string; lines?: string[]; at?: number }): DigBox {
   assertActive(userId);
   const says = typeof input.says === "string" ? readSays(input.says.slice(0, 2_000)) : input.says.filter(Boolean), long = says.find((s) => s.length > MAX_SAY);
   if (!says.length) throw new ValidationError("Write what stands on the dividers, for example: Evolving Skies, Neo Genesis, 90s basketball");
@@ -48,7 +48,7 @@ function put(userId: number, box: DigBox, to?: number): DigBox {
   return tx(() => {
     const boxes = myDigBoxes(userId), at = boxes.findIndex((b) => b.key === box.key);
     if (at < 0 && boxes.length >= MAX_DIG_BOXES) throw new ValidationError(`${MAX_DIG_BOXES} boxes is as many as there is room for. Put two of them together.`);
-    const next = at < 0 ? boxes.toSpliced(to ?? boxes.length, 0, box) : boxes.map((b, i) => (i === at ? { ...box, from: box.from || b.from } : b));
+    const next = at < 0 ? boxes.toSpliced(to ?? boxes.length, 0, box) : boxes.map((b, i) => (i === at ? { ...box, from: box.from || b.from, ...((box.lines ?? b.lines) && { lines: box.lines ?? b.lines }) } : b));
     if (JSON.stringify(next) !== JSON.stringify(boxes)) write(userId, next);
     return box;
   });
@@ -84,7 +84,7 @@ export interface DigHere { show_vendor_id: number; user_id: number; vendor: stri
 export function digBoxesAt(showId: number): DigHere[] {
   const rows = kept<{ user_id: number; boxes: string }>("SELECT d.user_id, d.boxes FROM show_vendors sv JOIN dig_boxes d ON d.user_id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = ''", showId);
   if (!rows.length) return [];
-  const by = new Map(rows.map((r) => [r.user_id, read(r.boxes)]));
+  const by = new Map(rows.map((r) => [r.user_id, read(r.boxes).map((b): DigBox => ({ ...b, lines: undefined }))]));
   return openCases(showId).flatMap((c) => { const boxes = by.get(c.user_id); return boxes?.length ? [{ show_vendor_id: c.id, user_id: c.user_id, vendor: c.name, booth: c.booth, boxes }] : []; });
 }
 

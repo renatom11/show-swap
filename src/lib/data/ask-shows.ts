@@ -56,6 +56,8 @@ export interface EveryShow {
   /** Cards with only the surname. */
   only: { show: Show; surname: string; cards: number }[];
   asked: Understood<AskedVendor>;
+  /** Whoever has said what is in their boxes, when the words were about those ("monster box"). */
+  digs: { show: Show; tables: PlaceVendor[] }[];
   /** A table was named that has none of it: these are at others. */
   elsewhere: boolean;
 }
@@ -65,12 +67,13 @@ export function askEveryShow(q: string, each: number, today?: Clock, literal = f
   const shows = listShowsOnly({ upcoming: true, today }), ids = shows.map((s) => s.id);
   const plain: EveryShow["asked"] = { spot: null, wishes: null, words: q, meant: null, lost: false };
   const vendorsAt = (show: Show) => listedCases(show.id).map((c): AskedVendor => ({ id: c.id, name: c.name, booth: c.booth, blurb: c.blurb, partial: c.partial, show }));
-  const asked = literal || (found.length && !q.includes("$") && !gradesIn(q)) ? { ...plain, spot: literal || !q ? null : tablesCalled(shows.flatMap(vendorsAt), q), near: literal ? undefined : nearAnywhere(q, today) || undefined } : understand<AskedVendor>(q, found.length > 0, {
-    // The soonest show first, and a whole name before the beginning of one.
-    place: (text) => {
-      const at = shows.flatMap((show) => readPlace(text, null, vendorsAt(show)) ?? []), whole = at.some((p) => p.whole);
-      return at.length ? { ...at.find((p) => p.whole === whole)!, vendors: at.filter((p) => p.whole === whole).flatMap((p) => p.vendors).slice(0, MOST_VENDORS) } : null;
-    },
+  // The soonest show first, and a whole name before the beginning of one.
+  const placeAt = (text: string): Place<AskedVendor> | null => {
+    const at = shows.flatMap((show) => readPlace(text, null, vendorsAt(show)) ?? []), whole = at.some((p) => p.whole);
+    return at.length ? { ...at.find((p) => p.whole === whole)!, vendors: at.filter((p) => p.whole === whole).flatMap((p) => p.vendors).slice(0, MOST_VENDORS) } : null;
+  };
+  const asked = literal || (found.length && !q.includes("$") && !gradesIn(q)) ? { ...plain, spot: literal || !q ? null : readPlace(q, null, [])?.boxes ? placeAt(q) : tablesCalled(shows.flatMap(vendorsAt), q), near: literal ? undefined : nearAnywhere(q, today) || undefined } : understand<AskedVendor>(q, found.length > 0, {
+    place: placeAt,
     finds: (text) => listedSomewhere(ids, text),
     meant: (text) => meantAnywhere(text, today),
     near: (text) => nearAnywhere(text, today),
@@ -96,7 +99,8 @@ export function askEveryShow(q: string, each: number, today?: Clock, literal = f
   } else if (words && words !== q) found = searchEachShow(words, each, today);
   const boxes = asked.spot && !found.length ? [] : shows.flatMap((show) => { const b = boxesFor(show.id, boxWords(asked)); return b.length ? [{ show, found: b }] : []; });
   const names = found.flatMap((f) => f.entries), only = asked.wishes || asked.spot || asked.any || asked.tables || !words ? [] : shows.flatMap((show) => { const o = surnameOnly(show.id, words, names); return o ? [{ show, surname: o.surname, cards: o.cards.length }] : []; });
-  return { found, boxes, only, asked, elsewhere };
+  const digs = asked.spot?.boxes ? shows.flatMap((show) => { const tables = tablesWithBoxes(show.id); return tables.length ? [{ show, tables }] : []; }) : [];
+  return { found, boxes, digs, only, asked, elsewhere };
 }
 
 /** Tables that have said what is in a box, for "dollar box". */

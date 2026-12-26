@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { INTENTS, SALES_SAID, asMeant, boughtToo, settleBought, dropBoxesAsCards, readLines, SOURCES, addCardsToList, countsIn, fileListsOf, noneLeft, noteFile, noteSalesSaid, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, noTableYet, noteLines, noteSeen, rowsByKey, updateCard, noticesForCards, myDigBoxes, sameCards, saveDigBox, saveImport, sawMissing, settled } from "@/lib/data";
 import { addUnlessMissing } from "@/app/_lib/missing";
-import { saysPrice, withoutPrice } from "@/lib/dig/boxes";
+import { MIXED, boxOfLine, saysPrice, saysWords, withoutPrice } from "@/lib/dig/boxes";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { showPhase } from "@/lib/format";
 import { namesPrice } from "@/lib/sell/kinds";
@@ -112,14 +112,19 @@ export async function POST(request: Request): Promise<Response> {
   return json(out);
 }
 
-/** "4 monster boxes" on a list of theirs is a box to dig through, and no card. One of that name that is there already stays as it is. */
+/** "4 monster boxes" on a list of theirs is a box to dig through, and no card. One of that name that is there already stays as it is, and one they say is
+ *  the same stays with the name and the words they chose. The line is kept with its box, so the same list brings nothing twice. */
 function putBoxes(userId: number, said: unknown): Pick<ImportSaved, "boxes" | "boxError"> {
   const boxes: string[] = [];
   try {
     for (const b of (Array.isArray(said) ? said : []).slice(0, 20) as Record<string, unknown>[]) {
       const name = typeof b?.name === "string" && !saysPrice(b.name) ? b.name.trim() : "", says = typeof b?.says === "string" ? withoutPrice(b.says.slice(0, 2_000)) : "";
-      if (!name || !myDigBoxes(userId).some((h) => h.name.toLowerCase() === name.toLowerCase())) saveDigBox(userId, { key: `l${crypto.randomUUID().slice(0, 12)}`, name, kind: b?.kind === "binder" ? "binder" : "box", says: says || "Mixed cards", sort: "" });
-      boxes.push(name || says || "Mixed cards");
+      const line = typeof b?.line === "string" ? b.line.slice(0, 120).trim() : "", had = myDigBoxes(userId), is = (b?.same ?? null) as Record<string, unknown> | null;
+      const same = is && had.find((h) => h.key === is.key), here = same ?? boxOfLine(had, { name, says, line });
+      let box = here;
+      if (same) box = saveDigBox(userId, { ...same, name: (typeof is.name === "string" && !saysPrice(is.name) && is.name.trim()) || same.name, says: (typeof is.says === "string" && withoutPrice(is.says.slice(0, 2_000))) || same.says, lines: [...(same.lines ?? []), line] });
+      else if (!here) box = saveDigBox(userId, { key: `l${crypto.randomUUID().slice(0, 12)}`, name, kind: b?.kind === "binder" ? "binder" : "box", says: says || MIXED, sort: "", lines: [line] });
+      boxes.push(box!.name || saysWords(box!.says));
     }
   } catch (e) {
     return { boxes, boxError: failure(e).message };

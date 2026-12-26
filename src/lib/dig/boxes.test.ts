@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { boxNameRefused } from "./dollar-box";
 import { namesPrice, saysMoney } from "@/lib/sell/kinds";
-import { NO_PRICE, asksForBoxes, cleanDigBoxes, fitOf, inBoxOrder, publicBox, readSays, saysFor, saysPrice, saysWords, sortWords, withoutPrice } from "./boxes";
+import { NO_PRICE, cleanDigBoxes, fitOf, inBoxOrder, publicBox, readSays, saysFor, saysPrice, saysWords, sortWords, withoutPrice } from "./boxes";
+import { asksForBoxes } from "./names";
 
 const es = { key: "pokemon:evolving skies", name: "Evolving Skies" }, base = { key: "pokemon:base set", name: "Base Set" };
 const score = { key: "football:1989:score", name: "1989 Score" }, prizm = { key: "basketball:2018:prizm", name: "2018 Prizm" };
@@ -49,7 +50,8 @@ describe("a dollar box", () => {
   });
   it("is what people type when any box will do", () => {
     for (const t of ["dollar box", "Dollar Boxes", "a $1 box", "5 dollar box", "quarter bins", "bulk boxes", "boxes to dig through"]) expect(asksForBoxes(t), t).toBe(true);
-    for (const t of ["box", "booster box", "dollar", "151 booster box", "dollar bill", "White box", "dollar box Jungle"]) expect(asksForBoxes(t), t).toBe(false);
+    for (const t of ["monster box", "Monster Boxes", "a monster box?", "monster-box", "long box", "long white boxes", "row box", "5 row", "5-row box", "two row shoe box", "shoe box", "shoeboxes", "800 count box", "5k box", "bulk", "bulk cards", "commons", "commons box", "box of commons", "junk box", "50 cent box", "99c bin", "dig boxes", "monster boxes to dig through"]) expect(asksForBoxes(t), t).toBe(true);
+    for (const t of ["box", "booster box", "dollar", "151 booster box", "dollar bill", "White box", "dollar box Jungle", "monster", "Monster Reborn", "Bulk Up", "long", "row", "elite trainer box", "hobby box", "mystery box", "Topps monster box", "5", "commons Jungle", "Dig"]) expect(asksForBoxes(t), t).toBe(false);
   });
   it("may leave open how it is sorted, and nobody is told that it is not", () => {
     expect(cleanDigBoxes([{ key: "a", says: ["Jungle"], sort: "" }])).toMatchObject([{ sort: "" }]);

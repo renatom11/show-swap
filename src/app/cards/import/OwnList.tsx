@@ -6,8 +6,9 @@ import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { SportAsk, sportCount, type SportLine } from "@/components/SportAsk";
 import { Badge, Button, Checkbox, Input, Select } from "@/components/ui";
 import { LINE_GRADERS } from "@/lib/tables/line";
-import type { FixedLine, Fixes, LineEdit, OwnLine, SaidBox } from "@/lib/importers/own-list";
-import type { KnownRow, PreviewRow } from "./types";
+import type { FixedLine, Fixes, LineEdit, OwnLine, SaidBox, SameBox } from "@/lib/importers/own-list";
+import { MAX_DIG_NAME, MIXED, boxOfLine, saysPrice } from "@/lib/dig/boxes";
+import type { HadBox, KnownRow, PreviewRow } from "./types";
 
 const Ask = ({ title, children, busy }: { title: string; children: ReactNode; busy: boolean }) => (
   <fieldset className="rounded-xl border-2 border-ink bg-surface p-4" aria-busy={busy}>
@@ -19,15 +20,19 @@ const Tap = ({ on, busy, onTap, children }: { on?: boolean; busy: boolean; onTap
   <button type="button" aria-pressed={on} onClick={() => { if (!busy && !on) onTap(); }} className={cx("min-h-12 max-w-full rounded-lg border-2 px-4 py-2 text-left font-bold wrap-anywhere", busy && "opacity-60", on ? "border-primary ring-2 ring-primary" : "border-line-strong hover:border-ink")}>{children}</button>
 );
 
+/** The boxes on their page that this line can be: of its kind, and no other line's. */
+const canBe = (a: Pick<About, "had" | "boxes">, b: SaidBox): HadBox[] => a.had.filter((h) => h.kind === b.kind && !a.boxes.some((o) => o.said !== b.said && (o.same?.key === h.key || boxOfLine(a.had, o)?.key === h.key)));
+const sayBox = (b: Pick<HadBox, "name" | "says" | "kind">) => [b.name || `A ${b.kind}`, b.says.join(", ") !== MIXED && b.says.join(", ")].filter(Boolean).join(": ");
+
 /** The questions about a list, one after the other: `key` says which are answered. */
-interface About { lines: readonly OwnLine[]; bare: readonly FixedLine[]; sports: readonly SportLine[]; counts: readonly KnownRow[]; /** Their boxes by name: those are not asked about again. */ had: readonly string[]; boxes: readonly SaidBox[] }
+interface About { lines: readonly OwnLine[]; bare: readonly FixedLine[]; sports: readonly SportLine[]; counts: readonly KnownRow[]; /** Their boxes: a line that is one of them for sure is not asked about. */ had: readonly HadBox[]; boxes: readonly SaidBox[] }
 export const askedAbout = (a: About): string[] => [
-  ...a.lines.filter((l) => l.kind === "box" && !a.had.some((n) => n.toLowerCase() === a.boxes.find((b) => b.said === l.said)?.name.toLowerCase())).map((l) => `box ${l.said}`),
+  ...a.lines.filter((l) => l.kind === "box" && !a.boxes.some((b) => b.said === l.said && boxOfLine(a.had, b))).map((l) => `box ${l.said}`),
   ...(a.counts.length ? ["count"] : []), ...(a.lines.some((l) => l.ask) ? ["year"] : []), ...(a.lines.some((l) => l.grade) ? ["grade"] : []), ...(a.sports.length ? ["sport"] : []), ...(a.bare.length ? ["brand"] : []),
 ];
 
-export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, seller, onFix, onSays }: {
-  about: About; steps: readonly string[]; done: readonly string[]; onDone: (done: string[]) => void; fixes: Fixes; maker: string; busy: boolean; /** They have no table: a box is a line on what they sell. */ seller: boolean; onFix: (next: Partial<Fixes>) => Promise<boolean>; onSays: (said: string, says: string) => void;
+export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, seller, onFix, onSays, onSame }: {
+  about: About; steps: readonly string[]; done: readonly string[]; onDone: (done: string[]) => void; fixes: Fixes; maker: string; busy: boolean; /** They have no table: a box is a line on what they sell. */ seller: boolean; onFix: (next: Partial<Fixes>) => Promise<boolean>; onSays: (said: string, says: string) => void; onSame: (said: string, same: SameBox | null) => void;
 }) {
   const [picks, setPicks] = useState<ReadonlySet<string> | null>(null), top = useRef<HTMLDivElement>(null);
   const { lines, boxes, bare, sports, counts } = about, now = steps.find((k) => !done.includes(k)), brand = fixes.brand;
@@ -38,6 +43,7 @@ export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, selle
   const go = () => { if (now) onDone([...done, now]); }, fix = (next: Partial<Fixes>) => void onFix(next).then((ok) => { if (ok) go(); });
   const choose = (of: Iterable<string>) => { setPicks(null); fix({ brand: { name: maker, lines: [...of] } }); };
   const called = (l: FixedLine) => `${l.name}${l.year && ` ${l.year}`}`, one = bare.length === 1, box = lines.find((l) => now === `box ${l.said}`), as = box && boxes.find((b) => b.said === box.said);
+  const can = as && !seller ? canBe(about, as) : [], same = as && can.length ? as.same : null, mine = same && can.find((h) => h.key === same.key), several = can.length > 1 || [as, ...can].some((h) => h && /^(?:\d+|two|three|four|five|six)\s|(?:boxes|bins|binders)$/i.test(h.name));
   const next = <Button size="lg" className="mt-4" disabled={busy} onClick={go}>Next</Button>;
   const told = (k: string) => {
     if (k === "count") return `Copies: ${counts.filter((c) => fixes.counts[String(c.at)]).length || "none"} changed`;
@@ -46,6 +52,7 @@ export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, selle
     if (k === "sport") return sportCount(sports);
     if (k === "brand") return brand?.lines.length ? `${plural(brand.lines.length, "card")} ${brand.lines.length === 1 ? "is" : "are"} ${brand.name}` : "No brand is added";
     const l = lines.find((x) => k === `box ${x.said}`), b = l && boxes.find((x) => x.said === l.said);
+    if (b?.same) return `${b.name || l?.bare}: a box on your page already, “${b.same.name || "without a name"}”`;
     return `${b?.name || l?.bare}: ${b ? seller ? "a box" : "a box people dig through" : "a card"}`;
   };
   return (
@@ -69,13 +76,31 @@ export function ListAsks({ about, steps, done, onDone, fixes, maker, busy, selle
             <Tap on={Boolean(as)} busy={busy} onTap={() => void onFix({ boxes: { ...fixes.boxes, [box.said]: true } })}>Yes, a box</Tap>
             <Tap on={!as} busy={busy} onTap={() => void onFix({ boxes: { ...fixes.boxes, [box.said]: false } })}>No, a card</Tap>
           </div>
-          {as && (
+          {as && can.length > 0 && (
+            <fieldset className="mt-4 border-t border-line pt-3" data-same-box>
+              <legend className="type-title float-left mb-1 w-full text-lg">{several ? "Are these the same boxes?" : "Is this the same box?"}</legend>
+              <p className="clear-both">On your page now:</p>
+              <div className="mt-2 flex flex-col items-start gap-2">
+                {can.map((h) => <Tap key={h.key} on={same?.key === h.key} busy={busy} onTap={() => onSame(as.said, { key: h.key, name: h.name, says: h.says.join(", ") === MIXED ? as.says : h.says.join(", ") })}>{`Yes, the same: ${sayBox(h)}`}</Tap>)}
+                <Tap on={same === null} busy={busy} onTap={() => onSame(as.said, null)}>No, I have both</Tap>
+              </div>
+            </fieldset>
+          )}
+          {as && same && mine && (
+            <div className="mt-4 space-y-3">
+              <p><b>It stays on your page once.</b> What do visitors read?</p>
+              {as.name && mine.name && <div className="flex flex-wrap gap-2">{[mine.name, as.name].map((n) => <Tap key={n} on={same.name === n} busy={busy} onTap={() => onSame(as.said, { ...same, name: n })}>{n}</Tap>)}</div>}
+              <Input label="How many, and what you call them" value={same.name} onChange={(e) => onSame(as.said, { ...same, name: e.target.value })} maxLength={MAX_DIG_NAME} autoComplete="off" error={saysPrice(same.name) ? "No price here: you say it at the table. The old name stays." : undefined} />
+              <Input label="What is in it?" value={same.says} onChange={(e) => onSame(as.said, { ...same, says: e.target.value })} maxLength={900} autoComplete="off" placeholder="1970s baseball, Tigers, commons" hint={as.says && as.says !== same.says ? `Your list says: ${as.says}` : `People search for this. Empty: it stays “${mine.says.join(", ")}”.`} />
+            </div>
+          )}
+          {as && !same && same !== undefined && (
             <div className="mt-3 space-y-2">
               <Input label="What is in it?" value={fixes.says[box.said] ?? as.says} onChange={(e) => onSays(box.said, e.target.value)} maxLength={300} autoComplete="off" placeholder="1970s baseball, Tigers, commons" hint={seller ? "The tables that buy it are found by this." : "People search for this. Empty means “Mixed cards”."} />
               <p className="text-sm text-muted wrap-anywhere">{seller ? "It is one line on what you sell" : "It goes with the boxes on your table"}{as.name && <> as <b>{as.name}</b></>}, not with your cards.{box.priced || /\b(?:dollars?|quarters?|dimes?|nickels?|penny|bucks?|cents?)\b/i.test(box.said) ? " A price is left out." : ""}</p>
             </div>
           )}
-          {next}
+          {same === undefined && as ? <p className="mt-3 text-sm text-muted">Tap one of them, then “Next” is here.</p> : next}
         </Ask>
       )}
       {now === "count" && (
