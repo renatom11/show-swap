@@ -4,7 +4,7 @@ import { Button, Panel } from "@/components/ui";
 import { deskOnMap } from "@/components/desk";
 import { helpingAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
-import { BOTHERED, SORRY, URGENT } from "@/lib/search/place";
+import { BOTHERED, LEAVE, LEAVING, SORRY, URGENT } from "@/lib/search/place";
 import type { ReactNode } from "react";
 import type { Show, User } from "@/lib/types";
 import { LOST } from "./words";
@@ -33,6 +33,17 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
               <p>Nobody is missing? Agree now on a place where you all go if you lose each other.</p>
             </div>
           </Panel>
+        )}
+        {!past && (
+          <div id={LEAVING} className="scroll-mt-20">
+            <Panel as="section">
+              <h2 className="type-title text-xl">{LEAVE.title}</h2>
+              <div className="mt-2 space-y-2 wrap-anywhere">
+                {LEAVE.lines.map((l) => <p key={l}>{l}</p>)}
+                <p className="font-bold">{LEAVE.last}</p>
+              </div>
+            </Panel>
+          </div>
         )}
         {!past && (
           <div id={BOTHERED} className="scroll-mt-20">

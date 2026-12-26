@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_MAP, LANDMARKS, addRows, parseFloorMap } from "@/lib/floormap";
-import { placeLine, readPlace, readSpot } from "./place";
+import { LEAVE, placeLine, readPlace, readSpot } from "./place";
 
 const map = parseFloorMap({
   ...addRows({ ...EMPTY_MAP, cols: 27, rows: 16 }, { from: "A", to: "D", perRow: 12, aisleEvery: 2, gapEvery: 0, twoDigits: true, direction: "across" }),
@@ -96,6 +96,24 @@ describe("somebody is bothered", () => {
   it.each(["Creepy Crawlies", "Following", "The Following", "Creepy Doll", "Marble Stalker", "Stalker", "Weird Al", "Scary Spice", "follow me on Instagram", "Doctor Strange", "Drunken Master", "Scream", "Bully Ray", "Man-Thing", "The Grabber", "is this card creepy", "touch", "following cards", "Stranger Things", "stranger things cards for my son", "I see fire cards", "Smoke", "Fire energy", "hit parade", "I feel bad about the trade"])("not: %s", (q) => expect(read(q)?.bothered).toBeUndefined());
   it.each(["He gave my daughter candy and wants to go outside with her", "A man wants to take my son to his car", "I don't know this man but he wants to show my daughter cards outside", "somebody asked my son to come to his car", "a guy invited my 9 year old son to his house", "she is walking outside with a little girl", "An older man offers my kids candy", "a vendor wants my daughter to come outside"])("a stranger and a child: %s", (q) => expect(read(q)).toMatchObject({ bothered: true, exit: false, kids: false }));
   it.each(["a man took my daughter", "Somebody walked away with my son"])("a child that was taken: %s", (q) => expect(read(q)).toMatchObject({ child: true }));
+  it.each(["fire alarm", "Fire exit", "the emergency exit", "evacuation", "evacuate", "alarm", "fire exits"])("reads “%s” as leaving the hall, with no way to any door", (q) => {
+    const p = read(q)!;
+    expect(p).toEqual({ booth: "", mark: null, exit: false, kids: false, help: true, leave: true, vendors: [], whole: true });
+    expect(placeLine(p, map)).toBe("If everybody has to leave the hall: follow the EXIT signs to the nearest exit, now");
+  });
+  it("keeps the way home for the way out, never without the EXIT signs", () => {
+    for (const q of ["exit", "exits", "the exit", "way out"]) {
+      expect(read(q)).toMatchObject({ mark: "entrance", exit: true });
+      expect(placeLine(read(q)!, map)).toMatch(/^Hall being emptied\? Follow the nearest EXIT sign\. Going home\? /);
+    }
+    expect(read("entrance")).toMatchObject({ mark: "entrance", exit: false });
+  });
+  it("leaves fire to the Pokemon, and names no door, distance or warning", () => {
+    for (const q of ["fire", "fire energy", "alarm clock", "exit light", "fire stone"]) expect(read(q)?.leave ?? read(q)?.exit ?? false, q).toBe(false);
+    const all = [LEAVE.title, ...LEAVE.lines, LEAVE.last].join(" ");
+    expect(all).not.toMatch(/\d|meters|steps|entrance|\bmap\b/);
+    expect(all).toContain("ShowSwap does not warn you. It does not know of an alarm.");
+  });
   it.each(["I want to take my son outside", "Where can we go outside with our kids", "can I bring my daughter to the car and come back", "a vendor who trades with my son", "cards for my son to take home", "The guy at D09 gave my son a free card", "a man took my son's card", "where can my son trade", "Disney Cars for my son", "He-Man", "candy", "way out"])("nobody to be afraid of: %s", (q) => {
     expect(read(q)?.bothered).toBeUndefined();
     expect(read(q)?.child).toBeUndefined();

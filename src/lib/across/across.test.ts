@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { allNames } from "@/components/across/names";
 import { facts, knownOf, nameIn, printed, type AcrossCard } from "./card";
 import { LANGS, LANG_NAME, PHRASES, type Lang, type Phrase } from "./phrases";
-import { ENDS, START, TALK, TO_WORDS, WRITES, answersTo, follow, fresh, questions, starts, times, type Ask, type Known, type Moment } from "./talk";
+import { ENDS, START, TALK, TO_WORDS, WRITES, WRITTEN, answersTo, follow, fresh, questions, starts, times, type Ask, type Known, type Moment } from "./talk";
 
 const keys = Object.keys(PHRASES) as Phrase[], asks = Object.keys(TALK) as Ask[];
 
@@ -136,6 +136,21 @@ describe("the conversation", () => {
     expect(follow("sale", "yesSale", at(["sale"]))[0]).toBe("see");
     expect(follow("see", "ofCourse", at(["sale", "see"]))).toEqual(["first", "tongue", "damage"]);
   });
+  it("comes to “Would you take less?” first where a number was asked for or written", () => {
+    const at = (asked: Ask[]): Moment => ({ side: "visitor", card: { intent: "for_sale" }, same: true, asked, deaf: true });
+    expect(follow("price", "offer", at(["price"]))).toEqual(["less", "binder", "think"]);
+    for (const a of ["price", "write"] as const) expect(follow(a, WRITES, at([a]))).toEqual(["less", "take", "think"]);
+    // 45, "52", 50, "Yes", "I would like to take it, please": as often as they like, and nobody speaks.
+    expect(answersTo("less", true)).toEqual(["agree", "refuse", "writeNumber", "moment"]);
+    for (const answer of answersTo("less", true)) expect(follow("less", answer, at(["price", "less", "less", "less"]))).toEqual(["take", "less", "think"]);
+    expect([PHRASES.lessMine.en, PHRASES.less.en, PHRASES.another.en, PHRASES.agree.en, PHRASES.refuse.en]).toEqual(["Would you take less?", "Would you take this for it?", "Another number", "Yes", "No"]);
+  });
+  it("asks for less only where a card can be bought, and only as a visitor", () => {
+    const has = (card: Known | null, side: Moment["side"] = "visitor") => questions({ side, card, same: true, asked: [] }).includes("less");
+    expect([has({ intent: "for_sale" }), has({ intent: "sale_or_trade" }), has({}), has(null)]).toEqual([true, true, true, true]);
+    expect([has({ intent: "for_trade" }), has({ intent: "pc" }), has(null, "vendor")]).toEqual([false, false, false]);
+    expect(follow("price", "offer", { side: "visitor", card: { intent: "for_trade" }, same: true, asked: ["price"] })).not.toContain("less");
+  });
   it("does not ask what the listing says already", () => {
     const q = (card: Known, same = false) => questions({ side: "visitor", card, same, asked: [] });
     expect(q({ intent: "for_sale", tongue: true, first: true })).not.toEqual(expect.arrayContaining(["sale"]));
@@ -181,15 +196,23 @@ describe("what it must never do", () => {
     expect(source.match(/localStorage\.setItem\([^;]*/g)).toEqual(["localStorage.setItem(KEPT, JSON.stringify(now))"]);
     expect(source).toContain("const now = { me, them, deaf: since, ...next };");
   });
+  it("fills in no number, and forgets the last one with the screen", () => {
+    expect(source).toContain('const [number, setNumber] = useState(""), [theirs, setTheirs] = useState("");');
+    expect(source.match(/setNumber\([^)]*\)/g)).toEqual(['setNumber("")']);
+  });
   it("has one field, for words, and brings no market value", () => {
     expect(source.match(/<(input|textarea)\b/g)).toEqual(["<textarea"]);
     expect(source).not.toMatch(/type="number"|MarketValue|market_cents|formatPrice/);
     // With the number keys alone nobody can write "small crease on the back". What is written is in the memory of the open page alone.
-    expect(source).not.toMatch(/inputMode/);
+    // Only "Your number", what the visitor would pay, has them.
+    expect(source.match(/inputMode=\{[^}]*\}/g)).toEqual(['inputMode={number ? "decimal" : undefined}']);
+    expect(source.match(/<Words id="[^"]*"[^>]*\bnumber\b(?!\})[^>]*/g)).toHaveLength(1);
+    expect(source).toMatch(/<Words id="across-number"[^\n]* number large \/>/);
     // Room for two sentences on either side, and a word when it is full.
-    expect(source.match(/maxLength=\{[^}]*\}/g)).toEqual(["maxLength={ROOM}"]);
+    expect(source.match(/maxLength=\{[^}]*\}/g)).toEqual(["maxLength={room}"]);
+    expect(source).toContain("const room = number ? NUMBER_ROOM : ROOM;");
     expect(Number(/const ROOM = (\d+)/.exec(source)![1])).toBeGreaterThanOrEqual(160);
-    expect(source).toContain('{value.length >= ROOM ? full : ""}');
-    expect(asks.filter((a) => TALK[a].answers.some(([k]) => k === WRITES))).toEqual(["price", "write"]);
+    expect(source).toContain('{value.length >= room ? full : ""}');
+    expect(asks.filter((a) => TALK[a].answers.some(([k]) => WRITTEN.includes(k)))).toEqual(["price", "write", "less"]);
   });
 });

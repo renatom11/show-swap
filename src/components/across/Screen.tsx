@@ -1,11 +1,11 @@
 "use client";
 // One phone between two people. The upper half is for the person opposite, turned round so that they read it from their side; the lower half
 // is for whoever holds the phone. Both see the same conversation, each in their own language. Nothing here asks the server for anything, and
-// only the two languages are remembered, on this phone, and until the end of the day that somebody does not hear well.
+// no number is, and only the two languages are remembered, on this phone, and until the end of the day that somebody does not hear well.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { facts, knownOf, nameIn, printed, type AcrossCard, type Names } from "@/lib/across/card";
 import { LANGS, LANG_NAME, PHRASES, TIME_LOCALE, type Lang, type Phrase } from "@/lib/across/phrases";
-import { ENDS, TALK, TO_WORDS, WRITES, answersTo, follow, fresh, questions, starts, times, type Ask, type Moment, type Side } from "@/lib/across/talk";
+import { ENDS, TALK, TO_WORDS, WRITTEN, answersTo, follow, fresh, questions, starts, times, type Ask, type Moment, type Side } from "@/lib/across/talk";
 import { useAwake } from "../awake";
 import { CardFace } from "../CardFace";
 import { cx } from "../cx";
@@ -66,11 +66,13 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
   /** What they wrote as their answer, and whether they are at it. */
   const [said, setSaid] = useState(""), [writing, setWriting] = useState(false);
   const [asked, setAsked] = useState<Ask[]>([]);
-  const [panel, setPanel] = useState<"talk" | "all" | "write" | "time">("talk");
+  const [panel, setPanel] = useState<"talk" | "all" | "write" | "time" | "number">("talk");
   const [choosing, setChoosing] = useState(false);
   // For a phone in English, or one that was set to it, that stands with "More questions".
   const [mineFirst] = useState(() => me !== "en" || !/^en/i.test(navigator.language));
   const [text, setText] = useState("");
+  /** What the visitor would pay, while they write it, and the last number the vendor wrote. In the memory of the open page alone. */
+  const [number, setNumber] = useState(""), [theirs, setTheirs] = useState("");
   const [names, setNames] = useState<Names | null>(() => brought?.() ?? null);
 
   useAwake();
@@ -108,16 +110,17 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
     if (what.ask) setAsked((a) => [...a, what.ask!]);
     mine.current?.focus();
   };
-  const ask = (a: Ask) => { if (a === "back") { setPanel("time"); mine.current?.focus(); } else { if (a === "deaf") keep({ deaf: today() }); show({ ask: a }); } };
+  const ask = (a: Ask) => { if (a === "back") { setPanel("time"); mine.current?.focus(); } else if (a === "less") { setNumber(""); setPanel("number"); } else { if (a === "deaf") keep({ deaf: today() }); show({ ask: a }); } };
   const open = (p: typeof panel) => { setPanel(p); mine.current?.focus(); };
   const reply = (a: Phrase, words = "") => {
     setAnswer(a);
     setSaid(words);
+    if (words) setTheirs(words);
     setWriting(false);
     setPanel("talk");
     try { navigator.vibrate?.(30); } catch {}
   };
-  const answers = shown ? (shown.ask ? answersTo(shown.ask, deaf) : TO_WORDS) : [];
+  const answers = shown ? (shown.ask ? answersTo(shown.ask, deaf) : TO_WORDS) : [], pen = answers.find((a) => WRITTEN.includes(a));
   // Whoever does not hear has not to say so again at each table.
   const hello: Phrase = deaf ? "deaf" : "hello";
   const t = (key: Phrase, when?: Date) => say(key, me, when);
@@ -161,12 +164,12 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
                     </>
                   )}
                 </div>
-                {shown && writing && (
-                  <form data-their-words onSubmit={(e) => { e.preventDefault(); const words = said.trim(); if (words) { reply(WRITES, words); mine.current?.focus(); } }}>
-                    <Words id="across-theirs" label={say(WRITES, them)} value={said} onChange={setSaid} full={say("full", them)} large />
+                {shown && pen && writing && (
+                  <form data-their-words onSubmit={(e) => { e.preventDefault(); const words = said.trim(); if (words) { reply(pen, words); mine.current?.focus(); } }}>
+                    <Words id="across-theirs" label={say(pen, them)} value={said} onChange={setSaid} full={say("full", them)} large />
                     <p className="mt-1 mb-2 text-sm text-on-felt">{say("privacy", them)}</p>
                     <div className="grid grid-cols-2 gap-2">
-                      <button type="button" onClick={() => { setWriting(false); if (answer !== WRITES) setSaid(""); }} className="min-h-12 rounded-xl border-2 border-white/60 px-2 text-lg font-bold hover:border-white">{say("goBack", them)}</button>
+                      <button type="button" onClick={() => { setWriting(false); if (answer !== pen) setSaid(""); }} className="min-h-12 rounded-xl border-2 border-white/60 px-2 text-lg font-bold hover:border-white">{say("goBack", them)}</button>
                       <button type="submit" disabled={!said.trim()} className="min-h-12 rounded-xl bg-primary px-2 text-lg font-bold text-on-primary disabled:opacity-50">{say("showWords", them)}</button>
                     </div>
                   </form>
@@ -180,7 +183,7 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
                     <div className="grid gap-2 md:grid-cols-2" data-answers>
                       {answers.map((a) => (
                         <button
-                          key={a} type="button" aria-pressed={answer === a} onClick={() => (a === WRITES ? setWriting(true) : reply(a))}
+                          key={a} type="button" aria-pressed={answer === a} onClick={() => (a === pen ? setWriting(true) : reply(a))}
                           className={cx("min-h-12 touch-manipulation rounded-xl border-2 px-3 py-1.5 text-xl leading-tight font-bold md:min-h-16 md:text-2xl short:min-h-11 short:py-0.5 short:text-lg", answer && "short:text-base", flow(them), answer && answer !== a ? "border-white/50 text-on-felt" : "border-transparent bg-primary text-on-primary hover:bg-primary-hover")}
                         >
                           {answer === a && <span aria-hidden="true">✓ </span>}{say(a, them)}{answer === a && said && <span className="line-clamp-2" data-said-back>{said}</span>}
@@ -215,6 +218,12 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
                   {side === "visitor" && <button type="button" disabled={!text.trim()} onClick={() => show({ ask: "have", words: text.trim() })} className={cx(PLAIN, "justify-center text-center disabled:opacity-50")}>+ {t("have")}</button>}
                 </div>
               </form>
+            ) : panel === "number" ? (
+              <form onSubmit={(e) => { e.preventDefault(); if (number.trim()) show({ ask: "less", words: number.trim() }); }} data-number>
+                <Words id="across-number" label={t("yourNumber")} value={number} onChange={setNumber} full={t("full")} number large />
+                <p className="mt-1 mb-2 text-sm text-muted">{t("privacy")}</p>
+                <button type="submit" disabled={!number.trim()} className="min-h-11 w-full rounded-lg bg-primary px-3 font-bold text-on-primary disabled:opacity-50">{t("showWords")}</button>
+              </form>
             ) : panel === "time" ? (
               <>
                 <h2 className="mb-2 font-bold">{t("whatTime")}</h2>
@@ -235,11 +244,12 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
                     {answer
                       ? <p lang={said ? them : undefined} className={cx("mt-0.5 whitespace-pre-line", size(said || t(answer), me, said ? 0 : 1))} data-answer><span lang={me} className="sr-only">{t("theySay")}: </span>{said || t(answer)}</p>
                       : <p className="mt-0.5 text-sm text-muted">{t("waiting")}</p>}
+                    {shown.ask === "less" && theirs && !said && answer !== "agree" && <p className="mt-0.5 wrap-anywhere" data-their-number>{t("theySay")}: <b>{theirs}</b></p>}
                   </div>
                 )}
                 {list.length > 0 && (
                   <ul className={cx("grid gap-1.5 md:grid-cols-2", panel === "all" && "max-h-[36dvh] short:max-h-[30dvh] overflow-y-auto overscroll-contain rounded-lg")} data-questions>
-                    {list.map((a, i) => <li key={a} className={cx(panel === "talk" && answer && i > 1 && "short:hidden")}><button type="button" onClick={() => ask(a)} className={cx(PLAIN, flow(me))}>{label(a, me)}</button></li>)}
+                    {list.map((a, i) => <li key={a} className={cx(panel === "talk" && answer && i > 1 && "short:hidden")}><button type="button" onClick={() => ask(a)} className={cx(PLAIN, flow(me))}>{panel === "talk" && shown?.ask === "less" && a === "less" ? t("another") : label(a, me)}</button></li>)}
                   </ul>
                 )}
                 {panel === "all" && (
@@ -251,7 +261,7 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
                 {over && <button type="button" onClick={onClose} className="mt-1 min-h-12 w-full rounded-lg bg-primary px-3 text-lg font-bold text-on-primary">{t("close")}</button>}
               </>
             )}
-            {deaf && panel !== "write" && (
+            {deaf && panel !== "write" && panel !== "number" && (
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm leading-snug" data-deaf>
                 <span className="min-w-0 flex-1 basis-40">{t("deafOn")}</span>
                 <button type="button" onClick={() => { keep({ deaf: undefined }); mine.current?.focus(); }} className="min-h-11 font-bold underline decoration-2 underline-offset-4">{t("deafOff")}</button>
@@ -273,17 +283,19 @@ export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
 }
 
 /** Two sentences, and some more. */
-const ROOM = 200;
+const ROOM = 200, NUMBER_ROOM = 12;
 /** The one field, on whichever side somebody writes. `full`: said when nothing more goes in, so that no end is lost without a word. */
-function Words({ id, label, value, onChange, about, full, large }: { id: string; label: string; value: string; onChange: (v: string) => void; about?: string; full: string; large?: boolean }) {
+function Words({ id, label, value, onChange, about, full, large, number }: { /** What the visitor would pay, with the number keys. */ number?: boolean; id: string; label: string; value: string; onChange: (v: string) => void; about?: string; full: string; large?: boolean }) {
+  const room = number ? NUMBER_ROOM : ROOM;
   return (
     <>
       <label htmlFor={id} className="font-bold">{label}</label>
       <textarea
-        id={id} value={value} onChange={(e) => onChange(e.target.value)} maxLength={ROOM} rows={2} autoComplete="off" autoFocus aria-describedby={about}
+        id={id} value={value} onChange={(e) => onChange(e.target.value)} maxLength={room} rows={number ? 1 : 2} inputMode={number ? "decimal" : undefined} autoComplete="off" autoFocus aria-describedby={about}
+        onKeyDown={number ? (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } } : undefined}
         className={cx("mt-1 block field-sizing-content max-h-[40dvh] w-full rounded-lg border-2 border-line-strong bg-surface px-3 py-2 leading-snug text-ink", large ? "text-2xl font-bold" : "text-lg")}
       />
-      <p role="status" className="font-bold" data-full>{value.length >= ROOM ? full : ""}</p>
+      <p role="status" className="font-bold" data-full>{value.length >= room ? full : ""}</p>
     </>
   );
 }

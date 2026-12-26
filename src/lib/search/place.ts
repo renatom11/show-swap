@@ -27,6 +27,8 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   hurt?: boolean;
   /** Somebody bothers them here. The same. */
   bothered?: boolean;
+  /** Everybody has to leave the hall: what to do, in words, and no way to any door. Comes with `help`. */
+  leave?: boolean;
   /** They are sorry about a trade. Comes with `help`. */
   sorry?: boolean;
   /** What a card is worth, or what a fair offer is: how to find out. ShowSwap names no number. */
@@ -54,14 +56,31 @@ export const URGENT = {
   hurt: { title: "Somebody sick or hurt?", first: "Go to the nearest staff at once", then: "Say which booth you are at. In an emergency, call the emergency number first.", more: "" },
   bothered: { title: "Somebody bothers you?", first: "Go to the nearest staff", then: "Or to the table next to you. Say: “This person is bothering me. Please stay with me.”", more: "You never have to say your age, your phone number, where you live, or whether you are alone." },
 } as const;
+/** If the hall must be left. Common advice of US fire departments (README, "Lost something, or a problem?"). No door, way or number of meters: which exit is near
+ *  and open only the signs in the hall say. And never a word that ShowSwap would warn of anything. */
+export const LEAVE = {
+  title: "If everybody has to leave the hall",
+  lines: [
+    "Flashing lights, or people leaving all at once? Go with them, now. Do not wait until you know why.",
+    "Follow the EXIT signs in the hall to the nearest exit. It is often not the door you came in by.",
+    "Leave the cards. Do not go back in until staff or the fire department say so.",
+    "Cannot hear an alarm? When you arrive, find the two nearest EXIT signs, and ask a table near you to tap your shoulder.",
+  ],
+  last: "ShowSwap does not warn you. It does not know of an alarm.",
+} as const;
+/** Above every way to the entrance that somebody gets who asked for the way out. */
+export const NOT_THIS_WAY = "Hall being emptied? Not this way: follow the nearest EXIT sign.";
 /** Where the help page says it: /shows/…/help#bothered. */
-export const BOTHERED = "bothered", SORRY = "trade";
+export const BOTHERED = "bothered", SORRY = "trade", LEAVING = "leave-hall";
 export const urgentOf = (p: Pick<Place, "foundChild" | "hurt" | "bothered">): keyof typeof URGENT => (p.bothered ? "bothered" : p.hurt ? "hurt" : p.foundChild ? "found" : "missing");
 
 /** Asked for at the help desk, or on the help page at a show whose map has no such desk. */
 const DESK = /^(?:help(?: desk)?|(?:front|info|information) desk|security|lost and found)$/;
-const MARK_WORDS: Partial<Record<string, RegExp>> = { help: DESK, restrooms: /^(?:restroom|bathroom|toilet|washroom)s?$/, entrance: /^(?:entrance|exit)$/,
+const MARK_WORDS: Partial<Record<string, RegExp>> = { help: DESK, restrooms: /^(?:restroom|bathroom|toilet|washroom)s?$/, entrance: /^(?:entrance|exits?|way out)$/,
   grading: /^(?:(?:card|cards|psa|bgs|beckett|cgc|sgc|slab) )?(?:grading|graders?)(?: (?:table|booth|service|company|companies)s?)?$|^(?:card|psa|bgs|beckett|cgc|sgc|grading) submissions?$|^grade (?:a |my |our )?cards?$|^slabbing$/ };
+const EXIT = /^(?:exits?|way out)$/;
+/** "Fire" alone is a type of Pokemon. */
+const ALARM = /^(?:(?:fire |emergency )?alarms?|(?:fire|emergency) exits?|evacuat(?:ion|e|ed|ing)(?: (?:plan|route))?)$/;
 const KIDS = /^(?:beginners?|kids?)$/;
 const HELP = /^(?:stolen|stole|theft|robbed|fakes?|counterfeits?|damaged(?: card)?|(?:i )?lost(?:(?: (?:my|a))? (?:slab|card|binder|wallet|phone)s?)?|refunds?|complaints?|complain|(?:(?:i )?a?m |im )?(?:not (?:so |very |at all )?happy|unhappy)(?: with .+)?|(?:i )?(?:was |got |been )?(?:ripped off|cheated|scammed)|(?:i |we |somebody |someone )?found (?:(?:a|an|some|somebodys|someones) )?(?:slab|card|wallet|phone|binder|bag|keys?))$/;
 /** "My son traded his card and wants it back". A trade that somebody still wants to make is none of these. */
@@ -99,10 +118,11 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
   if (!said) return null;
   const now = urgent(q);
   if (now) return { booth: "", mark: null, exit: false, kids: false, help: true, ...(now === "bothered" ? { bothered: true } : now === "hurt" ? { hurt: true } : { child: true }), ...(now === "found" && { foundChild: true }), vendors: [], whole: true };
+  const leave = ALARM.test(said);
   const desk = DESK.test(said), at = markOf(said), grades = at === "grading" ? vendors.filter((v) => aboutGrading(serves(v))).slice(0, MAX_SERVING) : [];
   // The hall's own corner beside the tables that grade. One that is on no map has nothing to add to them.
   const mark = (desk || grades.length) && !map?.landmarks.some((m) => m.kind === at) ? null : at;
-  const kids = KIDS.test(said), sorry = REGRET.test(said), help = sorry || HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), sum = SUM.test(said) || (WORTH.test(said) && OFFER.test(said)), worth = sum || WORTH.test(said) || ITS_WORTH.test(said);
+  const kids = KIDS.test(said), sorry = REGRET.test(said), help = sorry || leave || HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), sum = SUM.test(said) || (WORTH.test(said) && OFFER.test(said)), worth = sum || WORTH.test(said) || ITS_WORTH.test(said);
   let booth = "", found: V[] = [];
   const key = /^[\p{L}\p{N}\s#.-]+$/u.test(q) && !isNoBooth(q) ? boothKey(q) : "";
   if (key) {
@@ -117,7 +137,7 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
     whole ||= fit[0]?.r === 0;
     found = [...grades, ...fit.slice(0, MAX_VENDORS).map((x) => x.v).filter((v) => !grades.includes(v))];
   }
-  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sorry && { sorry }), ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(worth && { worth }), ...(sum && { sum }), vendors: found, whole } : null;
+  return whole || found.length ? { booth, mark, exit: EXIT.test(said), kids, help, ...(leave && { leave }), ...(sorry && { sorry }), ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(worth && { worth }), ...(sum && { sum }), vendors: found, whole } : null;
 }
 
 /** Said between a table's name and a card: "what does Vintage Vault have by way of Gengar", "Gengar at Vintage Vault". */
@@ -149,6 +169,8 @@ export function tableIn<V extends PlaceVendor>(q: string, vendors: readonly V[])
 /** One line for somebody who is still typing. `about`: what to say of a table that is empty right now. */
 export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | null, about: (v: V) => string = () => ""): string {
   if (p.child || p.hurt || p.bothered) return `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}`;
+  if (p.leave) return `${LEAVE.title}: follow the EXIT signs to the nearest exit, now`;
+  if (p.exit) return `Hall being emptied? Follow the nearest EXIT sign. Going home? ${placeLine({ ...p, exit: false }, map)}`;
   if (p.mark && p.vendors.some(serves)) return `${tablesIn(p, about)} · ${placeLine({ ...p, vendors: [] }, map)}`;
   if (p.mark) return map?.landmarks.some((m) => m.kind === p.mark) ? `${upperFirst(spotName(spotOf(p.mark)))}: on the map` : `This show’s map does not show ${spotName(spotOf(p.mark))}`;
   if (p.kids) return "The tables that are glad to see kids";

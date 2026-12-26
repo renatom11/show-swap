@@ -22,6 +22,7 @@ import HoldsPage from "@/app/reservations/page";
 import SearchPage from "@/app/search/page";
 import HelpPage from "@/app/shows/[slug]/help/page";
 import { hallHelp } from "@/app/shows/[slug]/help/words";
+import { LEAVE } from "@/lib/search/place";
 import ShowPage from "@/app/shows/[slug]/page";
 import { MarketQuotes } from "@/components/MarketQuotes";
 import { BlockPerson } from "@/components/Report";
@@ -69,6 +70,12 @@ describe("the section on the help page", () => {
     expect(text(await html(HelpPage, null))).toContain("Go to the nearest staff, or the entrance. Or to the table next to you.");
     saveShowMap(organizer.id, show.id, { cols: 12, rows: 8, booths: [{ label: "47", x: 2, y: 2 }], landmarks: [{ kind: "help", x: 1, y: 4, w: 4, h: 1 }] });
     expect(text(await html(HelpPage, null))).toMatch(/Go to the help desk , near booth 47 ?\. Or to the nearest staff/);
+  });
+  it("says what to do when the hall must be left, right after a missing child, and names no way", async () => {
+    const page = await html(HelpPage, null), said = text(page), from = said.indexOf(LEAVE.title);
+    expect(page).toContain('id="leave-hall"');
+    expect([said.indexOf("Missing a child?") < from, from < said.indexOf("Somebody bothers you?")]).toEqual([true, true]);
+    expect(said.slice(from)).toContain([LEAVE.title, ...LEAVE.lines, LEAVE.last].join(" "));
   });
   it("has a way without a voice beside each “say” and “call”, no surer than its source", async () => {
     const page = await html(HelpPage, null), said = text(page);

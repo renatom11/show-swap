@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { describeBooth, type FloorMap } from "@/lib/floormap";
 import { wayTo } from "@/lib/route/say";
 import { kindOf, spotName, spotOf } from "@/lib/route/spot";
-import { readSpot, spotParam } from "@/lib/search/place";
+import { NOT_THIS_WAY, readSpot, spotParam } from "@/lib/search/place";
 import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
 import { SayAloud } from "@/components/aloud";
 import Link from "@/components/Link";
@@ -19,6 +19,7 @@ export function WayTo({ map, slug, to, asked, who, form }: { map: FloorMap; slug
   return (
     <>
       <h1 className="type-display text-heading wrap-anywhere">To {place ? name : `booth ${to}`}</h1>
+      {to === DOOR && <p className="mt-2 text-lg leading-snug font-bold">{NOT_THIS_WAY}</p>}
       {who && <p className="mt-1 text-lg leading-snug wrap-anywhere">{who}</p>}
       {asked && <SayAloud at="way-answer" text={`${read ? `You are at ${spotName(read)}.` : `There is no booth “${asked}” on the map.${at ? " This is the way from the entrance:" : ""}`} ${there ? place ? "This is the place." : "This is the table." : way?.steps[0] ?? ""}`.trim()} />}
       {way && <div className="mt-4"><WalkMap showId={0} map={map} live={false} done={[]} start={way.start && { ...way.start, label: spotName(way.start.label) }} only={place ? "" : to} stops={[{ number: 1, booth: to, path: way.path }]} /></div>}

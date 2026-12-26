@@ -26,6 +26,8 @@ const SAID: readonly (readonly [RegExp, string])[] = [
   [/\b(?:grand(?:father|mother|pa|ma|dad|parents)|granddad)s?\b.*\b(?:box|boxes|collection|binders?|cards)\b.*\b(?:who|where|what|sell|buys?|worth)\b/, "grandfather box"],
   // One word that says it, whatever stands around it.
   [/\b(?:eat|hungry|thirsty|snacks?|lunch|breakfast|coffee|something to drink)\b/, "food"],
+  // Before "way out": "where is the nearest emergency exit".
+  [/\b(?:fire|emergency) (?:exits?|alarms?)\b|\balarm(?: is| s)? (?:ringing|sounding|going off)\b|\bevacuat(?:e|ed|ing|ion)\b/, "evacuation"],
   [/\bway out\b|\b(?:get|go|walk) (?:out|outside)\b(?! of (?:the )?(?:case|binder|box))|\bleave the (?:hall|building|show)\b/, "exit"],
   [/^(?:so |and |hi |hello )*(?:what time|when|until when|till when|how long|how late)\b.*\b(?:clos(?:e|es|ing)|open|opens|over|ends?|finish(?:es)?)\b/, "door times"],
   [/\b(?:i|we|he|she|they)(?: am| are| is|m|re)? (?:(?:want|wants|would like|like|need|needs|have|has|trying|try|here|came|come|going|hoping|looking|id|wed|can|could|do|should|also|just|really) )*(?:to )?sell(?:ing)?\b/, "sell my cards"],

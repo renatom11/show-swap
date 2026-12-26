@@ -26,6 +26,7 @@ import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { EMPTY_MAP, addRows } from "@/lib/floormap";
 import { kindInPocket } from "@/lib/pocket/find";
 import { unpack, type PocketUpdate } from "@/lib/pocket/format";
+import { LEAVE } from "@/lib/search/place";
 import type { Show, User } from "@/lib/types";
 
 const NOW = Date.parse("2030-06-01T15:00:00Z");
@@ -91,6 +92,28 @@ describe("a booth, a vendor or a place in the search box", () => {
       expect(food).not.toContain("way?to=food");
     });
   }
+  for (const [how, ask] of [["with signal", search], ["from the copy", (q: string) => saved(ShowView, { q })]] as const) {
+    it(`${how}: what to do when the hall must be left, in words, without a way`, async () => {
+      for (const q of ["fire alarm", "fire exit", "emergency exit", "evacuation", "evacuate", "alarm"]) {
+        const page = await ask(q), said = text(page);
+        for (const t of [LEAVE.title, ...LEAVE.lines, LEAVE.last]) expect(said, q).toContain(t);
+        expect(page, q).not.toContain("/way?to=");
+        expect(page.includes("/help#leave-hall"), q).toBe(how === "with signal");
+      }
+    });
+    it(`${how}: the way out never without the line above it`, async () => {
+      for (const q of ["exit", "way out", "where is the exit"]) {
+        const page = await ask(q), line = page.indexOf("Hall being emptied? Not this way: follow the nearest EXIT sign."), way = page.indexOf("/way?to=entrance");
+        expect([line > 0, way > line], q).toEqual([true, true]);
+      }
+      expect(text(await ask("entrance"))).not.toContain("Hall being emptied?");
+    });
+    it(`${how}: a card with such a word in its name is still found`, async () => {
+      addCardsToCase(corner.id, show.id, saveImport(corner.id, "generic", ["Exit Light", "Alarm Clock", "Fire Energy"].map((name) => imported({ name, dedupe_key: name }))).cardIds);
+      for (const [q, name] of [["exit", "Exit Light"], ["exit light", "Exit Light"], ["alarm", "Alarm Clock"], ["alarm clock", "Alarm Clock"], ["fire", "Fire Energy"], ["fire energy", "Fire Energy"]]) expect(text(await ask(q)), q).toContain(name);
+      for (const q of ["fire", "fire energy"]) expect(await ask(q)).not.toContain("data-leave");
+    });
+  }
   it("does not count as something people ask for, unless it found cards", async () => {
     for (const q of ["D09", "Ortegas", "restroom", "kids", "refund", "lost"]) expect(text(await search(q)), q).toContain("[counted: ]");
     for (const q of ["corner", "mantle", "blastoise"]) expect(text(await search(q)), q).toContain(`[counted: ${q}]`);
@@ -103,6 +126,10 @@ describe("a booth, a vendor or a place in the search box", () => {
 describe("the map's places", () => {
   it("are links to the way in words, with signal and without", async () => {
     for (const page of [await live(MapPage, {}), await saved(MapView, {})]) for (const to of ["restrooms", "entrance"]) expect(page).toContain(`/shows/${show.slug}/way?to=${to}`);
+  });
+  it("say on the way to the entrance that it is not the one for an emergency", async () => {
+    expect(text(await saved(WayView, { to: "exit" }))).toContain("Hall being emptied? Not this way");
+    expect(text(await saved(WayView, { to: "restrooms" }))).not.toContain("Hall being emptied?");
   });
   it("are led to and from by the copy too", async () => {
     expect(text(await saved(WayView, { to: "restrooms" }))).toMatch(/To the restrooms.* From the entrance, .*About \d+ steps.*The restrooms are/);
