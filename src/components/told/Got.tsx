@@ -4,8 +4,8 @@
 import { useRef, useState, type ComponentType } from "react";
 import { SMALL_LINK } from "@/components/told/ToldRow";
 import { formatMoney } from "@/lib/format";
-import { lessSold, type Sale } from "@/lib/told/told";
-import { changeSales, readTold, useTold } from "./kept";
+import { addStack, lessSold, setSales, setStack, stackName, type Asked, type Sale } from "@/lib/told/told";
+import { changeSales, changeTold, noted, readTold, useTold } from "./kept";
 import type { PadProps } from "./Pad";
 
 /** Structurally BoughtWhere in @/lib/data. */
@@ -29,12 +29,36 @@ export function goesTo(who: number, slug: string, open: readonly string[]): stri
 export const writeGot = (who: number, w: Bought, at: number, cents: number, open: readonly string[]): boolean =>
   changeSales(who, w.slug, w.tap, (s) => s.map((x): Sale => (x.at === at ? { ...x, cents, to: cents ? x.to || goesTo(who, w.slug, open) : "" } : x)));
 
+
+// ---- Sold on the round (src/components/sell) ----
+
+/** One table took these. `at`: the sale's own name. Nothing is kept, and nothing asked, unless one of them is noted on this phone as bought. */
+export function noteRound(who: number, slug: string, show: string, at: number, things: readonly { card: number | null; n: number; name: string }[]): void {
+  if (!things.some((t) => t.card !== null && noted(who, t.card))) return;
+  // One card out of this show's own notebook: what it brought stands beside what was paid.
+  const one = things.length === 1 && readTold(who, slug).bought.find((x) => x.card === things[0].card);
+  if (one) changeSales(who, slug, one.b, (s) => [...s, { cents: 0, n: things[0].n, at, to: "" }]);
+  else changeTold(who, slug, (b) => addStack({ ...b, show: b.show || show }, { at, n: things.reduce((n, t) => n + t.n, 0), names: things.map((t) => t.name) }));
+}
+export const undoRound = (who: number, slug: string, at: number): void =>
+  void changeTold(who, slug, (b) => b.bought.reduce((k, x) => (x.sold?.some((s) => s.at === at) ? setSales(k, x.b, x.sold.filter((s) => s.at !== at)) : k), setStack(b, at, null)));
+/** On the line about that sale. Without the amount: the next table can read along. */
+export function GotRound({ who, slug, at }: { who: number; slug: string; at: number }) {
+  const book = useTold(who, slug), one = book.bought.find((x) => x.sold?.some((s) => s.at === at)), stack = book.stacks.find((s) => s.at === at);
+  if (one) return <Got who={who} where={{ tap: one.b, slug }} at={at} open={[slug]} quiet />;
+  return stack ? <Ask sales={[stack]} name={stackName(stack)} first quiet write={(_, cents) => changeTold(who, slug, (b) => setStack(b, at, cents))} /> : null;
+}
+
 /** `at`: of the sale a moment ago, which is asked about; else all that are written down. `open`: the shows that are open today. */
-export function Got({ who, where: w, open, at }: { who: number; where: Bought; open: readonly string[]; at?: number }) {
-  const it = useTold(who, w.slug).bought.find((x) => x.b === w.tap), sales = (it?.sold ?? []).filter((s) => at === undefined || s.at === at);
-  const [Pad, setPad] = useState<ComponentType<PadProps> | null>(null), [asked, setAsked] = useState<Sale | null>(null), [lost, setLost] = useState(""), from = useRef<HTMLElement | null>(null);
-  if (!it) return null;
-  const ask = (s: Sale) => {
+export function Got({ who, where: w, open, at, quiet }: { who: number; where: Bought; open: readonly string[]; at?: number; quiet?: boolean }) {
+  const it = useTold(who, w.slug).bought.find((x) => x.b === w.tap);
+  return it ? <Ask sales={(it.sold ?? []).filter((s) => at === undefined || s.at === at)} name={it.name} label={it.label} first={at !== undefined} quiet={quiet} write={(at, cents) => writeGot(who, w, at, cents, open)} /> : null;
+}
+type Some = Pick<Sale, "at" | "cents" | "n">;
+function Ask({ sales, name, label = "", first, quiet, write }: { sales: readonly Some[]; name: string; label?: string; /** Sold a moment ago. */ first: boolean; /** Without the amounts. */ quiet?: boolean; write: (at: number, cents: number) => boolean }) {
+  const [Pad, setPad] = useState<ComponentType<PadProps> | null>(null), [asked, setAsked] = useState<Some | null>(null), [lost, setLost] = useState(""), from = useRef<HTMLElement | null>(null);
+  const card: Asked = { id: 0, key: "", name, line: "", label, v: 0, vendor: "", booth: "" };
+  const ask = (s: Some) => {
     from.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setAsked(s);
     setLost("");
@@ -45,12 +69,12 @@ export function Got({ who, where: w, open, at }: { who: number; where: Bought; o
     <>
       {sales.map((s) => (
         <span key={s.at} className="inline-flex flex-wrap items-center gap-x-3" data-got>
-          {s.cents > 0 && <span>Got <b className="text-ink" translate="no">{formatMoney(s.cents)}</b>{s.n > 1 && ` for ${s.n}`}</span>}
-          <button type="button" onClick={() => ask(s)} className={SMALL_LINK}>{s.cents ? "Change the amount" : at === undefined ? "Write down what you got" : "What did you get? (optional)"}<span className="sr-only"> for {it.name}</span></button>
+          {s.cents > 0 && !quiet && <span>Got <b className="text-ink" translate="no">{formatMoney(s.cents)}</b>{s.n > 1 && ` for ${s.n}`}</span>}
+          <button type="button" onClick={() => ask(s)} className={SMALL_LINK}>{s.cents ? (quiet ? "Change what you got" : "Change the amount") : first ? "What did you get? (optional)" : "Write down what you got"}<span className="sr-only"> for {name}</span></button>
         </span>
       ))}
       {lost && <span role="alert" className="font-bold">{lost}</span>}
-      {asked && Pad && <Pad cards={[it]} onSave={() => {}} onClose={close} got={{ cents: asked.cents, n: asked.n, onSave: (cents) => { if (!writeGot(who, w, asked.at, cents, open)) setLost("This phone would not keep it, so it goes when you leave this page."); close(); } }} />}
+      {asked && Pad && <Pad cards={[card]} onSave={() => {}} onClose={close} got={{ cents: asked.cents, n: asked.n, onSave: (cents) => { if (!write(asked.at, cents)) setLost("This phone would not keep it, so it goes when you leave this page."); close(); } }} />}
     </>
   );
 }

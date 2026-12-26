@@ -63,6 +63,8 @@ export interface Sale {
 }
 /** At another show than this it was bought, and what it brought counts here. */
 export interface Into { b: string; name: string; cents: number; n: number }
+/** What one table took in one go, with something among it that they had bought: people sell in a stack, and get one amount for it. */
+export interface Stack { /** The sale's own name, as in src/lib/sell/plan.ts. */ at: number; cents: number; copied?: number; /** Cards. */ n: number; names: string[] }
 /** A card they bought. The account knows that they did (src/lib/data/bought.ts); what they paid is written down here and nowhere else. */
 export interface Buy extends Asked {
   /** The tap that said so: the account has it under the same one. */
@@ -101,12 +103,13 @@ export interface Book {
   /** What they came with, in cents. 0: they did not say. */
   brought: number;
   into: Into[];
+  stacks: Stack[];
 }
 
 export const MAX_NOTES = 200, MAX_BUYS = 300;
 export const MAX_WORDS = 80;
 export const MAX_CENTS = 999_999_999;
-export const emptyBook = (show = "", tz = "", ends = ""): Book => ({ show, tz, ends, notes: [], picks: {}, done: [], bought: [], brought: 0, into: [] });
+export const emptyBook = (show = "", tz = "", ends = ""): Book => ({ show, tz, ends, notes: [], picks: {}, done: [], bought: [], brought: 0, into: [], stacks: [] });
 /** A card with too little written on it to know its copies stands for itself. */
 export const keyFor = (key: string | null, id: number, name: string): string => key ?? `=${id}:${name.trim().toLowerCase()}`;
 
@@ -189,6 +192,9 @@ const cleanSales = (x: unknown): Sale[] =>
   (Array.isArray(x) ? x.slice(0, MAX_SALES) : []).flatMap((s: Partial<Sale> | null) => (s && typeof s === "object" && moment(s.at) ? [{ cents: amountOf(s.cents), n: countOf(s.n), at: s.at, to: typeof s.to === "string" && /^(\.|[a-z0-9-]{1,200})$/.test(s.to) ? s.to : "" }] : []));
 const cleanInto = (x: unknown): Into[] =>
   (Array.isArray(x) ? x.slice(0, MAX_BUYS) : []).flatMap((s: Partial<Into> | null) => (s && typeof s === "object" && typeof s.b === "string" && /^[a-z0-9]{12,40}$/.test(s.b) && amountOf(s.cents) ? [{ b: s.b, name: plain(s.name, 200), cents: s.cents!, n: countOf(s.n) }] : []));
+const MAX_NAMES = 40;
+const cleanStacks = (x: unknown): Stack[] =>
+  (Array.isArray(x) ? x.slice(0, MAX_BUYS) : []).flatMap((s: Partial<Stack> | null) => (s && typeof s === "object" && moment(s.at) && Array.isArray(s.names) ? [{ at: s.at, cents: amountOf(s.cents), ...(whole(s.copied) && { copied: s.copied }), n: countOf(s.n), names: s.names.slice(0, MAX_NAMES).map((n) => plain(n, 200)).filter(Boolean) }] : []));
 function cleanBuy(x: unknown): Buy | null {
   const r = x as Partial<Buy> | null;
   if (!r || typeof r !== "object" || typeof r.b !== "string" || !/^[a-z0-9]{12,40}$/.test(r.b) || !whole(r.id) || !whole(r.v) || !moment(r.at) || typeof r.key !== "string" || r.key.length > MAX_KEY) return null;
@@ -209,7 +215,7 @@ export function cleanBook(x: unknown): Book | null {
   const buys = new Map<string, Buy>();
   for (const x of Array.isArray(b.bought) ? b.bought.slice(0, MAX_BUYS) : []) { const y = cleanBuy(x); if (y && !buys.has(y.b)) buys.set(y.b, y); }
   const picks = Object.fromEntries(Object.entries(b.picks ?? {}).filter(([, n]) => by.has(n)));
-  return { show: plain(b.show, 200), tz: zone(b.tz), ends: plain(b.ends, 10), notes, picks, done: Array.isArray(b.done) ? b.done.filter((k) => typeof k === "string" && notes.some((n) => n.key === k)) : [], bought: [...buys.values()], brought: amountOf(b.brought), into: cleanInto(b.into) };
+  return { show: plain(b.show, 200), tz: zone(b.tz), ends: plain(b.ends, 10), notes, picks, done: Array.isArray(b.done) ? b.done.filter((k) => typeof k === "string" && notes.some((n) => n.key === k)) : [], bought: [...buys.values()], brought: amountOf(b.brought), into: cleanInto(b.into), stacks: cleanStacks(b.stacks) };
 }
 export type Answer = Pick<Note, "said" | "cents" | "mood" | "more" | "words">;
 
@@ -246,7 +252,7 @@ export const setDone = (book: Book, key: string, on: boolean): Book => ({ ...boo
 export function merge(a: Book, b: Book): Book {
   const notes = [...a.notes, ...b.notes.filter((x) => !a.notes.some((y) => y.n === x.n || (isFor(x, y) && x.more === y.more && y.at >= x.at)))];
   const newest = notes.filter((x) => !notes.some((y) => y !== x && isFor(x, y) && x.more === y.more && y.at > x.at));
-  return cleanBook({ ...a, notes: newest.sort((x, y) => y.at - x.at).slice(0, MAX_NOTES), picks: { ...b.picks, ...a.picks }, done: [...new Set([...a.done, ...b.done])], bought: [...a.bought, ...b.bought.filter((x) => !a.bought.some((y) => y.b === x.b))].sort((x, y) => y.at - x.at), brought: a.brought || b.brought, into: [...a.into, ...b.into.filter((x) => !a.into.some((y) => y.b === x.b))] })!;
+  return cleanBook({ ...a, notes: newest.sort((x, y) => y.at - x.at).slice(0, MAX_NOTES), picks: { ...b.picks, ...a.picks }, done: [...new Set([...a.done, ...b.done])], bought: [...a.bought, ...b.bought.filter((x) => !a.bought.some((y) => y.b === x.b))].sort((x, y) => y.at - x.at), brought: a.brought || b.brought, into: [...a.into, ...b.into.filter((x) => !a.into.some((y) => y.b === x.b))], stacks: [...a.stacks, ...b.stacks.filter((x) => !a.stacks.some((y) => y.at === x.at))] })!;
 }
 
 // ---- Bought ----
@@ -270,9 +276,9 @@ export const paid = (book: Book, b: string, cents: number): Book => ({ ...book, 
 export const writePaid = (book: Book, it: Omit<Buy, "key">, cents: number): Book =>
   book.bought.some((x) => x.b === it.b) ? paid(book, it.b, cents) : cents ? cleanBook({ ...book, bought: [...book.bought, { ...it, key: keyFor(null, it.id, it.name), cents }].sort((a, b) => b.at - a.at) })! : book;
 /** They copied the list. */
-export const copiedNow = (book: Book): Book => ({ ...book, bought: book.bought.map((x) => ({ ...x, ...(x.cents && { copied: x.cents }), ...(gotFor(x) && { copiedGot: gotFor(x) }) })) });
+export const copiedNow = (book: Book): Book => ({ ...book, bought: book.bought.map((x) => ({ ...x, ...(x.cents && { copied: x.cents }), ...(gotFor(x) && { copiedGot: gotFor(x) }) })), stacks: book.stacks.map((x) => (x.cents ? { ...x, copied: x.cents } : x)) });
 /** Amounts that are on this phone and nowhere else. */
-export const onlyHere = (book: Book): number => book.bought.reduce((n, x) => n + Number(x.cents > 0 && x.copied !== x.cents) + Number(gotFor(x) > 0 && x.copiedGot !== gotFor(x)), 0);
+export const onlyHere = (book: Book): number => book.bought.reduce((n, x) => n + Number(x.cents > 0 && x.copied !== x.cents) + Number(gotFor(x) > 0 && x.copiedGot !== gotFor(x)), 0) + book.stacks.filter((x) => x.cents > 0 && x.copied !== x.cents).length;
 export const bring = (book: Book, cents: number): Book => ({ ...book, brought: cents });
 /** They added it to My cards. */
 export const inMyCards = (book: Book, b: string, card: number): Book => ({ ...book, bought: book.bought.map((x) => (x.b === b ? { ...x, card } : x)) });
@@ -292,6 +298,11 @@ export function setInto(book: Book, b: string, name: string, sold: readonly Sale
   const cents = sold.reduce((n, s) => n + s.cents, 0), rest = book.into.filter((x) => x.b !== b);
   return { ...book, into: cents ? [...rest, { b, name, cents, n: sold.reduce((n, s) => n + (s.cents ? s.n : 0), 0) }] : rest };
 }
+export const addStack = (book: Book, s: Omit<Stack, "cents">): Book => cleanBook({ ...book, stacks: [{ ...s, cents: 0 }, ...book.stacks.filter((x) => x.at !== s.at)] })!;
+/** Null: not sold after all. */
+export const setStack = (book: Book, at: number, cents: number | null): Book => ({ ...book, stacks: book.stacks.flatMap((x) => (x.at !== at ? [x] : cents === null ? [] : [{ ...x, cents }])) });
+/** "Umbreon, Gengar and 2 more" */
+export const stackName = (s: Pick<Stack, "names">, most = 3): string => `${s.names.slice(0, most).join(", ")}${s.names.length > most ? ` and ${s.names.length - most} more` : ""}`;
 /** The last `n` copies did not go after all, and what was written down for them goes too. */
 export function lessSold(sold: readonly Sale[], n: number): Sale[] {
   const out = [...sold];
@@ -305,7 +316,7 @@ export function lessSold(sold: readonly Sale[], n: number): Sale[] {
 }
 /** Sales with an amount that count at this show, and what they came to. */
 export function soldHere(book: Book): { n: number; cents: number } {
-  const all = [...book.bought.flatMap((x) => (x.sold ?? []).filter((s) => s.cents && s.to === ".")), ...book.into];
+  const all = [...book.bought.flatMap((x) => (x.sold ?? []).filter((s) => s.cents && s.to === ".")), ...book.into, ...book.stacks.filter((s) => s.cents)];
   return { n: all.reduce((n, s) => n + s.n, 0), cents: all.reduce((n, s) => n + s.cents, 0) };
 }
 /** What is in their pocket now. Below 0: more went than they brought. */
@@ -351,12 +362,14 @@ export function leftSays(w: Wanted, been: ReadonlySet<number>): { say: (typeof L
 /** Tables where they were told something or bought something. */
 export const beenAt = (book: Book, bought: readonly Pick<Buy, "v">[] = []): Set<number> => new Set([...book.notes, ...book.bought, ...bought].map((x) => x.v));
 /** For a spreadsheet: seven columns with a tab between them, by customer, and under each what is left, with what is known of it. */
-export function listText(bought: readonly Omit<Buy, "key">[], wants: readonly Wanted[], been: ReadonlySet<number> = new Set()): string {
+export function listText(bought: readonly Omit<Buy, "key">[], wants: readonly Wanted[], been: ReadonlySet<number> = new Set(), stacks: readonly Stack[] = []): string {
   const whoms = [...new Set([...bought.map((x) => x.whom), ...wants.map((w) => w.note)])].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b));
   const rows = whoms.flatMap((who) => [
     ...bought.filter((x) => x.whom === who).map((x) => [[x.n && `${x.n} x`, x.name, x.line.replace(/ · /g, " ")].filter(Boolean).join(" "), x.label, x.vendor, x.booth, x.cents ? (x.cents / 100).toFixed(2) : "", who, gotFor(x) ? (gotFor(x) / 100).toFixed(2) : ""]),
     ...wants.filter((w) => w.note === who).map((w) => { const { say, booths } = leftSays(w, been); return [w.copies > 1 ? `${w.query} (${w.copies})` : w.query, "", say, booths, "", who, ""]; }),
   ]);
+  // One amount for several cards belongs to none of them.
+  for (const s of stacks) if (s.cents) rows.push([`Sold: ${stackName(s, MAX_NAMES)}`, "", "", "", "", "", (s.cents / 100).toFixed(2)]);
   return [["Card", "Condition", "Seller", "Booth", "Paid", "Customer", "Sold for"], ...rows].map((r) => r.map(cell).join("\t")).join("\n");
 }
 

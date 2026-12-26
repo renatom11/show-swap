@@ -72,7 +72,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadO
     >
       <div className="felt @container"><div className="flex flex-wrap items-center gap-x-3 px-4 py-2">
         {!got && <span className="type-number max-w-[40%] shrink-0 rounded-md bg-[#ffe23d] px-2 py-0.5 text-xl leading-tight wrap-anywhere text-[#171500]"><span className="sr-only">Booth </span>{first.booth || "TBA"}</span>}
-        <p className="order-last min-w-0 basis-full text-sm leading-tight wrap-anywhere @min-[18rem]:order-none @min-[18rem]:flex-1">{asked ? <><b className="line-clamp-2">{asked.name}, {asked.label}</b>{!got && <span className="line-clamp-1 text-on-felt-muted">{asked.vendor}</span>}</> : <b>{first.vendor}</b>}</p>
+        <p className="order-last min-w-0 basis-full text-sm leading-tight wrap-anywhere @min-[18rem]:order-none @min-[18rem]:flex-1">{asked ? <><b className="line-clamp-2">{[asked.name, asked.label].filter(Boolean).join(", ")}</b>{!got && <span className="line-clamp-1 text-on-felt-muted">{asked.vendor}</span>}</> : <b>{first.vendor}</b>}</p>
         <button type="button" onClick={onClose} className="ml-auto min-h-12 shrink-0 px-1 font-bold underline underline-offset-4">Close</button>
       </div></div>
       {!asked ? (
