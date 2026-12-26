@@ -6,7 +6,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { MarketValue } from "@/components/MarketValue";
-import { endsAt } from "@/components/table/time";
+import { clockAt } from "@/lib/clock";
 import { Badge, Button, EmptyState, Notice } from "@/components/ui";
 import { BUDGETS, LABEL, USUAL, type BeforeCard, type BeforeTable, type BeforeView } from "@/lib/before/round";
 import { readBefore, writeBefore, type KeptBefore } from "./kept";
@@ -78,7 +78,7 @@ export function BeforeRound({ slug, view: fresh, served, send }: { slug: string;
   if (open) {
     return <EmptyState title="The doors are open" action={<Button href={`/my-shows/${slug}`} prefetch={false}>Go to my case</Button>}>The round before the doors is over. Have a good show.</EmptyState>;
   }
-  const clock = (t: number) => endsAt(new Date(t).toISOString(), view.timezone);
+  const clock = (t: number) => clockAt(t, view.timezone);
   const back = Math.min((k.started ?? now) + budget * MINUTE, view.until), left = Math.floor((view.until - now) / MINUTE);
   const round = view.rounds.find((r) => r.budget === budget) ?? view.rounds[0], tables = new Map(view.tables.map((t) => [t.id, t]));
   const stops = round.stops.filter((s) => !been.has(s.id)), here = stops.flatMap((s) => tables.get(s.id) ?? []);

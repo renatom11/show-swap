@@ -24,7 +24,7 @@ import type { CaseEntry, Show, ShowCardStatus } from "@/lib/types";
 import type { AsideNote } from "@/lib/aside-words";
 import { calledBy } from "./along";
 import { asideNews, asidesIn, assertAside, backTimes, endWord, letAsideGo, putAsideFor } from "./aside";
-import { myAway, tapAway } from "./away";
+import { asidesDue, myAway, tapAway } from "./away";
 import { myBoxes } from "./boxes";
 import { getCase, getCaseEntry, setLocation, setStatus } from "./case";
 import { holdsIn } from "./case-desk";
@@ -45,7 +45,8 @@ import { nowIso, tx } from "./util";
 import type { OfferAnswer } from "@/lib/offered/match";
 import { offeredCard, type OfferAsk } from "./offered";
 import { getRegistration } from "./vendors";
-import { isAwayChoice, isNotToday, plainTime } from "@/lib/away";
+import { isAwayChoice, isNotToday } from "@/lib/away";
+import { clockText } from "@/lib/clock";
 import { minuteAt } from "./walk";
 
 export const MAX_HELPERS = 2;
@@ -316,10 +317,12 @@ export interface HelpDesk {
   asked: HelpAsked[]; /** Cards they marked sold or traded themselves. */ sales: number[]; done: HelpLine[];
   /** The table is marked as empty, until about then. */
   empty: string; minutes: number[];
+  /** Who comes back for a card that is put aside: in the next hour, and by the minutes above. */
+  due: { soon: string[]; by: Record<number, string> };
   /** When somebody can be back for a card that is put aside. */
   backs: string[];
 }
-const timeOf = (show: Show, at: string) => plainTime(minuteAt(show, at));
+const timeOf = (show: Show, at: string) => clockText(minuteAt(show, at));
 const today = (show: Show, rows: DidRow[], at: Clock) => { const day = showToday(show.timezone, at); return rows.filter((r) => showToday(show.timezone, r.at) === day); };
 const latest = (reg: number) => all<DidRow>("SELECT * FROM table_helped WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 40", reg);
 /** For the vendor: the same, and every sale and answer before them. Cards moved about must not push those off the list. */
@@ -389,8 +392,9 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
   const newest = new Map<number, DidRow>();
   for (const r of rows) if (r.show_card_id && r.did !== "ask" && r.did !== "yes" && r.did !== "no" && !newest.has(r.show_card_id)) newest.set(r.show_card_id, r);
   const sales = [...newest].filter(([id, r]) => r.by_id === t.helper && byId.get(id)?.status === r.did && !done.some((d) => d.card === id && d.given)).map(([id]) => id);
-  const away = myAway(t.owner, t.show.id, at);
+  const away = myAway(t.owner, t.show.id, at), due = asidesDue(t.reg, t.show, t.helper, at);
   return {
+    due: { soon: due.soon, by: Object.fromEntries(EMPTY_FOR.map((m) => [m, due.during(m)])) },
     backs: backTimes(t.show, at), sales, id: t.help.id, vendor: t.vendor, booth: t.reg.booth, cards, others: waiting.length - answers.length, done, questions: openQuestions(t).filter((c) => byId.has(c)),
     holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, booth: r.requester_booth, not: r.requester_runs ? undefined : notWho(r.requester_name, r.requester_booth, r.show_name) || (!r.vendor_runs && aboutFees(`${r.note} ${r.eta}`) && notOrganizer(r.show_name)) || undefined, note: r.note, eta: r.eta, ...manyFor(r) })),
     asked: rows.filter((r) => r.did === "ask" && r.by_id === t.helper && (r.replied_at || r.at) > since && !isGone(byId.get(r.show_card_id ?? 0)?.status ?? "sold"))

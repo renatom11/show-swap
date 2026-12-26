@@ -180,7 +180,8 @@ export function HelpTable({ who, base, desk, cards: packed, line }: { who: numbe
         <details className="mt-4">
           <summary className={FOLD}>Nobody at the table for a moment?</summary>
           <p className="mb-2">{there.waiting > 0 && <b>{there.waiting === 1 ? "One person is" : `${there.waiting} people are`} waiting. </b>}Visitors then read when somebody is back.</p>
-          <div className="flex flex-wrap gap-2">{desk.minutes.map((m) => <Button key={m} variant="secondary" onClick={() => tap("away", 0, String(m))}>{m} minutes</Button>)}</div>
+          {desk.due.soon.length > 0 && <p className="mb-2 font-bold wrap-anywhere" data-due>Due back for a card that is aside: {desk.due.soon.join("; ")}.</p>}
+          <div className="flex flex-wrap gap-2">{desk.minutes.map((m) => <Button key={m} variant="secondary" onClick={() => tap("away", 0, String(m))} className="h-auto! max-w-full flex-col whitespace-normal py-1.5">{m} minutes{desk.due.by[m] && <span className="text-sm text-reserved-fg wrap-anywhere">{desk.due.by[m]}</span>}</Button>)}</div>
         </details>
       )}
     </>

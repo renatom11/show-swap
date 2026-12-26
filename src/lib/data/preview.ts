@@ -1,6 +1,7 @@
 // The pictures that links to a show, a case and a card show in messages. The server draws them itself (src/lib/post-art/raster.ts):
 // nothing is uploaded, so there is no file from a stranger to check, and none can go out of date. One is drawn when somebody first asks
 // for it, kept, and drawn again when something on it has changed. The address has a version in it, because chat apps keep what they saw.
+import { clockAt } from "@/lib/clock";
 import { createHash } from "node:crypto";
 import { CARD_BOOTH } from "@/lib/booths";
 import { getDb } from "@/lib/db";
@@ -83,7 +84,7 @@ export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_o
     show: showOf(show), tables: show.table_count ?? 0, vendors: vendors.length, cards: rows.reduce((n, r) => n + r.n, 0), kinds, names, sold,
     about: vendors.length >= MANY_TABLES ? [] : hallAbout(show),
     early: showPhase(show, at) === "upcoming", over: showPhase(show, at) === "past",
-    asOf: new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at),
+    asOf: `${new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, weekday: "long", month: "short", day: "numeric" }).format(at)}, ${clockAt(at, show.timezone)}`,
     map: map && {
       cols: map.cols, rows: map.rows, marks: map.landmarks,
       booths: map.booths.map((b) => { const here = placed[b.label]; return { x: b.x, y: b.y, label: b.label, kind: here?.length ? Math.max(...here.map((v) => kindOf(v.id))) : null }; }),

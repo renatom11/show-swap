@@ -591,9 +591,15 @@ a permission, and the estimate is held in memory, not stored.
 - `src/lib/crowd` holds the pure parts. `simulate.ts` sends a few hundred made-up people through a hall of 200 booths; `SIM=1 npx vitest run src/lib/crowd/simulate.test.ts` prints the figures.
 - The people in the aisles of the demo show are rows in `demo_walkers`, nobody's account. They walk their rounds by the clock.
 
+## A time of day
+
+Written the same way everywhere, "8:58 PM", in the time of the show: `clockText` and `clockAt` in `src/lib/clock.ts`. A full hour that is chosen or that the doors open at is "10 AM" (`shortTime`), the page for another language keeps that language's way, and the sold list as a file has one more column to sort by.
+
 ## Back in ten
 
-A vendor who works alone taps "Stepping away" at the top of their case page and picks 5, 15, 30 or 45 minutes. Before the tap the page says who is on the way: people with a confirmed time by name, everybody whose walk is heading there as a number. Until they are back the booth reads "Back about 2:15" on the walk, the map, the vendor page, card pages and in search; walks go to other booths first and say so, but the stop somebody is already walking to only changes when they say so. Whoever had a time with the vendor can answer "I'll wait" or "I'll come after 2:45".
+A vendor who works alone taps "Stepping away" at the top of their case page and picks 5, 15, 30 or 45 minutes. Before the tap the page says who is on the way: people with a confirmed time by name, everybody whose walk is heading there as a number. Until they are back the booth reads "Back about 2:15 PM" on the walk, the map, the vendor page, card pages and in search; walks go to other booths first and say so, but the stop somebody is already walking to only changes when they say so. Whoever had a time with the vendor can answer "I'll wait" or "I'll come after 2:45 PM".
+
+A card that is put aside with a time counts too, by the word they wrote ("Green hoodie, 9:25 PM"): before the tap, on the helpers' page, and as a question at "Done for today". Only the table's own people read it.
 
 A break ends when the vendor says so, when its time is up, when the doors close, and when something happens at the table (a sale, a completed hold, a stamp). One break is at most 60 minutes, a day 120 minutes and 8 breaks (`src/lib/away.ts`). The rules are in `src/lib/data/away.ts`, the routing in `src/lib/route`.
 

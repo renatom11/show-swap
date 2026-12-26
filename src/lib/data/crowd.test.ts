@@ -201,7 +201,7 @@ describe("where the crowd goes", () => {
 it("puts things plainly", () => {
   expect(movedLine({ booth: "C03", whole: true, level: 3, minute: null, sooner: ["F01", "F07", "G02"] })).toBe("Aisle C is packed right now, so you’ll do rows F and G first.");
   expect(movedLine({ booth: "C03", whole: false, level: 2, minute: null, sooner: ["C20"] })).toBe("Aisle C is busy around C03 right now, so you’ll see C20 first.");
-  expect(movedLine({ booth: "214", whole: false, level: 2, minute: 752, sooner: ["301"] })).toBe("The 200s aisle fills up around 214 about 12:30, so you’ll do the 300s first.");
+  expect(movedLine({ booth: "214", whole: false, level: 2, minute: 752, sooner: ["301"] })).toBe("The 200s aisle fills up around 214 about 12:30 PM, so you’ll do the 300s first.");
   expect(movedLine({ booth: "14", whole: true, level: 3, minute: null, sooner: ["1", "2", "3", "4"] })).toBe("The aisle is packed around booth 14 right now, so you’ll go there later.");
   expect(layoutLines({ quiet: [{ row: "H", booths: 22, cases: 6, routes: 4, farthest: true }], jams: [], thin: [], over: true, days: 1 }).quiet).toEqual([
     "Row H was on 4 routes all day. It holds 22 booths, 6 of them with a case on ShowSwap. No row is farther from the doors.",

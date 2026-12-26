@@ -14,7 +14,7 @@ import {
 import { showPhase, showToday } from "@/lib/format";
 import { PICTURES } from "./CasePictures";
 import { FEW_OUT } from "./scan/out";
-import { endsAt } from "@/components/table/time";
+import { clockAt } from "@/lib/clock";
 import { spanText } from "@/lib/hours";
 import { saysWords } from "@/lib/dig/boxes";
 import { ASKS } from "@/lib/helping/words";
@@ -168,7 +168,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     if (opts.offMap) now.push({ key: "map", href: "#booth", text: `Booth ${reg.booth} is not on the map. Check it with the organizer` });
     // Whoever waits for this vendor comes before a walk of their own.
     const early = beforeNote(show);
-    if (early) now.push({ key: "before", href: `${base}/before`, quiet: early.example, text: early.example ? "Demo: the tables worth a visit before the doors open" : `Before the doors open at ${endsAt(new Date(early.until).toISOString(), show.timezone)}: the tables worth a visit` });
+    if (early) now.push({ key: "before", href: `${base}/before`, quiet: early.example, text: early.example ? "Demo: the tables worth a visit before the doors open" : `Before the doors open at ${clockAt(new Date(early.until).toISOString(), show.timezone)}: the tables worth a visit` });
   } else {
     const thanks = thanksLine(seen);
     if (thanks) now.push({ key: "thanks", href: `${base}/stamp`, text: thanks, quiet: true });

@@ -2,6 +2,7 @@
 // whoever said "I'm going", has a number, an open hold or a table there. Written by ./organizer (wordToAll).
 // Every page of every visitor asks for it, so it must cost nothing: today's words are read once, together, and kept until one is written.
 // Only while a word stands is a signed-in person asked about, on pages that are not that show's own, and then once in five minutes.
+import { clockAt } from "@/lib/clock";
 import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import type { Show } from "@/lib/types";
@@ -17,7 +18,7 @@ const rows = (now: number): Row[] => kept<Row>(
   `SELECT n.id, n.show_id, n.day, n.text, n.at, n.until, n.off, s.slug, s.name, s.organizer_id, s.timezone, s.starts_on, s.ends_on
    FROM organizer_notes n CROSS JOIN shows s ON s.id = n.show_id WHERE n.until <> '' AND n.until > ? AND s.removed_at = '' AND s.called_off = '' ORDER BY +n.id DESC`,
   new Date(Math.floor(now / DAY_MS) * DAY_MS - DAY_MS).toISOString());
-const timeOf = (r: Row) => new Date(r.at).toLocaleTimeString("en-US", { timeZone: r.timezone, hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
+const timeOf = (r: Row) => clockAt(r.at, r.timezone);
 function standing(now: number): Row[] {
   const newest = new Map<number, Row>();
   for (const r of rows(now)) if (!newest.has(r.show_id)) newest.set(r.show_id, r);

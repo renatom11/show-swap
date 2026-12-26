@@ -4,7 +4,8 @@ import { getDb } from "@/lib/db";
 import { CARD_BOOTH } from "@/lib/booths";
 import { showToday } from "@/lib/format";
 import { shortTime } from "@/lib/hours";
-import { isNotToday, plainTime } from "@/lib/away";
+import { isNotToday } from "@/lib/away";
+import { clockText } from "@/lib/clock";
 import { CLOSING_LAST, CLOSING_MIN, SAID, WORTH_MIN, untilMorning, type RingKind, type Words } from "@/lib/ring/words";
 import { instantOf } from "@/lib/trade-night/clock";
 import type { Show } from "@/lib/types";
@@ -62,7 +63,7 @@ function line(r: RingRow, now: number): Had {
   const times = Number(/#(\d)$/.exec(r.ref)?.[1] ?? 0), wasOver = r.ref.startsWith("over"), enough = times >= MOST_TURNS;
   if (p.state === "called") {
     // On their way: they have seen it.
-    return p.coming || keep <= now ? null : { ref: `called${p.again}#${times}`, quiet: wasOver && enough, show, until: keep, high: true, words: { ...SAID.turn(p.number, p.booth, plainTime(minuteAt(show, p.keep_until))), u } };
+    return p.coming || keep <= now ? null : { ref: `called${p.again}#${times}`, quiet: wasOver && enough, show, until: keep, high: true, words: { ...SAID.turn(p.number, p.booth, clockText(minuteAt(show, p.keep_until))), u } };
   }
   if (p.state === "off" || p.state === "quiet") {
     if (now - Date.parse(p.ended_at) > 30 * MIN || r.ref.startsWith(`over${p.ended_at}#`)) return null;

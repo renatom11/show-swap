@@ -72,11 +72,11 @@ afterEach(() => { vi.useRealTimers(); });
 describe("a word between the people at the table", () => {
   it("Dee puts a card aside, Marco reads for whom and sells it without Fern", async () => {
     help(dee, "aside", gem, "60 red cap");
-    expect(seen(marco)).toEqual(["For: red cap, back at 3:05. Dee, 2:05"]);
-    expect(seen(dee)).toEqual(["For: red cap, back at 3:05. You, 2:05"]);
+    expect(seen(marco)).toEqual(["For: red cap, back at 3:05 PM. Dee, 2:05 PM"]);
+    expect(seen(dee)).toEqual(["For: red cap, back at 3:05 PM. You, 2:05 PM"]);
     const page = words(await holds());
     expect(page).toContain("Put aside at your table");
-    expect(page).toContain("For: red cap, back at 3:05. Dee, 2:05");
+    expect(page).toContain("For: red cap, back at 3:05 PM. Dee, 2:05 PM");
     expect(page).not.toContain("Nobody has asked yet");
     help(marco, "sold", gem, "aside");
     expect([status(), kept(/red cap/i)]).toEqual(["sold", []]);
@@ -89,10 +89,10 @@ describe("a word between the people at the table", () => {
     expect(words(await holds())).toContain("Put aside at your table");
     expect((await say(gem, { word: "", back: "" })).error).toBeUndefined();
     expect((await say(gem, { word: "Red cap", back: "close" })).said).toBe("Saved.");
-    expect(seen(dee)).toEqual(["For: Red cap, back before closing. Fern, 2:05"]);
+    expect(seen(dee)).toEqual(["For: Red cap, back before closing. Fern, 2:05 PM"]);
     // Another word, and the time stays.
     await say(gem, { word: "blue bag", back: "keep" }, mine()[0].id);
-    expect(mine().map(asideLine)).toEqual(["For: blue bag, back before closing. You, 2:05"]);
+    expect(mine().map(asideLine)).toEqual(["For: blue bag, back before closing. You, 2:05 PM"]);
     await say(gem, { word: "blue bag", back: "" }, mine()[0].id);
     expect(mine()[0].back).toBe("");
     expect(await open(CasePage, fern)).toContain("blue bag");
@@ -124,7 +124,7 @@ describe("the packing list", () => {
   const item = (card: number) => D.packList(fern.id, show.id).items.find((i) => i.show_card_id === card)!;
   it("has it under “Still promised”, with the name, the time and who promised it, and to the show too", async () => {
     help(dee, "aside", gem, "60 lady with stroller");
-    const line = "For: lady with stroller, back at 3:05. Dee, 2:05";
+    const line = "For: lady with stroller, back at 3:05 PM. Dee, 2:05 PM";
     const home = words(await open(PackPage, fern, {}, { way: "home" }));
     expect(home).toMatch(new RegExp(`Still promised to someone.*Moonbreon.*${line}.*On the floor.*Pikachu`));
     const out = words(await open(PackPage, fern));
@@ -137,13 +137,33 @@ describe("the packing list", () => {
     expect(words(await open(PackPage, fern, {}, { way: "home" }))).toMatch(/Still promised to someone.*Moonbreon.*You marked it on hold/);
     help(dee, "aside", five, " red cap"); help(marco, "aside", five, " blue bag");
     D.setAside(fern.id, five, 3);
-    expect(item(five)).toMatchObject({ put: 3, aside: 3, reasons: ["For: red cap. Dee, 2:05", "For: blue bag. Marco, 2:05", "You put one more aside"] });
+    expect(item(five)).toMatchObject({ put: 3, aside: 3, reasons: ["For: red cap. Dee, 2:05 PM", "For: blue bag. Marco, 2:05 PM", "You put one more aside"] });
   });
   it("Holds tells the same card in three conditions apart", async () => {
     getDb().prepare("UPDATE cards SET condition = 'LP' WHERE name = 'Moonbreon'").run();
     getDb().prepare("INSERT INTO shop_marks (card_id, owner_id, sku, place) SELECT id, owner_id, 'KC-103-LP', '' FROM cards WHERE name = 'Moonbreon'").run();
     help(dee, "aside", gem, " red cap");
     expect(words(await holds())).toMatch(/Moonbreon LP · KC-103-LP For: red cap/);
+  });
+});
+
+describe("who thinks of leaving the table", () => {
+  it("reads that somebody is due, with their word: My case, each choice, the helpers, and the end of the day", async () => {
+    at("20:55");
+    D.setShowHours(org.id, show.id, [{ opens: 600, closes: 1320 }, { opens: 600, closes: 1080 }]);
+    const good = () => D.myAway(fern.id, show.id)!;
+    expect(good().forecast!.line).toBe("Good time: nobody is due for the next hour.");
+    help(dee, "aside", gem, "30 green hoodie");
+    help(dee, "aside", five, "close blue bag");
+    expect(good().forecast!.line).toBe("Good time: nobody is due for 30 minutes. Green hoodie is due at 9:25 PM for the Moonbreon.");
+    expect(good().forecast!.options.map((o) => o.cost)).toEqual(["nobody due", "nobody due", "Green hoodie, 9:25 PM", "Green hoodie, 9:25 PM"]);
+    expect([...good().done.due].sort()).toEqual(["Blue bag, before closing", "Green hoodie, 9:25 PM"]);
+    const { due, minutes } = D.helpDesk(marco.id, show.id)!;
+    expect([due.soon, minutes.map((m) => due.by[m])]).toEqual([["Green hoodie, 9:25 PM"], minutes.map((m) => (m >= 30 ? "Green hoodie, 9:25 PM" : ""))]);
+    D.tapAway(fern.id, show.id, { op: "away", minutes: 45, tap: "gone", ageMs: 0 });
+    for (const who of [walt, org, null]) expect(words(await open(VendorPage, who, { showVendorId: String(reg) }))).not.toMatch(/hoodie|9:25 PM/i);
+    at("22:30");
+    expect(D.helpDesk(marco.id, show.id)?.due.soon ?? []).toEqual([]);
   });
 });
 
@@ -206,7 +226,7 @@ describe("when it goes", () => {
     help(dee, "aside", gem, "30 red cap");
     expect(words(await open(CasePage, fern))).not.toContain("was due");
     at("14:40");
-    expect(words(await open(CasePage, fern))).toContain("Red cap was due at 2:35. Let it go?");
+    expect(words(await open(CasePage, fern))).toContain("Red cap was due at 2:35 PM. Let it go?");
     expect([status(), mine()[0].due]).toEqual(["reserved", true]);
   });
   it("offers no time after the doors close", () => {

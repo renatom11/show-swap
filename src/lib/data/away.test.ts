@@ -57,8 +57,8 @@ describe("one absence", () => {
   it("is what everybody sees until it is over, with or without a word from the vendor", () => {
     expect(breaksAt(show).size).toBe(0);
     tap({ op: "away", minutes: 10 });
-    expect(breakAt(show, vault.at)).toMatchObject({ about: "1:10", minute: 790, until: T("13:10").getTime(), stand_in: "" });
-    expect(mine()).toMatchObject({ state: "away", about: "1:10", more: [5, 10, 20], forecast: null });
+    expect(breakAt(show, vault.at)).toMatchObject({ about: "1:10 PM", minute: 790, until: T("13:10").getTime(), stand_in: "" });
+    expect(mine()).toMatchObject({ state: "away", about: "1:10 PM", more: [5, 10, 20], forecast: null });
     go("13:09");
     expect(breaksAt(show).size).toBe(1);
     go("13:10");
@@ -70,11 +70,11 @@ describe("one absence", () => {
   it("can be made longer, also just after it ran out, and ended", () => {
     tap({ op: "away", minutes: 10 });
     tap({ op: "more", minutes: 5 });
-    expect(mine().about).toBe("1:15");
+    expect(mine().about).toBe("1:15 PM");
     go("13:20");
     sweepBreaks(show.id);
     tap({ op: "more", minutes: 10 });
-    expect(mine()).toMatchObject({ state: "away", about: "1:30" });
+    expect(mine()).toMatchObject({ state: "away", about: "1:30 PM" });
     tap({ op: "back" });
     expect(mine().state).toBe("here");
     expect(breaksAt(show).size).toBe(0);
@@ -108,12 +108,12 @@ describe("what a vendor can pick", () => {
     go("12:00");
     expect(mine().forecast!.options.map((o) => o.minutes)).toEqual([5, 15, 30, 45]);
     tap({ op: "away", minutes: 30 });
-    expect(breakAt(show, vault.at)!.about).toBe("12:30");
+    expect(breakAt(show, vault.at)!.about).toBe("12:30 PM");
   });
   it("still takes 10 and 20 from a phone that tapped them on an older page, and nothing else", () => {
     go("12:00");
     tap({ op: "away", minutes: 20 });
-    expect(breakAt(show, vault.at)!.about).toBe("12:20");
+    expect(breakAt(show, vault.at)!.about).toBe("12:20 PM");
     tap({ op: "back" });
     go("13:00");
     expect(() => tap({ op: "away", minutes: 25 })).toThrow("Choose how long");
@@ -182,12 +182,12 @@ describe("taps that come late or twice", () => {
     tap({ op: "away", minutes: 10, tap: "x" });
     tap({ op: "more", minutes: 5, tap: "y" });
     tap({ op: "more", minutes: 5, tap: "y" });
-    expect(mine().about).toBe("1:15");
+    expect(mine().about).toBe("1:15 PM");
   });
   it("counts from when it was tapped", () => {
     go("13:20");
     tap({ op: "away", minutes: 20, ageMs: 10 * 60_000 });
-    expect(mine().about).toBe("1:30");
+    expect(mine().about).toBe("1:30 PM");
     tap({ op: "back" });
     expect(tap({ op: "away", minutes: 5, ageMs: 30 * 60_000 }).note).toContain("nothing was changed");
     go("14:00");
@@ -196,7 +196,7 @@ describe("taps that come late or twice", () => {
   });
   it("lets the later of two phones win", () => {
     tap({ op: "away", minutes: 10 });
-    expect(() => tap({ op: "away", minutes: 20 })).toThrow("already marked as away, back about 1:10");
+    expect(() => tap({ op: "away", minutes: 20 })).toThrow("already marked as away, back about 1:10 PM");
     go("13:05");
     // A "back" from before they left, out of a dead zone.
     tap({ op: "back", ageMs: 20 * 60_000 });
@@ -262,10 +262,10 @@ describe("who is on the way", () => {
     for (const name of ["Secret One", "Secret Two"]) setWalkHere(wants(name, "umbreon").id, show.id, "");
     const f = mine().forecast!;
     expect(f.line).toContain("wo people’s routes reach you any minute");
-    expect(f.options.map((o) => o.cost)).toEqual(["2 on the way", "2 on the way", "2 on the way", "Casey + 2"]);
+    expect(f.options.map((o) => o.cost)).toEqual(["2 on the way", "2 on the way", "Casey, 1:30 PM + 2", "Casey, 1:30 PM + 2"]);
     expect(JSON.stringify(mine())).not.toContain("Secret");
     go("13:20");
-    expect(mine().forecast!.line).toBe("You have about 10 minutes. Casey is due at 1:30 for the Gengar.");
+    expect(mine().forecast!.line).toBe("You have about 10 minutes. Casey is due at 1:30 PM for the Gengar.");
   });
   it("does not count a request without an answer, the vendor, or a walk nobody has touched for an hour", () => {
     withMap();
@@ -290,11 +290,11 @@ describe("people with a time during it", () => {
     const later = makeUser("Later");
     hold(later, vault.id.Umbreon, "Saturday around 4pm");
     tap({ op: "away", minutes: 20 });
-    expect(alerts(casey)).toEqual(["Vault has stepped away from booth A3 and is back about 1:20. You said “Saturday around 1:15pm” for the Gengar. It stays held: say whether you wait or come later."]);
+    expect(alerts(casey)).toEqual(["Vault has stepped away from booth A3 and is back about 1:20 PM. You said “Saturday around 1:15pm” for the Gengar. It stays held: say whether you wait or come later."]);
     expect(alerts(later)).toEqual([]);
     tap({ op: "more", minutes: 5 });
     expect(alerts(casey)).toHaveLength(2);
-    expect(awayFor(casey.id, show.id, vault.at)!.mine).toMatchObject({ answer: "", later: "2:00" });
+    expect(awayFor(casey.id, show.id, vault.at)!.mine).toMatchObject({ answer: "", later: "2:00 PM" });
     answerAway(casey.id, show.id, vault.at, "wait");
     expect(mine().answers).toEqual(["Casey waits for you."]);
     expect(() => answerAway(later.id, show.id, vault.at, "wait")).toThrow("no time with them");
@@ -303,10 +303,10 @@ describe("people with a time during it", () => {
     const r = hold(casey, vault.id.Gengar, "Saturday around 1:15pm");
     tap({ op: "away", minutes: 20 });
     answerAway(casey.id, show.id, vault.at, "later");
-    expect(getDb().prepare("SELECT eta, status FROM reservations WHERE id = ?").get(r)).toEqual({ eta: "Saturday after 2:00pm", status: "confirmed" });
+    expect(getDb().prepare("SELECT eta, status FROM reservations WHERE id = ?").get(r)).toEqual({ eta: "Saturday after 2:00 PM", status: "confirmed" });
     expect(awayFor(casey.id, show.id, vault.at)!.mine).toMatchObject({ answer: "later", later: null });
     tap({ op: "back" });
-    expect(mine().missed).toEqual(["Casey comes later: “Saturday after 2:00pm”."]);
+    expect(mine().missed).toEqual(["Casey comes later: “Saturday after 2:00 PM”."]);
   });
   it("are not offered a time after closing", () => {
     go("16:20");
@@ -386,8 +386,8 @@ describe("walks", () => {
     tap({ op: "away", minutes: 10 }, near.user);
     const w = getWalk(fan.id, show.id);
     expect(w.stops[0].vendor_name).not.toBe("Pulls");
-    expect(w.stops.find((s) => s.vendor_name === "Pulls")!.away).toMatchObject({ about: "1:10" });
-    expect(w.note).toBe(`Pulls is back about 1:10, so you’ll see ${w.stops[0].vendor_name} first.`);
+    expect(w.stops.find((s) => s.vendor_name === "Pulls")!.away).toMatchObject({ about: "1:10 PM" });
+    expect(w.note).toBe(`Pulls is back about 1:10 PM, so you’ll see ${w.stops[0].vendor_name} first.`);
     tap({ op: "back" }, near.user);
     expect(order()).toEqual(plain);
     expect(getWalk(fan.id, show.id).note).toBeNull();
@@ -403,7 +403,7 @@ describe("walks", () => {
     tap({ op: "away", minutes: 20 }, near.user);
     const w = getWalk(fan.id, show.id);
     expect(w.stops[0].vendor_name).toBe("Pulls");
-    expect(w.left).toMatchObject({ away: { about: "1:20" }, instead: { vendor_name: expect.stringMatching(/Vault|Hoops/) } });
+    expect(w.left).toMatchObject({ away: { about: "1:20 PM" }, instead: { vendor_name: expect.stringMatching(/Vault|Hoops/) } });
     expect(w.note).toBeNull();
     const next = goNext(fan.id, show.id, w.left!.instead!.show_vendor_id);
     expect(next.stops[0].vendor_name).toBe(w.left!.instead!.vendor_name);
@@ -430,7 +430,7 @@ describe("walks", () => {
     expect(order()).toEqual(["Vault", "Hoops", "Pulls"]);
     tap({ op: "away", minutes: 10 });
     expect(order()).toEqual(["Hoops", "Pulls", "Vault"]);
-    expect(getWalk(fan.id, show.id).note).toBe("Vault is back about 1:10, so you’ll see Hoops first.");
+    expect(getWalk(fan.id, show.id).note).toBe("Vault is back about 1:10 PM, so you’ll see Hoops first.");
   });
   it("tells the vendors about the new route", () => {
     setWalkHere(fan.id, show.id, "");

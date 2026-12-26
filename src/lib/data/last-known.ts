@@ -1,12 +1,12 @@
 // "Not back in the box yet": slabs that were at the table and are not ticked back in, and the last thing that is known about each.
 // Only what somebody did on ShowSwap, in the words of what they did. It does not say that anybody saw the slab later than that.
+import { clockAt } from "@/lib/clock";
 import { getDb } from "@/lib/db";
 import { nowIso, showToday, type Clock } from "@/lib/format";
 import type { PackList } from "./pack";
 
 export interface LastKnown { at: string; /** "2:40 PM, when you moved it behind the case" */ words: string }
 
-const clock = (at: string, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(at)).replace(/\u202f/g, " ");
 const day = (at: string, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(at));
 
 type Fact = { id: number; at: string; what: string };
@@ -34,7 +34,7 @@ export function lastKnown(list: Pick<PackList, "show" | "show_vendor_id">, at: C
   for (const f of all) if (f.at <= (now.length > 10 ? now : nowIso()) && f.at >= (last.get(f.id)?.at ?? "")) last.set(f.id, f);
   const tz = list.show.timezone;
   const today = showToday(tz, at);
-  return new Map([...last].map(([id, f]) => [id, { at: f.at, words: `${showToday(tz, f.at) === today ? clock(f.at, tz) : `${day(f.at, tz)}, ${clock(f.at, tz)}`}, ${f.what}` }]));
+  return new Map([...last].map(([id, f]) => [id, { at: f.at, words: `${showToday(tz, f.at) === today ? clockAt(f.at, tz) : `${day(f.at, tz)}, ${clockAt(f.at, tz)}`}, ${f.what}` }]));
 }
 
 /** Packing up has begun, and these graded cards are not ticked back in. Empty before the first tick: until then everything is out. */

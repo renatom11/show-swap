@@ -6,7 +6,8 @@
 // - Visitors never read who said it: a table says "Not at the table today" (an absence in ./away), and its numbers and holds stand still.
 // Nothing here rings anybody's phone: these are alerts on the site.
 import { getDb } from "@/lib/db";
-import { NOT_TODAY, isNotToday, plainTime } from "@/lib/away";
+import { NOT_TODAY, isNotToday } from "@/lib/away";
+import { clockText } from "@/lib/clock";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { plainText } from "@/lib/plain-text";
@@ -46,7 +47,7 @@ const MAX_BOOTH = 20;
 const iso = (at: Clock) => (at instanceof Date ? at.toISOString() : new Date(at).toISOString());
 const one = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).get(...params) as T | undefined;
 const all = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).all(...params) as T[];
-const clock = (show: Show, at: string) => { const m = minuteAt(show, at); return `${plainTime(m)}${m < 720 ? "am" : "pm"}`; };
+const clock = (show: Show, at: string) => clockText(minuteAt(show, at));
 const byNumber = new Intl.Collator("en", { numeric: true }).compare;
 const named = (booth: string) => (isNoBooth(booth) ? "no number" : booth);
 

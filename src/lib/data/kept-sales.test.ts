@@ -113,11 +113,13 @@ describe("the day's list", () => {
     const wrong = D.setStatus(sam.id, entry(line), "sold").id;
     D.setStatus(sam.id, wrong, "available");
     const rows = csv()!, head = cells(rows[0]);
-    expect(head).toEqual(["Date", "Time", "Card", "Set", "Number", "Grade or condition", "Copies", "Sold or traded", "Marked by"]);
+    expect(head).toEqual(["Date", "Time", "Card", "Set", "Number", "Grade or condition", "Copies", "Sold or traded", "Marked by", "Date and time to sort by"]);
+    // The time as it is read, and a column that a spreadsheet sorts rightly.
+    for (const r of rows.slice(1).map(cells).filter((c) => c[0])) { expect(r[1]).toMatch(/^\d{1,2}:\d\d [AP]M$/); expect(r[9]).toMatch(new RegExp(`^${r[0]} \\d\\d:${r[1].split(/[: ]/)[1]}$`)); }
     const by = new Map<string, number>();
     for (const r of rows.slice(1).map(cells).filter((c) => c[0])) { expect([r[2], r[3], r[4], r[5], r[7]]).toEqual(["Griffey", "Upper Deck", "1", "NM", "Sold"]); by.set(r[8], (by.get(r[8]) ?? 0) + Number(r[6])); }
     expect(by).toEqual(new Map([["Lena", 2], ["Sam", 1]]));
-    expect(rows.at(-1)).toBe(",,Copies in all,,,,3,,");
+    expect(rows.at(-1)).toBe(",,Copies in all,,,,3,,,");
     // Sold by Lena, undone, and sold again by Sam: it is Sam's.
     for (const e of D.getCase(reg()).filter((e) => e.copy_of)) D.setStatus(sam.id, e.show_card_id, "available");
     D.setStatus(sam.id, entry(line), "sold");
@@ -132,7 +134,7 @@ describe("the day's list", () => {
     const bad = D.createCard(sam.id, { name: "=HYPERLINK(\"http://x\",\"y\")", category: "Baseball", set_name: "+1", card_number: "@A1", condition: "-2" }).id;
     D.addCardsToCase(sam.id, show.id, [bad]);
     D.setStatus(sam.id, entry(bad), "traded");
-    expect(csv()![1].split(",").slice(2).join(",")).toBe(`"'=HYPERLINK(""http://x"",""y"")",'+1,'@A1,'-2,1,Traded,Sam`);
+    expect(csv()![1].split(",").slice(2, -1).join(",")).toBe(`"'=HYPERLINK(""http://x"",""y"")",'+1,'@A1,'-2,1,Traded,Sam`);
   });
   it("the booth is in it for a shop with several tables only", () => {
     D.addCardsToCase(sam.id, show.id, [slab]);
@@ -140,7 +142,7 @@ describe("the day's list", () => {
     for (const [booth, column] of [["A1", false], ["", false], ["Table 12", false], ["Card-King 4", false], ["B14 / B15", true], ["B14 and B15", true], ["B14-B16", true]] as const) {
       getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(booth, reg());
       expect(cells(csv()![0]).includes("Booth"), booth).toBe(column);
-      if (column) expect(cells(csv()![1]).at(-1)).toBe(booth);
+      if (column) expect(cells(csv()![1])[cells(csv()![0]).indexOf("Booth")]).toBe(booth);
     }
   });
   it("another day's sales are on that day's list, and after the show there is one of all days", () => {

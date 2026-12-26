@@ -72,14 +72,14 @@ describe("a number", () => {
   });
   it("is called, kept, answered and done", () => {
     take(casey); later(3); free(1);
-    expect(mine(casey)).toMatchObject({ state: "called", until: "1:08", coming: false, map: "" });
-    expect(alerts(casey)).toEqual(["It is your turn at Vault (booth A3). Show number 1. Your place is kept until 1:08."]);
+    expect(mine(casey)).toMatchObject({ state: "called", until: "1:08 PM", coming: false, map: "" });
+    expect(alerts(casey)).toEqual(["It is your turn at Vault (booth A3). Show number 1. Your place is kept until 1:08 PM."]);
     later(4); say(casey, "coming");
-    expect(mine(casey)).toMatchObject({ coming: true, until: "1:10" });
+    expect(mine(casey)).toMatchObject({ coming: true, until: "1:10 PM" });
     // Once only.
     later(2); say(casey, "coming");
-    expect(mine(casey)?.until).toBe("1:10");
-    expect(line()).toMatchObject({ called: [{ n: 1, coming: true, until: "1:10" }] });
+    expect(mine(casey)?.until).toBe("1:10 PM");
+    expect(line()).toMatchObject({ called: [{ n: 1, coming: true, until: "1:10 PM" }] });
     say(casey, "done"); expect(mine(casey)).toBeUndefined();
     expect(line()).toBeNull();
   });
@@ -298,7 +298,7 @@ describe("somebody without a phone", () => {
     expect(line()).toMatchObject({ waiting: 3, next: 1, feet: [2] });
     expect(seen().word).toBe("3 are waiting");
     later(1); free(1); later(1); expect(line()).toMatchObject({ next: 2, waiting: 2 }); expect(mine(dana)?.before).toBe(1);
-    free(2); expect(line()).toMatchObject({ next: 3, waiting: 1, called: [{ n: 1 }, { n: 2, until: "1:07", card: "" }] });
+    free(2); expect(line()).toMatchObject({ next: 3, waiting: 1, called: [{ n: 1 }, { n: 2, until: "1:07 PM", card: "" }] });
     expect(mine(dana)?.before).toBe(0);
     free(2); expect(called()).toEqual([1]);
     numberCame(vault.user.id, show.id, 2); expect(line()?.called.map((c) => c.n)).toEqual([1]);
@@ -337,7 +337,7 @@ describe("somebody without a phone", () => {
   });
   it("keeps the place in a break, and is gone on the next day", () => {
     give(); give(); free(1); later(1); tapAway(vault.user.id, show.id, { op: "away", minutes: 20, tap: "a", ageMs: 0 });
-    later(15); expect(line()?.called).toMatchObject([{ n: 1, until: "1:24" }]);
+    later(15); expect(line()?.called).toMatchObject([{ n: 1, until: "1:24 PM" }]);
     go("10:00", 2); expect(line()).toBeNull(); expect(give()).toBe(1);
   });
   it("is given and taken back by a helper too, who does not stop the line", () => {
@@ -478,8 +478,8 @@ describe("a break", () => {
   it("costs nobody their place", () => {
     take(casey); take(dana); free(1); later(1);
     tapAway(vault.user.id, show.id, { op: "away", minutes: 20, tap: "a", ageMs: 0 });
-    expect(mine(dana)?.away).toBe("1:25");
-    later(10); expect(mine(casey)).toMatchObject({ state: "called", until: "1:24" });
+    expect(mine(dana)?.away).toBe("1:25 PM");
+    later(10); expect(mine(casey)).toMatchObject({ state: "called", until: "1:24 PM" });
     later(35); expect(mine(dana)?.state).toBe("waiting");
   });
 });

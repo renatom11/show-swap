@@ -1,3 +1,4 @@
+import { clockAt } from "@/lib/clock";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
@@ -36,7 +37,7 @@ export default async function MissingPage({ params }: Props) {
   const phase = showPhase(show), past = phase === "past", g = hallGaps(user.id, show.id), ask = whoToInvite(user.id, show.id);
   // Names are promised only when there are some.
   const some = [...ask.gaps.values()].some((v) => v.length > 0);
-  const counted = g.madeAt && new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(g.madeAt));
+  const counted = g.madeAt && `${new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, month: "short", day: "numeric" }).format(new Date(g.madeAt))}, ${clockAt(g.madeAt, show.timezone)}`;
   return (
     <div className="page-narrow">
       <p className="mb-1 text-sm"><Link href={base} className={LINK}>{show.name}</Link></p>

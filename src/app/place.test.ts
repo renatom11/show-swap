@@ -103,7 +103,7 @@ describe("a booth, a vendor or a place in the search box", () => {
       expect(first).toBeLessThan(page.indexOf("The Ortegas"));
       expect(await ask({ to: "A05" })).not.toContain("data-away-first");
       tapAway(corner.id, show.id, { op: "away", minutes: 15, tap: "w2", ageMs: 0 });
-      expect(text(await ask({ to: "A05" }))).toMatch(/To booth A05 +Back about 3:15/);
+      expect(text(await ask({ to: "A05" }))).toMatch(/To booth A05 +Back about 3:15 PM/);
     });
   }
   for (const [how, ask] of [["with signal", search], ["from the copy", (q: string) => saved(ShowView, { q })]] as const) {

@@ -1,6 +1,7 @@
 // "What they told me": the numbers somebody was told out loud at the tables of a show, in their own words and for their own eyes. Vendors
 // never set a price on ShowSwap, and this does not change that: it is the visitor's memory. It lives on the phone (src/components/told/kept.ts)
 // and nowhere else. No code sends any of it: told.test.ts goes through the files that may touch it. Pure.
+import { clockAt } from "@/lib/clock";
 import { agoText } from "@/lib/ago";
 import { formatMoney, todayIso } from "@/lib/format";
 import { MAX_COPIES } from "@/lib/several";
@@ -133,7 +134,7 @@ export function heard(at: number, now: number, tz: string): string {
   const day = dayAt(at, tz), today = dayAt(now, tz);
   if (now <= at || day === today) return agoText(Math.max(0, now - at));
   const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: tz || "UTC", ...o }).format(at);
-  const time = f({ hour: "numeric", minute: "2-digit" });
+  const time = clockAt(at, tz || "UTC");
   const before = new Date(`${today}T12:00:00Z`);
   before.setUTCDate(before.getUTCDate() - 1);
   if (day === before.toISOString().slice(0, 10)) return `yesterday, ${time}`;

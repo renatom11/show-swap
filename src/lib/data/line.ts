@@ -5,7 +5,8 @@
 //   the line, and each row says when that is due. Nothing runs by itself, with one exception: while somebody waits whose phone rings
 //   (./ring.ts), the server looks at that time.
 // - Two people pressing at once: every change is one transaction, and a call names the number it is meant for.
-import { NOT_TODAY, isNotToday, plainTime } from "@/lib/away";
+import { NOT_TODAY, isNotToday } from "@/lib/away";
+import { clockText } from "@/lib/clock";
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth, boothIndex, matchBooths } from "@/lib/floormap";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
@@ -206,7 +207,7 @@ function tell(p: Place, show: Show, words: string, about: "called" | "over", hre
   if (reg && href) ring(p.user_id, `line:${p.id}`, "said", p.id, { hint: JSON.stringify({ show: show.id, line: true, ...SAID.lineOver(p.number, reg.booth), u: href }) });
   else if (reg) ring(p.user_id, `line:${p.id}`, "line", p.id);
 }
-const timeOf = (show: Show, at: string) => plainTime(minuteAt(show, at));
+const timeOf = (show: Show, at: string) => clockText(minuteAt(show, at));
 
 // ---------------------------------------------------------------- the demo's line: three people who are always there
 

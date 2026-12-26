@@ -90,21 +90,31 @@ export function AwayControl({ showVendorId, slug, view: given, now, line }: { sh
               ))}
             </div>
           )}
-          {open && <Done says={view.done.says} there={there} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} />}
+          {open && <Done says={view.done.says} due={view.done.due} there={there} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} />}
         </>
-      ) : <><p className="text-sm text-muted">{view.closed}</p><Done says={view.done.says} there={there} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} /></>}
+      ) : <><p className="text-sm text-muted">{view.closed}</p><Done says={view.done.says} due={view.done.due} there={there} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} /></>}
     </section>
   );
 }
 
 /** Leaving for good, until the doors open next. One tap, unless somebody has a number here. */
-function Done({ says, there: { waiting, called }, busy, go }: { says: string; there: { waiting: number; called: number }; busy: boolean; go: (line: "" | "last" | "off") => void }) {
+function Done({ says, due, there: { waiting, called }, busy, go }: { says: string; /** Who still comes back for a card that is put aside. */ due: readonly string[]; there: { waiting: number; called: number }; busy: boolean; go: (line: "" | "last" | "off") => void }) {
   const [asks, setAsks] = useState(false), plain = "min-h-11 w-fit text-left font-bold underline decoration-2 underline-offset-4";
-  const who = waiting ? (waiting === 1 ? "One person is waiting." : `${waiting} people are waiting.`) : called === 1 ? "One person is on the way to you." : `${called} people are on the way to you.`;
+  const line = waiting ? (waiting === 1 ? "One person is waiting." : `${waiting} people are waiting.`) : called === 1 ? "One person is on the way to you." : `${called} people are on the way to you.`;
+  const back = due.length ? `Still put aside for somebody who comes back: ${due.join("; ")}.` : "", who = [waiting + called ? line : "", back].filter(Boolean).join(" ");
+  if (asks && back && !(waiting + called)) {
+    return (
+      <div id="done-asks" role="group" aria-label="Done for today" className="mt-3 grid gap-2 border-t border-line pt-3" data-done-asks>
+        <p className="font-bold wrap-anywhere">{back}</p>
+        <Button variant="secondary" disabled={busy} onClick={() => go("")}>I’m done all the same</Button>
+        <button type="button" onClick={() => { setAsks(false); aloud("Nothing was changed.", "done-today"); }} className={plain}>Never mind</button>
+      </div>
+    );
+  }
   if (asks && waiting + called > 0) {
     return (
       <div id="done-asks" role="group" aria-label="Done for today" className="mt-3 grid gap-2 border-t border-line pt-3" data-done-asks>
-        <p className="font-bold">{who}</p>
+        <p className="font-bold wrap-anywhere">{who}</p>
         <Button variant="secondary" disabled={busy} onClick={() => go("last")}>{waiting ? `No new numbers, I still call ${waiting === 1 ? "this one" : `these ${waiting}`}` : "No new numbers, I wait for them"}</Button>
         <Button variant="secondary" disabled={busy} onClick={() => go("off")}>Send everybody away, I’m done</Button>
         <button type="button" onClick={() => { setAsks(false); aloud("Nothing was changed.", "done-today"); }} className={plain}>Never mind</button>
@@ -113,7 +123,7 @@ function Done({ says, there: { waiting, called }, busy, go }: { says: string; th
   }
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-3 leading-snug" data-done>
-      <button id="done-today" type="button" disabled={busy} onClick={() => { if (!(waiting + called)) return go(""); setAsks(true); aloud(`${who} What about them?`, "done-asks"); }} className={plain}>Done for today</button>
+      <button id="done-today" type="button" disabled={busy} onClick={() => { if (!who) return go(""); setAsks(true); aloud(`${who} What about them?`, "done-asks"); }} className={plain}>Done for today</button>
       <span className="text-sm">Visitors read “{says}”.</span>
     </p>
   );

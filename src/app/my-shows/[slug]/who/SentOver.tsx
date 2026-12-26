@@ -1,3 +1,4 @@
+import { clockAt } from "@/lib/clock";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { plural } from "@/components/format";
 import { SubmitButton } from "@/components/ui";
@@ -9,7 +10,6 @@ const COUNT = ["", "One", "Two", "Three", "Four", "Five"];
 /** Who sent somebody to this table today, and what became of the people this vendor sent. Seen by nobody else. */
 export function SentOver({ sent, mine, showId, timezone }: { sent: SentToMe[]; mine: ReturnType<typeof mySent>; showId: number; timezone: string }) {
   if (!sent.length && !mine.sent) return null;
-  const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone });
   return (
     <section id="sent" aria-labelledby="sent-title" className="mt-8 scroll-mt-24">
       <h2 id="sent-title" className="type-title mb-2 text-xl">Sent from table to table</h2>
@@ -18,7 +18,7 @@ export function SentOver({ sent, mine, showId, timezone }: { sent: SentToMe[]; m
           {sent.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 md:px-4">
               <p className="min-w-0 flex-1 basis-52 leading-snug wrap-anywhere">
-                <b>{s.vendor}</b>{s.booth && ` (${s.booth})`} sent someone to you for the <b>{s.card}</b> <span className="whitespace-nowrap text-muted">at {clock.format(new Date(s.at))}</span>
+                <b>{s.vendor}</b>{s.booth && ` (${s.booth})`} sent someone to you for the <b>{s.card}</b> <span className="whitespace-nowrap text-muted">at {clockAt(s.at, timezone)}</span>
               </p>
               <ActionForm action={theyCameAction.bind(null, showId, s.id, !s.came)} className={s.came ? "flex flex-wrap items-center gap-x-3" : undefined}>
                 {s.came && <span className="font-bold">You said thank you.</span>}

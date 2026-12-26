@@ -2,6 +2,7 @@
 // It is a light promise, not a reservation: it never touches a card's status. The vendor sees who is coming and when
 // (the card page says so before the tap); everyone else sees a count.
 // case.ts and util.ts call into this file, so nothing here may import case.ts or run at import time.
+import { parseTime, shortTime } from "@/lib/hours";
 import { getDb } from "@/lib/db";
 import { CARD_BOOTH } from "@/lib/booths";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
@@ -34,13 +35,9 @@ const asUtc = (day: string) => new Date(`${day}T00:00:00Z`);
 export function weekday(day: string): string {
   return WEEKDAYS[asUtc(day).getUTCDay()] ?? "";
 }
-function clockText(time: string): string {
-  const [h, m] = time.split(":").map(Number);
-  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
-}
 /** "Saturday at 2 PM", "Saturday", "at 2 PM" or "". */
 export function visitText(v: { visit_day: string; visit_time: string }): string {
-  return [v.visit_day && weekday(v.visit_day), v.visit_time && `at ${clockText(v.visit_time)}`].filter(Boolean).join(" ");
+  return [v.visit_day && weekday(v.visit_day), v.visit_time && `at ${shortTime(parseTime(v.visit_time) ?? 0)}`].filter(Boolean).join(" ");
 }
 
 /** The days of the show that are still ahead (today included), at most two weeks of them. */
