@@ -90,7 +90,7 @@ may("called by ./ending; and by ./binders after its own check, when both have sa
 may("takes back a list of their own, or stops looking for somebody else", "along:takeBackAlong", "along:quitAlong");
 may("called by ./wants and ./ending after their own check, or tidies up after a show", "along:unsendWant", "along:partAlong", "along:sweepAlong");
 
-may("a page that is read, and writes down what has ended by the clock", "helping:helpingNow", "helping:helpingNews", "line:myLine", "line:lineAt", "line:lineAtStop", "line:turnAhead", "line:tableLine", "line:myTableLine", "line:waitsAt");
+may("a page that is read, and writes down what has ended by the clock", "helping:helpingNow", "helping:helpingNews", "line:myLine", "line:lineAt", "line:lineAtStop", "line:turnAhead", "line:tableLine", "line:myTableLine", "line:waitsAt", "line:myLineNow", "news:newsOf", "news:newsSince");
 may("called by ./ending, ./vendors and ./reports after their own check, or tidies up after a show", "line:leavingLine", "line:leavingLines", "line:partLine", "line:sweepLines", "line:demoLineAt");
 may("ends it for either of the two; called by ./ending, or tidies up after a show", "helping:stopHelp", "helping:partHelp", "helping:sweepHelp");
 
