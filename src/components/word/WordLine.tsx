@@ -1,10 +1,10 @@
 "use client";
-// "From the organizer, 2:10 PM: The raffle starts at 2:30 by the stage." One line, only the newest, until its time is over or "OK". It is not a live
+// "From the organizer, 2:10 PM: The raffle starts at 2:30 by the stage." One line, or two while two stand, newest first, until their time is over or "OK". It is not a live
 // region: a screen reader finds it on the page like any other line, and hears it by itself once, when it comes.
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import Link from "@/components/Link";
-import { wordFrom, type Word } from "@/lib/word";
+import { linesOf, wordFrom, type Word } from "@/lib/word";
 import { aloud, aloudNews } from "../aloud";
 import { firstTime, putAway, useWord, wordAlong, wordOfPage, wordOver } from "./heard";
 
@@ -17,19 +17,21 @@ export function WordLine({ of, first, saved }: { of: string | null; first: Word 
   useEffect(() => { if (of === null) wordAlong(first); else wordOfPage(of, first); }, [of, first]);
   useEffect(() => {
     if (!on) return;
-    if (firstTime(on.id)) aloudNews(`${wordFrom(on, of !== null)} ${on.text}`);
+    const fresh = linesOf(on).filter((w) => firstTime(w.id));
+    if (fresh.length) aloudNews(fresh.map((w) => `${wordFrom(w, of !== null)} ${w.text}`).join(" "));
     // A phone that slept looks again when it wakes up.
-    const look = () => { if (Date.now() >= on.until) wordOver(); }, timer = setTimeout(look, Math.min(Math.max(on.until - Date.now(), 0) + 50, 86_400_000));
+    const look = () => { if (linesOf(on).some((w) => Date.now() >= w.until)) wordOver(); }, timer = setTimeout(look, Math.min(Math.max(Math.min(...linesOf(on).map((w) => w.until)) - Date.now(), 0) + 50, 86_400_000));
     document.addEventListener("visibilitychange", look);
     return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", look); };
   }, [on, of]);
   if (!on) return null;
+  const lines = linesOf(on), small = lines.reduce((n, w) => n + w.text.length, 0) > 80;
   return (
     <div className="page-x flex flex-wrap items-center gap-x-5 border-b border-line-strong bg-sunken py-1 leading-snug print:hidden" data-word={on.id}>
       {/* A long one in smaller letters: the search field below it stays on the first screen of a phone. */}
-      <p className={`min-w-0 py-1.5 wrap-anywhere ${on.text.length > 80 ? "text-sm leading-snug" : ""}`}><b>{wordFrom(on, of !== null)}</b> {on.text}</p>
+      <div className={`min-w-0 space-y-1 py-1.5 wrap-anywhere ${small ? "text-sm leading-snug" : ""}`}>{lines.map((w, i) => <p key={w.id}><b>{wordFrom(w, of !== null, i > 0)}</b> {w.text}</p>)}</div>
       <span className="flex gap-x-5">
-        <button type="button" onClick={() => { putAway(on.id); aloud("Put away."); }} className={PLAIN}>OK<span className="sr-only">, put away what the organizer wrote</span></button>
+        <button type="button" onClick={() => { putAway(...lines.map((w) => w.id)); aloud("Put away."); }} className={PLAIN}>OK<span className="sr-only">, put away what the organizer wrote</span></button>
         {!saved && <Link href={`/shows/${on.slug}/help#written`} className={`${PLAIN} font-normal!`}>Report</Link>}
       </span>
     </div>

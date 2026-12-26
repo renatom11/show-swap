@@ -68,6 +68,7 @@ export const SAID = {
   ended: (booth: string) => ({ t: "Your hold has ended", b: `${at(booth)}The card is not kept for you any more.`, l: LATE }),
   gone: (booth: string) => ({ t: "A card you asked for is gone", b: `${at(booth)}It is not there any more. Open to see which one.`, l: LATE }),
   lentSold: (booth: string) => ({ t: "A card of yours was sold", b: `${at(booth)}See the table there. Open to see which one.`, l: LATE }),
+  moved: (booth: string) => ({ t: "The table you are going to has moved", b: `${at(booth)}Open to see where it was.`, l: LATE }),
   message: (card: boolean) => ({ t: card ? "New message about a card" : "New message", b: "Open ShowSwap to read it.", l: LATE }),
   closing: (time: string, booth: string, n: number) => ({ t: `The doors close at ${time}`, b: n === 1 ? `${at(booth)}A card is still kept for you there.` : `${n} cards are still kept for you.`, l: LATE }),
   collect: (time: string, booth: string, n: number) => ({ t: `The doors close at ${time}`, b: n === 1 ? `${at(booth)}A card of yours is still in the case there. Pick it up before you go.` : `${n} cards of yours are still in the cases of other tables. Pick them up before you go.`, l: LATE }),

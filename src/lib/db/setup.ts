@@ -69,6 +69,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "organizer_notes", column: "until", ddl: "ALTER TABLE organizer_notes ADD COLUMN until TEXT NOT NULL DEFAULT ''" },
   { table: "organizer_notes", column: "off", ddl: "ALTER TABLE organizer_notes ADD COLUMN off TEXT NOT NULL DEFAULT ''" },
   { table: "organizer_notes", column: "fixes", ddl: "ALTER TABLE organizer_notes ADD COLUMN fixes INTEGER NOT NULL DEFAULT 0" },
+  { table: "organizer_notes", column: "gone", ddl: "ALTER TABLE organizer_notes ADD COLUMN gone INTEGER NOT NULL DEFAULT -1" },
   { table: "show_cards", column: "at_table", ddl: "ALTER TABLE show_cards ADD COLUMN at_table TEXT NOT NULL DEFAULT ''" },
   { table: "walk_skips", column: "stops", ddl: "ALTER TABLE walk_skips ADD COLUMN stops TEXT NOT NULL DEFAULT ''" },
   // "On hold" used to be about every copy there is, and stays so for the lines it was tapped on.

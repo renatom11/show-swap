@@ -39,6 +39,8 @@ export interface MyNumber {
   before: number;
   vendor: string;
   booth: string;
+  /** "B10": where the table was earlier today (src/lib/data/moved.ts). */
+  was?: string;
   href: string;
   /** Called: the place is kept until then, as the show’s clock has it and in ms. */
   until: string;
@@ -153,7 +155,8 @@ export function inLine(line: TableLine | null, free = 0, came: readonly number[]
 }
 /** For everybody, before they take one: how many, and never who. */
 export const waitingWords = (n: number) => (n ? `${n} ${n === 1 ? "is" : "are"} waiting` : "");
-export const atBooth = (n: Pick<MyNumber, "booth" | "vendor">) => (n.booth ? `booth ${n.booth}` : `${n.vendor}’s table`);
+export const atBooth = (n: Pick<MyNumber, "booth" | "was" | "vendor">) => (n.booth ? `booth ${n.booth}${wasThere(n)}` : `${n.vendor}’s table`);
+const wasThere = (n: Pick<MyNumber, "was">) => (n.was ? ` (was ${n.was})` : "");
 /** Rounded up to five, for a wait. */
 export const aboutWait = (seconds: number) => Math.ceil(seconds / 300) * 5;
 /** Minutes a called place is kept, by the steps to walk. Null: nobody knows where they are. */
@@ -162,7 +165,7 @@ const STEPS_A_MINUTE = 80;
 export const NO_HOLD = "A number keeps your place, not a card.";
 /** On the walk, before the next stop: a number that is next comes first. */
 export function turnSays(n: MyNumber, there: boolean): { title: string; text: string } {
-  const at = n.booth || n.vendor;
+  const at = n.booth ? `${n.booth}${wasThere(n)}` : n.vendor;
   if (n.state === "called") return { title: there ? `It is your turn at ${at}` : `It is your turn at ${at}. Go there first`, text: `Number ${n.number}. Your place is kept until ${n.until}.` };
   return { title: there ? `Your turn is close, and you are at ${at}` : `Your turn is close at ${at}. Go there first`, text: `Number ${n.number}. ${there ? "Wait there. " : ""}When they are free, this phone shows it, and they ${n.unheard ? "look for it" : "call it"}.` };
 }

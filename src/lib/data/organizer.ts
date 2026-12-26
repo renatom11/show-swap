@@ -11,7 +11,7 @@ import { clockText } from "@/lib/clock";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { dayText, showPhase, showToday, type Clock } from "@/lib/format";
 import { plainText } from "@/lib/plain-text";
-import { ALARM_FIRST, FIX_MINUTES, MAX_CORRECTIONS, MAX_WORD, MAX_WORDS, TAKEN_DOWN, WORD_FOR, isAlarm } from "@/lib/word";
+import { ALARM_FIRST, FIX_MINUTES, MAX_CORRECTIONS, MAX_WORD, MAX_WORDS, MOST_STANDING, TAKEN_DOWN, WORD_FOR, isAlarm } from "@/lib/word";
 import { noCards } from "@/lib/tables/none";
 import type { Show } from "@/lib/types";
 import { breaksAt } from "./away";
@@ -35,7 +35,8 @@ import { leavingTables } from "./leaving";
 import { closeName, openName, stopsAt } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { minuteAt } from "./walk";
-import { peopleAt } from "./word";
+import { tableMoved, toldWords } from "./moved";
+import { peopleAt, standsAt } from "./word";
 import { moveTables, settleTables } from "./which-table";
 
 /** The same table, on one day. More than that is a quarrel, not a correction. */
@@ -108,7 +109,7 @@ const noteFix = (reg: Reg, was: string, now: string, day: string, at: Clock, tim
   getDb().prepare("INSERT OR REPLACE INTO booth_fixes (show_vendor_id, was, now, day, at, times, said) VALUES (?, ?, ?, ?, ?, ?, ?)").run(reg.id, was, now, day, iso(at), times, said);
 
 /** Organizer only: 47 is really 17. Returns what became of it: "same" when the table has that number already, which also settles a quarrel about it. `list`: what paperFollows has to say, or "". `seen`: the number that stood on their screen, so that a vendor who has just put it right is not overwritten. */
-export function fixBooth(userId: number, showVendorId: number, booth: string, seen: string, at: Clock = new Date()): { same: boolean; list: string } {
+export function fixBooth(userId: number, showVendorId: number, booth: string, seen: string, at: Clock = new Date()): { same: boolean; list: string; /** toldWords: how many who are on their way. */ told?: string } {
   assertActive(userId);
   return tx(() => {
     const { show, reg, day } = tableOf(userId, showVendorId, at);
@@ -133,13 +134,13 @@ export function fixBooth(userId: number, showVendorId: number, booth: string, se
     settleTables(reg.id);
     noteFix(reg, reg.booth, next, day, at, (today?.times ?? 0) + 1, "");
     tellVendor(reg, show, `booth:${iso(at)}`, `The organizer of ${show.name} changed your booth number from ${named(reg.booth)} to ${next} at ${clock(show, iso(at))}. Not right? ${mayPutBack(show.id, reg.booth) ? "Put it back with one tap" : "Type the right one"} on My case.`);
-    return { same: false, list };
+    return { same: false, list, told: toldWords(tableMoved(show, reg, reg.booth, next, userId, at)) };
   });
 }
 
 /**
  * Organizer only: these two change places, each with every number of the other, or nothing happens at all. `seen`: the numbers on their screen. One
- * message each. Nobody puts a swap back alone, because somebody else is at the old number now: they write to the organizer.
+ * message each. Nobody puts a swap back alone, because somebody else is at the old number now: they write to the organizer. Returns how many who are on their way are told, and what paperFollows has to say.
  */
 export function swapBooths(userId: number, oneId: number, otherId: number, seen: readonly [string, string], at: Clock = new Date()): string {
   assertActive(userId);
@@ -156,8 +157,10 @@ export function swapBooths(userId: number, oneId: number, otherId: number, seen:
     const list = paperFollows(show, new Map([[a.id, b.booth], [b.id, a.booth]]));
     const put = getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?");
     put.run(b.booth, a.id); put.run(a.booth, b.id);
+    const told = new Set<number>();
     [[a, b], [b, a]].forEach(([me, them], i) => {
       const cards = moveTables(me.id, me.booth), when = iso(at);
+      for (const id of tableMoved(show, me, me.booth, them.booth, userId, at)) told.add(id);
       if (me.user_id === userId) return;
       noteFix(me, me.booth, them.booth, day, at, (today[i]?.times ?? 0) + 1, "ok");
       notify(me.user_id, {
@@ -165,7 +168,7 @@ export function swapBooths(userId: number, oneId: number, otherId: number, seen:
         text: `Your booth at ${show.name} is ${them.booth} now. The organizer swapped you with ${them.name} at ${clock(show, when)}; you were at ${me.booth}.${cards === "along" ? " Your cards went along, table for table." : cards === "ask" ? " Say on My case which table your cards are on." : ""} A sign you have printed shows the old number, and its code still works. Not right? Write to the organizer.`,
       });
     });
-    return list;
+    return [toldWords(told), list].filter(Boolean).join(" ");
   });
 }
 
@@ -182,6 +185,7 @@ export function answerFix(userId: number, showVendorId: number, right: boolean, 
     if (holder) throw new ValidationError(`${holder.name} says they are at booth ${holder.booth} now. Talk to the organizer`);
     getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(fix.was, reg.id);
     settleTables(reg.id);
+    tableMoved(show, reg, reg.booth, fix.was, userId, at);
     said("back");
     tellOrganizer(reg, show, `booth:${fix.at}`, `${reg.name} put their booth number back to ${named(fix.was)} at ${clock(show, iso(at))}. You had changed it to ${fix.now}. Settle it at the table.`);
   });
@@ -335,6 +339,13 @@ const endOf = (show: Show, until: number) => clock(show, new Date(until).toISOSt
 export class AlarmError extends ValidationError {
   constructor() { super(ALARM_FIRST); this.name = "AlarmError"; }
 }
+/** Before it is sent: one still stands, and the organizer says whether both do, or two stand, and one of them has to go. */
+export class StandsError extends ValidationError {
+  constructor(readonly on: { id: number; text: string; time: string; until: string }[]) {
+    super(on.length < MOST_STANDING ? `“${on[0].text}” still stands, until ${on[0].until}. Keep both, or does the new one take its place?` : "Two still stand, and two at a time is the most. Which one goes?");
+    this.name = "StandsError";
+  }
+}
 /** What may stand there. The same for a new one and for a correction. */
 function forAll(show: Show, text: string): string {
   const words = shortWords(text, MAX_WORD, " for everybody");
@@ -350,9 +361,9 @@ function endOfDay(show: Show, at: Clock): number {
 }
 /**
  * Organizer only: one line for everybody at the show, on its pages until the time they picked (./word). Nobody is alerted and nothing rings. Whose phone asks
- * something anyway gets it with the answer. Returns until when, in words.
+ * something anyway gets it with the answer. `goes`: what they said about the ones that still stand: 0 keeps them, or the one that goes. Unasked it throws StandsError. Returns until when, in words.
  */
-export function wordToAll(userId: number, showId: number, text: string, how: string, sure = false, at: Clock = new Date()): string {
+export function wordToAll(userId: number, showId: number, text: string, how: string, sure = false, at: Clock = new Date(), goes?: number): string {
   assertActive(userId);
   return tx(() => {
     const show = assertRuns(userId, showId, at), day = showToday(show.timezone, at), now = Date.parse(iso(at)), no = noWord(show, at);
@@ -361,14 +372,19 @@ export function wordToAll(userId: number, showId: number, text: string, how: str
     const words = forAll(show, text);
     if (sentOn(show, day, true) >= MAX_WORDS) throw new ValidationError(`${MAX_WORDS} a day to everybody is the most, and you have sent them`);
     if (!sure && isAlarm(words)) throw new AlarmError();
+    const on = standsAt(show.id, at), stay = on.filter((w) => w.id !== goes);
+    if (stay.length && ((goes !== 0 && stay.length === on.length) || stay.length >= MOST_STANDING)) throw new StandsError(on.map((w) => ({ ...w, until: endOf(show, w.until) })));
     const end = endOfDay(show, at);
     const until = how === "day" ? end : Math.min(end, now + Number(how) * 3_600_000);
-    getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at, until) VALUES (?, ?, ?, ?, ?)").run(show.id, day, words, iso(at), new Date(until).toISOString());
+    const { lastInsertRowid } = getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at, until, gone) VALUES (?, ?, ?, ?, ?, 0)").run(show.id, day, words, iso(at), new Date(until).toISOString());
+    for (const w of on) gives(w.id, stay.includes(w) ? 0 : Number(lastInsertRowid));
     for (const id of peopleAt(show.id, day)) stir(id);
     return endOf(show, until);
   });
 }
-/** Organizer only: off every page. It still counts as one of the day. */
+/** `to`: the word that took its place, or 0: it was kept. */
+const gives = (id: number, to: number) => getDb().prepare("UPDATE organizer_notes SET gone = ? WHERE id = ?").run(to, id);
+/** Organizer only: off every page. One that was kept beside it stands alone again. It still counts as one of the day. */
 export function takeWordBack(userId: number, noteId: number, at: Clock = new Date()): void {
   assertActive(userId);
   tx(() => {
@@ -376,12 +392,12 @@ export function takeWordBack(userId: number, noteId: number, at: Clock = new Dat
     if (getDb().prepare("UPDATE organizer_notes SET off = ? WHERE id = ? AND off = ''").run(iso(at), noteId).changes) for (const id of peopleAt(show.id, day)) stir(id);
   });
 }
-interface NoteRow { id: number; show_id: number; day: string; text: string; at: string; until: string; off: string; fixes: number }
+interface NoteRow { id: number; show_id: number; day: string; text: string; at: string; until: string; off: string; fixes: number; gone: number }
 /** Of the newest word to everybody: does it stand, or was it taken back a moment ago? Only then can it be corrected. Never one that was taken down. */
 const canFix = (n: NoteRow, now: number): boolean => (n.off ? !n.off.startsWith(TAKEN_DOWN) && now - Date.parse(n.off) < FIX_MINUTES * 60_000 : Date.parse(n.until) > now);
 /**
  * Organizer only: a new text in the place of the word that stands, or that was taken back a moment ago. It is none of the four of the day, has three of its
- * own, and goes through the same checks. A new word for every phone: whoever put the wrong one away with "OK" reads this one, marked "corrected". It
+ * own, and goes through the same checks. What stood beside the wrong one stands beside it. A new word for every phone: whoever put the wrong one away with "OK" reads this one, marked "corrected". It
  * stands as long as the other would have, and an hour at least. Returns until when, in words.
  */
 export function correctWord(userId: number, noteId: number, text: string, sure = false, at: Clock = new Date()): string {
@@ -397,14 +413,16 @@ export function correctWord(userId: number, noteId: number, text: string, sure =
     if (one<{ n: number }>("SELECT COUNT(*) AS n FROM organizer_notes WHERE show_id = ? AND day = ? AND fixes > 0", show.id, day)!.n >= MAX_CORRECTIONS) throw new ValidationError(`${MAX_CORRECTIONS} corrections a day is the most. You can still take it back`);
     if (!sure && isAlarm(words)) throw new AlarmError();
     const until = Math.min(endOfDay(show, at), Math.max(Date.parse(was!.until), now + 3_600_000));
-    getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at, until, fixes) VALUES (?, ?, ?, ?, ?, ?)").run(show.id, day, words, iso(at), new Date(until).toISOString(), noteId);
+    const { lastInsertRowid } = getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at, until, fixes, gone) VALUES (?, ?, ?, ?, ?, ?, 0)").run(show.id, day, words, iso(at), new Date(until).toISOString(), noteId);
+    gives(noteId, Number(lastInsertRowid));
     for (const id of peopleAt(show.id, day)) stir(id);
     return endOf(show, until);
   });
 }
-/** What became of each: "Taken back at 10:03 PM". Whoever stands at the desk reads that list out, so it never leaves open what still holds. `newer`: the word to everybody after it. */
-function became(show: Show, n: NoteRow, newer: NoteRow | undefined, now: number): string {
+/** What became of each: "Taken back at 10:03 PM". Whoever stands at the desk reads that list out, so it never leaves open what still holds. `all`: the words to everybody, newest first. */
+function became(show: Show, n: NoteRow, all: NoteRow[], now: number): string {
   if (!n.until) return "";
+  const newer = n.gone < 0 ? all[all.indexOf(n) - 1] : all.find((x) => x.id === n.gone);
   const t = (at: string) => endOf(show, Date.parse(at));
   if (n.off.startsWith(TAKEN_DOWN)) return `Taken down at ${t(n.off.slice(TAKEN_DOWN.length))}`;
   if (newer?.fixes === n.id) return `Wrong. ${n.off ? `Taken back at ${t(n.off)}, corrected` : "Corrected"} at ${t(newer.at)}`;
@@ -480,11 +498,11 @@ export function organizerDesk(userId: number, showId: number, at: Clock = new Da
     };
   }).sort((a, b) => b.apart.length - a.apart.length || Number(b.lost !== "") - Number(a.lost !== "") || Number(b.off_map) - Number(a.off_map) || byNumber(a.booth, b.booth) || a.id - b.id);
   // As many as one day can have (4, 3 and 2), and some of the day before.
-  const rows = all<NoteRow>("SELECT * FROM organizer_notes WHERE show_id = ? ORDER BY id DESC LIMIT 12", showId), toAll = rows.filter((n) => n.until), now = Date.parse(iso(at)), today = rows.filter((n) => n.day === day);
+  const rows = all<NoteRow>("SELECT * FROM organizer_notes WHERE show_id = ? ORDER BY id DESC LIMIT 12", showId), toAll = rows.filter((n) => n.until), now = Date.parse(iso(at)), today = rows.filter((n) => n.day === day), on = new Set(standsAt(showId, at).map((w) => w.id));
   const left = (most: number, sent: NoteRow[]) => Math.max(0, most - sent.length), no_word = noWord(show, at), left_fixes = left(MAX_CORRECTIONS, today.filter((n) => n.fixes));
   return { tables, reports: passedOn(showId), left: left(MAX_NOTES, today.filter((n) => !n.until)), left_all: left(MAX_WORDS, today.filter((n) => n.until && !n.fixes)), left_fixes, no_word,
-    notes: rows.map((n) => ({ id: n.id, text: n.text, at: n.at, time: `${n.day === day ? "" : `${dayText(n.day)}, `}${clock(show, n.at)}`, all: n.until !== "", became: became(show, n, toAll[toAll.indexOf(n) - 1], now), corrected: n.fixes > 0,
-      ...(n === toAll[0] && !n.off && Date.parse(n.until) > now && { until: endOf(show, Date.parse(n.until)) }), fix: n === toAll[0] && n.day === day && !no_word && left_fixes > 0 && canFix(n, now) })) };
+    notes: rows.map((n) => ({ id: n.id, text: n.text, at: n.at, time: `${n.day === day ? "" : `${dayText(n.day)}, `}${clock(show, n.at)}`, all: n.until !== "", became: became(show, n, toAll, now), corrected: n.fixes > 0,
+      ...(on.has(n.id) && { until: endOf(show, Date.parse(n.until)) }), fix: n === toAll[0] && n.day === day && !no_word && left_fixes > 0 && canFix(n, now) })) };
 }
 const SAID_ABOUT: Partial<Record<ReportKind, string>> = { vendor: "The case", case_photo: "A photo of the case", photo: "The photo of a card", story: "The words about a card" };
 /** Complaints about a table that the person who sent them wanted the organizer to read too (./reports). */

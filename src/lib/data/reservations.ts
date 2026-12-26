@@ -4,6 +4,7 @@ import type { Card, CardLocation, Intent, Reservation, ReservationStatus, ShowCa
 import { MAX_COPIES, MAX_TOGETHER, cleanCopies } from "@/lib/several";
 import { backAtTable } from "./away-end";
 import { HOLD_VIEW, holdsIn } from "./case-desk";
+import { boothWas } from "./moved";
 import { nameAt } from "./old-names";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isNoBooth } from "@/lib/floormap";
@@ -45,6 +46,8 @@ export type ReservationView = Reservation &
     timezone: string;
     show_vendor_id: number;
     booth: string;
+    /** "B10": where the table was earlier today (./moved). Only for whoever asked, and while it is open. */
+    was_at?: string;
     /** The one of several tables it is on, "" when that was not said or there is only one. */
     at_table: string;
     vendor_id: number;
@@ -519,6 +522,10 @@ export function listForVendor(userId: number, { showId, status }: ReservationFil
 export function listForRequester(userId: number, filters: ReservationFilters = {}): ReservationView[] {
   const { where, params } = listWhere("r.requester_id", userId, filters);
   const rows = (getDb().prepare(`${HOLD_VIEW} WHERE ${where} ${VIEW_ORDER}`).all(...params) as ReservationView[]).map(asRead), ended = rows.filter((r) => r.status === "cancelled");
+  for (const r of rows) {
+    const was = r.status === "pending" || r.status === "confirmed" ? boothWas(r.show_vendor_id, r.booth) : "";
+    if (was) r.was_at = was;
+  }
   if (!ended.length) return rows;
   const got = new Set((getDb().prepare("SELECT CAST(hold AS INTEGER) AS id FROM bought WHERE user_id = ? AND hold <> ''").all(userId) as { id: number }[]).map((r) => r.id));
   for (const r of ended) if (got.has(r.id)) r.bought = true;

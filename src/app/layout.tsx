@@ -18,7 +18,7 @@ import { isDemoSite, usableDemoPassword } from "@/lib/demo/site";
 import { storyFor } from "@/lib/demo/story";
 import { SHELL_HEADER } from "@/lib/pocket/names";
 import { offlineEnabled } from "@/lib/pocket/worker";
-import { OK_COOKIE, readOk } from "@/lib/word";
+import { OK_COOKIE, onlyThose, readOk } from "@/lib/word";
 import { signOutAction } from "./account/actions";
 import "./globals.css";
 
@@ -56,7 +56,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const shell = (await headers()).has(SHELL_HEADER);
   const user = shell ? null : await getCurrentUser();
   const news = user && newsOf(user.id), unread = news?.unread ?? 0, alerts = news?.alerts ?? 0;
-  const word = news?.word && !readOk((await cookies()).get(OK_COOKIE)?.value).includes(news.word.id) ? news.word : null;
+  const away = news?.word ? readOk((await cookies()).get(OK_COOKIE)?.value) : [], word = onlyThose(news?.word, (w) => !away.includes(w.id));
   const requests = user ? pendingCountForVendor(user.id) : 0;
   const story = storyFor(user?.email), told = story && { story: story.key, who: story.who, steps: story.steps };
   return (

@@ -89,7 +89,13 @@ nobody can put half of a swap back. `moveTables` keeps which card is on which ta
 its cards come last, and it is no booth to walk to.
 Nothing of it rings a phone.
 
-**A word to everybody at the show** (`src/lib/data/word.ts`, `src/components/word`): one line at the top of the show's pages until the time the organizer picked, four a day, only the newest, on the days of
+**A table that moves** (`src/lib/data/moved.ts`, `booth_moves`), whoever changed the number, on the days of the show and the day before: whoever has an open hold or request there, a number in its line or the table on their walk gets one
+alert with both numbers, and the walk, the hold and the number say "was B10" for the rest of that day. Put back within five minutes, it never happened. While the doors are open it rings for a confirmed hold or a number. The organizer reads how many are told, never who.
+An alert about a hold or a wanted card that names the booth always names the one the table has now.
+
+**Two words at most** stand together, newest first: while one stands, the organizer is asked "Keep both" or "Take its place", and before a third which one goes (`StandsError`, `organizer_notes.gone`). One that was kept stands alone again when the newer one is taken back or over.
+
+**A word to everybody at the show** (`src/lib/data/word.ts`, `src/components/word`): one line at the top of the show's pages until the time the organizer picked, four a day, on the days of
 the show, never for a possible copy. It is not an alarm, and no page may say that everybody has read it. It adds no request: it comes with the page (`withWord` around every page visitors open, because layouts stay as they are after a tap),
 with the news a phone asks for anyway, and with the copy of the show. Today's words are kept in memory, so a page reads no row for it.
 Off the show's own pages it follows whoever is going, has a number or an open hold, has a table (unless they turned this organizer's notes off) or helps at one: `withWordAlong` around My case and all behind the table. The big board

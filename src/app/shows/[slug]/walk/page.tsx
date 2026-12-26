@@ -325,9 +325,10 @@ function CurrentStop({ who, told, behind, say, stop, leads, show, live, canSkip,
     <section id="current-stop" aria-labelledby={leads ? "stop-title" : "stop-name"} className="@container rounded-xl border-2 border-line-strong bg-surface shadow-case">
       <div className="felt rounded-t-[0.6rem] p-4 md:p-5 @max-[19rem]:p-3">
         <div className="flex flex-wrap items-center gap-4 @max-[19rem]:gap-2">
-          <span className="flex min-w-20 shrink-0 flex-col items-center rounded-lg bg-[#ffe23d] px-3 py-2.5 text-[#171500] @max-[19rem]:flex-row @max-[19rem]:gap-2 @max-[19rem]:py-1">
+          <span className="flex min-w-20 shrink-0 flex-col items-center rounded-lg bg-[#ffe23d] px-3 py-2.5 text-[#171500] @max-[19rem]:max-w-full @max-[19rem]:flex-row @max-[19rem]:flex-wrap @max-[19rem]:gap-x-2 @max-[19rem]:py-1">
             <span className="text-sm leading-none font-bold">Booth</span>
             <span className={cx("type-number mt-1 leading-none wrap-anywhere @max-[19rem]:mt-0", stop.booth.length > 5 ? "text-2xl" : "text-5xl @max-[19rem]:text-4xl")}>{stop.booth || "TBA"}</span>
+            {stop.was && <span className="mt-1 max-w-24 text-center text-sm leading-tight font-bold wrap-anywhere @max-[19rem]:mt-0 @max-[19rem]:max-w-none">was {stop.was}</span>}
           </span>
           <div className="min-w-0 flex-1 basis-32">
             <p className={cx("text-sm font-bold text-on-felt-muted", live && leads && !stop.skipped && "@max-[19rem]:hidden")}>{!live ? "First stop" : !leads ? "After that" : stop.skipped ? "You put this one off" : "Go to"}</p>
@@ -458,7 +459,7 @@ function LaterStop({ stop: s, base }: { stop: WalkStop; base: string }) {
             <span className="type-number grid size-8 shrink-0 place-items-center rounded-full bg-[#171500] text-lg text-[#ffe23d] ring-1 ring-line-strong">{s.number}</span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <BoothTag booth={s.booth} />
+                <BoothTag booth={s.booth} was={s.was} />
                 <Link href={`${base}/vendors/${s.show_vendor_id}`} className="min-w-0 font-bold wrap-anywhere underline-offset-4 hover:underline">{s.vendor_name}</Link>
                 {s.skipped && <span className="text-sm text-muted">Put off</span>}
                 <AwayTag away={s.away} />

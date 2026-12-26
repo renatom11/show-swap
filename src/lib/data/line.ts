@@ -25,6 +25,7 @@ import { isDemoAccount } from "./leave-account";
 import { doorsNow } from "./hours";
 import { getShowMap } from "./maps";
 import { lineMoved, stirTable } from "./news";
+import { boothWas } from "./moved";
 import { notify } from "./notifications";
 import { getCaseEntry } from "./case";
 import { anyRinger, isRinger, ring } from "./ring";
@@ -452,13 +453,13 @@ export function myLine(userId: number, show: Show, known = "", at: Clock = new D
 function numberOf(p: Mine, show: Show, at: Clock): MyNumber | null {
   const reg = regOf(p.show_vendor_id), now = ms(at);
   if (!reg) return null;
-  const booth = isNoBooth(reg.booth) ? "" : reg.booth, waits = p.state === "waiting", quiet = waits ? since(p.since, now) : 0;
+  const booth = isNoBooth(reg.booth) ? "" : reg.booth, waits = p.state === "waiting", quiet = waits ? since(p.since, now) : 0, was = boothWas(reg.id, booth, at);
   const before = waits ? one<{ n: number }>("SELECT COUNT(*) AS n FROM line_places WHERE show_vendor_id = ? AND state = 'waiting' AND pos < ?", reg.id, p.pos)!.n + footBefore(p as unknown as LineRow, p.pos) : 0;
   const map = p.state === "called" && booth ? getShowMap(show.id) : null, spot = map && matchBooths(booth, boothIndex(map.booths.map((b) => b.label)))[0];
   const from = map && spot ? standsNow(p.user_id, show, at) : "", way = map && from && from !== spot ? waysFrom(map, from, [booth])[0] : null;
   const over = OVER.includes(p.state);
   return {
-    id: p.id, table: reg.id, number: p.number, state: over ? "over" : (p.state as "waiting"), before, vendor: nameOf(reg.user_id), booth, href: `/shows/${show.slug}/vendors/${reg.id}`,
+    id: p.id, table: reg.id, number: p.number, state: over ? "over" : (p.state as "waiting"), before, vendor: nameOf(reg.user_id), booth, ...(was && { was }), href: `/shows/${show.slug}/vendors/${reg.id}`,
     until: p.state === "called" ? timeOf(show, p.keep_until) : "", until_ms: p.state === "called" ? Date.parse(p.keep_until) : 0, coming: p.coming === 1, back: p.state === "passed" && !p.again,
     about: waits && p.calls >= 3 && p.gap && quiet < quietAfter(p.calls).tell ? aboutWait(p.gap * (before + 1)) : 0, quiet: quiet >= quietAfter(p.calls).tell ? quiet : 0, untried: p.calls === 0,
     away: waits ? breakAt(show, reg.id, at)?.about ?? "" : "", card: p.show_card_id ?? 0, ...(p.unheard === 1 && { unheard: true as const }), way: way?.steps ?? [], map: spot ? `/shows/${show.slug}/map?booth=${encodeURIComponent(spot)}` : "",
