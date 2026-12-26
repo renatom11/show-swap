@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { RINGS_SHORT } from "@/lib/ring/when";
 import Link from "@/components/Link";
 import { OpensAtHash } from "@/components/OpensInView";
 import { ROUTES } from "@/components/routes";
@@ -49,7 +50,8 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   </> },
   { id: "messages", what: "Your messages", who: <>
     <p><b>You and the person you write to.</b> No organizer. Somebody who helps at a vendor’s table reads only that there is a question about a card, not what it says and not who asks. When you ask what shape a card is in, the vendor can put their own answer on the card for everybody, but not your question or your name. Somebody with a table can choose that new people don’t write to them first: you can then still ask them to hold a card, with a time and no note. If one of you reports a message, the people who run ShowSwap read that message. If you report a table, the show’s organizer reads your words only when you say so, and not your name.</p>
-    <p>What the organizer writes to everybody at the show, everybody can read on that show’s pages until it ends. If you said “I’m going”, or have a number, a hold or a table there, it is on your other pages too. The organizer does not see who read it, or how many did. It is not an alarm: many people see it late, or not at all.</p>
+    <p>What the organizer writes to everybody at the show, everybody can read on that show’s pages until it ends. If you said “I’m going”, or have a number, a hold or a table there, it is on your other pages too. The organizer does not see who read it, or how many did, and not whose phone rings for it. It is not an alarm: many people see it late, or not at all.</p>
+    <p><b>Your locked phone</b> rings only if you turned that on in Alerts. {RINGS_SHORT} The organizer’s words only if you ticked that too. The screen then says what happened, and for the organizer’s words which show it is. Never who, which card, or what somebody wrote.</p>
   </> },
   { id: "children", what: "Children", who: <>
     <p><b>Looking for cards, the floor map and the kids’ hunt need no account.</b> ShowSwap does not ask whether a child is using it, and keeps nothing about one. The name on the certificate of a kids’ hunt stays on your phone.</p>

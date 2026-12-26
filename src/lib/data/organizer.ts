@@ -37,6 +37,7 @@ import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { minuteAt } from "./walk";
 import { tableMoved, toldWords } from "./moved";
 import { peopleAt, standsAt } from "./word";
+import { ringWord } from "./word-ring";
 import { moveTables, settleTables } from "./which-table";
 
 /** The same table, on one day. More than that is a quarrel, not a correction. */
@@ -360,7 +361,7 @@ function endOfDay(show: Show, at: Clock): number {
   return end;
 }
 /**
- * Organizer only: one line for everybody at the show, on its pages until the time they picked (./word). Nobody is alerted and nothing rings. Whose phone asks
+ * Organizer only: one line for everybody at the show, on its pages until the time they picked (./word). It rings only where somebody has ticked that (./word-ring), and the organizer never reads how many. Whose phone asks
  * something anyway gets it with the answer. `goes`: what they said about the ones that still stand: 0 keeps them, or the one that goes. Unasked it throws StandsError. Returns until when, in words.
  */
 export function wordToAll(userId: number, showId: number, text: string, how: string, sure = false, at: Clock = new Date(), goes?: number): string {
@@ -379,6 +380,7 @@ export function wordToAll(userId: number, showId: number, text: string, how: str
     const { lastInsertRowid } = getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at, until, gone) VALUES (?, ?, ?, ?, ?, 0)").run(show.id, day, words, iso(at), new Date(until).toISOString());
     for (const w of on) gives(w.id, stay.includes(w) ? 0 : Number(lastInsertRowid));
     for (const id of peopleAt(show.id, day)) stir(id);
+    ringWord(show.id, day, Number(lastInsertRowid));
     return endOf(show, until);
   });
 }

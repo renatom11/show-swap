@@ -1,5 +1,5 @@
 // The organizer's word to everybody at the show (src/lib/data/word.ts), as a page and the phone's copy of the show carry it. It is a
-// line to read, never an alarm: nothing rings, nothing is red, and no page says that everybody has read it.
+// line to read, never an alarm: it rings only where somebody asked for that (src/lib/data/word-ring.ts), nothing is red, and no page says that everybody has read it.
 export const MAX_WORD = 140;
 /** In one day, to everybody. */
 export const MAX_WORDS = 4;
@@ -33,6 +33,8 @@ export const readOk = (value: string | undefined): number[] => (value ?? "").spl
 export const wordFrom = (w: Pick<Word, "show" | "time" | "corrected">, here: boolean, /** Under another one it needs only its time. */ under = false): string => `${under ? "" : `From the organizer${here ? "" : ` of ${w.show}`}, `}${w.time}${w.corrected ? ", corrected" : ""}:`;
 
 export const NOT_AN_ALARM = "Not for emergencies. Many people will not see this, or see it late. Use the hall’s alarm and loudspeakers, and call 911.";
+/** Over "Send", beside it. Nothing about how many. */
+export const FEW_RING = "A few phones ring.";
 export const ALARM_FIRST = "Have you raised the alarm in the hall? This reaches only a few phones.";
 /** Fire, evacuation, a weapon, or leaving now: then the organizer is asked one question, and may send it all the same. */
 export const isAlarm = (text: string): boolean =>

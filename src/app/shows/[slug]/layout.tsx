@@ -4,7 +4,7 @@ import { MeetLine } from "@/components/hunt/MeetLine";
 import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { WordLine } from "@/components/word/WordLine";
 import { getCurrentUser } from "@/lib/auth";
-import { getShowOnly, huntMeeting, isPocketable, wordAt } from "@/lib/data";
+import { getShowOnly, huntMeeting, isPocketable, notesOff, wordAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { OK_COOKIE, onlyThose, readOk } from "@/lib/word";
@@ -19,7 +19,7 @@ export default async function ShowLayout({ children, params }: LayoutProps<"/sho
   return (
     <>
       {meet?.with && <MeetLine key={meet.text} slug={show.slug} first={meet.text} />}
-      <WordLine of={show.slug} first={onlyThose(word, (w) => !away.includes(w.id))} />
+      <WordLine of={show.slug} first={onlyThose(word, (w) => !away.includes(w.id))} calm={word !== null && user !== null && notesOff(user.id, show.slug)} />
       {children}
       {offlineEnabled() && isPocketable(show) && <PocketKeeper slug={show.slug} who={user?.id ?? null} />}
     </>

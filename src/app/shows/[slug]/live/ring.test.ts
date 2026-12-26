@@ -21,12 +21,20 @@ afterEach(() => { vi.unstubAllEnvs(); });
 it("turns it on for the browser that asks, tells it so, and off again", async () => {
   here(casey);
   const p = phone("https://fcm.googleapis.com/fcm/send/a"), r = await post({ who: casey.id, ring: p }), told = await r.json() as { mark: string };
-  expect([r.status, told]).toEqual([200, { ok: true, mark: expect.stringMatching(/^[\w-]{12}$/), until: 0 }]);
+  expect([r.status, told]).toEqual([200, { ok: true, mark: expect.stringMatching(/^[\w-]{12}$/), until: 0, words: false }]);
   expect(devices()).toEqual([{ user_id: casey.id, session: auth.token, site: "https://showswap.example" }]);
   expect(JSON.parse(await get()).on).toBe(true);
   expect((await post({ who: casey.id, ring: "try" })).status).toBe(200);
   await post({ who: casey.id, ring: "off" });
-  expect([devices(), JSON.parse(await get()).on]).toEqual([[], false]);
+  expect([devices(), JSON.parse(await get()).on, JSON.parse(await get()).words]).toEqual([[], false, false]);
+  // The organizer's words: off until they tick it, on this phone, and not without a phone that rings.
+  expect((await post({ who: casey.id, ring: "words" })).status).toBe(422);
+  await post({ who: casey.id, ring: p });
+  expect((await post({ who: casey.id, ring: "words" })).status).toBe(200);
+  expect(JSON.parse(await get()).words).toBe(true);
+  await post({ who: casey.id, ring: "no-words" });
+  expect(JSON.parse(await get())).toMatchObject({ on: true, words: false });
+  await post({ who: casey.id, ring: "off" });
   expect((await post({ who: casey.id, ring: "try" })).status).toBe(422);
 });
 it("hands out the public key and nothing else", async () => {
@@ -34,7 +42,7 @@ it("hands out the public key and nothing else", async () => {
   const p = phone("https://fcm.googleapis.com/fcm/send/a");
   await post({ who: casey.id, ring: p });
   const said = await get(), kept = JSON.parse((getDb().prepare("SELECT value FROM app_secrets WHERE name = 'push'").get() as { value: string }).value) as { pub: string; d: string };
-  expect(JSON.parse(said)).toEqual({ key: kept.pub, on: true });
+  expect(JSON.parse(said)).toEqual({ key: kept.pub, on: true, words: false });
   for (const secret of [kept.d, p.endpoint, p.auth, p.p256dh, auth.token]) expect(said).not.toContain(secret);
 });
 it("is only for whoever is signed in there, from this site, and to a push service", async () => {

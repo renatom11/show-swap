@@ -16,6 +16,7 @@ import { closedTo } from "./standing";
 import { CLAIM_DAYS, WRONG_DAYS } from "./still-out";
 import type { Word } from "@/lib/word";
 import { wordFor } from "./word";
+import { unreadWords } from "./word-ring";
 
 /** A hold of theirs, as its alert tells it (./hold-news.ts). */
 export interface HoldLine { id: number; key: string; text: string; href: string; /** Seen as soon as the page it leads to is open. */ apart?: true }
@@ -160,7 +161,7 @@ export function newsOf(userId: number, now: number = Date.now()): News {
   const s = seen(userId), alerts = unreadNotificationCount(userId), unread = unreadCount(userId), { holds, waits, done, asks } = own(userId, s, alerts, now);
   const by = unread && s.wrote && !closedTo(userId).has(s.wrote.by) ? (getDb().prepare("SELECT name, EXISTS (SELECT 1 FROM trade_messages WHERE message_id = ?) AS step FROM users WHERE id = ?").get(s.wrote.id, s.wrote.by) as { name: string; step: number } | undefined) : undefined;
   const number = firstOf(userId, s);
-  return { v: `${boot()}.${s.n}`, ...(asks.length && { asks }), ...(number && { number }), ...(line && { line }), alerts, unread, holds, waits, wrote: by ? { id: s.wrote!.id, who: by.name, thread: s.wrote!.thread, ...(by.step && { step: true }) } : null, ...(done && { done }), word: wordFor(userId, new Date(now)) };
+  return { v: `${boot()}.${s.n}`, ...(asks.length && { asks }), ...(number && { number }), ...(line && { line }), alerts: alerts + unreadWords(userId, new Date(now)), unread, holds, waits, wrote: by ? { id: s.wrote!.id, who: by.name, thread: s.wrote!.thread, ...(by.step && { step: true }) } : null, ...(done && { done }), word: wordFor(userId, new Date(now)) };
 }
 /** For a phone that says what it knows. Null: that is still so, and nothing was read. */
 export const newsSince = (userId: number, known: string, now?: number): News | null => (known === `${boot()}.${seen(userId).n}` ? null : newsOf(userId, now));

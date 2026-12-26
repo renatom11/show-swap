@@ -8,7 +8,7 @@ import { ourAnswer } from "../answer";
 
 const ON = "showswap:ring", NO = "showswap:ring-no";
 /** What this browser remembers. Not a secret: the address is only compared, and the server believes none of it. */
-interface Note { who: number; endpoint: string; /** The demo's accounts: over at this time. 0: never. */ until: number }
+interface Note { who: number; endpoint: string; /** The demo's accounts: over at this time. 0: never. */ until: number; /** They ticked "when the organizer writes to everybody". */ words?: boolean }
 export type Way =
   /** Not known yet: the page is being built. */ | "wait"
   /** No such thing in this browser. */ | "none"
@@ -42,12 +42,15 @@ const subscribe = (l: () => void) => {
   return () => { listeners.delete(l); document.removeEventListener("visibilitychange", l); window.removeEventListener("storage", l); };
 };
 export const useWay = (who: number): Way => useSyncExternalStore(subscribe, () => wayNow(who), () => "wait");
+const wordsOn = (): boolean => { const note = read<Note>(ON); return note?.words === true && (!note.until || note.until > Date.now()); };
+/** The organizer's words ring on this phone, and stay on the screen while they scroll (../word/WordStays.tsx). No question to the server: only this phone's note. */
+export const useWordRings = (): boolean => useSyncExternalStore(subscribe, wordsOn, () => false);
 /** "No thanks" on this device. */
 export const useSaidNo = (): boolean => useSyncExternalStore(subscribe, () => read(NO) !== null, () => false);
 export const sayNo = () => write(NO, 1);
 const post = async (who: number, ring: unknown) => {
   const r = await fetch(LIVE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who, ring }), signal: AbortSignal.timeout(10_000) });
-  return ourAnswer<{ ok?: true; mark?: string; until?: number; error?: string }>(r, "ok");
+  return ourAnswer<{ ok?: true; mark?: string; until?: number; words?: boolean; error?: string }>(r, "ok");
 };
 const LOST = "No signal, so your phone does not ring yet. Try again in a moment.";
 
@@ -73,7 +76,7 @@ async function give(who: number, sub: PushSubscription): Promise<string> {
   const { endpoint, keys } = sub.toJSON(), got = await post(who, { endpoint, p256dh: keys?.p256dh, auth: keys?.auth });
   if (!got?.mark) return got?.error ? `${got.error}.` : LOST;
   await keepMark(who, got.mark, endpoint!);
-  write(ON, { who, endpoint: endpoint!, until: got.until ?? 0 } satisfies Note);
+  write(ON, { who, endpoint: endpoint!, until: got.until ?? 0, words: got.words === true } satisfies Note);
   return "";
 }
 
@@ -117,12 +120,23 @@ export async function turnOff(who: number): Promise<void> {
 export async function tryIt(who: number): Promise<string> {
   try { const got = await post(who, "try"); return got?.error ? `${got.error}.` : got ? "" : LOST; } catch { return LOST; }
 }
+/** Only a phone that rings can have it. "" when it is so, or what to say. */
+export async function ringWordsToo(who: number, on: boolean): Promise<string> {
+  try {
+    const got = await post(who, on ? "words" : "no-words"), note = read<Note>(ON);
+    if (!got || got.error) return got?.error ? `${got.error}.` : LOST;
+    if (note?.who === who) write(ON, { ...note, words: on } satisfies Note);
+    return "";
+  } catch { return LOST; }
+}
 /** What the server knows: it may have let this phone go. Null: no answer. */
 export async function isOn(who: number): Promise<boolean | null> {
   try {
-    const got = await ourAnswer<{ on: boolean; error?: string }>(await fetch(`${LIVE}?of=ring`, { cache: "no-store", signal: AbortSignal.timeout(10_000) }), "on");
+    const got = await ourAnswer<{ on: boolean; words?: boolean; error?: string }>(await fetch(`${LIVE}?of=ring`, { cache: "no-store", signal: AbortSignal.timeout(10_000) }), "on");
     if (typeof got?.on !== "boolean") return null;
-    if (!got.on && read<Note>(ON)?.who === who) write(ON, null);
+    const note = read<Note>(ON);
+    if (note?.who === who && !got.on) write(ON, null);
+    else if (note?.who === who && (note.words === true) !== (got.words === true)) write(ON, { ...note, words: got.words === true });
     return got.on;
   } catch { return null; }
 }

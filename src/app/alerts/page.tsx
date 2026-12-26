@@ -8,10 +8,10 @@ import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { offlineEnabled } from "@/lib/pocket/worker";
-import { correctMyWorth, holdWaits, isDemoAccount, listNotifications, unreadNotificationCount } from "@/lib/data";
+import { correctMyWorth, holdWaits, isDemoAccount, listNotifications, unreadNotificationCount, unreadWords, wordAlerts } from "@/lib/data";
 import { one } from "../_lib/form";
 import { toId, type RouteProps } from "../cards/_lib/options";
-import { AlertList } from "./AlertList";
+import { AlertList, type AlertItem } from "./AlertList";
 
 export const metadata: Metadata = { title: "Alerts" };
 
@@ -26,23 +26,30 @@ async function AlertsPage({ searchParams }: RouteProps) {
   const waits = correctMyWorth(user.id);
   const found = listNotifications(user.id, { limit: PAGE + 1, before });
   const items = found.slice(0, PAGE);
+  // What an organizer wrote to everybody today is no row of its own: it says how it is now, and is gone tomorrow (src/lib/data/word-ring.ts).
+  const shown: AlertItem[] = items.map((n) => ({
+    id: n.id, label: KIND_LABEL[n.kind] ?? "Update", text: n.text, href: n.href, when: timeAgo(n.created_at), unread: n.read_at === null, stays: n.read_at === null && holdWaits(n),
+  }));
+  // Newest first, each to its place among the rows.
+  for (const w of before ? [] : wordAlerts(user.id)) {
+    const i = items.findIndex((n) => n.created_at < w.at), under = i < 0 ? shown.length : shown.findIndex((x) => x.id === items[i].id);
+    shown.splice(under, 0, { id: -w.id, label: KIND_LABEL.organizer, text: w.text, href: w.href, when: timeAgo(w.at), unread: w.unread, stays: false });
+  }
 
   return (
     <div className="page max-w-4xl!">
       <PageHeader title="Alerts" subtitle="Newest first." actions={<Button href={ROUTES.wants} variant="secondary" size="sm">Want list</Button>} />
       {!before && offlineEnabled() && <RingSwitch who={user.id} demo={isDemoAccount(user.email)} />}
       {!before && waits.map((w) => <p key={w} className="mb-4 text-muted">{w} <Link href={`${ROUTES.wants}#gone`} className="font-bold underline underline-offset-4">What went</Link></p>)}
-      {items.length === 0 ? (
+      {shown.length === 0 ? (
         <EmptyState title={before ? "No older alerts" : "No alerts yet"} action={<Button href={before ? ROUTES.alerts : ROUTES.wants}>{before ? "Newest alerts" : "Go to my want list"}</Button>}>
           {!before && "Put a card on your want list. You get an alert here when a vendor adds it to a case at a show."}
         </EmptyState>
       ) : (
         <AlertList
           key={before ?? 0}
-          unreadTotal={unreadNotificationCount(user.id)}
-          items={items.map((n) => ({
-            id: n.id, label: KIND_LABEL[n.kind] ?? "Update", text: n.text, href: n.href, when: timeAgo(n.created_at), unread: n.read_at === null, stays: n.read_at === null && holdWaits(n),
-          }))}
+          unreadTotal={unreadNotificationCount(user.id) + unreadWords(user.id)}
+          items={shown}
         />
       )}
       {(before || found.length > PAGE) && (

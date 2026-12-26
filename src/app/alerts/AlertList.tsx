@@ -10,6 +10,7 @@ import { Badge, Panel, SubmitButton } from "@/components/ui";
 import { markAllReadAction, markSeenAction } from "./actions";
 
 export interface AlertItem {
+  /** Below zero: what an organizer wrote to everybody (src/lib/data/word-ring.ts). */
   id: number;
   label: string;
   text: string;

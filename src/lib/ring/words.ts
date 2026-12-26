@@ -1,7 +1,7 @@
 // "Ring my phone": which things may ring a phone that is in a pocket, and the words on its locked screen. Pure.
 //
 // The lock screen is public. So these words never have the name of a person or of a card in them, no message and no value: only what
-// happened, a number, a time and the booth to walk to. ./words.test.ts reads every one of them.
+// happened, a number, a time, the booth to walk to, and once the name of the show. ./words.test.ts reads every one of them.
 import { isNoBooth } from "@/lib/floormap";
 import { GO_QUIETLY, nextDoes } from "@/lib/line/words";
 
@@ -13,6 +13,7 @@ export type RingKind =
   /** A message they have not read. */ | "msg"
   /** The doors close and a card is still kept for them, or a card of theirs is in somebody else's case. */ | "close"
   /** Friends who hunt together: where they meet was set, changed or called off. */ | "meet"
+  /** The organizer wrote to everybody. Only on a phone whose owner ticked that. */ | "word"
   /** They asked to hear it once. */ | "try"
   /** What it was about is not in the database any more, so the words were written when it happened. */ | "said"
   /** Nothing to say: the line at a table where somebody with such a phone waits moves on by the clock. */ | "due";
@@ -31,7 +32,7 @@ export const CLOSING_MIN = 45, CLOSING_LAST = 5;
 export const TRY_MS = 10_000;
 
 /** Minutes that a phone without a signal is worth finding. A turn: until the place is gone. Doors: until they close. */
-export const WORTH_MIN: Record<Exclude<RingKind, "due">, number> = { line: 10, table: 30, ask: 60, hold: 120, msg: 120, close: CLOSING_MIN, meet: 60, try: 2, said: 60 };
+export const WORTH_MIN: Record<Exclude<RingKind, "due">, number> = { line: 10, table: 30, ask: 60, hold: 120, msg: 120, close: CLOSING_MIN, meet: 60, word: 60, try: 2, said: 60 };
 
 /** What a phone is sent. Short names: it is encrypted, but every byte of it is somebody's data plan. */
 export interface Ring {
@@ -75,6 +76,8 @@ export const SAID = {
   meet: (time: string) => ({ t: `Your group meets at ${time}`, b: "Open ShowSwap to see where.", l: LATE }),
   meetLater: () => ({ t: "Your group has set where you meet", b: "Not today. Open ShowSwap to see when and where.", l: LATE }),
   meetOff: () => ({ t: "Your group does not meet after all", b: "Somebody called the meeting off.", l: LATE }),
+  /** The one name on a locked screen: the show's own, which hangs over its door. Never what the organizer wrote. */
+  word: (show: string) => ({ t: "ShowSwap", b: `The organizer of ${show.length > 60 ? `${show.slice(0, 59).trimEnd()}…` : show} wrote something. Tap to read.`, l: LATE }),
   trying: () => ({ t: "This is how ShowSwap rings", b: "Your phone can stay locked in your pocket.", l: LATE }),
 } satisfies Record<string, (...a: never[]) => Omit<Words, "u">>;
 /** Added to the last one of the day. */

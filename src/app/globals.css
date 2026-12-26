@@ -13,7 +13,7 @@
   /* The fixed bars grow with large text only so far: at 200% they would leave half a phone for the page. */
   --header-h: min(3.75rem, 76px);
   --tabs-h: min(4rem, 84px);
-  /* --notes-h: what became of a tap without an answer (src/components/signal/SignalStrip.tsx). --call-h: "Your turn", which stands below it. */
+  /* --notes-h: what became of a tap without an answer (src/components/signal/SignalStrip.tsx). --call-h: "Your turn", which stands below it. --word-h: below both, the organizer's word on a phone whose owner asked for it (src/components/word/WordStays.tsx). */
   --top-h: calc(var(--header-h) + var(--notes-h, 0px));
 
   --bg: #eef1ec;
@@ -149,7 +149,7 @@
   html {
     -webkit-text-size-adjust: 100%;
     /* What is jumped to or focused never ends up behind the sticky header or the tab bar. */
-    scroll-padding-block: calc(var(--top-h) + var(--call-h, 0px) + 0.75rem) calc(var(--tabs-h) + 1rem);
+    scroll-padding-block: calc(var(--top-h) + var(--call-h, 0px) + var(--word-h, 0px) + 0.75rem) calc(var(--tabs-h) + 1rem);
   }
   /* A bar docked above the tabs covers more: keep what has the keyboard above it too. */
   html:has([class*="sticky bottom-[calc(var(--tabs-h)"]) { scroll-padding-bottom: calc(var(--tabs-h) + 8rem); }

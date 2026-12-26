@@ -107,7 +107,7 @@ async function ThreadPage({ params, searchParams }: PageProps<"/inbox/[threadId]
   return (
     <div className="@container mx-auto flex w-full max-w-3xl flex-col">
       {sent && <SayAloud at="trade-now" text={`Your ${sent.version > 1 ? "counter-offer" : "proposal"} is sent to ${thread.other_name}. You hear it here when they answer.`} />}
-      <header className="sticky top-(--top-h) z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x @max-[17rem]:static @max-[17rem]:px-3">
+      <header className="sticky top-[calc(var(--top-h)+var(--call-h,0px)+var(--word-h,0px))] z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x @max-[17rem]:static @max-[17rem]:px-3">
         <div className="flex items-center gap-3 @max-[17rem]:flex-wrap @max-[17rem]:gap-y-1">
           <Link href="/inbox" className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">Inbox</Link>
           <h1 className="type-title min-w-0 flex-1 truncate text-xl @max-[17rem]:w-full @max-[17rem]:flex-none @max-[17rem]:whitespace-normal @max-[17rem]:wrap-anywhere">{thread.other_name}</h1>

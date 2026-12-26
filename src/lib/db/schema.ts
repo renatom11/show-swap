@@ -1894,7 +1894,9 @@ CREATE TABLE IF NOT EXISTS push_devices (
   day        TEXT NOT NULL DEFAULT '',    -- how often it rang on this day
   rung       INTEGER NOT NULL DEFAULT 0,
   fails      INTEGER NOT NULL DEFAULT 0,  -- in a row
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  words      INTEGER NOT NULL DEFAULT 0,  -- 1: also when the organizer writes to everybody. Only they themselves tick that (src/lib/data/word-ring.ts)
+  word_seen  INTEGER NOT NULL DEFAULT 0   -- the newest organizer_notes.id that was there when they ticked it or last had Alerts open
 );
 CREATE INDEX IF NOT EXISTS push_devices_user ON push_devices(user_id);
 -- What such a phone may have to ring for. Only that something moved: how it is and what is said is read when it is sent.

@@ -4,8 +4,10 @@ import { Button, Panel, buttonClass } from "@/components/ui";
 import { Across } from "@/components/across/Across";
 import { deskOnMap } from "@/components/desk";
 import { Report } from "@/components/Report";
+import { WordTick } from "@/components/ring/Ask";
 import { WRONG_DAYS, helpingAt, myOpenReports, wordsToday } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { offlineEnabled } from "@/lib/pocket/worker";
 import { SHOW_STAFF, STAFF_HASH } from "@/lib/across/cant-talk";
 import { BOTHERED, LEAVE, LEAVING, SORRY, URGENT } from "@/lib/search/place";
 import type { ReactNode } from "react";
@@ -94,6 +96,7 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
                 {/* As the FCC says it: "only currently available in certain locations", and a "bounce-back" message where it is not. */}
                 <p><b>Emergency in the United States:</b> you can text 911 in some places, but not everywhere. Write where you are and what has happened.</p>
                 <p>Where it does not work, a message should come back that says so. Do not wait for it: show somebody near you this sentence: <b>“Please call 911 for me. I cannot call.”</b></p>
+                {offlineEnabled() && (user ? <WordTick who={user.id} alone /> : <p>Your phone can ring when the organizer writes to everybody. It is not an alarm. <Link href={`/signin?next=${encodeURIComponent(`${base}/help`)}`} rel="nofollow" className={LINK}>Sign in for that</Link></p>)}
               </div>
             </Panel>
           </div>

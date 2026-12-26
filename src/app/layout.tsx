@@ -13,7 +13,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { WordLine } from "@/components/word/WordLine";
 import { StoryStrip } from "@/components/story/StoryStrip";
 import { getCurrentUser } from "@/lib/auth";
-import { newsOf, pauseOf, pendingCountForVendor } from "@/lib/data";
+import { newsOf, notesOff, pauseOf, pendingCountForVendor } from "@/lib/data";
 import { isDemoSite, usableDemoPassword } from "@/lib/demo/site";
 import { storyFor } from "@/lib/demo/story";
 import { SHELL_HEADER } from "@/lib/pocket/names";
@@ -69,7 +69,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {!shell && <Suspense><GoingBar /></Suspense>}
         <SignalStrip who={shell ? undefined : user?.id ?? null} />
         {user && news && <LineStrip who={user.id} news={news} />}
-        {user && <Suspense><WordLine of={null} first={word} /></Suspense>}
+        {user && <Suspense><WordLine of={null} first={word} calm={word !== null && notesOff(user.id, word.slug)} /></Suspense>}
         {user && pauseOf(user.id) && (
           <p className="border-b border-line bg-reserved-bg px-4 py-2 text-center text-sm text-reserved-fg">
             <strong>Your account is paused.</strong> <Link href="/account" className="font-bold underline underline-offset-4">What that means</Link>

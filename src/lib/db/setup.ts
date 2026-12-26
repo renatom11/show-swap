@@ -120,6 +120,8 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "show_looks", column: "gone", ddl: "ALTER TABLE show_looks ADD COLUMN gone TEXT NOT NULL DEFAULT ''" },
   { table: "wants", column: "game", ddl: "ALTER TABLE wants ADD COLUMN game TEXT NOT NULL DEFAULT ''" },
   { table: "line_places", column: "unheard", ddl: "ALTER TABLE line_places ADD COLUMN unheard INTEGER NOT NULL DEFAULT 0" },
+  { table: "push_devices", column: "words", ddl: "ALTER TABLE push_devices ADD COLUMN words INTEGER NOT NULL DEFAULT 0" },
+  { table: "push_devices", column: "word_seen", ddl: "ALTER TABLE push_devices ADD COLUMN word_seen INTEGER NOT NULL DEFAULT 0" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */

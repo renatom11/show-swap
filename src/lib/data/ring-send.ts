@@ -13,7 +13,7 @@ import { ring, ringClosing, ringState, sendAt, sendWith } from "./ring";
 import { assertActive } from "./standing";
 import { tx } from "./util";
 
-interface Device extends Browser { session: string; user_id: number; mark: string; site: string; until: string; day: string; rung: number; fails: number }
+interface Device extends Browser { session: string; user_id: number; mark: string; site: string; until: string; day: string; rung: number; fails: number; words: number }
 interface Push { to: Device; what: string; until: number; high: boolean; topic: string }
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
@@ -52,20 +52,24 @@ export const ringKey = async (): Promise<string> => (await siteKeys()).pub;
 
 type Given = { endpoint?: unknown; p256dh?: unknown; auth?: unknown };
 /** This browser wants to ring. Returns the word it keeps to know its own messages by, and when that ends (0: when they sign out). */
-export function saveDevice(userId: number, session: string, given: Given, site: string, now = Date.now()): Promise<{ mark: string; until: number }> {
+export function saveDevice(userId: number, session: string, given: Given, site: string, now = Date.now()): Promise<{ mark: string; until: number; words: boolean }> {
   assertActive(userId);
   return save(userId, session, given, site, now);
 }
-async function save(userId: number, session: string, given: Given, site: string, now: number): Promise<{ mark: string; until: number }> {
+async function save(userId: number, session: string, given: Given, site: string, now: number): Promise<{ mark: string; until: number; words: boolean }> {
   if (!offlineEnabled()) throw new ValidationError("Phones can’t be rung just now");
   const endpoint = pushAddress(given.endpoint), keys = { p256dh: String(given.p256dh ?? "").slice(0, 200), auth: String(given.auth ?? "").slice(0, 100) };
   if (!endpoint || !(await goodKeys(keys))) throw new ValidationError("This browser’s way to be rung is not one ShowSwap knows");
   const mark = randomBytes(9).toString("base64url");
   const until = isDemoAccount(one<{ email: string }>("SELECT email FROM users WHERE id = ?", userId)!.email) ? now + DEMO_MS : 0;
+  let words = false;
   tx(() => {
+    // The same phone with a new address: what its owner ticked on it stays.
+    const had = one<{ words: number | null; seen: number | null }>("SELECT MAX(words) AS words, MAX(word_seen) AS seen FROM push_devices WHERE user_id = ? AND (endpoint = ? OR session = ?)", userId, endpoint, session);
+    words = had?.words === 1;
     // One browser belongs to whoever said yes on it last.
     run("DELETE FROM push_devices WHERE endpoint = ? OR session = ?", endpoint, session);
-    run("INSERT INTO push_devices (session, user_id, endpoint, p256dh, auth, mark, site, until, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", session, userId, endpoint, keys.p256dh, keys.auth, mark, site, until ? iso(until) : "", iso(now));
+    run("INSERT INTO push_devices (session, user_id, endpoint, p256dh, auth, mark, site, until, created_at, words, word_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", session, userId, endpoint, keys.p256dh, keys.auth, mark, site, until ? iso(until) : "", iso(now), words ? 1 : 0, had?.seen ?? 0);
     run("DELETE FROM push_devices WHERE user_id = ? AND session NOT IN (SELECT session FROM push_devices WHERE user_id = ? ORDER BY created_at DESC LIMIT ?)", userId, userId, MOST_DEVICES);
     run("DELETE FROM rings WHERE user_id = ? AND due_at = '' AND rang_at < ?", userId, iso(now - DAY));
   });
@@ -75,7 +79,7 @@ async function save(userId: number, session: string, given: Given, site: string,
     ring(userId, `due:${l.id}`, "due", l.id, { at: Date.parse(l.due) });
   }
   for (const s of all<{ id: number }>("SELECT DISTINCT sv.show_id AS id FROM reservations r CROSS JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = ? AND r.status = 'confirmed'", userId)) ringClosing(userId, s.id);
-  return { mark, until };
+  return { mark, until, words };
 }
 export function dropDevice(session: string): void {
   run("DELETE FROM push_devices WHERE session = ?", session);
@@ -103,7 +107,8 @@ export function sweepRings(now = Date.now()): void {
 
 /** Everything that is due, looked at again in this moment and written down as said, so that no second run says it once more. */
 function claim(now: number): { pushes: Push[]; more: boolean } {
-  const rows = all<RingRow>("SELECT * FROM rings WHERE due_at <> '' AND due_at <= ? ORDER BY due_at LIMIT ?", iso(now), AT_ONCE), pushes: Push[] = [], { told } = ringState();
+  // The organizer's word goes to many at once: somebody's turn does not wait behind it.
+  const rows = all<RingRow>("SELECT * FROM rings WHERE due_at <> '' AND due_at <= ? ORDER BY kind = 'word', due_at LIMIT ?", iso(now), AT_ONCE), pushes: Push[] = [], { told } = ringState();
   const done = (r: RingRow, due = "", ref = r.ref, rang = iso(now)) => run("UPDATE rings SET ref = ?, due_at = ?, rang_at = ? WHERE user_id = ? AND key = ?", ref, due, rang, r.user_id, r.key);
   const phones = new Map<number, Device[]>();
   const of = (id: number) => {
@@ -144,6 +149,7 @@ function claim(now: number): { pushes: Push[]; more: boolean } {
       }
       done(r, "", it.ref);
       for (const d of of(r.user_id)) {
+        if (r.kind === "word" && !d.words) continue;
         if (r.kind === "try" && !r.hint.startsWith(`${d.mark} `)) continue;
         // A day only ever moves on: a show where it is still yesterday, or a try, does not begin a new one.
         const counts = r.kind !== "line", day = it.day > d.day ? it.day : d.day, rung = d.day === day ? d.rung : 0;
