@@ -5,23 +5,29 @@ import { LoopRing, LoopSentence } from "@/components/loops/LoopRing";
 import { MissingNote } from "@/components/missing/MissingNote";
 import { SubmitButton } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
+import { Cert } from "@/components/Cert";
+import { Disagree } from "@/components/Disagree";
 import type { DealCard, LoopView } from "@/lib/data";
-import { NOT_SWAPPED, YES_SWAPPED, askThem } from "@/app/trades/_lib/state";
+import type { Show } from "@/lib/types";
+import { NOT_COUNTED, NOT_SWAPPED, YES_SWAPPED, askThem } from "@/app/trades/_lib/state";
 import { EVEN_OUT } from "@/app/trades/_components/TradeSide";
 import { loopAction } from "./actions";
 
 const BAND = { asked: "bg-reserved-bg text-reserved-fg", agreed: "bg-sale-bg text-sale-fg", waiting: "bg-sunken", done: "bg-trade-bg text-trade-fg" };
 
 /** One loop: what goes round, how fair it is, where it would meet, and the one or two things the viewer can do. */
-export function LoopPanel({ loop: l, showId, slug, deals }: { loop: LoopView; showId: number; slug: string; deals: DealCard[] }) {
+export function LoopPanel({ loop: l, show, me, deals }: { loop: LoopView; show: Show; me: number; deals: DealCard[] }) {
+  const { slug } = show, r = l.record;
   // Agreed, and they have said that their card went. Or somebody else has, and they are asked.
   const said = l.status === "agreed" && !l.can_finish, asked = l.can_finish && l.says !== "";
   const size = l.people.length;
   const others = size - 1;
   const notice = l.people[others].gives.missing;
-  const act = loopAction.bind(null, showId, { id: l.id, key: l.key });
+  const act = loopAction.bind(null, show.id, { id: l.id, key: l.key });
   const table = l.meet && (l.meet.me ? "your table" : `${l.meet.booth ? `booth ${l.meet.booth}, ` : ""}${l.meet.vendor_name}`);
+  const mine = l.people[0], cases = mine.booth !== null;
   const band =
+    r ? { tone: BAND.waiting, title: r.split ? "Not counted" : r.answers.some((a) => a.said === "yes") ? "Not counted yet" : "Not swapped", text: r.split ? NOT_COUNTED : "" } :
     said ? { tone: BAND.asked, title: "You say you swapped", text: askThem(...l.left) }
     : asked ? { tone: BAND.asked, title: `${l.says} says you swapped the cards`, text: "Is that right? You can answer below." }
     : l.status === "agreed" ? { tone: BAND.agreed, title: `Everyone is in${l.meet?.when ? `: ${l.meet.when}` : ""}`, text: table ? `Meet at ${table}.` : "" }
@@ -33,16 +39,36 @@ export function LoopPanel({ loop: l, showId, slug, deals }: { loop: LoopView; sh
       {band && (
         <div className={cx("px-4 py-2.5", band.tone)}>
           <h3 className="type-title text-lg">{band.title}</h3>
-          <p className="text-sm font-semibold wrap-anywhere">{band.text}</p>
+          {band.text && <p className="text-sm font-semibold wrap-anywhere">{band.text}</p>}
         </div>
       )}
       <div className="p-4">
+        {r && (
+          <div className="mb-5">
+            <Disagree people={size} show={show} me={me} answers={r.answers} split={r.split} asked={!r.mine} graded={l.certs.some((c) => c.cert !== null)}
+              still={r.still && { label: STILL, does: cases ? "your card is on sale again in your case." : "your card counts as yours again in My cards." }}>
+              <Change loop={l} act={act} />
+            </Disagree>
+            {!r.split && <Change loop={l} act={act} className="mt-3" />}
+          </div>
+        )}
         {!band && <h3 className="sr-only">{size === 2 ? "Straight swap" : "Three-way trade"} for {l.people[others].gives.name}</h3>}
         <LoopRing people={l.people}>{size === 2 ? "Straight swap" : "Three-way trade"}</LoopRing>
         <LoopSentence people={l.people} titles={l.people.map((p) => p.gives.title)} className="mt-4 leading-snug wrap-anywhere" />
-        <p className="mt-2 text-sm text-muted">
+        {l.certs.some((c) => c.cert !== null) && (
+          <ul className="mt-3 divide-y divide-line border-y border-line" aria-label="Cert numbers">
+            {l.people.map((p, i) => (
+              <li key={i} className="py-2.5">
+                <span className="block font-bold wrap-anywhere">{p.gives.title}</span>
+                <span className="block text-sm wrap-anywhere">{p.me ? "You give it" : `${p.name} gives it`} to {l.people[(i + 1) % size].me ? "you" : l.people[(i + 1) % size].name}</span>
+                {l.certs[i]?.cert != null && <Cert grader={l.certs[i].grader} cert={l.certs[i].cert!} />}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!r && <p className="mt-2 text-sm text-muted">
           {l.balance.lines.join(" ")}{!l.balance.even && ` ${EVEN_OUT}`}
-        </p>
+        </p>}
         {!band && table && <p className="mt-2 text-sm text-muted">You would {size === 3 && "all "}meet at <b className="text-ink">{table}</b>{size === 3 && !l.meet!.me && ", who has the most valuable card in it"}.</p>}
         {l.status === "agreed" && !said && !asked && (
           <p className="mt-3 font-bold">
@@ -50,10 +76,10 @@ export function LoopPanel({ loop: l, showId, slug, deals }: { loop: LoopView; sh
             {l.meet && !l.meet.me && <Link href={`/shows/${slug}/walk`} className="underline decoration-2 underline-offset-4">It is on your walk</Link>}
           </p>
         )}
-        {notice && l.status !== "done" && <MissingNote notice={notice} named className="mt-4" />}
-        {said && <AddDealCard cards={deals} className="mt-4" />}
+        {notice && l.status !== "done" && !r && <MissingNote notice={notice} named className="mt-4" />}
+        {(said || r) && <AddDealCard cards={deals} className="mt-4" />}
         {asked && <p className="mt-3 text-sm">Your {l.people[0].gives.name} counts as yours until you say yes.</p>}
-        {!said && <ActionForm action={act} className="mt-4">
+        {!said && !r && <ActionForm action={act} className="mt-4">
           <div className="flex flex-wrap gap-2">
             {l.can_finish && <SubmitButton name="op" value="done" className="flex-1" pendingLabel="Marking…">{asked ? YES_SWAPPED : "Cards swapped"}</SubmitButton>}
             {(l.status === "found" || (l.status === "open" && !l.mine)) && <SubmitButton name="op" value="yes" className="flex-1" pendingLabel="Saying yes…">I’m in</SubmitButton>}
@@ -66,6 +92,23 @@ export function LoopPanel({ loop: l, showId, slug, deals }: { loop: LoopView; sh
         </ActionForm>}
       </div>
     </article>
+  );
+}
+
+const STILL = "I still have it";
+/** After somebody's no: each can still answer, or change their answer, for their own card. */
+function Change({ loop: { record }, act, className }: { loop: LoopView; act: Parameters<typeof ActionForm>[0]["action"]; className?: string }) {
+  if (!record) return null;
+  const { mine, still } = record;
+  return (
+    <ActionForm action={act} className={className}>
+      <div className="flex flex-wrap gap-2">
+        {mine === "yes" ? <SubmitButton name="op" value="back" variant="secondary">{still ? STILL : "We did not swap"}</SubmitButton>
+          : <SubmitButton name="op" value="did" variant="secondary">{mine ? "We did swap after all" : YES_SWAPPED}</SubmitButton>}
+        {!mine && <SubmitButton name="op" value="did_not" variant="ghost">{NOT_SWAPPED}</SubmitButton>}
+      </div>
+      {mine !== "yes" && <p className="mt-1 text-sm text-muted">With a yes your card is marked traded.</p>}
+    </ActionForm>
   );
 }
 

@@ -12,6 +12,7 @@ import { leavingCase } from "./leaving";
 import { notify } from "./notifications";
 import { nameAt } from "./old-names";
 import { isRinger, ring } from "./ring";
+import { tx } from "./util";
 
 /** 'in': in the case. 'back': with its owner again. */
 export type LentState = "in" | "sold" | "traded" | "back";
@@ -51,8 +52,23 @@ export function asShown<T extends CaseEntry>(e: T): T {
 export function lentNow(cardIds: readonly number[]): Map<number, LentRow> {
   if (!cardIds.length) return new Map();
   const rows = getDb().prepare("SELECT l.* FROM json_each(?) j CROSS JOIN lent_cards l ON l.card_id = j.value WHERE l.state = 'in'").all(JSON.stringify(cardIds)) as LentRow[];
-  return new Map(rows.map((r) => [r.card_id!, r]));
+  const theirs = rows.some((r) => r.owner_at) ? new Set(saidBack(new Date()).map((r) => r.id)) : null;
+  return new Map(rows.filter((r) => !theirs?.has(r.id)).map((r) => [r.card_id!, r]));
 }
+/** The owner has said that they have it back, and nothing keeps it in the case: it is theirs again, also in the moment before the entry is gone. */
+const saidBack = (at: Clock): LentFull[] => lentWhere("l.state = 'in' AND l.owner_at <> ''").filter((r) => !waitsForHold(r, at));
+/** Takes those out of their cases. Called where a hold ends, and before anybody can ask for one of them. */
+export function closeSaid(at: Clock = new Date()): void {
+  const rows = saidBack(at);
+  if (rows.length) tx(() => {
+    for (const r of rows) {
+      endLent(r);
+      notify(r.vendor_id, { kind: "lent", dedupeKey: `lent:${r.id}:back`, href: lentHref(r), text: `${r.owner_name} has ${r.title} back. It is out of your case at ${r.show_name}.` });
+    }
+  });
+}
+/** Only somebody's hold keeps a card there that its owner has back, and only until the show is over. */
+export const waitsForHold = (r: Pick<LentFull, "status" | "timezone" | "ends_on">, at: Clock = new Date()): boolean => r.status === "reserved" && showToday(r.timezone, at) <= r.ends_on;
 /** Also the ones that were sold there and have not reached their buyer: until the show is over, the row is the vendor's record of the sale too. */
 export function lentLocked(ownerId: number, cardIds?: readonly number[]): Map<number, LentFull> {
   const some = cardIds ? " AND l.card_id IN (SELECT value FROM json_each(?))" : "", today = (r: LentFull) => showToday(r.timezone) <= r.ends_on;
@@ -60,13 +76,13 @@ export function lentLocked(ownerId: number, cardIds?: readonly number[]): Map<nu
     `l.owner_id = ? AND l.card_id IS NOT NULL AND l.state <> 'back'${some} AND (l.state = 'in' OR NOT EXISTS (SELECT 1 FROM handovers h WHERE h.show_card_id = l.show_card_id AND h.status = 'done'))`,
     ownerId, ...(cardIds ? [JSON.stringify(cardIds)] : []),
   );
-  return new Map(rows.filter((r) => r.state === "in" || today(r)).map((r) => [r.card_id!, r]));
+  return new Map(rows.filter((r) => (r.state === "in" ? !r.owner_at || waitsForHold(r) : today(r))).map((r) => [r.card_id!, r]));
 }
 /** Owner: what is written on the card, how many there are of it and the row itself stay as they are for as long as somebody else has the card. */
 export function assertNotLent(ownerId: number, cardIds: readonly number[]): void {
   const [r] = lentLocked(ownerId, cardIds).values();
   if (!r) return;
-  throw new ValidationError(r.state === "in" ? `${r.title} is in ${caseWords(r)}. Ask for it back first` : `${r.title} was ${r.state} at ${tableWords(r)}, and has not been handed over yet. You can change it when the show is over`);
+  throw new ValidationError(r.state === "in" ? `${r.title} is ${r.owner_at ? "still on hold for somebody in" : "in"} ${caseWords(r)}. ${r.owner_at ? "The hold has to end first" : "Ask for it back first"}` : `${r.title} was ${r.state} at ${tableWords(r)}, and has not been handed over yet. You can change it when the show is over`);
 }
 /** Vendor: a card in their case that is not theirs. */
 export function assertOwnEntries(entries: readonly { lent: number; name: string }[], instead: string): void {
@@ -185,6 +201,7 @@ export function assertNoneLent(showVendorId: number): void {
 /** Closed records go two months after the show, as finished deals do. An open one stays until somebody says that the card is back. */
 export function sweepLent(at: Clock = new Date()): void {
   const db = getDb(), now = at instanceof Date ? at.getTime() : Date.parse(at);
+  closeSaid(at);
   db.prepare("DELETE FROM lent_offers WHERE until < ?").run(now);
   db.prepare("DELETE FROM lent_cards WHERE state <> 'in' AND show_id IN (SELECT id FROM shows WHERE ends_on < ?)").run(new Date(now - 60 * 86_400_000).toISOString().slice(0, 10));
 }

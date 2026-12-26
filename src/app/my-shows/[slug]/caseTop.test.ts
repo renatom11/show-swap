@@ -147,9 +147,12 @@ describe("what needs a vendor now", () => {
     const { id } = getDb().prepare("SELECT id FROM lent_cards").get() as { id: number };
     askLent(casey.id, id);
     expect(at().now.map((n) => n.text)).toEqual([expect.stringMatching(/^Casey would like Mew.* back$/)]);
+    // Only a hold keeps it here after the owner's word.
+    getDb().prepare("UPDATE show_cards SET status = 'reserved' WHERE lent > 0").run();
     returnLent(casey.id, id, true);
     expect(at().now.map((n) => n.text)).toEqual([expect.stringMatching(/^Casey says that Mew.* is back with them\. Is it\?$/)]);
     returnLent(casey.id, id, false);
+    getDb().prepare("UPDATE show_cards SET status = 'available' WHERE lent > 0").run();
     getDb().prepare("UPDATE lent_cards SET asked_at = ''").run();
     const over = { ...show, starts_on: day(-3), ends_on: day(-1) };
     expect(caseTop(vendor.id, over, getRegistration(vendor.id, show.id)!, { offMap: false }, null, notMine(vendor.id, show.id)).now).toContainEqual({ key: "lent", href: `/shows/${show.slug}/lent`, text: "1 card here is not yours: Casey" });

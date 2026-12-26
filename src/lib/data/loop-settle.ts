@@ -23,16 +23,16 @@ export interface LoopRow {
 export const tradeName = (size: number) => (size === 2 ? "swap" : "three-way trade");
 export interface LegRow {
   loop_id: number; pos: number; giver_id: number; receiver_id: number; card_id: number | null; from_case: number;
-  show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no"; says: "" | "yes";
+  show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no"; says: "" | "yes" | "back"; said_at: string; grader: string; cert_number: string;
   /** Joined, for a card from a case. */
-  sc_status: ShowCardStatus | null; location: CardLocation | null; hold_status: ReservationStatus | null;
+  sc_status: ShowCardStatus | null; gone_at: string | null; cert_now: string | null; grader_now: string | null; location: CardLocation | null; hold_status: ReservationStatus | null;
   intent: Intent | null; quantity: number | null; aside: number | null; offered: number;
 }
 
 export function loopLegs(loopId: number): LegRow[] {
   return getDb()
     .prepare(
-      `SELECT g.*, sc.held AS aside, sc.status AS sc_status, sc.location AS location, r.status AS hold_status, c.intent AS intent, c.quantity AS quantity,
+      `SELECT g.*, sc.held AS aside, sc.status AS sc_status, sc.gone_at AS gone_at, c.cert_number AS cert_now, c.grader AS grader_now, sc.location AS location, r.status AS hold_status, c.intent AS intent, c.quantity AS quantity,
               EXISTS (SELECT 1 FROM loop_offers o WHERE o.user_id = g.giver_id AND o.show_id = l.show_id AND o.card_id = g.card_id) AS offered
        FROM loop_legs g JOIN loops l ON l.id = g.loop_id
        LEFT JOIN show_cards sc ON sc.id = g.show_card_id
@@ -119,6 +119,8 @@ export function endLoop(loop: LoopRow, legs: readonly LegRow[], ended: Exclude<L
     if (g.giver_id === actor) continue;
     if (g.answer === "yes") {
       const free = loop.status !== "agreed" ? "" : !hasGone(g) ? ` Your ${g.title} is no longer promised.`
+        // What to do now, and that button, stand on its page.
+        : ended === "cancelled" ? ` Its page says what to do now. If you still have your ${g.title}, say so there.`
         : ` If you still have your ${g.title}, ${g.from_case ? "put it back on sale in your case" : "open it in My cards and tap “I still have it”"}.`;
       notify(g.giver_id, { kind: "loop", text: `${text}${free}`, href, dedupeKey: `loop:${rowKey(loop)}:off` });
     } else {

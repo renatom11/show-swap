@@ -18,9 +18,10 @@ export default async function TradesPage() {
   const mine = (t: TradeView) => (t.status === "pending" && !t.i_proposed) || (t.unsaid && !t.show_over);
   const groups: [string, TradeView[]][] = [
     ["Waiting for your answer", trades.filter(mine)],
-    ["Agreed", trades.filter((t) => t.status === "accepted" && !mine(t))],
+    ["You do not agree", trades.filter((t) => t.split)],
+    ["Agreed", trades.filter((t) => t.status === "accepted" && !mine(t) && !t.split)],
     ["Waiting for the other side", trades.filter((t) => t.status === "pending" && t.i_proposed)],
-    ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted" && !mine(t))],
+    ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted" && !mine(t) && !t.split)],
   ];
   return (
     <div className="page">
@@ -31,7 +32,7 @@ export default async function TradesPage() {
       />
       {loopShows(user.id).map((s) => (
         <Notice key={s.slug} className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <span>Three-way trades at {s.name}: {[s.waiting && `${s.waiting} to answer`, s.agreed && `${s.agreed} agreed`].filter(Boolean).join(", ")}.</span>
+          <span>Three-way trades at {s.name}: {[s.waiting && `${s.waiting} to answer`, s.agreed && `${s.agreed} agreed`, s.disagree && `${s.disagree} where you do not agree`].filter(Boolean).join(", ")}.</span>
           <Link href={`/shows/${s.slug}/loops`} className="inline-flex min-h-11 items-center underline underline-offset-4">See them</Link>
         </Notice>
       ))}

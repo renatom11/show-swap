@@ -16,10 +16,10 @@
 //   anybody else. For sale or trade can change, and the vendor hears it; not under a hold somebody was promised.
 // - However many there are of a card, one goes into a case, and into one case at a time. Not at a show where the owner's own case has it.
 //
-// GOING BACK. The owner can ask for it at any time. That only asks: the card is at the table, perhaps promised, and the vendor is told so. Either of
-// the two says that it is back, the other says so too, and then the entry goes and whoever had it on hold hears that. The vendor's word alone
-// never closes it. The owner's does once the show is over, or when the other account is gone: they would not say that they have it if they did not.
-// When only one has said something the page says what, and when, and nothing else.
+// GOING BACK. The owner can ask for it at any time. That only asks: the card is at the table, and the vendor is told so. Whose card it is, whose word
+// counts: once the owner says that they have it in their hand, the entry goes, the card is theirs to trade, and the vendor hears it. Only somebody's
+// hold keeps it there: then it goes when the vendor says so too, when the hold ends (closeSaid in ./lent-settle), or when the show is over, and the
+// page says so. The vendor's word alone never closes it. When only one has said something the page says what, and when, and nothing else.
 //
 // SOLD. The vendor marks it, the owner hears it at once, and it is the owner's card that goes to the buyer (./handover: desk_id).
 //
@@ -39,7 +39,7 @@ import { assertOwnsCards } from "./cards";
 import { nextEntry } from "./case-out";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
-import { endLent, lentHref, lentLocked, lentNow, lentWhere, sweepLent, tableWords, type LentFull } from "./lent-settle";
+import { endLent, lentHref, lentLocked, lentNow, lentWhere, sweepLent, tableWords, waitsForHold, type LentFull } from "./lent-settle";
 import { marketValues, type MarketValue } from "./market";
 import { settleLoops } from "./loop-settle";
 import { getOrCreateThread } from "./messages";
@@ -238,7 +238,7 @@ const mine = (userId: number, id: number): LentFull => {
   return r;
 };
 
-/** Owner: "I would like it back". It stays where it is until both say that it changed hands. */
+/** Owner: "I would like it back". It stays where it is until they say that they have it. */
 export function askLent(userId: number, id: number, at: Clock = new Date()): void {
   const r = mine(userId, id);
   if (r.owner_id !== userId) throw new NotAllowedError("Only its owner can ask for it");
@@ -267,7 +267,7 @@ export function returnLent(userId: number, id: number, yes: boolean, at: Clock =
     if (Boolean(my) === yes) return;
     run(`UPDATE lent_cards SET ${owner ? "owner_at" : "vendor_at"} = ?, no_at = '' WHERE id = ?`, yes ? when : "", r.id);
     if (!yes) return;
-    if (their || alone(r, userId, at)) {
+    if (their || alone(r, userId, at) || (owner && !waitsForHold(r, at))) {
       const held = r.status === "reserved";
       endLent(r, when);
       if (r.card_id !== null) settleLoops([r.card_id]);
@@ -276,7 +276,7 @@ export function returnLent(userId: number, id: number, yes: boolean, at: Clock =
       notify(to, { kind: "lent", dedupeKey: `lent:${r.id}:back`, href: lentHref(r), text: `${text}${held ? " Somebody had it on hold, and has been told." : ""}` });
     } else notify(owner ? r.vendor_id : r.owner_id, {
       kind: "lent", dedupeKey: `lent:${r.id}:${owner ? "owner" : "vendor"}:${when}`, href: lentHref(r),
-      text: owner ? `${r.owner_name} says that they have ${r.title} back. Say so too, and it goes out of your case.` : `${r.vendor_name} says that they gave ${r.title} back to you. Do you have it? Say so, and it goes out of their case.`,
+      text: owner ? `${r.owner_name} says that they have ${r.title} back. Somebody has it on hold in your case. Say so too, or end the hold, and it goes out of your case.` : `${r.vendor_name} says that they gave ${r.title} back to you. Do you have it? Say so, and it goes out of their case.`,
     });
   });
 }
@@ -288,7 +288,7 @@ export function denyLent(userId: number, id: number, at: Clock = new Date()): vo
   run("UPDATE lent_cards SET no_at = ? WHERE id = ?", when, r.id);
   notify(owner ? r.vendor_id : r.owner_id, {
     kind: "lent", dedupeKey: `lent:${r.id}:no:${when}`, href: lentHref(r),
-    text: owner ? `${r.owner_name} says that they do not have ${r.title} back. It stays in your case until you both say so.` : `${r.vendor_name} says that ${r.title} is still in their case. It stays there until you both say so.`,
+    text: owner ? `${r.owner_name} says that they do not have ${r.title} back. It stays in your case until they say that they do.` : `${r.vendor_name} says that ${r.title} is still in their case, on hold for somebody. It stays there until the hold ends or you both say so.`,
   });
 }
 
@@ -422,5 +422,5 @@ export function lentAsks(userId: number, showId: number, at: Clock = new Date())
 /** The owner, on the card's own page and in the public case: where it is. Null when it is with them. */
 export function whereLent(ownerId: number, cardId: number): { href: string; words: string; held: boolean } | null {
   const r = lentNow([cardId]).get(cardId), [f] = r ? lentWhere("l.id = ?", r.id) : [...lentLocked(ownerId, [cardId]).values()];
-  return f && f.owner_id === ownerId ? { href: lentHref(f), held: f.status === "reserved", words: f.state === "in" ? `It is in ${tableWords(f).replace("’s table", "’s case")}, at ${f.show_name}.` : `It was ${f.state} at ${tableWords(f)}, at ${f.show_name}.` } : null;
+  return f && f.owner_id === ownerId ? { href: lentHref(f), held: f.status === "reserved", words: f.owner_at ? `You say that you have it back, but somebody has it on hold in ${tableWords(f).replace("’s table", "’s case")}, at ${f.show_name}.` : f.state === "in" ? `It is in ${tableWords(f).replace("’s table", "’s case")}, at ${f.show_name}.` : `It was ${f.state} at ${tableWords(f)}, at ${f.show_name}.` } : null;
 }

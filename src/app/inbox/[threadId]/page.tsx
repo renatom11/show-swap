@@ -83,6 +83,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
   const trade = Object.values(steps).map((s) => s.trade).sort((a, b) => b.id - a.id)[0];
+  const disputed = Object.values(steps).find((s) => s.trade.split)?.trade;
   const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
   // "Ask about corners…" on a raw card: the question is in the field every time, also in a conversation that has messages.
   const start = query.ask === "condition" && entry && !entry.grader && !thread.i_am_vendor ? conditionAsk(entry.name) : undefined;
@@ -140,6 +141,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
         {left ? null : more ? (
           <InView label="Report or block" className="mb-4 rounded-xl border border-line bg-surface p-4">
             <p className="text-sm">To report something {thread.other_name} wrote, use “Report” under that message. Only that one message is shown to the people who run ShowSwap.</p>
+            <p className="mt-2 text-sm" data-disagree-way>You do not agree about a trade? <Link href={disputed ? `/inbox/${thread.id}#trade-${disputed.id}` : "/trades"} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Open the trade</Link>{disputed ? ": it says what to do now." : " and answer there. Then it says what to do now."}</p>
             <BlockPerson id={otherId} name={thread.other_name} blocked={hasBlocked(user.id, otherId)} hall={null} className="mt-2" />
             {hasBlocked(user.id, otherId) && <RestToday userId={user.id} className="mt-2" />}
             <InTheHall at={hall} />

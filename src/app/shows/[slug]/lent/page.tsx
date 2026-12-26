@@ -15,7 +15,7 @@ import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, Input, Notice, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { MAX_LENT, getShowBySlug, lentNews, lentOptions, lentPage, type LentCard, type LentOffer } from "@/lib/data";
-import { lentStory, ownerWords, vendorWords, type LentLine } from "@/lib/lent/words";
+import { lentStory, ownerWords, vendorWords, type LentLine, waitWords } from "@/lib/lent/words";
 import { siteOrigin } from "@/lib/origin";
 import type { Show } from "@/lib/types";
 import { OfferPicker } from "../loops/cards/OfferPicker";
@@ -213,8 +213,16 @@ function Line({ l, owner, act, slug }: { l: LentLine; owner: boolean; act: Act; 
         <summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm underline underline-offset-4">What both of you said, and when</summary>
         <ul className="pb-2 text-sm">{lentStory(l, owner).map((s) => <li key={s}>{s}</li>)}</ul>
       </details>
+      {owner && waitWords(l) && <p className="mb-2 wrap-anywhere" data-wait>{waitWords(l)}</p>}
       <div className="flex flex-wrap items-center gap-2 empty:hidden">
-        {open && !mine && tap("back", owner ? (theirs ? "Yes, I have it" : "I have it back") : theirs ? "Yes, they have it" : "I gave it back", theirs || l.asked ? "primary" : "secondary")}
+        {open && owner && !mine && !theirs && l.status !== "reserved" && (
+          <details className="w-full">
+            <summary className={`${LINK} w-fit cursor-pointer`} aria-label={`I have it back: ${l.title}`}>I have it back</summary>
+            <p className="mb-2">Do you have it in your hand? It goes out of the case at once{l.other && `, and ${l.other} hears it`}.</p>
+            {tap("back", "Yes, I have it", "primary")}
+          </details>
+        )}
+        {open && !mine && !(owner && !theirs && l.status !== "reserved") && tap("back", owner ? (theirs ? "Yes, I have it" : "I have it back") : theirs ? "Yes, they have it" : "I gave it back", theirs || l.asked ? "primary" : "secondary")}
         {open && !mine && theirs && !l.no && tap("no", owner ? "No, I don’t" : "No, it is still here")}
         {open && mine && tap("not", owner ? "No, I don’t have it" : "No, it is still here", "ghost")}
         {open && owner && !l.asked && !mine && !theirs && l.other && l.href && tap("ask", "Ask for it back", "ghost")}

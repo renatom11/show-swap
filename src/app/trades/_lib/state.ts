@@ -7,6 +7,8 @@ export interface TradeState { tone: BadgeTone; label: string; detail: string; /*
 export const YES_SWAPPED = "Yes, we swapped", NOT_SWAPPED = "No, we did not swap";
 export const askThem = (...who: string[]): string => `Now ask ${who.join(" and ")} to tap “${YES_SWAPPED}” on their own ${who.length > 1 ? "phones" : "phone"}, while you stand together.`;
 
+export const NOT_COUNTED = "ShowSwap counts no trade as long as you do not agree.";
+
 /** They have said it, and the other one has not. */
 export const waitsForYes = (t: TradeView): boolean => (t.i_am_vendor ? t.status === "completed" && !t.says && !t.added : t.status === "accepted" && t.says === "yes");
 
@@ -14,6 +16,8 @@ export const waitsForYes = (t: TradeView): boolean => (t.i_am_vendor ? t.status 
 export function tradeState(t: TradeView): TradeState {
   const place = t.booth ? `booth ${t.booth}` : t.i_am_vendor ? "your table" : `${t.vendor_name}’s table`;
   const theirs = `${t.other_name} has not answered yet.`;
+  // They said it first, and the vendor said no.
+  if (t.split && t.says !== "no") return { tone: "neutral", label: "Not counted", detail: `${t.i_am_vendor ? `${t.other_name} says you swapped the cards. You said you did not.` : `You said you swapped the cards. ${t.vendor_name} says you did not.`} ${NOT_COUNTED}` };
   switch (t.status) {
     case "pending":
       return t.i_proposed
@@ -30,7 +34,8 @@ export function tradeState(t: TradeView): TradeState {
     case "countered":
       return { tone: "neutral", label: "Countered", detail: t.i_proposed ? `${t.other_name} sent back different cards.` : "You sent back different cards." };
     case "cancelled":
-      if (t.says === "no") return { tone: "neutral", label: "Not counted", detail: `${t.i_am_vendor ? `You said you swapped the cards. ${t.other_name} says you did not.` : `${t.vendor_name} says you swapped the cards. You said you did not.`}${t.stands ? ` ${t.i_am_vendor ? "You answered" : `${t.vendor_name} answered`}: you did swap.` : ""} This counts for nobody.` };
+      if (t.back) return { tone: "neutral", label: "Not swapped", detail: `${t.i_am_vendor ? "You have" : `${t.vendor_name} has`} taken back the answer that you swapped the cards. You both say now that you did not.` };
+      if (t.says === "no") return { tone: "neutral", label: "Not counted", detail: `${t.i_am_vendor ? `You said you swapped the cards. ${t.other_name} says you did not.` : `${t.vendor_name} says you swapped the cards. You said you did not.`}${t.stands ? ` ${t.i_am_vendor ? "You answered" : `${t.vendor_name} answered`}: you did swap.` : ""} ${NOT_COUNTED}` };
       return { tone: "neutral", label: "Stopped", detail: "The cards are no longer held for this trade." };
     case "completed":
       if (t.says === "yes" || t.added) return { tone: "trade", label: "Traded", detail: "You both say you swapped the cards." };
@@ -49,6 +54,10 @@ const EVENT_TEXT: Record<string, string> = {
   did_not: "said that you did not swap",
   stands: "answered that you did swap",
   did: "said that you did swap after all",
+  swapped: "said that you swapped the cards",
+  not_yet: "said that you did not swap",
+  unsay: "took back that you swapped",
+  back: "took back that you swapped",
 };
 export function tradeEventText(event: string, who: string): string {
   return `${who} ${EVENT_TEXT[event] ?? "changed the trade"}.`;

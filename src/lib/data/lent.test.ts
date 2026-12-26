@@ -11,7 +11,7 @@ import {
 import * as data from "@/lib/data";
 import { sweepPastShows } from "./after-show";
 import { boxCards } from "./boxes";
-import { lentStory, ownerWords, vendorWords } from "@/lib/lent/words";
+import { waitWords, lentStory, ownerWords, vendorWords } from "@/lib/lent/words";
 import { printedIn } from "./pocket";
 import { freshDb, imported, makeUser } from "./testkit";
 import { getTrail } from "./trail";
@@ -327,8 +327,9 @@ describe("while it is there", () => {
 });
 
 describe("going back", () => {
-  it.each(["owner", "vendor"] as const)("closes when both have said so, %s first", (first) => {
+  it.each(["owner", "vendor"] as const)("closes a card on hold when both have said so, %s first", (first) => {
     const sc = lend(), [a, b] = first === "owner" ? [owner, vendor] : [vendor, owner], { id } = loan();
+    confirmReservation(vendor.id, requestReservation(buyer.id, sc).id);
     returnLent(a.id, id, true);
     expect(getCaseEntry(sc)).not.toBeNull();
     expect(loan().state).toBe("in");
@@ -363,6 +364,7 @@ describe("going back", () => {
     // Taking a word back takes the no with it, and a yes still closes it.
     returnLent(vendor.id, id, false);
     expect(said(owner)).not.toMatch(/don’t/);
+    confirmReservation(vendor.id, requestReservation(buyer.id, sc).id);
     returnLent(owner.id, id, true);
     denyLent(vendor.id, id);
     expect(said(owner)).toMatch(/^You say you have it, they say you don’t/);
@@ -410,6 +412,49 @@ describe("going back", () => {
     returnLent(owner.id, loan().id, true, new Date(Date.now() + 2 * DAY));
     expect(loan().state).toBe("back");
     expect(getCaseEntry(sc)).toBeNull();
+  });
+
+  it("is theirs to trade as soon as they say that they have it, whatever the vendor does, and out of the case, and the vendor hears it", () => {
+    const sc = lend(), why = () => data.unavailableCollectionCards([card.id]).get(card.id);
+    expect(why()).toBe("is in somebody else’s case right now");
+    returnLent(owner.id, loan().id, true);
+    expect([loan().state, getCaseEntry(sc), why()]).toEqual(["back", null, undefined]);
+    expect(news(vendor)).toBe("Casey has PSA 8 Charizard back. It is out of your case at Motor City.".replace("PSA 8 Charizard", lentPage(owner.id, show.id).mine[0].title));
+    expect(vendorWords(lentPage(vendor.id, show.id).desk!.lines[0])).toBe("Back with its owner");
+    const snorlax = row<{ id: number }>("SELECT sc.id FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE c.name = 'Snorlax'").id;
+    getDb().prepare("UPDATE cards SET intent = 'for_trade' WHERE name = 'Snorlax'").run();
+    expect(data.proposeTrade(owner.id, { attendeeCards: [card.id], vendorCards: [snorlax], note: "" }).give.map((x) => x.name)).toEqual(["Charizard"]);
+  });
+  it("stays under somebody's hold, says what they wait for, and is back when the hold ends or the show is over", () => {
+    const sc = lend(), r = requestReservation(buyer.id, sc), line = () => lentPage(owner.id, show.id).mine[0], why = () => data.unavailableCollectionCards([card.id]).get(card.id);
+    confirmReservation(vendor.id, r.id);
+    returnLent(owner.id, loan().id, true);
+    expect([loan().state, getCaseEntry(sc)!.status, why()]).toEqual(["in", "reserved", expect.stringMatching(/^is still on hold for somebody/)]);
+    expect([ownerWords(line()), waitWords(line())]).toEqual(["You have it, but somebody has it on hold there",
+      "Somebody has it on hold. It leaves the case, and you can trade it, when Vintage Vault ends the hold or says too that you have it. No answer? You can write to Vintage Vault or go to the table. When the show is over, your word is enough."]);
+    data.declineReservation(vendor.id, r.id);
+    expect([why(), loan().state, getCaseEntry(sc)]).toEqual([undefined, "back", null]);
+    // The other end: nobody ends the hold, and the show is over.
+    const again = lend();
+    confirmReservation(vendor.id, requestReservation(buyer.id, again).id);
+    returnLent(owner.id, loan().id, true);
+    expect(loan().state).toBe("in");
+    getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ?").run(day(-2), day(-1));
+    expect([why(), whereLent(owner.id, card.id)]).toEqual([undefined, null]);
+    sweepPastShows();
+    expect([loan().state, getCaseEntry(again)]).toEqual(["back", null]);
+  });
+  it("counts what they said before this was so, also after the vendor's no, and nobody can ask for a card that is not there", () => {
+    const sc = lend();
+    getDb().prepare("UPDATE lent_cards SET owner_at = at, no_at = at").run();
+    expect(data.unavailableCollectionCards([card.id]).size).toBe(0);
+    expect(() => requestReservation(buyer.id, sc)).toThrow();
+    expect(loan().state).toBe("back");
+  });
+  it("marked sold there, says that only the vendor can take that back, and what to do without an answer", () => {
+    const sc = lend(); setStatus(vendor.id, sc, "sold");
+    expect(() => returnLent(owner.id, loan().id, true)).toThrow(/marked sold/);
+    expect(waitWords(lentPage(owner.id, show.id).mine[0])).toBe("Do you still have it in your hand? Only Vintage Vault can take “sold” back: write to Vintage Vault or go to the table. No answer? Write to the organizer of the show.");
   });
 
   it("goes in and out again at the same table", () => {

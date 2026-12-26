@@ -1,8 +1,8 @@
 // "Lost something, or a problem?": where to go with it, for anybody, without an account. No list of what was lost, and no promise that somebody answers.
 import Link from "@/components/Link";
 import { Button, Panel } from "@/components/ui";
-import { getShowMap, helpingAt } from "@/lib/data";
-import type { FloorMap } from "@/lib/floormap";
+import { deskOnMap } from "@/components/desk";
+import { helpingAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { BOTHERED, URGENT } from "@/lib/search/place";
 import type { ReactNode } from "react";
@@ -11,17 +11,9 @@ import { LOST } from "./words";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
-/** The booth closest to the help desk on the map. "": the map has no help desk. */
-function boothBy(map: FloorMap | null): { drawn: boolean; booth: string } {
-  const desk = map?.landmarks.find((l) => l.kind === "help");
-  if (!map || !desk) return { drawn: false, booth: "" };
-  const far = (b: { x: number; y: number }) => Math.max(desk.x - b.x, 0, b.x - (desk.x + desk.w - 1)) + Math.max(desk.y - b.y, 0, b.y - (desk.y + desk.h - 1));
-  return { drawn: true, booth: [...map.booths].sort((a, b) => far(a) - far(b))[0]?.label ?? "" };
-}
-
 export function Problem({ show, user }: { show: Show; user: User | null }) {
   const base = `/shows/${show.slug}`, runs = user?.id === show.organizer_id, past = showPhase(show) === "past";
-  const desk = boothBy(getShowMap(show.id)), where: ReactNode = show.help_desk ? <>the help desk: <b>{show.help_desk}</b></> : desk.drawn ? <>the <b>help desk</b>{desk.booth && <>, near booth <b>{desk.booth}</b></>}</> : <>the <b>entrance</b></>, helping = user && helpingAt(user.id, show.id);
+  const desk = deskOnMap(show.id), where: ReactNode = show.help_desk ? <>the help desk: <b>{show.help_desk}</b></> : desk.drawn ? <>the <b>help desk</b>{desk.booth && <>, near booth <b>{desk.booth}</b></>}</> : <>the <b>entrance</b></>, helping = user && helpingAt(user.id, show.id);
   return (
     <div className="page-narrow">
       <p className="mb-1"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
@@ -81,6 +73,10 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
             <li>{past ? "No answer? Write to the organizer." : `Still not settled? Speak to the show’s staff${show.help_desk || desk.drawn ? " at the help desk" : " at the entrance"}.`}</li>
           </ol>
           <p className="mt-3 text-base text-muted">You paid the vendor, not ShowSwap. ShowSwap takes no payments, so it cannot give money back.</p>
+        </Panel>
+        <Panel as="section">
+          <h2 className="type-title text-xl">You do not agree about a trade</h2>
+          <p className="mt-2">One of you says you swapped the cards, the other says you did not? <Link href="/trades" className={LINK}>Open the trade</Link> and answer there. Then it says what to do now.</p>
         </Panel>
         {runs ? (
           <p data-write>You run this show. <Link href={`${base}/edit`} className={LINK}>{show.help_desk ? "Change where your help desk is" : "Say where your help desk is"}</Link></p>

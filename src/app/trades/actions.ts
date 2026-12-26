@@ -6,16 +6,16 @@ import { refreshPricesLater } from "@/app/_lib/prices";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser, safeNext } from "@/lib/auth";
 import {
-  acceptTrade, addFromLine, answerSwapped, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, once, proposeTrade, saySwapped, tradeHappened, tradeStands, withdrawTrade, type TradeView,
+  acceptTrade, addFromLine, answerSwapped, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, once, proposeTrade, saySwapped, stillMine, tradeHappened, tradeStands, withdrawTrade, type TradeView,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 
 export interface TradeActionState { error?: string; said?: string }
-const SAID: Record<string, string> = { accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is stopped.", complete: "Marked as traded.", did: "Written down: you swapped the cards.", did_not: "Written down: you did not swap.", stands: "Written down: you say that you did swap.", swapped: "Now ask them to tap “Yes, we swapped” on their own phone.", unsay: "Taken back. The trade is as you agreed it.", not_yet: "Written down. The trade is as you agreed it." };
+const SAID: Record<string, string> = { accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is stopped.", complete: "Marked as traded.", did: "Written down: you swapped the cards.", did_not: "Written down: you did not swap.", back: "Taken back. You both say now that you did not swap.", stands: "Written down: you say that you did swap.", swapped: "Now ask them to tap “Yes, we swapped” on their own phone.", unsay: "Taken back. The trade is as you agreed it.", not_yet: "Written down. The trade is as you agreed it." };
 
 const ANSWERS: Record<string, (userId: number, tradeId: number) => TradeView> = {
   accept: acceptTrade, decline: declineTrade, withdraw: withdrawTrade, cancel: cancelTrade, complete: completeTrade,
-  did: (me, id) => tradeHappened(me, id, true), did_not: (me, id) => tradeHappened(me, id, false), stands: tradeStands,
+  did: (me, id) => tradeHappened(me, id, true), did_not: (me, id) => tradeHappened(me, id, false), stands: tradeStands, back: stillMine,
   swapped: (me, id) => saySwapped(me, id, true), unsay: (me, id) => saySwapped(me, id, false), not_yet: (me, id) => answerSwapped(me, id, false),
 };
 

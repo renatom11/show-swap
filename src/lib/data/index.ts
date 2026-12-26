@@ -22,7 +22,7 @@ export * from "./reservations";
 export * from "./messages";
 export { canBeWrittenTo, firstFrom, isNewTo, mayRestToday, NewPersonError, otherWay, setFirstFrom, whyNoWords, type FirstFrom } from "./strangers";
 export * from "./trades";
-export { answerSwapped, saySwapped, assertSaid, tradeHappened, tradeStands } from "./trade-happened";
+export { answerSwapped, saySwapped, assertSaid, stillMine, tradeHappened, tradeStands } from "./trade-happened";
 export * from "./notifications";
 export * from "./news";
 export { copiesLeft } from "./hold-news";
