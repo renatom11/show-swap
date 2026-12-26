@@ -1,4 +1,4 @@
-// Makes a kids' hunt (src/lib/data/kids.ts). The question is two numbers, how hard and how long, and neither is kept or written to a log.
+// Makes a kids' hunt (src/lib/data/kids.ts). The question is two numbers, how hard and how long, and `p` for mostly Pokémon. None of it is kept or written to a log.
 // No account is looked at. Everything after this one answer happens on the phone.
 import { TOO_MUCH, readJson } from "@/lib/body";
 import { getShowBySlug, kidsHunt, kidsState } from "@/lib/data";
@@ -7,7 +7,7 @@ import { sameOrigin } from "@/lib/origin";
 
 const answer = (body: Record<string, unknown>, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 
-/** Bytes: two numbers. */
+/** Bytes: two numbers and a yes. */
 const MAX_BODY = 1_000;
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }): Promise<Response> {
   if (!sameOrigin(request.headers)) return answer({ error: "That came from another site" }, 403);
@@ -18,7 +18,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!show) return answer({ error: "That show is no longer listed" }, 404);
   const { state } = kidsState(show);
   if (state === "before") return answer({ error: "The doors are not open yet. Come back when they are." }, 409);
-  if (state !== "open") return answer({ error: "The doors are closed. Hunts are made while the tables are up." }, 409);
-  const hunt = kidsHunt(show.id, b.d, b.m);
-  return hunt ? answer({ hunt }) : answer({ error: "There is not enough listed on the tables here right now for a fair hunt." }, 409);
+  if (state !== "open") return answer({ error: "The doors are closed. You can start a hunt while the show is open." }, 409);
+  const hunt = kidsHunt(show.id, b.d, b.m, new Date(), Math.random, b.p === true);
+  return hunt ? answer({ hunt }) : answer({ error: b.p === true ? "There are not enough Pokémon cards on the tables right now. Choose “A bit of everything”." : "There are not enough cards on the tables right now for a hunt." }, 409);
 }

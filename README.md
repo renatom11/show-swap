@@ -211,7 +211,7 @@ done" marks the vendor's cards traded. There is no money field: any difference i
 - **"We swapped the cards"** lets the other person say it first (`saySwapped`). It is a question to the vendor and moves nothing: the trade stays agreed, the cards stay on hold, and only that person's own walk leaves the table out. They can take it back; the vendor answers "Yes, we swapped" or "No, we did not swap", and without an answer it never becomes a yes.
 - **Whoever says it first is told to ask for the other tap** while the two stand together (`askThem` in `trades/_lib/state.ts`). Until it comes, "What now?" says so in one line, on that day only (`tradesTheySaid`, `loopsTheySaid`).
 - **When two answers disagree** (the vendor says yes and the visitor no, or the other way round) both read the same panel (`src/components/Disagree.tsx`): what each one said and when, both cert numbers, "ShowSwap counts no trade as long as you do not agree", and what to do now, with the way to the help desk. "I still have it" stands right there (`stillMine`): it takes back one's own answer, the vendor's card is for sale again, and the other side reads that it was taken back. "Report or block" and "Lost something, or a problem?" each have one line that leads there. No verdict, no mark on a profile, and no message to the organizer.
-- **Easy words in trades:** you "swapped the cards", and a trade is "stopped". Not "changed hands", "called off" or "settle a difference".
+- **Easy words in trades:** you "swapped the cards", and a trade is "stopped". Not "changed hands", "called off" or "settle a difference". A passport says "New owner", for sales and swaps. A number from the owner's own file is always followed by "Nobody has checked it."
 - **Two buttons ask once, in place** ("Take this back" on a trade of your own, "Stop this trade" on an agreed one; `ask` in `TradeActions.tsx`). The other side hears nothing before the yes. Without JavaScript they act at once.
 - **No card to give yet?** One line in the trade itself adds it to My cards and picks it (`addTradeCard`), read like the vendor's quick line.
 - **Many holds at once:** with some still waiting, the pick list says how many more you may ask for at the show (15 is the most). Under Holds one button takes back all unanswered ones at a table, and leaves what they already hold for you (`takeBackWaiting`).
@@ -430,13 +430,16 @@ another, and open Two binders at the Motor City show in both (`/binders`; its li
   before that, and the guest is not told whose code it was. A code works once, for 5 minutes; every refusal reads the same
 - **What is shown**: a card its owner marked for trade AND that is on the other's want list or missing from a set of theirs. The page never says
   that there is more, how many cards somebody has, or that something they look for is there but kept. The other's want is not quoted
-- **Against fishing**: at most 12 cards a side and 4 for one want or set, no vague wants, found once at the second yes (a want written later
-  brings nothing), 3 times in 3 hours for the same two people, 30 for one person
+- **Marked for sale only**, as a pasted list is by itself: its owner alone reads "2 cards that Jin looks for are marked for sale only. Show them
+  too?". One tap marks them "Sale or trade", with Undo. The other one reads the same words as if there were none ("None of the cards they show
+  for trade is one you look for"), and their phone does not even hear that something was found. A card in the personal collection is never brought up
+- **An open one follows** what the two change: a card marked for trade or taken out, a new card, a want (`lookAgain`), with the next question of the phones
+- **Against fishing**: at most 12 cards a side and 4 for one want or set, counted over all the time it is open, no vague wants, 3 times in 3 hours for the same two people, 30 for one person
 - **The suggestion** takes up to 4 cards a side, as much value as possible, and counts a difference three times. More than 25% apart is no
   suggestion. A card without a market value is shown and said not to be counted. There is no field for money
 - Any card tapped in or out takes back both "We swapped". The second "We swapped" checks every card again (sold, held, in a lot, at home, not for
   trade any more) and moves all of them or none, as ordinary handovers with their passports (`handAcross` in `handover.ts`, deal `b:<id>:<card>`)
-- Phones ask for a version every 4 seconds while it is open. The row is emptied when somebody closes it, blocks, is paused or leaves, and is
+- Phones ask for a version every 4 seconds while it is open. It is made from what is on that person's own page. The row is emptied when somebody closes it, blocks, is paused or leaves, and is
   deleted 3 hours after its last step
 
 ## Across the table
@@ -745,11 +748,12 @@ details (`src/lib/stamp-art`), so the same card always has the same stamp.
 `/shows/<slug>/kids`: five to eight things for a family to spot at real tables, on the grown-up's phone and without an account.
 `src/lib/kids/tasks.ts` is the list of things and, with each, one line to learn. A task may only use what the data says of a card
 (names, kinds of Pokemon, sets, years, numbers, slabs), needs two answers on its table right now, and its line has to be true
-whatever card was found: look a fact up before adding it. `make.ts` picks tables near each other, keeps out of full aisles, and
-ends at a table that welcomes kids. Kinds of Pokemon come from `species-data.ts` (`npx tsx scripts/kids-species.ts <PokeAPI csv dir>`).
+whatever card was found: look a fact up before adding it. A parent with little English reads them out to a child of 7, so the words are easy ones, and
+"slab" is "a hard plastic case", with a picture (`HardCase`, the one from "I found a box"); `tasks.test.ts` watches that. `make.ts` picks tables near each other, keeps out of full aisles, and
+ends at a table that welcomes kids. "Mostly Pokemon" makes the same hunt as if only Pokemon cards lay on the tables; when that is not enough, one other thing may come in, and where not even that works for every age the choice is not shown (`pokemonHunts`). Kinds of Pokemon come from `species-data.ts` (`npx tsx scripts/kids-species.ts <PokeAPI csv dir>`).
 
-Nothing about a child is kept or logged. The one request, `POST /api/kids/<slug>`, holds `{d, m}`: how hard, 1 to 3, and how many
-minutes. After it nothing is sent, so a hunt goes on without signal (`src/components/kids/kept.ts`), and the name on the certificate
+Nothing about a child is kept or logged. The one request, `POST /api/kids/<slug>`, holds `{d, m, p}`: how hard, 1 to 3, how many
+minutes, and whether it is to be mostly Pokemon. After it nothing is sent, so a hunt goes on without signal (`src/components/kids/kept.ts`), and the name on the certificate
 never leaves the page that draws it. What a table says to kids is `show_vendors.kids`, chosen in the booth details; `-` leaves the
 table out. `/kids?tables=1` is the list of those tables on its own, with how many cards each has for trade. Its vendor reads how many hunts led past it, from three up (`kids_hunts`, one row for a show, one written row a hunt).
 

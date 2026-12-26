@@ -28,7 +28,7 @@ export function Certificate({ found, show, day }: { found: string[]; show: strin
     return () => { current = false; };
   }, [name, list, show, day]);
   const save = () => canvas.current?.toBlob((blob) => {
-    if (!blob) return setSaid("This browser did not make the picture. A screenshot will do too.");
+    if (!blob) return setSaid("That did not work. Take a screenshot instead.");
     const url = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = url; a.download = "kids-hunt.png"; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -37,10 +37,10 @@ export function Certificate({ found, show, day }: { found: string[]; show: strin
   return (
     <section aria-labelledby="certificate" className="mt-8">
       <style>{PRINT}</style>
-      <h2 id="certificate" className="type-title text-2xl">A certificate</h2>
+      <h2 id="certificate" className="type-title text-2xl">A paper for your child</h2>
       <Input
         className="mt-3" label="First name" optional value={typed} onChange={(e) => { setTyped(e.target.value); setSaid(""); }} maxLength={30} autoComplete="off" spellCheck={false}
-        hint="It stays on this page. We never get it."
+        hint="It stays on this phone. We never see it."
       />
       <canvas
         ref={canvas} width={SHEET.width} height={SHEET.height} data-certificate role="img" className="mt-4 block h-auto w-full rounded-lg border border-line shadow-case"

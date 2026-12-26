@@ -56,7 +56,7 @@ export function balanceWords(mine: readonly Weighed[], theirs: readonly Weighed[
   const without = [...mine, ...theirs].filter((c) => c.cents === null).length;
   const known = (l: readonly Weighed[]) => l.some((c) => c.cents !== null);
   const own = [...mine, ...theirs].filter((c) => c.own && c.cents !== null).length;
-  const note = [without && `${plural(without, "card")} without a market value ${without === 1 ? "is" : "are"} not counted.`, own && `${own === 1 ? "One number is" : `${own} of the numbers are`} only from the owner’s own file, not checked by anybody.`].filter(Boolean).join(" ");
+  const note = [without && `${plural(without, "card")} without a market value ${without === 1 ? "is" : "are"} not counted.`, own && `${own === 1 ? "One number is" : `${own} of the numbers are`} only from the owner’s own file. Nobody has checked ${own === 1 ? "it" : "them"}.`].filter(Boolean).join(" ");
   if (!mine.length && !theirs.length) return { line: "No cards picked yet", note };
   if (!mine.length || !theirs.length) {
     const side = mine.length ? mine : theirs;

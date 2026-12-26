@@ -172,7 +172,7 @@ export function getPassport(cardId: number, at: Clock = new Date(), forVisitors 
 /** "This Charizard has been to 6 shows and 41 people have stood in front of it." Null before its first show. */
 export function passportLine(p: Passport): string | null {
   const stood = p.people === null ? "" : `${p.people.toLocaleString("en-US")} people have stood in front of it`;
-  if (!p.shows) return p.moves ? `This ${p.name} changed hands at ${p.pages.find((x) => x.kind === "move" && !x.disputed)!.show_name || "a show"}.` : null;
+  if (!p.shows) return p.moves ? `This ${p.name} got a new owner at ${p.pages.find((x) => x.kind === "move" && !x.disputed)!.show_name || "a show"}.` : null;
   const kind = p.small === p.shows ? "small show" : "show";
   const some = p.small && p.small < p.shows ? `, ${p.small === 1 ? "one" : p.small} of them small,` : "";
   const been = `This ${p.name} has been to ${p.shows === 1 ? `one ${kind}` : `${p.shows} ${kind}s`}${some}`;

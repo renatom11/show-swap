@@ -6,8 +6,8 @@ import { GivesMore, givesMore, sumSays } from "./TradeSide";
 const tcg = { cents: 8800, source: "tcgplayer" as const }, own = { cents: 23000, source: "import" as const };
 describe("what stands under a sum", () => {
   it("is nothing when all of it is from outside", () => { expect(sumSays(addUp([tcg, null, tcg]))).toBe(""); expect(sumSays(addUp([]))).toBe(""); });
-  it("says which part is from where", () => { expect(addUp([own, tcg]).cents).toBe(31800); expect(sumSays(addUp([own, tcg, undefined]))).toBe("$88 from TCGplayer, $230 from the owner’s own file, which nobody checked."); });
-  it("never names a source outside when there is none", () => { expect(sumSays(addUp([own, own]))).toBe("From the owner’s own file, nobody checked it."); });
+  it("says which part is from where", () => { expect(addUp([own, tcg]).cents).toBe(31800); expect(sumSays(addUp([own, tcg, undefined]))).toBe("$88 from TCGplayer, $230 from the owner’s own file. Nobody has checked the number from the file."); });
+  it("never names a source outside when there is none", () => { expect(sumSays(addUp([own, own]))).toBe("This number is from the owner’s own file. Nobody has checked it."); });
 });
 
 const v = (dollars: number, over = {}) => ({ cents: dollars * 100, source: "tcgplayer" as const, ...over });
@@ -25,7 +25,7 @@ describe("who gives more", () => {
     expect(no([null], [v(92, { not_for: "HP" })])).toBe("2 cards have no value, or one for another condition, so this cannot say who gives more.");
   });
   it("says when a figure is only from an owner’s file, always that it is a reference, and never the three words", () => {
-    expect(givesMore([own], [v(92)])).toBe("By these values you give $138 more. Part of this is from an owner’s own file. Nobody checked it.");
+    expect(givesMore([own], [v(92)])).toBe("By these values you give $138 more. Part of this is from an owner’s own file. Nobody has checked it.");
     for (const give of [[own], [v(92)], [v(5)], [null]]) {
       const html = renderToStaticMarkup(GivesMore({ give, get: [v(92)] }));
       expect(html).toContain("Values are only a reference. One side may pay some money to make it even. You agree on that at the table.");

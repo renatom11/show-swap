@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { answerBinders, closeBinders, getShow, joinBinders, openBinders, swapPick, weSwapped } from "@/lib/data";
+import { answerBinders, closeBinders, getShow, hideSaleCards, joinBinders, openBinders, showSaleCards, swapPick, weSwapped } from "@/lib/data";
 import { toId, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../cards/_lib/server";
 
@@ -43,4 +43,11 @@ export async function swappedAction(showId: number, id: number, rev: number, yes
 }
 export async function closeAction(showId: number, id: number, _prev: FormState, form: FormData): Promise<FormState> {
   return run(showId, form, (me) => closeBinders(me, toId(id) ?? 0));
+}
+/** Their own cards that are for sale only: shown to the other one, or not after all. `cards`: those on the screen. */
+export async function showSaleAction(showId: number, id: number, cards: number[], _prev: FormState, form: FormData): Promise<FormState> {
+  return run(showId, form, (me) => showSaleCards(me, toId(id) ?? 0, Array.isArray(cards) ? cards.slice(0, 50).map((c) => toId(c) ?? 0) : []));
+}
+export async function hideSaleAction(showId: number, id: number, _prev: FormState, form: FormData): Promise<FormState> {
+  return run(showId, form, (me) => hideSaleCards(me, toId(id) ?? 0));
 }

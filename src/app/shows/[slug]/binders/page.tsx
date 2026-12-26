@@ -21,7 +21,7 @@ import { isOwn } from "@/lib/pricing/types";
 import { CODE_MINUTES, MAX_SHOWN, binderNews, getBinders, getShowBySlug, noticesForCards, putOutPlaces, sawMissing, type BinderCard, type BinderView } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
-import { answerAction, closeAction, joinAction, openAction, pickAction, swappedAction } from "./actions";
+import { answerAction, closeAction, hideSaleAction, joinAction, openAction, pickAction, showSaleAction, swappedAction } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: SearchParams };
 
@@ -77,7 +77,7 @@ function WhatTheySee() {
       <summary className="flex min-h-11 w-fit cursor-pointer items-center underline underline-offset-4">What the other person sees of you</summary>
       <div className="space-y-2 pb-2">
         <p>Your name, and at most {MAX_SHOWN} cards. Each is one you marked for trade, and is on their want list or missing from a set of theirs.</p>
-        <p>They never see your personal collection, your notes, what you paid, the rest of your want list, or how many other cards you have. Nothing is shown before both of you have said yes, each on your own phone.</p>
+        <p>They never see your personal collection, your notes, what you paid, the rest of your want list, or how many other cards you have. When they look for a card that you marked for sale only, just you are told, and you decide. Nothing is shown before both of you have said yes, each on your own phone.</p>
       </div>
     </details>
   );
@@ -165,11 +165,13 @@ const weigh = (cards: readonly BinderCard[]) => cards.map((c) => ({ id: c.card.i
 function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "open" }>; showId: number; userId: number }) {
   const { mine, theirs, other } = view;
   const close = <div className="mt-6"><Move action={closeAction.bind(null, showId, view.id)} variant="ghost">{mine.length + theirs.length ? "Close, swap nothing" : "Close"}</Move></div>;
+  const sale = <SaleOnly view={view} showId={showId} />;
   if (!mine.length && !theirs.length) {
     return (
       <>
-        <EmptyState className="mt-5" title="No match this time" action={<><Button href={ROUTES.wants} variant="secondary">My want list</Button><Button href={ROUTES.myCards} variant="secondary">My cards</Button></>}>
-          We looked at the cards each of you marked for trade, and at what the other is looking for. There may be more in the binders themselves.
+        {sale}
+        <EmptyState className="mt-5" title="No match among the cards for trade" action={<><Button href={ROUTES.wants} variant="secondary">My want list</Button><Button href={ROUTES.myCards} variant="secondary">My cards</Button></>}>
+          {NONE_OF_THEIRS} {!view.offer.length && <>{noneOfYours(other)} </>}This page follows when one of you changes a card or a want list. There may be more in the binders themselves.
         </EmptyState>
         {close}
       </>
@@ -183,8 +185,10 @@ function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "op
   return (
     <>
       <p className="mt-3 text-lg leading-snug wrap-anywhere">
-        {other} is looking for <b>{mine.length ? `${plural(mine.length, "card")} of yours` : "none of yours"}</b>, and you are looking for <b>{theirs.length ? `${theirs.length} of theirs` : "none of theirs"}</b>.
+        {mine.length ? <>{other} is looking for <b>{plural(mine.length, "card")}</b> that you show for trade.</> : !view.offer.length && noneOfYours(other)}{" "}
+        {theirs.length ? <>You are looking for <b>{plural(theirs.length, "card")}</b> that {other} shows for trade.</> : NONE_OF_THEIRS}
       </p>
+      {sale}
       <section aria-live="polite" className="felt mt-4 rounded-2xl p-5 md:p-6">
         <p className="text-xl leading-snug font-bold wrap-anywhere">{line}</p>
         {note && <p className="mt-1">{note}</p>}
@@ -209,6 +213,33 @@ function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "op
       </section>
       {close}
     </>
+  );
+}
+
+/** The same words whether there are others or not: that is for their owner to say. */
+const NONE_OF_THEIRS = "None of the cards they show for trade is one you look for.";
+const noneOfYours = (other: string) => `None of the cards you show for trade is one ${other} looks for.`;
+
+/** For the owner alone: a pasted list is marked for sale, and the other one looks for something on it. */
+function SaleOnly({ view: { id, other, offer, marked }, showId }: { view: Extract<BinderView, { state: "open" }>; showId: number }) {
+  const names = (l: { name: string }[]) => l.map((c) => c.name).join(", ");
+  return (
+    <div aria-live="polite">
+      {marked.length > 0 && (
+        <Notice className="mt-4">
+          <p className="wrap-anywhere"><b>{names(marked)}</b>: now marked “Sale or trade”, and {other} can see {marked.length === 1 ? "it" : "them"}.</p>
+          <div className="mt-2"><Move action={hideSaleAction.bind(null, showId, id)} variant="secondary">Undo</Move></div>
+        </Notice>
+      )}
+      {offer.length > 0 && (
+        <Panel className="mt-4">
+          <p className="text-lg leading-snug font-bold wrap-anywhere">{plural(offer.length, "card")} that {other} looks for {offer.length === 1 ? "is" : "are"} marked for sale only. Show {offer.length === 1 ? "it" : "them"} too?</p>
+          <p className="mt-1 wrap-anywhere">{names(offer)}</p>
+          <div className="mt-3"><Move action={showSaleAction.bind(null, showId, id, offer.map((c) => c.id))}>{offer.length === 1 ? "Show it too" : "Show them too"}</Move></div>
+          <p className="mt-2 text-sm text-muted">This marks {offer.length === 1 ? "it" : "them"} “Sale or trade”. Only you read this so far.</p>
+        </Panel>
+      )}
+    </div>
   );
 }
 

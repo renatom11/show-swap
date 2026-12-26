@@ -140,9 +140,9 @@ export { answerLine, callNumber, giveNumber, lineAt, lineAtStop, turnAhead, myLi
 export { deviceOn, dropDevice, newSession, ringKey, saveDevice, sendRings, sweepRings, tryRing } from "./ring-send";
 export { hallGaps, type HallGaps } from "./hall-gaps";
 export { MAX_INVITES, NO_AGAIN_DAYS, acceptInvite, declineInvite, inviteFor, inviteVendor, invitesOff, setInvites, whoToInvite, type Invited, type Invitee } from "./invites";
-export { kidsHunt, kidsHuntsPast, kidsState, kindTables, setKidsLine, type KidsState } from "./kids";
+export { kidsHunt, kidsHuntsPast, kidsState, kindTables, pokemonHunts, setKidsLine, type KidsState } from "./kids";
 export {
-  BINDER_CODE_OFF, CODE_MINUTES, MAX_SHOWN, answerBinders, binderNews, closeBinders, getBinders, joinBinders, openBinders, sweepBinders, swapPick, weSwapped, type BinderCard, type BinderView,
+  BINDER_CODE_OFF, CODE_MINUTES, MAX_SHOWN, answerBinders, binderNews, closeBinders, getBinders, joinBinders, hideSaleCards, showSaleCards, openBinders, sweepBinders, swapPick, weSwapped, type BinderCard, type BinderView,
 } from "./binders";
 export {
   ALONG_LINK_OFF, MAX_ALONG, alongNews, alongNotes, answerAlong, carryAlong, closeAlong, getAlong, knowsAlong, peekAlong, quitAlong, sendAlong, takeBackAlong, tellAlong,

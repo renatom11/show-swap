@@ -6,7 +6,7 @@ import type { Hunt, Level } from "@/lib/kids/types";
 import { sequence } from "@/lib/post-art/pen";
 import type { Show, User } from "@/lib/types";
 import { POST } from "@/app/api/kids/[slug]/route";
-import { addCardsToCase, createShow, getCase, getRegistration, kidsHunt, kidsHuntsPast, kidsState, kindTables, registerForShow, saveImport, saveShowMap, setKidsLine, setShowHours, setStatus, tapAway } from ".";
+import { addCardsToCase, createShow, getCase, getRegistration, kidsHunt, kidsHuntsPast, kidsState, kindTables, pokemonHunts, registerForShow, saveImport, saveShowMap, setKidsLine, setShowHours, setStatus, tapAway } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
 
 // A Saturday, four hours behind UTC.
@@ -129,6 +129,63 @@ describe("a hunt", () => {
   });
 });
 
+describe("a hunt that is mostly Pokémon", () => {
+  const theirs = (level: Level, seed: number, minutes: 30 | 60 = 30) => kidsHunt(show.id, level, minutes, new Date(), sequence(seed), true);
+  const others = (h: Hunt) => h.tasks.filter((t) => t.card.category !== "Pokemon").length;
+  const sports = () => [
+    vendor("Max", "A2", [...sport("Football", 2023, "Jahmyr Gibbs", "Sam LaPorta", "Jared Goff", "Jack Campbell", "Brian Branch").map((c) => ({ ...c, variant: "Lions Rookie" })), ...sport("Hockey", 1990, "Steve Yzerman", "Sergei Fedorov", "Brendan Shanahan", "Nicklas Lidstrom")], "Come and say hi"),
+    vendor("Kim", "B1", [...sport("Basketball", 2021, "Cade Cunningham", "Jaden Ivey", "Jalen Duren", "Ausar Thompson"), ...sport("Baseball", 1990, "Alan Trammell", "Lou Whitaker", "Jack Morris", "Kirk Gibson")]),
+  ];
+  it("has only Pokémon while there are enough, for every age, and ends at a table glad to see kids that has some", () => {
+    smallShow(); sports(); withMap();
+    const more = (i: number, o: Partial<Said>, ...names: string[]) => pokemon(...names).map((c, n) => ({ ...c, card_number: `${100 + 10 * i + n}/102`, ...o }));
+    vendor("Zoe", "B4", [...more(1, {}, "Misty's Psyduck", "Brock's Onix", "Team Rocket's Mewtwo"), ...more(2, { grader: "PSA", grade: "10" }, "Rayquaza", "Dratini", "Umbreon"), ...more(3, { variant: "1st Edition Holo" }, "Mew", "Mewtwo", "Espeon"), ...more(4, { grader: "CGC", grade: "4" }, "Charmander", "Growlithe", "Gastly"), ...more(5, { variant: "Holo" }, "M Gengar ex", "Mega Lucario ex")]);
+    expect(pokemonHunts(show)).toBe(true);
+    for (const level of [1, 2, 3] as const) {
+      const all = Array.from({ length: 20 }, (_, i) => theirs(level, i, i % 2 ? 60 : 30)!);
+      for (const h of all) {
+        fair(h);
+        expect(h.tasks.length).toBeGreaterThanOrEqual(5);
+        expect(others(h)).toBe(0);
+        expect(h.tasks.map((t) => t.key)).not.toEqual(expect.arrayContaining(["before"]));
+        expect(h.tasks.map((t) => t.key)).not.toEqual(expect.arrayContaining(["lions"]));
+        // Max is glad to see kids too, and has none.
+        expect(h.stops.at(-1)!.name).toBe("Theo");
+      }
+      for (let i = 1; i < all.length; i++) expect(all[i].tasks.map((t) => t.say).join()).not.toBe(all[i - 1].tasks.map((t) => t.say).join());
+      expect(new Set(all.map((h) => h.tasks.map((t) => `${t.stop}${t.key}`).join())).size).toBeGreaterThan(14);
+    }
+  });
+  it("lets one other thing in when there are not enough, never two, and none about a team or a time before Pokémon", () => {
+    vendor("Ana", "A1", pokemon("Pikachu", "Raichu", "Charizard", "Charmander", "Dragonite", "Dragonair", "Gengar", "Haunter")); vendor("Bo", "A4", pokemon("Eevee", "Vaporeon", "Squirtle", "Wartortle", "Pidgey", "Zapdos", "Caterpie", "Metapod")); sports();
+    // Fewer and fewer Pokémon, down to none: a hunt has at most one thing in five that is something else, or there is no hunt.
+    let mixed = 0;
+    for (const { id } of floor().filter((c) => c.category === "Pokemon").sort((a, b) => a.name.localeCompare(b.name))) {
+      for (const level of [1, 2, 3] as const) for (let seed = 0; seed < 8; seed++) {
+        const h = theirs(level, seed);
+        if (!h) continue;
+        expect(h.tasks.length).toBeGreaterThanOrEqual(5);
+        expect(others(h)).toBeLessThanOrEqual(1);
+        mixed += others(h);
+        if (others(h)) expect(h.tasks.some((t) => t.key === "before" || t.key === "lions")).toBe(false);
+      }
+      getDb().prepare("UPDATE show_cards SET status = 'sold' WHERE id = ?").run(id);
+    }
+    expect(mixed).toBeGreaterThan(0);
+  });
+  it("is no choice at a show without Pokémon, where the other one goes on", () => {
+    sports();
+    expect(pokemonHunts(show)).toBe(false);
+    expect(theirs(2, 1)).toBeNull();
+    expect(hunt(2)).not.toBeNull();
+  });
+  it("is no choice before the doors open", () => {
+    smallShow();
+    vi.setSystemTime(T("08:59"));
+    expect(pokemonHunts(show)).toBe(false);
+  });
+});
+
 describe("the tasks", () => {
   const card = (c: Partial<HuntItem>): HuntItem => ({ id: 1, name: "Pikachu", category: "Pokemon", set_name: "Base Set", card_number: "", year: null, variant: "", grader: "", grade: "", ...c });
   const fits = (key: string, c: Partial<HuntItem>) => TASKS.find((t) => t.key === key)!.fits(look(card(c)));
@@ -188,6 +245,13 @@ describe("what a table says to kids", () => {
 
 describe("the question from a phone", () => {
   const ask = (body: unknown, site = "https://showswap.test") => POST(new Request(`https://showswap.test/api/kids/${show.slug}`, { method: "POST", headers: { host: "showswap.test", origin: site, "content-type": "application/json" }, body: JSON.stringify(body) }), { params: Promise.resolve({ slug: show.slug }) });
+  it("takes a yes to mostly Pokémon, and gives nothing of it back or away", async () => {
+    smallShow();
+    const r = await ask({ d: 2, m: 30, p: true }), { hunt: h } = (await r.json()) as { hunt: Hunt };
+    expect(h.tasks.every((t) => t.card.category === "Pokemon")).toBe(true);
+    expect(Object.keys(h).sort()).toEqual(["day", "easy", "map", "show", "slug", "start", "stops", "tasks", "v"]);
+    expect(JSON.stringify(getDb().prepare("SELECT * FROM kids_hunts").all())).not.toMatch(/pok/i);
+  });
   it("is two numbers, answered without an account and not repeated in the answer", async () => {
     smallShow();
     const r = await ask({ d: 3, m: 30 }), { hunt: h } = (await r.json()) as { hunt: Hunt };

@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import type { Card, Show, User } from "@/lib/types";
 import {
-  BINDER_CODE_OFF, MAX_SHOWN, addCardsToCase, answerBinders, getCase, handoverDesk, joinLoop, loopBoard, saveLoopOffers, setStatus, startMissing, takeByCode, bulkUpdateCase, binderNews, blockPerson, cardJourney, closeBinders, confirmReservation, createCard, createShow, createWant, deleteAccount, deleteCard, getBinders, getPassport,
+  BINDER_CODE_OFF, MAX_SHOWN, addCardsToCase, answerBinders, getCase, handoverDesk, joinLoop, loopBoard, saveLoopOffers, setStatus, startMissing, takeByCode, bulkUpdateCase, binderNews, blockPerson, cardJourney, closeBinders, confirmReservation, createCard, createShow, createWant, deleteAccount, deleteCard, getBinders, getPassport, hideSaleCards, showSaleCards,
   giveBack, joinBinders, listNotifications, makeLot, openBinders, registerForShow, requestReservation, setLocation, startSet, swapPick, sweepBinders, takeBack, updateCard, weSwapped, type BinderView,
 } from ".";
 import { CODE_MINUTES, MAX_PER_WISH, MOST_PER_PAIR, OPEN_MS } from "./binders";
@@ -123,7 +123,10 @@ describe("what they see", () => {
     // Their own words for what they look for, never the other's.
     expect(v.theirs[0]).toMatchObject({ why: "want", wish: "umbreon" });
     expect(v.mine[0]).toMatchObject({ why: "want", wish: null });
-    expect(JSON.stringify([v, view(dee, "open")])).not.toMatch(/VMAX|Gold Star|Illustrator|Charizard/);
+    expect(JSON.stringify(v)).not.toMatch(/VMAX|Gold Star|Illustrator|Charizard/);
+    // The one that is for sale only is told to Dee, whose it is, and to nobody else.
+    expect(JSON.stringify({ ...view(dee, "open"), offer: [] })).not.toMatch(/VMAX|Gold Star|Illustrator|Charizard/);
+    expect(view(dee, "open").offer.map((c) => c.name)).toEqual(["Umbreon Gold Star"]);
     expect(id).toBe(v.id);
   });
   it("carries nothing from a card that is not printed on it", () => {
@@ -152,10 +155,13 @@ describe("what they see", () => {
     expect(v.theirs).toHaveLength(MAX_SHOWN);
     for (const k of kinds) expect(v.theirs.filter((c) => c.card.name.startsWith(k)).length).toBeLessThanOrEqual(MAX_PER_WISH);
     expect(new Set(v.theirs.map((c) => c.wish)).size).toBe(kinds.length);
-    expect(Object.keys(v).sort()).toEqual(["id", "me", "mine", "other", "rev", "state", "theirs", "they"]);
-    // Another want now brings nothing: what was found stands.
+    expect(Object.keys(v).sort()).toEqual(["id", "marked", "me", "mine", "offer", "other", "rev", "state", "theirs", "they"]);
+    // Another want now brings nothing: a dozen is a dozen for as long as it is open, also when some have gone since.
     want(casey, "dragonite"); own(dee, "Dragonite");
     expect(names(view(casey, "open").theirs)).not.toContain("Dragonite");
+    for (const c of v.theirs.slice(0, 5)) updateCard(dee.id, c.card.id, { intent: "pc" });
+    want(casey, "secret charizard"); own(dee, "Secret Charizard");
+    expect(view(casey, "open").theirs).toHaveLength(MAX_SHOWN - 5);
   });
   it("can be looked at three times by the same two, whoever shows the code", () => {
     simple();
@@ -189,6 +195,115 @@ describe("what they see", () => {
     expect(v.theirs.filter((c) => c.in).map((c) => c.card.name)).toEqual(["Umbreon"]);
     expect(v.theirs.find((c) => c.card.name === "Umbreon Star")).toMatchObject({ value: null, in: false });
     expect(v.mine.find((c) => c.in)!.value).toEqual({ cents: 4200, source: "import" });
+  });
+});
+
+describe("cards that are marked for sale only", () => {
+  /** Leo pasted a list, so all of it is for sale. Jin looks for two of them. */
+  const pasted = () => {
+    const mewtwo = own(dee, "Mewtwo", { intent: "for_sale" }), venusaur = own(dee, "Venusaur ex", { intent: "for_sale" });
+    own(dee, "Mewtwo Gold", { intent: "pc" }); own(dee, "Snorlax", { intent: "for_sale" });
+    want(casey, "mewtwo"); want(casey, "venusaur");
+    return { mewtwo, venusaur };
+  };
+  const seenBy = (u: User) => JSON.stringify([view(u, "open"), binderNews(u.id, now)]);
+  it("are told to their owner alone, and shown with one tap, with a way back", () => {
+    const { mewtwo, venusaur } = pasted(), id = sit(casey, dee);
+    expect(view(dee, "open").offer.map((c) => c.name).sort()).toEqual(["Mewtwo", "Venusaur ex"]);
+    // The other one's page and version are those of somebody who has nothing at all.
+    expect(view(casey, "open")).toMatchObject({ theirs: [], mine: [], offer: [], marked: [] });
+    expect(seenBy(casey)).not.toMatch(/Mewtwo|Venusaur|Snorlax/);
+    expect(() => swapPick(casey.id, id, mewtwo, true, now)).toThrow("That card is not part of this");
+    expect(() => swapPick(casey.id, id, 9999, true, now)).toThrow("That card is not part of this");
+    // Nobody can show them for their owner, and a card that was not asked about stays as it is.
+    showSaleCards(casey.id, id, [mewtwo, venusaur], now);
+    expect(view(casey, "open").theirs).toEqual([]);
+    const before = binderNews(casey.id, now);
+    showSaleCards(dee.id, id, [mewtwo, venusaur, 9999], now);
+    expect(binderNews(casey.id, now)).not.toBe(before);
+    expect(names(view(casey, "open").theirs)).toEqual(["Mewtwo", "Venusaur ex"]);
+    expect(view(dee, "open")).toMatchObject({ offer: [], marked: expect.arrayContaining([{ id: mewtwo, name: "Mewtwo" }]) });
+    expect(view(casey, "open").marked).toEqual([]);
+    const marks = () => (getDb().prepare("SELECT name, intent FROM cards WHERE owner_id = ? ORDER BY id").all(dee.id) as { name: string; intent: string }[]).map((c) => c.intent);
+    expect(marks()).toEqual(["sale_or_trade", "sale_or_trade", "pc", "for_sale"]);
+    swapPick(casey.id, id, mewtwo, true, now); say(casey, id);
+    hideSaleCards(dee.id, id, now);
+    expect(marks()).toEqual(["for_sale", "for_sale", "pc", "for_sale"]);
+    expect(view(casey, "open")).toMatchObject({ theirs: [], me: false });
+    expect(view(dee, "open")).toMatchObject({ they: false, marked: [] });
+    expect(view(dee, "open").offer).toHaveLength(2);
+  });
+  it("leave no trace on the other phone while one of them does nothing about it", () => {
+    want(casey, "mewtwo"); own(dee, "Snorlax", { intent: "for_sale" });
+    sit(casey, dee);
+    const before = seenBy(casey);
+    own(dee, "Mewtwo", { intent: "for_sale" });
+    expect(view(dee, "open").offer).toHaveLength(1);
+    expect(seenBy(casey)).toBe(before);
+  });
+  it("are not brought up when they cannot change hands, or belong to the collection", () => {
+    const reg = registerForShow(dee.id, show.id, "A1").id, held = own(dee, "Mewtwo Held", { intent: "for_sale" });
+    own(dee, "Mewtwo Kept", { intent: "pc" });
+    addCardsToCase(dee.id, show.id, [held]);
+    confirmReservation(dee.id, requestReservation(makeUser("Sam").id, getCase(reg)[0].show_card_id).id);
+    want(casey, "mewtwo");
+    sit(casey, dee);
+    expect(view(dee, "open").offer).toEqual([]);
+  });
+  it("stay for sale when the other one has closed it before the tap", () => {
+    const { mewtwo } = pasted(), at = new Date(), id = sit(casey, dee, at);
+    closeBinders(casey.id, id);
+    expect(() => showSaleCards(dee.id, id, [mewtwo], at)).toThrow(/closed/);
+    expect(() => hideSaleCards(dee.id, id, at)).toThrow(/closed/);
+    expect(getDb().prepare("SELECT intent FROM cards WHERE id = ?").get(mewtwo)).toEqual({ intent: "for_sale" });
+    expect(getBinders(dee.id, show.id, at)).toEqual({ state: "none", closed: true });
+    expect(binderNews(dee.id, at)).toMatch(/^\d+\.\d+$/);
+  });
+  it("keep the mark after a close, and are there at once the next time", () => {
+    const { mewtwo } = pasted(), at = new Date(), id = sit(casey, dee, at);
+    showSaleCards(dee.id, id, [mewtwo], at);
+    closeBinders(dee.id, id);
+    sit(casey, dee, at);
+    expect(names(view(casey, "open", at).theirs)).toEqual(["Mewtwo"]);
+    expect(view(dee, "open", at)).toMatchObject({ offer: [{ name: "Venusaur ex" }], marked: [] });
+  });
+});
+
+describe("while it is open", () => {
+  it("takes up a card marked for trade, one taken out, a new card and a new want, on both phones", () => {
+    const lugia = own(dee, "Lugia", { intent: "pc" });
+    want(casey, "lugia");
+    sit(casey, dee);
+    let last = [casey, dee].map((u) => binderNews(u.id, now));
+    const moved = () => { const next = [casey, dee].map((u) => binderNews(u.id, now)), out = next.map((n, i) => n !== last[i]); last = next; return out; };
+    expect(moved()).toEqual([false, false]);
+    updateCard(dee.id, lugia, { intent: "for_trade" });
+    expect(moved()).toEqual([true, true]);
+    expect(names(view(casey, "open").theirs)).toEqual(["Lugia"]);
+    updateCard(dee.id, lugia, { intent: "pc" });
+    expect(moved()).toEqual([true, true]);
+    expect(view(casey, "open").theirs).toEqual([]);
+    updateCard(dee.id, lugia, { intent: "for_trade" });
+    own(casey, "Umbreon"); moved();
+    want(dee, "umbreon");
+    expect(moved()).toEqual([true, true]);
+    expect([names(view(dee, "open").mine), names(view(dee, "open").theirs)]).toEqual([["Lugia"], ["Umbreon"]]);
+    // What somebody else does moves nothing here.
+    own(makeUser("Sam"), "Lugia");
+    expect(moved()).toEqual([false, false]);
+  });
+  it("starts with a fair swap once there is one, and leaves alone what somebody has tapped", () => {
+    want(casey, "umbreon"); want(dee, "lugia");
+    own(casey, "Lugia", { cents: 4200 });
+    const id = sit(casey, dee), umbreon = own(dee, "Umbreon");
+    getDb().prepare("UPDATE cards SET market_cents = 4500, source = 'collectr', updated_at = '2099' WHERE id = ?").run(umbreon);
+    expect(view(casey, "open").theirs).toMatchObject([{ in: true }]);
+    expect(view(casey, "open").rev).toBe(1);
+    swapPick(casey.id, id, umbreon, false, now);
+    say(casey, id);
+    own(dee, "Umbreon Two");
+    expect(view(casey, "open")).toMatchObject({ rev: 2, me: true });
+    expect(view(casey, "open").theirs.map((c) => c.in)).toEqual([false, false]);
   });
 });
 
