@@ -1,5 +1,5 @@
 import { detectedSource, importerLabel, json, lineOf, parse, readCards, readImportRequest, readSheet } from "../importing";
-import { SALES_SAID, boxesAsCards, casesOf, countsIn, doubtsIn, handedOverKeys, myDigBoxes, salesSaid, shopMarksOf, noticesFor, notInFile, sameCards, sawMissing, settled, type Count } from "@/lib/data";
+import { SALES_SAID, asMeant, boughtToo, boughtWords, boxesAsCards, casesOf, countsIn, doubtsIn, handedOverKeys, myDigBoxes, salesSaid, shopMarksOf, noticesFor, notInFile, sameCards, sawMissing, settled, type Count } from "@/lib/data";
 import { placeWays } from "@/lib/search/sku";
 import type { ImportedCard } from "@/lib/importers/types";
 import { ROWS_STEP, type ImportPreview, type MoreRows } from "../types";
@@ -24,11 +24,14 @@ export async function POST(request: Request): Promise<Response> {
     if (detected && detected !== "generic" && detected !== result.source) looksLike = importerLabel(detected);
   }
 
-  const { owned, keyed, none, zeros, often } = readCards(req.user.id, result, req.typed), cards = keyed.filter((c) => c.quantity > 0); // as saving will
+  const { owned, keyed, none, zeros, often } = readCards(req.user.id, result, req.typed), inFile = keyed.filter((c) => c.quantity > 0); // as saving will
   const isNew = (key: string) => owned.get(key)?.handed !== 0;
-  const handed = handedOverKeys(req.user.id, result.source, cards);
+  const handed = handedOverKeys(req.user.id, result.source, inFile);
   // From another app or by hand: those stay as they are, unless the vendor says that these are more copies.
-  const found = sameCards(req.user.id, result.source, owned, cards, req.typed), { from, pairs, asks } = found, { rows: here, waits } = settled(found, req.answers.same);
+  const found = sameCards(req.user.id, result.source, owned, inFile, req.typed), { from, pairs, asks } = found;
+  // The file says more of a card than there is, and they bought some more of it at a show. The answer is about both, where both are asked.
+  const bought = boughtToo(req.user.id, owned, req.typed ? [] : inFile, found.rows.values()), more = [...bought.asks], told = req.answers.same, yes = told === "same";
+  const { rows: here, waits: open } = settled(found, more.length && !asks.size ? undefined : told), waits = open || (more.length > 0 && !yes && told !== "add"), cards = yes ? asMeant(inFile, bought) : inFile;
   const keys = new Set([...(asks.size ? asks : pairs.keys())].filter((k) => !handed.has(k))), twins = new Set([...here.keys()].filter((k) => !handed.has(k)));
   const seen = new Set<string>();
   let fresh = 0;
@@ -57,7 +60,16 @@ export async function POST(request: Request): Promise<Response> {
   const n = keys.size.toLocaleString("en-US");
   let question = result.question;
   const one = keys.size === 1, about = (c: AboutCard, name = false) => [name && c.name, [c.year && !c.set_name.includes(String(c.year)) && c.year, c.set_name, c.card_number && `#${c.card_number.replace(/^#/, "")}`].filter(Boolean).join(" "), c.variant, `${c.grader} ${c.grade}`.trim() || c.condition].filter(Boolean).join(", ");
-  if (example && asks.size) {
+  if (more.length) {
+    const own = new Map(inFile.map((c) => [c.dedupe_key, c])), [[key, b]] = more, all = asks.size + more.length, n = b.here + b.sold, copies = (k: number) => `${k} ${k === 1 ? "copy" : "copies"}`;
+    question = {
+      id: "same", must: true, detail: "",
+      text: all === 1 ? `${own.get(key)!.name}: the file says ${b.file}. You have ${boughtWords(b)}. ${n === 1 ? "Is that one" : `Are those ${n}`} of the ${b.file}?` : `Are these ${all.toLocaleString("en-US")} the same cards that you have here already?`,
+      ...(all > 1 && { pairs: [...more.map(([k, x]) => ({ line: `${about(own.get(k)!, true)}: ${copies(x.file)}`, have: boughtWords(x) })), ...inFile.filter((c) => asks.has(c.dedupe_key)).map((c) => ({ line: about(c, true), have: about(pairs.get(c.dedupe_key)!.has, true) }))].slice(0, MAX_WARNINGS) }),
+      options: all === 1 ? [{ value: "same", label: `Yes, there are ${b.file} in all` }, { value: "add", label: n === 1 ? "No, that is one more" : `No, those are ${n} more` }]
+        : [{ value: "same", label: asks.size ? "Yes, all of them: the file is right, and fill in what is missing" : "Yes, the file counts all of them" }, { value: "add", label: "No, they are more cards: add them" }],
+    };
+  } else if (example && asks.size) {
     const adds = cards.filter((c) => keys.has(c.dedupe_key)).map((c) => pairs.get(c.dedupe_key)!.adds), fills = adds.some((a) => Object.keys(a).length), a = adds[0], told = about({ year: null, set_name: "", card_number: "", variant: "", condition: "", grader: "", grade: "", ...a, name: "" }) || (a.cert_number ? `cert ${a.cert_number}` : a.category);
     question = {
       id: "same", must: true,

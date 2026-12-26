@@ -184,12 +184,12 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
           {answer.own && !home.length && !inCase && <p className="leading-snug" data-none-there>None of your cards there fits. Try the name alone.</p>}
           {booths.length > 0 && (mine ? (
             <details className="rounded-xl border border-line bg-surface px-3 md:px-4">
-              <summary className="flex min-h-12 items-center font-bold">{plural(booths.length, "other booth")} here {booths.length === 1 ? "has" : "have"} one too</summary>
+              <summary className="flex min-h-12 items-center font-bold">{plural(booths.length, "other booth")} here {booths.every((b) => b.chance === "see") ? `${booths.length === 1 ? "shows" : "show"} one, not for sale` : `${booths.length === 1 ? "has" : "have"} one too`}</summary>
               <div className="border-t border-line pb-3">{list}</div>
             </details>
           ) : (
             <section aria-label="Who here has it" className="rounded-xl border-2 border-line-strong bg-surface px-3 pt-2.5 pb-3 md:px-4">
-              <h3 className="type-title text-lg">{unsaid ? `Others that say ${kindAsked(q)}` : booths.length === 1 ? `${booths[0].booth || booths[0].vendor} has it` : `${booths.length} booths here have it`}</h3>
+              <h3 className="type-title text-lg">{unsaid ? `Others that say ${kindAsked(q)}` : booths.every((b) => b.chance === "see") ? `${booths.length === 1 ? "One table shows" : `${booths.length} tables show`} one, not for sale` : booths.length === 1 ? `${booths[0].booth || booths[0].vendor} has it` : `${booths.length} booths here have it`}</h3>
               {list}
             </section>
           ))}

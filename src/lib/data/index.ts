@@ -10,6 +10,7 @@ export { aboutGone, casesOf, markGone, putBack, type GoneAsk } from "./gone";
 export { cardsByNote, fileNotesOf, noteSeen, notesFromFiles, ownNotes, settleNotes } from "./file-notes";
 export { SALES_SAID, counted, countsIn, oneFewer, oneMore, noneLeft, noteSalesSaid, salesSaid, type Count, type SalesSaid, type Uncounted } from "./import-counts";
 export { fillSame, notInFile, sameCards, settled } from "./import-same";
+export { asMeant, boughtToo, boughtWords, settleBought } from "./bought-too";
 export * from "./lists";
 export * from "./vendors";
 export * from "./maps";
