@@ -25,6 +25,6 @@ describe("what a person types", () => {
       // Compared with words of ours, read as a number, or one of a list: nothing they typed. The rest is in the list below, for the same reason.
       return [...code.matchAll(/(\w+\()?\b(?:form|formData)\.get\((["'][\w-]+["'])\)( [!=]==)?/g)].filter((m) => !m[3] && !/^(str|id|oneOf|toId|parseId|ids)\($/.test(m[1] ?? "")).map((m) => m[2].slice(1, -1));
     });
-    expect([...new Set(raw)].sort()).toEqual(["all", "back", "kids", "level", "op", "password", "plan", "preview", "show"]);
+    expect([...new Set(raw)].sort()).toEqual(["again", "all", "back", "kids", "level", "op", "password", "plan", "preview", "show"]);
   });
 });

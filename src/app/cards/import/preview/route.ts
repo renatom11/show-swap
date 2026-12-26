@@ -96,7 +96,7 @@ export async function POST(request: Request): Promise<Response> {
   const changed = moves.toSorted((a, b) => order(a) - order(b)), unknown = none.filter((c) => { const r = owned.get(c.dedupe_key); return !r || r.handed; });
   const warnings = [...result.warnings, ...(unknown.length ? [`${unknown.length === 1 ? `${unknown[0].name} has` : `${unknown.length.toLocaleString("en-US")} cards have`} quantity 0 and ${unknown.length === 1 ? "is not here, so it was" : "are not here, so they were"} skipped${unknown.length === 1 ? "" : `: ${unknown.slice(0, 5).map((c) => c.name).join(", ")}${unknown.length > 5 ? "…" : ""}`}`] : [])];
   const preview: ImportPreview = {
-    ...(sheet && { known: [...sheet.known].map(([at, { id, name, about, have, gone, says, old }]) => ({ at, id, name, about, have, gone, says, old })), boxed: boxesAsCards(req.user.id, sheet.sheet.boxes), boxes: myDigBoxes(req.user.id).map((b) => b.name).filter(Boolean), ...(sheet.asks && { sports: [...sheet.sports] }) }),
+    ...(sheet && { known: [...sheet.known].map(([at, { id, name, about, have, gone, says, old }]) => ({ at, id, name, about, have, gone, says, old })), boxed: boxesAsCards(req.user.id, sheet.sheet.boxes), boxes: myDigBoxes(req.user.id).map(({ key, name, kind, says, lines }) => ({ key, name, kind, says, lines })), ...(sheet.asks && { sports: [...sheet.sports] }) }),
     changes: {
       rows: changed.slice(0, MOST_CHANGES).map((c) => ({ id: c.id, name: called(c), was: c.was, now: c.now, inCase: inCase.has(c.id), promised: c.promised })),
       total: Object.fromEntries(SALES_SAID.map((s) => { const on = moves.filter((c) => c.now[s] !== c.was); return [s, { n: on.length, inCase: on.filter((c) => inCase.has(c.id)).length }]; })) as ImportPreview["changes"]["total"],

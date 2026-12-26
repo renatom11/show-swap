@@ -62,6 +62,17 @@ describe("a search at a show", () => {
     expect(here("dollar box").spot).toMatchObject({ boxes: true });
     expect(tablesWithBoxes(show.id)).toMatchObject([{ name: "Hal & Bev", booth: "D09" }]);
   });
+  it("lists the tables with boxes by every name of a box, beside a table that is called so and a card that says it", () => {
+    const monster = makeUser("Monster Box Cards"), same = ["dollar box", "monster box", "monster boxes", "long box", "row box", "5 row", "bulk", "commons", "where are the monster boxes", "who has monster boxes?"];
+    registerForShow(monster.id, show.id, "H13");
+    for (const q of same) { expect(here(q).spot, q).toMatchObject({ boxes: true }); expect(every(q).digs.map((d) => [d.show.id, d.tables.map((t) => t.booth)]), q).toEqual([[show.id, ["D09"]]]); }
+    expect(here("monster box").spot!.vendors.map((v) => v.booth)).toEqual(["H13"]);
+    expect(every("monster box").asked.spot!.vendors.map((v) => v.booth)).toEqual(["H13"]);
+    put(hal, show, { name: "Monster Box Promo", set_name: "Topps", year: 2019 });
+    expect(here("monster box")).toMatchObject({ cards: ["Monster Box Promo"], spot: { boxes: true } });
+    expect(every("monster box")).toMatchObject({ found: [{ matches: 1 }], digs: [{ tables: [{ booth: "D09" }] }] });
+    expect([every("gyarados").digs, here("Monster Reborn").spot]).toEqual([[], null]);
+  });
   it("shows both of two names, a card of each in turn, with the wish around them", () => {
     expect(here("Vulpix or Gyarados").cards).toEqual(["Vulpix", "Gyarados"]);
     expect(here("Gyarados and Al Kaline").cards).toEqual(["Gyarados", "Al Kaline"]);
@@ -150,7 +161,7 @@ describe("the copy on a phone", () => {
     try {
       const kept = copy();
       for (const q of ["gyarados", "1950s baseball", "vintage baseball", "pokemon under 40 dollars", "Pokemon present for 9 year old, $40", "water", "water type", "fire", "japonais", "where is D09", "where is the bathroom", "B07 back", "not happy", "grandfather",
-        "my son wants to trade", "dollar box", "Lucille’s Attic gyarados", "Slab City Hobby", "Vulpix or Topps", "gyarados and pikachu under $40", "gift for a boy who likes Pikachu, $40", "Where do beginners go?", "where can I get a card graded", "The vendor at B07 is not there, when are they back?", "graded gyarados", "Pikachu français", "where is the parking", "blastiose", "do you have blastiose", "1958 topps", "lucille",
+        "my son wants to trade", "dollar box", "monster boxes", "5 row", "Lucille’s Attic gyarados", "Slab City Hobby", "Vulpix or Topps", "gyarados and pikachu under $40", "gift for a boy who likes Pikachu, $40", "Where do beginners go?", "where can I get a card graded", "The vendor at B07 is not there, when are they back?", "graded gyarados", "Pikachu français", "where is the parking", "blastiose", "do you have blastiose", "1958 topps", "lucille",
         "Gyarados, what can I get for 30 dollars?", "she is turning 9 and loves Vulpix", "she is crazy about Vulpix and Gyarados and turning 9", "gyarados shadowless psa 3", "pokemon water", "water or fire", "2x gyarados", "gyarados rookie", "carl yastrzemski"]) {
         const a = askPocket(kept, { q }), b = here(q);
         expect({ ...a.asked, spot: null, tables: a.asked.tables?.map((v) => v.id), cards: a.cards.map((c) => c.name) }, q).toEqual({ ...b, spot: null, tables: b.tables?.map((v) => v.id) });

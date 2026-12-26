@@ -362,7 +362,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sell, s
           {preview.boxed && preview.boxed.length > 0 && <Notice><b>{preview.boxed.map((b) => b.name).join(", ")}</b> {preview.boxed.length === 1 ? "is a card in your cards. It is this box, so the card goes" : "are cards in your cards. They are these boxes, so the cards go"} when you save.</Notice>}
           {known.length > 0 && <KnownLines known={known} busy={busy} onAgain={(at) => void refix({ again: { ...fixes.again, [at]: true } })} />}
 
-          {asks && steps.length > 0 && <ListAsks about={asks} steps={steps} done={done} onDone={setDone} fixes={fixes} maker={sent!.sheet!.maker} busy={busy} seller={sell !== undefined} onFix={refix} onSays={(said, says) => setFixes({ ...fixes, says: { ...fixes.says, [said]: says } })} />}
+          {asks && steps.length > 0 && <ListAsks about={asks} steps={steps} done={done} onDone={setDone} fixes={fixes} maker={sent!.sheet!.maker} busy={busy} seller={sell !== undefined} onFix={refix} onSays={(said, says) => setFixes({ ...fixes, says: { ...fixes.says, [said]: says } })} onSame={(said, same) => setFixes({ ...fixes, same: { ...fixes.same, [said]: same } })} />}
 
           {preview.count === 0 && !stays.length && boxes.length > 0 && <Notice>Only a box, and no card: write it {sell ? <>under <Link href={`/shows/${sell.shows[0].slug}/sell?add=1`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">What you have</Link></> : "with "}{sell ? null : forShow ? <Link href={`/my-shows/${forShow.slug}/boxes#nobody-lists`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">your boxes</Link> : "the boxes on your table, under My shows"}.</Notice>}
 

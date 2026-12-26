@@ -38,7 +38,7 @@ const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2
 
 /** What only one show can answer. */
 const about1 = (p: Place): string =>
-  p.child || p.hurt || p.bothered ? `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}${p.foundChild ? "" : ", or to the entrance"}. ${URGENT[urgentOf(p)].then}${p.bothered ? ` ${URGENT.bothered.more}` : ""}` : p.leave ? `${LEAVE.title}: ${LEAVE.lines.join(" ")} ${LEAVE.last}` : p.exit ? "Hall being emptied? Follow the nearest EXIT sign. The way home is different at every show." : p.worth ? "What is a card worth? Look at what the same card, in the same condition, sold for lately, not what people ask." : p.sell ? "Found a box of cards, or selling yours? Each show has a page for that." : p.help ? "Lost something, or a problem? Each show has a page for that." : p.boxes ? "Each show has its own boxes to dig through." : p.gift ? "A present? Pick a show and say what you want to spend." : p.kids ? "Each show says which tables are glad to see kids." : p.meet ? "Here together? Each show has a page to split the hall and agree where to meet." : p.hours ? "Every show has its own door times." : p.booth ? "Booth numbers are different at every show." : "That is different at every show.";
+  p.child || p.hurt || p.bothered ? `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}${p.foundChild ? "" : ", or to the entrance"}. ${URGENT[urgentOf(p)].then}${p.bothered ? ` ${URGENT.bothered.more}` : ""}` : p.leave ? `${LEAVE.title}: ${LEAVE.lines.join(" ")} ${LEAVE.last}` : p.exit ? "Hall being emptied? Follow the nearest EXIT sign. The way home is different at every show." : p.worth ? "What is a card worth? Look at what the same card, in the same condition, sold for lately, not what people ask." : p.sell ? "Found a box of cards, or selling yours? Each show has a page for that." : p.help ? "Lost something, or a problem? Each show has a page for that." : p.boxes ? "No table at an upcoming show has said yet what is in its boxes. Many bring some all the same." : p.gift ? "A present? Pick a show and say what you want to spend." : p.kids ? "Each show says which tables are glad to see kids." : p.meet ? "Here together? Each show has a page to split the hall and agree where to meet." : p.hours ? "Every show has its own door times." : p.booth ? "Booth numbers are different at every show." : "That is different at every show.";
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const q = one((await searchParams).q).trim();
@@ -54,7 +54,7 @@ async function SearchPage({ searchParams }: Props) {
   const typed = literal ? searchText(one(sp.q)) : withoutArticle(searchText(one(sp.q)));
   const today = nowIso();
   // The words are read as the page of a show reads them (src/lib/search/ask.ts).
-  const { found, boxes, only, asked, elsewhere } = askEveryShow(typed, EACH, today, literal), { spot, meant, wishes } = asked, table = asked.tables?.[0].name;
+  const { found, boxes, digs, only, asked, elsewhere } = askEveryShow(typed, EACH, today, literal), { spot, meant, wishes } = asked, table = asked.tables?.[0].name;
   const q = meant?.q ?? (asked.words || typed);
   const wished = wishes ? [asked.words && properLabel(q), ...wishWords(wishes)].filter(Boolean).join(", ") : "";
   /** For reading. */
@@ -103,7 +103,14 @@ async function SearchPage({ searchParams }: Props) {
         className="max-w-2xl"
       />
 
-      {spot && (
+      {digs.length > 0 && (
+        <section aria-labelledby="digs" className="mt-5 max-w-2xl rounded-xl border-2 border-line-strong bg-surface px-4 py-2" data-digs>
+          <h2 id="digs" className="leading-snug font-bold">Boxes to dig through</h2>
+          <p className="leading-snug">These tables say what is in theirs. Prices are not on ShowSwap: ask at the table.</p>
+          <ul>{digs.slice(0, 6).map(({ show: s, tables }) => <li key={s.id} className="pb-1"><Link href={`/shows/${s.slug}?q=${encodeURIComponent(typed)}`} className={LINK}><span className="min-w-0 wrap-anywhere">{s.name}: {plural(tables.length, "table")}</span></Link><span className="block leading-snug wrap-anywhere">{tables.slice(0, 3).map((t) => [t.booth, t.name].filter(Boolean).join(" ")).join(", ")}{tables.length > 3 && ` and ${tables.length - 3} more`}</span></li>)}</ul>
+        </section>
+      )}
+      {spot && !(digs.length && !spot.vendors.length && !spot.sell) && (
         <section id="in-the-hall" aria-label="At the shows" className="mt-5 max-w-2xl divide-y divide-line rounded-xl border-2 border-line-strong bg-surface px-4 py-1" data-place>
           {spot.vendors.length > 0 && !spot.booth ? spot.vendors.map((v) => (
             <p key={v.id} className="py-1 leading-snug"><Link href={`/shows/${v.show.slug}/vendors/${v.id}`} className={`${LINK} text-lg`}><span className="min-w-0 wrap-anywhere">{v.name}</span></Link><span className="block pb-1 wrap-anywhere">{[v.booth && `Booth ${v.booth}`, v.show.name, formatDateRange(v.show.starts_on, v.show.ends_on)].filter(Boolean).join(" · ")}</span>{serves(v) && <span className="block pb-1 wrap-anywhere">“{serves(v)}”</span>}</p>

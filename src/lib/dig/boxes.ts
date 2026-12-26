@@ -21,8 +21,10 @@ export interface DigBox {
   sort: DigSort;
   /** The key of the box in "Find it in the box" this was made from. Never shown. */
   from: string;
+  /** Lines of a pasted list of theirs that are this box, so that the same list next week does not bring it again. Never shown. */
+  lines?: string[];
 }
-export const MAX_DIG_BOXES = 8, MAX_SAYS = 20, MAX_SAY = 40, MAX_DIG_NAME = 30;
+export const MAX_DIG_BOXES = 8, MAX_SAYS = 20, MAX_SAY = 40, MAX_DIG_NAME = 30, MAX_LINES = 12;
 export const SORTS: readonly (readonly [DigSort, string])[] = [["set", "By set and number"], ["name", "By name or player"], ["none", "Not sorted"]];
 
 const flat = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max).trim() : "");
@@ -37,9 +39,10 @@ export function cleanDigBox(v: unknown): DigBox | null {
   }
   const key = flat(b.key, 20);
   if (!says.size || !key) return null;
+  const lines = [...new Set((Array.isArray(b.lines) ? (b.lines as unknown[]) : []).map((l) => flat(l, 120)).filter(Boolean))].slice(-MAX_LINES);
   return {
     key, name: flat(b.name, MAX_DIG_NAME), kind: b.kind === "binder" ? "binder" : "box", says: [...says.values()],
-    sort: b.sort === "set" || b.sort === "name" || b.sort === "" ? b.sort : "none", from: flat(b.from, 40),
+    sort: b.sort === "set" || b.sort === "name" || b.sort === "" ? b.sort : "none", from: flat(b.from, 40), ...(lines.length && { lines }),
   };
 }
 export function cleanDigBoxes(v: unknown): DigBox[] {
@@ -47,6 +50,12 @@ export function cleanDigBoxes(v: unknown): DigBox[] {
   for (const x of Array.isArray(v) ? (v as unknown[]) : []) { const b = cleanDigBox(x); if (b && out.size < MAX_DIG_BOXES) out.set(b.key, b); }
   return [...out.values()];
 }
+
+/** Which of their boxes a line of a pasted list is, without asking: they said so before, or it is called the same. */
+export const boxOfLine = <B extends Pick<DigBox, "name" | "says" | "lines">>(had: readonly B[], b: { name: string; says: string; line: string }): B | undefined =>
+  had.find((h) => h.lines?.includes(b.line)) ?? had.find((h) => (b.name ? h.name.toLowerCase() === b.name.toLowerCase() : !h.name && norm(h.says.join(" ")) === norm(b.says || MIXED)));
+/** What a box says of which they have said nothing. */
+export const MIXED = "Mixed cards";
 
 /** "Sword and Shield" is one name. */
 const PAIR = /\b(?:sword|sun|scarlet|diamond|black|ruby|heartgold|fire ?red)\s+(?:and|&)\s+(?:shield|moon|violet|pearl|white|sapphire|soulsilver|leaf ?green)\b/gi;
@@ -80,8 +89,6 @@ export const NO_PRICE = "Not saved yet: you say what it costs at the table, so n
 export const SAY_WHAT = " Write what is in it, for example: 1950s Topps, 90s basketball.";
 /** What the button says that saves the rest. */
 export const saveWithout = (text: string) => (/dollar/i.test(text) ? "Save it without the word “dollar”" : "Save it without the price");
-/** "dollar box": they want to dig, and any box here will do. */
-export const asksForBoxes = (q: string) => /^\s*(?:any\s+|the\s+|an?\s+)?(?:(?:\$\s?\d+|\d+\s?\$|\d+\s+dollars?|(?:one|two|five|ten)\s+dollars?|dollar|quarter|dime|nickel|penny|bargain|cheap|bulk|digging)\s+(?:box(?:es)?|bins?)|box(?:es)? to dig(?: through)?)\s*$/i.test(q);
 
 const list = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 /** "Evolving Skies, Neo Genesis and 4 more". */
