@@ -41,3 +41,13 @@ for (const none of [true, false]) {
     expect(page(now, none)).toContain(buttons[0]);
   });
 }
+it("says wave in place of the call for a number that can't hear it, and nothing else for all others", () => {
+  const says = (l: Line) => page(l, true).replace(/&#x27;/g, "'").replace(/<!-- -->/g, "");
+  const seven = { n: 7, until: "1:07", coming: false, card: "", unheard: true as const }, eight = { ...called[0], n: 8 };
+  const one = says(line({ called: [seven] }));
+  expect(one).toContain("Number 7 can’t hear you call"); expect(one).toContain("Look for a phone that shows 7. Wave, do not call."); expect(one).not.toContain("Say “");
+  // The next one is called, and 7 has not come yet.
+  const two = says(line({ called: [seven, eight] }));
+  expect(two).toContain("Say “Number eight?”"); expect(two).toContain("Number 7 was called. Place kept until 1:07. They can’t hear you call: wave.");
+  expect(says(line({ called: [eight] }))).not.toMatch(/hear|ave,/);
+});

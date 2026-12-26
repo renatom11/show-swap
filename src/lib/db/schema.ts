@@ -1815,6 +1815,7 @@ CREATE TABLE IF NOT EXISTS line_places (
   coming         INTEGER NOT NULL DEFAULT 0,
   again          INTEGER NOT NULL DEFAULT 0, -- they were passed over once and got back in
   show_card_id   INTEGER,                  -- what they came for, if they said so
+  unheard        INTEGER NOT NULL DEFAULT 0, -- "I can’t hear you call". Only while the number is waiting or called: whatever ends it sets this to 0
   ended_at       TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS line_places_order ON line_places(show_vendor_id, state, pos);

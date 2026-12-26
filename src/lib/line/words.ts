@@ -55,6 +55,8 @@ export interface MyNumber {
   /** The table is empty until about then. */
   away: string;
   card: number;
+  /** They said "I can’t hear you call". */
+  unheard?: true;
   /** From where they said they are. */
   way: string[];
   map: string;
@@ -86,7 +88,7 @@ export interface TableLine {
   next: number;
   /** What the next one came for, when they said so. */
   card: string;
-  called: { n: number; until: string; coming: boolean; card: string }[];
+  called: { n: number; until: string; coming: boolean; card: string; /** Wave, do not call. Said here and at no other time. */ unheard?: true }[];
   missed: { n: number; left: boolean } | null;
   /** Minutes nobody was called, once the people waiting have heard it. */
   quiet: number;

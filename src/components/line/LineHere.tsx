@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { NO_HOLD, lastWords, numberSays, type LineHere as Here, type MyNumber } from "@/lib/line/words";
 import { Ring } from "../ring/Ask";
 import { aloud } from "../aloud";
+import { Unheard } from "./Unheard";
 import { ask, mineAt, show, tell, useLine } from "./kept";
 
 export interface LineHereProps {
@@ -83,6 +84,7 @@ function Waiting({ who, n, walk, cards, busy, send, trouble }: { who: number | n
           {says.more && <p className="leading-snug text-muted">{says.more}</p>}
         </div>
       </div>
+      {who !== null && <Unheard who={who} n={n} />}
       {cards.length > 0 && (chosen
         ? <p className="mt-2 leading-snug wrap-anywhere">They see that number {n.number} comes for <b>{chosen.title}</b>. <button type="button" disabled={busy} className={PLAIN} onClick={() => send(n.id, "card", 0)}>Don’t say</button></p>
         : (

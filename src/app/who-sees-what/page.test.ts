@@ -28,6 +28,7 @@ beforeEach(() => {
 describe("who sees what", () => {
   it("speaks of everything people asked about, and says what it is not", () => {
     const html = renderToStaticMarkup(Page());
+    expect(html).toContain("If you say that you can’t hear them call, whoever is at that table reads it when your number is called, and nobody else.");
     for (const id of ["email", "name", "searches", "wants", "cards", "walk", "hold", "messages", "children", "deleted"]) expect(html).toContain(`id="${id}"`);
     expect(html).toMatch(/not a contract or a legal notice/);
     expect(html).toContain(`once ${MIN_ASKERS} different people did`);

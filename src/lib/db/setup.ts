@@ -104,10 +104,11 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "bought", column: "copies", ddl: "ALTER TABLE bought ADD COLUMN copies INTEGER NOT NULL DEFAULT 1" },
   { table: "bought", column: "card_id", ddl: "ALTER TABLE bought ADD COLUMN card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL" },
   { table: "bought", column: "facts", ddl: "ALTER TABLE bought ADD COLUMN facts TEXT NOT NULL DEFAULT ''" },
+  { table: "line_places", column: "unheard", ddl: "ALTER TABLE line_places ADD COLUMN unheard INTEGER NOT NULL DEFAULT 0" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */
-export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top)";
+export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS line_places_unheard ON line_places(day) WHERE unheard = 1; CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top)";
 
 function migrate(db: Db): void {
   for (const m of MIGRATIONS) {

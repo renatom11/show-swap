@@ -136,6 +136,7 @@ function Screen({ n, who, slug, lost }: { n: MyNumber; who: number; slug: string
         </h2>
         <p className="type-title mt-4 text-2xl wrap-anywhere">{numberSays(n).how}</p>
         <p className="mt-1 text-lg leading-snug wrap-anywhere">{numberSays(n).now}{n.booth && ` ${n.vendor}.`}</p>
+        {n.unheard && <p className="mt-1 text-lg leading-snug font-bold">Hold it up so they see it.</p>}
         {lost && <p className="mt-1 leading-snug">No signal just now. Your place is kept all the same.</p>}
         {n.way.length > 0 && <ol className="mt-3 list-decimal space-y-1 pl-6 leading-snug">{n.way.map((w) => <li key={w}>{w}</li>)}</ol>}
         {n.map && <p><Link href={n.map} onClick={() => show(0)} className={PLAIN}>Show me on the map</Link></p>}

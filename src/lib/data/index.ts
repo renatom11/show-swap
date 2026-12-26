@@ -135,7 +135,7 @@ export { STOP_KEPT_DAYS } from "./stops";
 export { assertNameFree, askAboutName, nameTwins, type NameTwins } from "./own-line";
 export { lineAsk, nameAsk, titleAsk, titleWords, leftOut, type NameAsk } from "./old-names";
 export { sweepPastShows } from "./after-show";
-export { answerLine, callNumber, giveNumber, lineAt, lineAtStop, turnAhead, myLine, myTableLine, numberCame, sayLineCard, setNumbers, sweepLines, tableLine, takeBackNumber, takeNumber } from "./line";
+export { answerLine, callNumber, giveNumber, lineAt, lineAtStop, turnAhead, myLine, myTableLine, numberCame, sayLineCard, sayUnheard, setNumbers, sweepLines, tableLine, takeBackNumber, takeNumber } from "./line";
 export { deviceOn, dropDevice, newSession, ringKey, saveDevice, sendRings, sweepRings, tryRing } from "./ring-send";
 export { hallGaps, type HallGaps } from "./hall-gaps";
 export { MAX_INVITES, NO_AGAIN_DAYS, acceptInvite, declineInvite, inviteFor, inviteVendor, invitesOff, setInvites, whoToInvite, type Invited, type Invitee } from "./invites";

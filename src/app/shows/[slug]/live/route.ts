@@ -21,7 +21,7 @@ import { keptFor } from "@/lib/pocket/names";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser, sessionToken } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { addBought, lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, giveNumber, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeBackNumber, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { addBought, lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, giveNumber, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, sayUnheard, setNumbers, takeBackNumber, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import { MAX_SAY, type HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -85,6 +85,7 @@ export async function POST(request: Request): Promise<Response> {
       const id = count(b.line), show = showOf(request);
       if (b.say === "take") takeNumber(user.id, id);
       else if (b.say === "card") sayLineCard(user.id, id, count(b.card));
+      else if (b.say === "unheard") sayUnheard(user.id, id, count(b.card) === 1);
       else if (["coming", "leave", "done", "again", "back"].includes(String(b.say))) answerLine(user.id, id, b.say as Told);
       return answer({ ok: true, ...(show && myLine(user.id, show)) });
     }

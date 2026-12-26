@@ -145,7 +145,9 @@ export function TableLine({ who, base, help, first, only, always }: TableLinePro
     <section id="line" aria-label="People waiting" className="mb-4 scroll-mt-[calc(var(--header-h)+0.75rem)] rounded-xl border-2 border-line-strong bg-surface p-4" data-line="on">
       {troubles}
       <div aria-live="polite">
-        {now > 0 && <p className="type-title text-2xl" data-say>Say {outLoud(now)}</p>}
+        {now > 0 && (line.called.some((c) => c.n === now && c.unheard)
+          ? <><p className="type-title text-2xl" data-wave>Number {now} can’t hear you call</p><p className="mt-1 text-lg leading-snug">Look for a phone that shows {now}. Wave, do not call.</p></>
+          : <p className="type-title text-2xl" data-say>Say {outLoud(now)}</p>)}
         {line.feet.includes(now) && <p className="mt-1 leading-snug">They have no phone, so they only hear you.</p>}
         {calling > 0 && !line.feet.includes(now) && <p className="mt-1 leading-snug">{lost ? "No signal here, so their phone does not know yet. It hears it as soon as there is some." : "Calling them on their phone…"}</p>}
         {!calling && line.missed && <p className="leading-snug">Number {line.missed.n} {line.missed.left ? "is not coming" : "did not come"}.{now > 0 && ` Number ${now} is called instead.`}</p>}
@@ -154,7 +156,7 @@ export function TableLine({ who, base, help, first, only, always }: TableLinePro
         <ul className="mt-1 divide-y divide-line">
           {line.called.map((c) => (
             <li key={c.n} className="flex flex-wrap items-center justify-between gap-x-4 py-1">
-              <span className="min-w-0 leading-snug wrap-anywhere">Number {c.n} {c.coming ? "is on the way" : "was called"}{c.card && `, for ${c.card}`}. Place kept until {c.until}.</span>
+              <span className="min-w-0 leading-snug wrap-anywhere">Number {c.n} {c.coming ? "is on the way" : "was called"}{c.card && `, for ${c.card}`}. Place kept until {c.until}.{c.unheard && c.n !== now && " They can’t hear you call: wave."}</span>
               {!mine.some((t) => t.say === "came" && t.n === c.n) && <button type="button" onClick={() => send("came", c.n)} className={PLAIN}>Number {c.n} is here</button>}
             </li>
           ))}

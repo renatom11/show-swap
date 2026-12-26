@@ -6,6 +6,7 @@ import { UNDO_MIN, atBooth, type MyLine, type MyNumber, type Told } from "@/lib/
 import type { News } from "@/lib/data";
 import { ourAnswer } from "../answer";
 import { hearNews, withNews } from "./news";
+import { notSaid, unsaid } from "./unheardDay";
 
 const NAME = "showswap:line", DAY_MS = 14 * 3_600_000;
 export interface Kept { who: number; slug: string; at: number; v: string; numbers: MyNumber[]; /** Read and put away: "12.passed". */ read: string[] }
@@ -67,6 +68,9 @@ function hear(who: number, slug: string, line: MyLine): void {
   const numbers = line.same && had ? had.numbers : line.numbers.filter((n) => !read.includes(keyOf(n)));
   const shown = numbers.some((n) => n.id === state.shown && n.state === "called") ? state.shown : 0;
   set({ kept: numbers.length ? { who, slug, at: Date.now(), v: line.v, numbers, read } : null, lost: false, shown });
+  // They said it once today, and this number does not know it yet: a new one, or one they have back.
+  const n = unsaid(who, numbers);
+  if (n) void tell(who, slug, n.id, "unheard", 1).then((wrong) => { if (wrong) setTimeout(() => notSaid(who, n.id), 30_000); });
 }
 /** False: no answer. */
 export async function ask(who: number, slug: string): Promise<boolean> {
@@ -79,7 +83,7 @@ export async function ask(who: number, slug: string): Promise<boolean> {
   return false;
 }
 /** One tap. "" when it went through, or what to say. */
-export async function tell(who: number, slug: string, id: number, say: Told | "take" | "card", card = 0): Promise<string> {
+export async function tell(who: number, slug: string, id: number, say: Told | "take" | "card" | "unheard", card = 0): Promise<string> {
   const was = say === "leave" ? state.kept?.numbers.find((n) => n.id === id) : undefined;
   try {
     const r = await fetch(`/shows/${slug}/live`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who, line: id, say, card }), signal: AbortSignal.timeout(8000) });
