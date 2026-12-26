@@ -302,6 +302,9 @@ CREATE TABLE IF NOT EXISTS show_cards (
   UNIQUE (show_vendor_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
+-- What went is a small part of all: whether a card did (MARKED_GONE in src/lib/data/handed.ts) is asked of 40,000 at once, and what went at a table for all shows.
+CREATE INDEX IF NOT EXISTS show_cards_gone ON show_cards(card_id) WHERE status IN ('sold','traded');
+CREATE INDEX IF NOT EXISTS show_cards_went ON show_cards(show_vendor_id) WHERE status IN ('sold','traded');
 -- "Case A is at E01": what a vendor with several tables said about a place in their file (shop_marks.place), for the cards that come next.
 CREATE TABLE IF NOT EXISTS case_places (
   show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,

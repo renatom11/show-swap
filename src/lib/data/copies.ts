@@ -17,7 +17,7 @@ import { nextNumber } from "@/lib/db/numbers";
 import type { ShowCardStatus } from "@/lib/types";
 import { ValidationError } from "./errors";
 import { linksBack, nextEntry, wasIn } from "./case-out";
-import { HANDED, MARKED_GONE, WENT, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
+import { MARKED_GONE, WENT, isHandedOver, isSoldCopy, type LeftOut, STILL_HERE } from "./handed";
 import { tellHold } from "./hold-news";
 import { backOnWant } from "./hold-want";
 import { anyRinger, ringHold } from "./ring";
@@ -46,7 +46,7 @@ export function putAside(entryId: number, card: { id: number; quantity: number }
 export function stillOwned(userId: number, lineIds: readonly number[]): Map<number, number> {
   if (!lineIds.length) return new Map();
   const rows = getDb().prepare(
-    `SELECT c.id AS id, c.quantity AS n FROM cards c WHERE c.id IN (SELECT value FROM json_each(?)) AND c.owner_id = ? AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT (c.quantity = 1 AND ${MARKED_GONE("c")})`,
+    `SELECT c.id AS id, c.quantity AS n FROM cards c WHERE c.id IN (SELECT value FROM json_each(?)) AND c.owner_id = ? AND ${STILL_HERE("c")}`,
   ).all(JSON.stringify(lineIds), userId) as { id: number; n: number }[];
   return new Map(rows.map((r) => [r.id, r.n]));
 }

@@ -12,7 +12,7 @@ import { cameFrom, cameWords } from "./came-from";
 import { type Along, comesBack, goesAlong, keepsRow } from "./card-goes";
 import { crowdOn } from "./crowd";
 import { ValidationError, NotFoundError } from "./errors";
-import { HANDED, MARKED_GONE } from "./handed";
+import { HANDED, MARKED_GONE, STILL_HERE } from "./handed";
 import { doorsNow } from "./hours";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
@@ -58,7 +58,7 @@ function read(userId: number, showId: number): SellList {
   const row = getDb().prepare("SELECT list FROM selling_lists WHERE user_id = ? AND show_id = ?").get(userId, showId) as { list: string } | undefined;
   try { return row ? { ...EMPTY(), ...(JSON.parse(row.list) as SellList) } : EMPTY(); } catch { return EMPTY(); }
 }
-const STILL = `c.owner_id = ? AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})`;
+const STILL = `c.owner_id = ? AND ${STILL_HERE("c")}`;
 /** Those of these cards that they still have. One that was sold or traded since stays written on the list, so that Undo puts it back there too. */
 const mineSql = `SELECT c.* FROM cards c WHERE ${STILL} AND c.id IN `;
 function cardsOf(userId: number, ids: readonly number[]): Card[] {

@@ -14,6 +14,11 @@ export const WENT = (card: string, entry: string) => `(${card}.quantity <= 1 AND
 /** SQL: this card was marked sold or traded, in a case or in one that is not there any more (./kept-sales.ts). Of several copies that is the last. */
 export const MARKED_GONE = (card: string) => `(EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = ${card}.id AND g.status IN ('sold','traded')) OR EXISTS (SELECT 1 FROM sales_kept k WHERE k.card_id = ${card}.id))`;
 
+/** SQL: some of this row is left. Only for rows that are not HANDED: STILL_HERE asks both. */
+export const SOME_LEFT = (card: string) => `(${card}.quantity > 0 AND NOT (${card}.quantity <= 1 AND ${MARKED_GONE(card)}))`;
+/** SQL: "still here", the one rule: not 0 copies, not sold or traded (at a show, with a lot, between shows), and nobody else has it. What stands in a lot is here until the lot goes. */
+export const STILL_HERE = (card: string) => `(${SOME_LEFT(card)} AND NOT ${HANDED(card)})`;
+
 /** The same of a card that was read: the line it came from stands for it (./copies.ts). */
 export const isSoldCopy = (c: { copy_of?: number | null; quantity: number }): boolean => Boolean(c.copy_of) && c.quantity < 1;
 
