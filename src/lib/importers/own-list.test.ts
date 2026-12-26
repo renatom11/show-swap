@@ -368,3 +368,28 @@ describe("the same list on a table that was saved before lines were read as they
     expect(twiceFor(dot.id)).toBeNull();
   });
 });
+
+describe("what only a person writes (GRACE-14)", () => {
+  const read = (text: string, said: Partial<Fixes> = {}) => importCsv(withFixes(ownList(plainList(text, true)!), { ...NO_FIXES, ...said }).text, "generic").cards;
+  const short = (text: string, said?: Partial<Fixes>) => read(text, said).map((c) => [c.name, c.year, c.set_name, c.variant, `${c.grader} ${c.grade}`.trim(), c.quantity, c.notes]);
+  it("keeps the brand when something else stands behind the comma", () => {
+    expect(short("Michael Jordan Fleer 86, in plastic case, says PSA 6\nGeorge Brett 1976 Topps, corner bent")).toEqual([
+      ["Michael Jordan", 1986, "Fleer", "", "PSA 6", 1, "in plastic case"], ["George Brett", 1976, "Topps", "corner bent", "", 1, ""],
+    ]);
+  });
+  it("counts copies, and leaves '3 in one' and a card called X alone", () => {
+    expect(read("Barry Sanders Lions 1991, 4 of them\nHank Aaron 1957 Topps x 4\nHank Aaron 1958 Topps, four of these\nLou Whitaker, Tigers, 3 cards\nLarry Bird and Magic Johnson 1980, 3 in one\nCharizard X 4").map((c) => c.quantity)).toEqual([4, 4, 4, 3, 1, 1]);
+  });
+  it("asks whose grade it is, and never makes it the set", () => {
+    const lines = ["Walter Payton 1976 in hard case, 7", "Walter Payton 1977 plastic case 7", "Walter Payton 1978 Topps slab 7"], own = ownList(plainList(lines.join("\n"), true)!);
+    expect(own.lines.map((l) => l.grade)).toEqual(["7", "7", "7"]);
+    expect(short(lines.join("\n"), { graders: { [lines[1]]: "PSA", [lines[2]]: "" } })).toEqual([
+      ["Walter Payton", 1976, "", "", "", 1, "Graded 7, no company said"], ["Walter Payton", 1977, "", "", "PSA 7", 1, ""], ["Walter Payton", 1978, "Topps", "", "", 1, "Graded 7, no company said"],
+    ]);
+  });
+  it("takes about 20 cards as a lot", () => {
+    const own = ownList(plainList("about 20 Topps 1988, players I don't know\naround the horn 1988 Topps", true)!);
+    expect(own.lines.map((l) => l.kind)).toEqual(["pack", "card"]);
+    expect(short("about 20 Topps 1988, players I don't know")).toEqual([["Lot of about 20 cards", 1988, "Topps", "", "", 1, "players I don't know"]]);
+  });
+});

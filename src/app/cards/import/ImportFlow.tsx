@@ -11,6 +11,7 @@ import type { SalesSaid } from "@/lib/data";
 import { ASKED_NOT_SOLD } from "@/lib/pricing/types";
 import type { Intent } from "@/lib/types";
 import { addCardsAction } from "../../my-shows/actions";
+import { addCardsAction as sellCardsAction } from "../../shows/[slug]/sell/actions";
 import { ActionForm } from "../_components/ActionForm";
 import { INTENT_OPTIONS } from "../_lib/options";
 import { useTyped } from "@/components/typed";
@@ -39,6 +40,8 @@ export interface ImportFlowProps {
   lists: { id: number; name: string }[];
   /** The show whose empty case sent them here. */
   forShow?: { id: number; slug: string; name: string; /** They had no card before this: the file is all there is to bring. */ all: boolean };
+  /** They have no table: the shows to sell these cards at. `from`: they came from the sell page of that one. */
+  sell?: { from: boolean; shows: { id: number; slug: string; name: string }[] };
   /** On the demo: a file for somebody who has none at hand. It can be read, not saved. */
   sample?: string;
   /** They come to type, not with a file: where the phone keeps what they typed until it is saved. */
@@ -65,7 +68,7 @@ function sheetOf(sheet: OwnList, fixes: Fixes, sports?: [at: number, sport: stri
   return { words: cards.map((l) => [l.at, l.words]), sports: sports ?? cards.flatMap((l) => (fixes.sports[l.said] === undefined ? [] : [[l.at, fixes.sports[l.said]]])), again: on(fixes.again), counts: on(fixes.counts), boxes: sheet.lines.filter((l) => l.kind === "box" && fixes.boxes[l.said] !== false).map((l) => l.bare) };
 }
 const roomy = () => innerHeight > 28 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-export function ImportFlow({ who, choices, lists: initialLists, forShow, sample, typing }: ImportFlowProps) {
+export function ImportFlow({ who, choices, lists: initialLists, forShow, sell, sample, typing }: ImportFlowProps) {
   const [lists, setLists] = useState(initialLists);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [choice, setChoice] = useState("auto");
@@ -102,6 +105,11 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
     heading.current?.focus();
     heading.current?.scrollIntoView({ block: "start" });
   }, [step, typing]);
+
+  // The list that was pasted on the sell page is read at once. What is typed here waits for the button.
+  const typedHere = useRef(false), read = useRef<() => void>(() => {});
+  useEffect(() => { read.current = () => void runPreview(kept); });
+  useEffect(() => { if (!sell?.from || typedHere.current || !kept.trim()) return; typedHere.current = true; read.current(); }, [sell?.from, kept]);
 
   const active = choices.find((c) => c.key === choice) ?? choices[0];
   const text = pasted.trim() ? pasted : csv, isSample = sample !== undefined && text === sample;
@@ -182,13 +190,13 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
       showNotes, ...(preview.sales && sales !== null && { sales }), zero: zero && preview.zero !== null,
       listId: listChoice !== "none" && listChoice !== "new" ? Number(listChoice) : undefined,
       newListName: listChoice === "new" ? listName : undefined,
-      typed, lines: Boolean(sent.list), ...(boxes.length && { boxes }), ...(sent.sheet && { sheet: sheetOf(sent.sheet, fixes, preview.sports ?? []) }), ...(forShow && { show: forShow.id, put }),
+      typed, lines: Boolean(sent.list), ...(boxes.length && !sell && { boxes }), ...(sell && { sell: true }), ...(sent.sheet && { sheet: sheetOf(sent.sheet, fixes, preview.sports ?? []) }), ...(forShow && { show: forShow.id, put }),
     });
     setBusy(false);
     if (r.error || !r.data) return setError(r.error ?? OFFLINE);
     const list = r.data.list;
     if (list && !lists.some((l) => l.id === list.id)) setLists([...lists, { id: list.id, name: list.name }]);
-    if (typing) setKept(sent.list?.skipped.join("\n") ?? "");
+    if (typing) setKept((!sell && sent.list?.skipped.join("\n")) || "");
     setStopped("");
     setSaved(r.data);
     setStep(3);
@@ -250,8 +258,8 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
           <div className="space-y-4">
             {typing && (
               <Textarea
-                label="Your cards, one on a line" rows={10} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }} autoFocus
-                placeholder={"1986 fleer barkley #7 bgs 8.5\n1954 topps ernie banks #94 raw vg"} spellCheck={false} hint="No prices. Next you see how each line was read, and then they go in your case."
+                label="Your cards, one on a line" rows={10} value={pasted} onChange={(e) => { typedHere.current = true; setPasted(e.target.value); setError(""); }} autoFocus
+                placeholder={"1986 fleer barkley #7 bgs 8.5\n1954 topps ernie banks #94 raw vg"} spellCheck={false} hint={`No prices. Next you see how each line was read, and then ${sell ? "the tables that buy them" : "they go in your case"}.`}
               />
             )}
             {typing && !busy && text.trim() && <Button type="submit" size="lg">See what we read</Button>}
@@ -274,7 +282,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
 
           {error && <Notice tone="error">{error}</Notice>}
           {/* A file is read as soon as it is chosen. */}
-          {busy ? <p className="font-bold" role="status">Reading the file…</p> : !typing && text.trim() && <Button type="submit" size="lg">See what we read</Button>}
+          {busy ? <p className="font-bold" role="status">{typing ? "Reading your list…" : "Reading the file…"}</p> : !typing && text.trim() && <Button type="submit" size="lg">See what we read</Button>}
 
           {/* Most files are recognized by their headings: this is for getting one, and for the few that are not. */}
           <div className="space-y-4 border-t border-line pt-6">
@@ -354,9 +362,9 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
           {preview.boxed && preview.boxed.length > 0 && <Notice><b>{preview.boxed.map((b) => b.name).join(", ")}</b> {preview.boxed.length === 1 ? "is a card in your cards. It is this box, so the card goes" : "are cards in your cards. They are these boxes, so the cards go"} when you save.</Notice>}
           {known.length > 0 && <KnownLines known={known} busy={busy} onAgain={(at) => void refix({ again: { ...fixes.again, [at]: true } })} />}
 
-          {asks && steps.length > 0 && <ListAsks about={asks} steps={steps} done={done} onDone={setDone} fixes={fixes} maker={sent!.sheet!.maker} busy={busy} onFix={refix} onSays={(said, says) => setFixes({ ...fixes, says: { ...fixes.says, [said]: says } })} />}
+          {asks && steps.length > 0 && <ListAsks about={asks} steps={steps} done={done} onDone={setDone} fixes={fixes} maker={sent!.sheet!.maker} busy={busy} seller={sell !== undefined} onFix={refix} onSays={(said, says) => setFixes({ ...fixes, says: { ...fixes.says, [said]: says } })} />}
 
-          {preview.count === 0 && !stays.length && boxes.length > 0 && <Notice>Only a box, and no card: write it with {forShow ? <Link href={`/my-shows/${forShow.slug}/boxes#nobody-lists`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">your boxes</Link> : "the boxes on your table, under My shows"}.</Notice>}
+          {preview.count === 0 && !stays.length && boxes.length > 0 && <Notice>Only a box, and no card: write it {sell ? <>under <Link href={`/shows/${sell.shows[0].slug}/sell?add=1`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">What you have</Link></> : "with "}{sell ? null : forShow ? <Link href={`/my-shows/${forShow.slug}/boxes#nobody-lists`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">your boxes</Link> : "the boxes on your table, under My shows"}.</Notice>}
 
           {sent?.list && hard.length > 0 && (
             <Notice>
@@ -406,7 +414,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                 </li>
                 {preview.withNotes > 0 && (
                   <li>
-                    <strong>{plural(preview.withNotes, "card")} {preview.withNotes === 1 ? "has a note" : "have notes"} in the file.</strong> Only you see {preview.withNotes === 1 ? "it" : "them"}{preview.notes.length > 0 && ", unless you say otherwise below"}.
+                    <strong>{plural(preview.withNotes, "card")} {preview.withNotes === 1 ? "has a note" : "have notes"} {sent?.list ? "on the list" : "in the file"}.</strong> Only you see {preview.withNotes === 1 ? "it" : "them"}{preview.notes.length > 0 && ", unless you say otherwise below"}.
                   </li>
                 )}
                 {preview.handedOverCount > 0 && (
@@ -538,7 +546,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
             <h2 ref={heading} tabIndex={-1} className="type-title scroll-mt-4 text-2xl outline-none">
               {!saved.created && known.length ? "Nothing new, and nothing twice" : `${plural(saved.created, word)} added`}{saved.updated > 0 && `, ${saved.updated.toLocaleString("en-US")} ${sent?.list ? "here already" : "updated"}`}{saved.filled > 0 && `, ${saved.filled.toLocaleString("en-US")} filled in`}
             </h2>
-            <p className={cx("mt-2 max-w-2xl text-muted", forShow && "hidden")}>
+            <p className={cx("mt-2 max-w-2xl text-muted", (forShow || (sell && typed)) && "hidden")}>
               Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed and keep your notes and what you said is for sale or not.
             </p>
           </div>
@@ -592,6 +600,22 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
               </p>
               {saved.put.added > 0 && hard.length > 0 && <p className="mb-4 wrap-anywhere">Only by the name, because there is no year and no brand or set: {hard.slice(0, 10).map((l) => l.name).join(", ")}{hard.length > 10 && ` and ${hard.length - 10} more`}.</p>}
               <Button size="lg" href={`/my-shows/${forShow.slug}`}>Go to my case</Button>
+            </Panel>
+          ) : sell && (!saved.ids || saved.ids.length > 0 || boxes.length > 0) ? (
+            <Panel title={sell.from ? "Next: the tables that buy them" : "What do you want to do with them?"}>
+              <div className="space-y-3">
+                {sell.shows.map((s) => (
+                  <ActionForm key={s.id} action={sellCardsAction.bind(null, s.id)}>
+                    <input type="hidden" name="fresh" value="1" />
+                    {saved.ids ? saved.ids.map((id) => <input key={id} type="hidden" name="card" value={id} />) : <input type="hidden" name="all" value="yes" />}
+                    {boxes.map((b) => <input key={b.said} type="hidden" name="box" value={[b.name, b.says].filter(Boolean).join(", ").slice(0, 100)} />)}
+                    <SubmitButton size="lg" block className="h-auto! min-h-12 py-2 whitespace-normal" pendingLabel="Finding tables…">{`Sell them at ${s.name}`}</SubmitButton>
+                  </ActionForm>
+                ))}
+                <p className="text-muted">You see which tables are likely to want them, and nobody else sees your list.</p>
+                <p><Link href={`/shows/${sell.shows[0].slug}/sell`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">My list at {sell.shows[0].name}</Link></p>
+                {!sell.from && <Button size="lg" variant="secondary" block href="/my-shows">I have a table</Button>}
+              </div>
             </Panel>
           ) : <Panel title={`Next: put them in ${forShow ? `your case at ${forShow.name}` : "a case at a show"}`}>
             {forShow && saved.ids?.length ? (

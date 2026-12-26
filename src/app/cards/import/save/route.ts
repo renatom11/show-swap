@@ -62,7 +62,7 @@ export async function POST(request: Request): Promise<Response> {
     count = { n: ask.length, cards: ask.slice(0, MOST_COUNTED).map(([id, c]) => ({ id, ...c })) };
     if (!typed) notHere = { count: rows.length, part };
     // Every card on a line that was typed. Of a file only what is new: the rest was in My cards, where they left it.
-    if (reg) mine = meantForCase(req.user.id, typed ? [...saved.cardIds, ...here] : saved.cardIds.filter((id) => !before.has(id)));
+    if (reg || req.body.sell === true) mine = meantForCase(req.user.id, typed ? [...saved.cardIds, ...here] : saved.cardIds.filter((id) => !before.has(id)));
   } catch (e) {
     return json({ error: failure(e).message }, 400);
   }

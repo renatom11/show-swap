@@ -21,7 +21,7 @@ export interface PlainList {
 }
 export interface ListLine { at: number; said: string; /** Without its marks and its price. */ bare: string; row: string[]; priced: boolean }
 
-export const HEADINGS = ["Card Name", "Category", "Set", "Card Number", "Year", "Variant", "Condition", "Grade", "Cert Number", "Quantity"];
+export const HEADINGS = ["Card Name", "Category", "Set", "Card Number", "Year", "Variant", "Condition", "Grade", "Cert Number", "Quantity", "Notes"];
 /** Headings that are also what somebody says about one card. */
 const SAID = /^(foil|trade|pc|sold|nfs|for trade|for sale|not for sale|personal collection|market|status|count)$/;
 const WORDS = new Set(Object.values(ALIASES).flat().filter((w) => !SAID.test(w)));
@@ -44,7 +44,7 @@ export const isNumbered = (lines: readonly string[]) => lines.filter((l) => /^\s
 /** A line in the words it was written in, without marks, price and how many: what somebody looks for goes on their want list as they say it. */
 export const ownWords = (line: string, numbered: boolean): string => howMany(tidy(unmarked(line, numbered).replace(PAID, "").replace(PRICE, " ")), true)[1];
 
-function cardOf(line: string): { row: string[]; priced: boolean } | null {
+export function cardOf(line: string): { row: string[]; priced: boolean } | null {
   let s = line.replace(PAID, "").replace(PRICE, " ");
   const priced = s !== line;
   let n: number;

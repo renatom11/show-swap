@@ -1357,8 +1357,13 @@ have their year read from the front or the end of the name. Where it could be a 
 page asks and leaves it until somebody says. "67 Topps G" is GD. No brand is made up: one question covers all lines without one. "4 monster boxes $1 each card" goes with the boxes
 people dig through, without the price. Each line has "Change" for name, year, brand and condition. Answers hang on the words of the line, so they hold after "Back". Lines with neither
 year nor brand are named before saving and after. Older cards of that kind are offered once in My case (`read_again_year`).
-The quick table reads such a line with the same function, and asks nothing: "83 Boggs" is 1983 beside other old cards, "99 Wayne Gretzky" stays as typed. The questions stand one after the other,
+The quick table reads such a line with the same function, and asks nothing: "83 Boggs" is 1983 beside other old cards, "99 Wayne Gretzky" stays as typed. "4 of them", "x 4" and "four of these" are copies, "about 20 Topps 1988" is a lot,
+and "in hard case, 7" is a grade: the page asks whose, and without an answer it is a note. What stands behind a comma never takes the place of the brand. The questions stand one after the other,
 and the ones that are answered are one line each with "Change". Saving is possible at any time.
+
+**A list from somebody who has no table** (`/cards/import?sell=<slug>`): several lines pasted under "What you have" on the sell page stay on the phone (`components/sell/SellLine.tsx`) and one tap opens this
+same page, which reads them at once. After saving, "Sell them at <show>" puts these cards on their list there, a box as a line. Whoever comes without `sell` and has a table nowhere gets the
+same button for the shows that are on, or the next one, beside "I have a table". With only written lines on the list, the sell page says how many saved cards are not on it and adds them with one tap.
 
 **"What are these cards?"** (`data/sports.ts`, `components/SportAsk.tsx`): a sheet names no sport, and then "Baseball" does not show the table. The site takes the sport from cards with the same name, the vendor's
 own first and then those in cases, only when all of them agree, never from the brand (OPC made hockey and baseball). It shows the numbers and asks once for the whole list; what nobody knows
