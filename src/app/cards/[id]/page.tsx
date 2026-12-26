@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { CardFace } from "@/components/CardFace";
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: RouteProps<"id">): Promise<Me
   return { title: card && card.owner_id === user.id ? `Edit ${card.name}` : "Card not found" };
 }
 
-export default async function EditCardPage({ params, searchParams }: RouteProps<"id">) {
+async function EditCardPage({ params, searchParams }: RouteProps<"id">) {
   const { id } = await params;
   const sp = await searchParams;
   const from = sp.case;
@@ -104,3 +105,5 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
     </div>
   );
 }
+
+export default withWordAlong(EditCardPage);

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -49,7 +50,7 @@ function story(r: Recap): string[] {
 }
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-export default async function RecapPage({ params, searchParams }: RouteProps<"slug">) {
+async function RecapPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/recap`);
   const show = getShowBySlug(slug);
@@ -154,3 +155,5 @@ function Row({ card, count = 1, href, note }: { card: CaseEntry; count?: number;
     </li>
   );
 }
+
+export default withWordAlong(RecapPage);

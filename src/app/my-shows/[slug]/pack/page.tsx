@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { noCards } from "@/lib/tables/none";
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   return { title: show ? `Packing list for ${show.name}` : "Show not found" };
 }
 
-export default async function PackPage({ params, searchParams }: RouteProps<"slug">) {
+async function PackPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/pack`);
   const show = getShowBySlug(slug);
@@ -82,3 +83,5 @@ export default async function PackPage({ params, searchParams }: RouteProps<"slu
     </div>
   );
 }
+
+export default withWordAlong(PackPage);

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { ChipRow } from "@/app/shows/_components/Chips";
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   return { title: show ? `Buy for your next show, at ${show.name}` : "Show not found" };
 }
 
-export default async function BuyPage({ params, searchParams }: RouteProps<"slug">) {
+async function BuyPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/buy`);
   const show = getShowBySlug(slug);
@@ -206,3 +207,5 @@ function Line({ find, list, on }: { find: Find<CaseEntry>; list: ShoppingList; o
     </li>
   );
 }
+
+export default withWordAlong(BuyPage);

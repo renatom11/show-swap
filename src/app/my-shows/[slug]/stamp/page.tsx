@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import type { RouteProps } from "@/app/cards/_lib/options";
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
 }
 
 /** A vendor's own exhibits: the stories, who came, and a way to each code. */
-export default async function MyTrailPage({ params, searchParams }: RouteProps<"slug">) {
+async function MyTrailPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/stamp`);
   const show = getShowBySlug(slug);
@@ -77,3 +78,5 @@ export default async function MyTrailPage({ params, searchParams }: RouteProps<"
     </div>
   );
 }
+
+export default withWordAlong(MyTrailPage);

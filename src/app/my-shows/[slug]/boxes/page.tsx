@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { noCards } from "@/lib/tables/none";
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: show ? `Your boxes at ${show.name}` : "Show not found" };
 }
 
-export default async function BoxesPage({ params }: Props) {
+async function BoxesPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/my-shows/${show.slug}`;
@@ -40,3 +41,5 @@ export default async function BoxesPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWordAlong(BoxesPage);

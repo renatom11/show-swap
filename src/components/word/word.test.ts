@@ -50,6 +50,13 @@ it("OK puts it away on every page, also on the ones that are drawn later; a newe
   H.wordOfPage("motor", word(6));
   expect(H.wordNow("motor")?.id).toBe(6);
 });
+it("a correction stands again for whoever put the wrong one away, and says that it is one", () => {
+  at.path = "/my-shows/motor";
+  H.wordAlong(word()); H.putAway(5);
+  H.wordAlong(word(6, { time: "2:20 PM", text: "The raffle starts at 3.", corrected: true }));
+  expect(H.wordNow(null)?.id).toBe(6);
+  expect(line({ of: null, first: word(6, { time: "2:20 PM", corrected: true }) })).toContain("From the organizer of Motor City, 2:20 PM, corrected:");
+});
 it("is over at its end, whatever the phone last heard", () => {
   H.wordOfPage("motor", word());
   vi.setSystemTime(NOW + 3_600_000);

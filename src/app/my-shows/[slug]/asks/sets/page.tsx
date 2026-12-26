@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { CardRow } from "@/components/CardTile";
@@ -12,7 +13,7 @@ import { answerAskAction } from "../actions";
 
 export const metadata: Metadata = { title: "What set builders are missing" };
 
-export default async function BuildersPage({ params }: RouteProps<"slug">) {
+async function BuildersPage({ params }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/asks/sets`);
   const show = getShowBySlug(slug);
@@ -55,3 +56,5 @@ export default async function BuildersPage({ params }: RouteProps<"slug">) {
     </div>
   );
 }
+
+export default withWordAlong(BuildersPage);

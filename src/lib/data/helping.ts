@@ -427,6 +427,9 @@ export function helpingNow(helperId: number, showId: number, at: Clock = new Dat
   const v = `${t.help.id}.${seen}.${asideNews(n)}.${openQuestions(t).join("-")}.${latest(n).slice(0, 20).map((r) => `${r.id}${r.reply}`).join(".")}.${one<{ v: string }>("SELECT id || COALESCE(ended_at, '') || back_at AS v FROM booth_breaks WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 1", n)?.v ?? ""}`;
   return { v, line: tableLine(n, t.show, at) };
 }
+/** For the organizer's word to everybody (./word): who helps at a table of this show today, or whether this one person does. Nothing else about the table. */
+export const helpersAtShow = (showId: number, day: string, only = 0): number[] =>
+  all<{ id: number }>(`SELECT h.helper_id AS id FROM show_vendors sv JOIN table_helpers h ON h.show_vendor_id = sv.id WHERE ${only ? "h.helper_id = ? AND " : ""}sv.show_id = ? AND sv.removed_at = '' AND h.helper_id IS NOT NULL AND h.last_day >= ?`, ...(only ? [only] : []), showId, day).map((r) => r.id);
 /** The tables where somebody stands behind the cards today: what a visitor writes down about a table is not for its helper. */
 export const helpsAt = (helperId: number, show: Show, at: Clock = new Date()): number[] =>
   all<{ id: number }>("SELECT show_vendor_id AS id FROM table_helpers WHERE helper_id = ? AND last_day >= ?", helperId, showToday(show.timezone, at)).map((r) => r.id);

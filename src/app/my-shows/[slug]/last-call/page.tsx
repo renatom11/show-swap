@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { plural } from "@/components/format";
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: show ? `Last call: your cards at ${show.name}` : "Show not found" };
 }
 
-export default async function VendorLastCallPage({ params }: Props) {
+async function VendorLastCallPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/my-shows/${show.slug}`;
@@ -70,3 +71,5 @@ export default async function VendorLastCallPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWordAlong(VendorLastCallPage);

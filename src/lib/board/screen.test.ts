@@ -16,7 +16,7 @@ const MIN = 60_000, NOW = 1_800_000_000_000;
 const row = (id: number, ago: number) => ({ id, at: NOW - ago * MIN, time: "1:06 PM", name: "Lugia", set: "", shape: "", booth: "A1", more: 0 });
 const base: Board = {
   v: "1", now: NOW, day: 14 * 60 * MIN, state: "open", opens: null, closes: NOW + 200 * MIN, when: "", cards: 100, count: "About 35 tables · 5 on ShowSwap · 100 cards", came: 3, fresh: [row(1, 5), row(2, 80)],
-  wants: [{ what: "Mew", people: 3, booths: [], others: 0 }], last: [], lastAll: 0, lastTables: 0, guess: [], map: null, lit: {}, kinds: [{ what: "Magic", n: 20 }, { what: "Hockey", n: 12 }], night: null, after: { title: "", line: "" },
+  wants: [{ what: "Mew", people: 3, booths: [], others: 0 }], last: [], lastAll: 0, lastTables: 0, guess: [], map: null, lit: {}, kinds: [{ what: "Magic", n: 20 }, { what: "Hockey", n: 12 }], night: null, word: null, after: { title: "", line: "" },
 };
 const size = { fresh: 6, wants: 4 };
 const scenes = (b: Partial<Board>, age = 0) => [...plan(still({ ...base, ...b }, age), size)].map(([name, page]) => (page ? `${name}${page}` : name));
@@ -66,6 +66,14 @@ describe("without a network", () => {
     expect(pause({ ...base, state: "closed" }, 0, 0)).toBe(3 * MIN);
     expect(pause({ ...base, state: "before", opens: NOW + 80 * MIN }, 0, 0)).toBe(25_000);
   });
+});
+
+it("the organizer's word leaves by its end, and after a quarter of an hour without a network, when it can have been taken back", () => {
+  const word = { from: "From the organizer, 2:10 PM", text: "The raffle starts at 2:30", until: NOW + 10 * MIN }, long = { ...word, until: NOW + 200 * MIN };
+  expect([still({ ...base, word }, 9 * MIN).word, still({ ...base, word }, 10 * MIN).word]).toEqual([word, null]);
+  expect([still({ ...base, word: long }, 14 * MIN).word, still({ ...base, word: long }, 16 * MIN).word]).toEqual([long, null]);
+  // The doors close in between: it holds on.
+  expect(still({ ...base, word: long, closes: NOW + MIN }, 2 * MIN).word).toEqual(long);
 });
 
 describe("what goes on the wall at once", () => {

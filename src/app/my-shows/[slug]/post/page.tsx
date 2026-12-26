@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { noCards } from "@/lib/tables/none";
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   return { title: show ? `Post your case at ${show.name}` : "Show not found" };
 }
 
-export default async function PostPage({ params }: RouteProps<"slug">) {
+async function PostPage({ params }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/post`);
   const show = getShowBySlug(slug);
@@ -52,3 +53,5 @@ export default async function PostPage({ params }: RouteProps<"slug">) {
     </div>
   );
 }
+
+export default withWordAlong(PostPage);

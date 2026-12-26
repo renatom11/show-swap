@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -66,7 +67,7 @@ export async function generateMetadata({ params }: PageProps<"/inbox/[threadId]"
   return { title: thread.card_name ? `${thread.other_name}: ${thread.card_name}` : `Messages with ${thread.other_name}` };
 }
 
-export default async function ThreadPage({ params, searchParams }: PageProps<"/inbox/[threadId]">) {
+async function ThreadPage({ params, searchParams }: PageProps<"/inbox/[threadId]">) {
   const { threadId } = await params;
   /** "Report or block": the page with those two on it. */
   const query = await searchParams, more = query.more !== undefined;
@@ -265,3 +266,5 @@ function Context({ thread, me, trade }: { thread: ThreadSummary; me: number; tra
     </>
   );
 }
+
+export default withWordAlong(ThreadPage);

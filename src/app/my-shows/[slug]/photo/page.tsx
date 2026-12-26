@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState } from "@/components/ui";
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: show ? `Photo of your case at ${show.name}` : "Show not found" };
 }
 
-export default async function CasePhotoPage({ params }: Props) {
+async function CasePhotoPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/my-shows/${show.slug}`, user = await requireUser(`${base}/photo`), reg = getRegistration(user.id, show.id), phase = showPhase(show);
@@ -42,3 +43,5 @@ export default async function CasePhotoPage({ params }: Props) {
     </div>
   );
 }
+
+export default withWordAlong(CasePhotoPage);

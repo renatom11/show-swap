@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { RouteProps } from "@/app/cards/_lib/options";
+import { withWordAlong } from "@/components/word/with-word";
 import { plural } from "@/components/format";
 import Link from "@/components/Link";
 import { PageHeader } from "@/components/ui";
@@ -13,7 +14,7 @@ import { UndoSale } from "./UndoSale";
 
 export const metadata: Metadata = { title: "Sold at your table" };
 
-export default async function SoldPage({ params }: RouteProps<"slug">) {
+async function SoldPage({ params }: RouteProps<"slug">) {
   const { slug } = await params, user = await requireUser(`/my-shows/${slug}/sold`), show = getShowOnly(slug), list = show && soldLines(user.id, show);
   if (!show || !list) notFound();
   const days = [...Map.groupBy(list.lines, (l) => l.day)];
@@ -48,3 +49,5 @@ function Sale({ l, slug }: { l: SoldLine; slug: string }) {
     </li>
   );
 }
+
+export default withWordAlong(SoldPage);

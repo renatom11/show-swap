@@ -6,7 +6,7 @@ import { unpack } from "@/lib/pocket/format";
 import type { Show, User } from "@/lib/types";
 import {
   addCardsToCase, blockPerson, callOffShow, claimDesk, createShow, decide, fromOrganizer, getCase, getRegistration, listNotifications, newsOf, newsSince, noteToVendors, organizerDesk, pocketUpdate, registerForShow, report,
-  requestReservation, saveImport, setNumbers, planShow, takeNumber, takeWordBack, undoDecision, wordAt, wordFor, wordToAll, wordsToday,
+  requestReservation, saveImport, setNumbers, planShow, takeNumber, takeWordBack, correctWord, boardAnswer, boardOf, undoDecision, wordAt, wordFor, wordToAll, wordsToday,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
 import { forgetPocket } from "./pocket";
@@ -77,7 +77,7 @@ it("after its end it is nowhere; the end of the day is midnight at the hall", ()
   go("15:09"); expect(wordAt(show.slug)).not.toBeNull();
   go("15:10"); expect([wordAt(show.slug), wordFor(ruth.id), newsOf(ruth.id).word]).toEqual([null, null, null]);
   // The help page still says what was written today, with its time, and the next day it does not.
-  expect(wordsToday(show)).toEqual([{ id: expect.any(Number), time: "2:10 PM", text: RAFFLE, on: false }]);
+  expect(wordsToday(show)).toEqual([{ id: expect.any(Number), time: "2:10 PM", text: RAFFLE, on: false, corrected: false }]);
   go("22:30");
   expect(send("See you tomorrow", "3")).toBe("midnight");
   expect(wordAt(show.slug)?.until).toBe(T("00:00", 2).getTime());
@@ -161,4 +161,114 @@ it("costs a page no row: today’s words are read once, and a person is asked ab
   expect(cost(() => { for (let i = 0; i < 20; i++) wordAt(show.slug); })).toBe(0);
   expect(cost(() => { for (let i = 0; i < 20; i++) wordFor(ruth.id); })).toBe(1);
   spy.mockRestore();
+});
+
+// ---- behind the table, and on the television (PRIYA-26)
+it("is on My case at once for somebody who signs up a table while it stands, also when they had been asked about a moment before", () => {
+  send();
+  expect(wordFor(sam.id)).toBeNull();
+  registerForShow(sam.id, show.id, "C4");
+  go("14:11");
+  expect(wordFor(sam.id)?.text).toBe(RAFFLE);
+});
+it("is on My case of a table at a show that was moved to today after it had been signed up", () => {
+  const moved = createShow(other.id, { name: "February Show", city: "Novi", starts_on: "2030-07-01", timezone: "America/Detroit" });
+  registerForShow(sam.id, moved.id, "30");
+  expect(() => wordToAll(other.id, moved.id, "We close at 1", "1")).toThrow("on the days of your show");
+  getDb().prepare("UPDATE shows SET starts_on = '2030-06-01', ends_on = '2030-06-01' WHERE id = ?").run(moved.id);
+  wordToAll(other.id, moved.id, "We close at 1", "1");
+  expect(wordFor(sam.id)?.text).toBe("We close at 1");
+});
+it("follows whoever helps at a table, and not once they have stopped", () => {
+  getDb().prepare("INSERT INTO table_helpers (show_vendor_id, helper_id, last_day) VALUES (?, ?, '2030-06-02')").run(table, sam.id);
+  const knew = newsOf(sam.id);
+  send();
+  expect([wordFor(sam.id)?.text, newsSince(sam.id, knew.v)?.word?.text]).toEqual([RAFFLE, RAFFLE]);
+  getDb().prepare("UPDATE table_helpers SET last_day = ''").run();
+  go("14:20");
+  expect(wordFor(sam.id)).toBeNull();
+});
+it("stands on the big board with its time while it holds, and what is taken back or taken down is off it with the next question", () => {
+  const word = () => (JSON.parse(boardAnswer(show.slug, Date.now())!) as { word: unknown }).word;
+  expect(word()).toBeNull();
+  send();
+  expect(word()).toEqual({ from: "From the organizer, 2:10 PM", text: RAFFLE, until: T("15:10").getTime() });
+  takeWordBack(org.id, wordAt(show.slug)!.id);
+  expect(word()).toBeNull();
+  send("The doors close at 4 today");
+  getDb().prepare("UPDATE organizer_notes SET off = 'down 2030-06-01T18:10:00.000Z' WHERE off = ''").run();
+  expect(boardOf(show).word).toBeNull();
+  go("15:10");
+  send("Food trucks are here");
+  callOffShow(org.id, show.id);
+  expect(word()).toBeNull();
+});
+
+// ---- a correction (PRIYA-27)
+const fix = (text: string, id = organizerDesk(org.id, show.id).notes.find((n) => n.all)!.id, sure = false) => correctWord(org.id, id, text, sure);
+it("after four, the last one can still be corrected: a new word for every phone, marked, and none of the four", () => {
+  for (const t of ["A", "B", "C", "The show closes at 1 PM"]) send(t);
+  const was = wordAt(show.slug)!, knew = newsOf(ruth.id);
+  go("14:12");
+  takeWordBack(org.id, was.id);
+  expect(organizerDesk(org.id, show.id)).toMatchObject({ left_all: 0, left_fixes: 3, notes: [{ id: was.id, fix: true, became: "Taken back at 2:12 PM" }, { fix: false }, { fix: false }, { fix: false }] });
+  expect(fix("The show closes at 3 PM")).toBe("3:12 PM");
+  const now = wordAt(show.slug)!;
+  expect(now).toMatchObject({ text: "The show closes at 3 PM", time: "2:12 PM", corrected: true });
+  expect(now.id).toBeGreaterThan(was.id);
+  expect(newsSince(ruth.id, knew.v)?.word).toMatchObject({ id: now.id, corrected: true });
+  expect(boardOf(show).word?.from).toBe("From the organizer, 2:12 PM, corrected");
+  expect(() => send("E")).toThrow("4 a day");
+  // Visitors do not find the wrong one on the help page.
+  expect(wordsToday(show).map((w) => [w.text, w.corrected])).toEqual([["The show closes at 3 PM", true], ["C", false], ["B", false], ["A", false]]);
+});
+it("keeps the end of the one it corrects when that is later", () => {
+  send("The raffle is at 2", "day");
+  expect(fix("The raffle is at 3")).toBe("midnight");
+});
+it("is no way around the four: only the newest, while it stands or ten minutes after it was taken back, and three a day", () => {
+  send("First"); send("Second");
+  const [second, first] = organizerDesk(org.id, show.id).notes;
+  expect(() => fix("Other", first.id)).toThrow("newer one");
+  expect(() => correctWord(other.id, second.id, "Other")).toThrow("Only the organizer");
+  expect(() => fix("Second")).toThrow("same words");
+  takeWordBack(org.id, second.id);
+  go("14:20");
+  expect(organizerDesk(org.id, show.id).notes[0].fix).toBe(false);
+  expect(() => fix("Other")).toThrow("10 minutes after");
+  send("Third");
+  for (const t of ["One", "Two", "Three"]) fix(t);
+  expect(() => fix("Four")).toThrow("3 corrections a day");
+  expect(organizerDesk(org.id, show.id)).toMatchObject({ left_all: 1, left_fixes: 0 });
+  expect(organizerDesk(org.id, show.id).notes.some((n) => n.fix)).toBe(false);
+  go("16:00");
+  expect(() => fix("Late")).toThrow("Its time is over");
+});
+it("goes through the same checks and the same question, and what was taken down is not corrected", () => {
+  send();
+  expect(() => fix("Singles for $5 at the back")).toThrow("prices");
+  expect(() => fix("Vault Slabs has new cards")).toThrow("not about one table");
+  expect(() => fix("Everybody leave now")).toThrow("Have you raised the alarm in the hall?");
+  expect(wordAt(show.slug)?.text).toBe(RAFFLE);
+  fix("Everybody leave now", undefined, true);
+  expect(wordAt(show.slug)?.text).toBe("Everybody leave now");
+  getDb().prepare("UPDATE organizer_notes SET off = 'down 2030-06-01T18:10:00.000Z' WHERE id = ?").run(wordAt(show.slug)!.id);
+  expect(organizerDesk(org.id, show.id).notes[0]).toMatchObject({ fix: false, became: "Taken down at 2:10 PM" });
+  expect(() => fix("Again")).toThrow("taken down");
+});
+
+// ---- the organizer's own list (PRIYA-28)
+it("the list says of each when it was written and what became of it", () => {
+  noteToVendors(org.id, show.id, "Load in from the back");
+  send("The raffle is at 12");
+  go("14:15"); send("The side door is blocked", "3");
+  go("14:20"); fix("The back door is blocked");
+  go("14:30"); takeWordBack(org.id, wordAt(show.slug)!.id);
+  go("14:45"); send("Food trucks are here");
+  const list = () => organizerDesk(org.id, show.id).notes.map((n) => `${n.time} ${n.text}: ${n.until ?? n.became}`);
+  expect(list()).toEqual([
+    "2:45 PM Food trucks are here: 3:45 PM", "2:20 PM The back door is blocked: Taken back at 2:30 PM", "2:15 PM The side door is blocked: Wrong. Corrected at 2:20 PM", "2:10 PM The raffle is at 12: Replaced at 2:15 PM", "2:10 PM Load in from the back: ",
+  ]);
+  go("09:00", 2);
+  expect(list()[0]).toMatch(/^\D+1.*, 2:45 PM Food trucks are here: It stood until 3:45 PM$/);
 });

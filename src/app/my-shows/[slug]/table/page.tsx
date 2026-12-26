@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { one } from "@/app/_lib/form";
@@ -17,7 +18,7 @@ import { showPhase } from "@/lib/format";
 
 export const metadata: Metadata = { title: "At your table", robots: { index: false } };
 
-export default async function AtYourTablePage({ params, searchParams }: RouteProps<"slug">) {
+async function AtYourTablePage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/table`);
   const show = getShowBySlug(slug);
@@ -73,3 +74,5 @@ export default async function AtYourTablePage({ params, searchParams }: RoutePro
     </div>
   );
 }
+
+export default withWordAlong(AtYourTablePage);

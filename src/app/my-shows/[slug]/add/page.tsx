@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { tablesOf } from "@/lib/booths";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { TickNote } from "../../_components/TickNote";
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
   return { title: show ? `Add cards to my case at ${show.name}` : "Show not found" };
 }
 
-export default async function AddToCasePage({ params, searchParams }: RouteProps<"slug">) {
+async function AddToCasePage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/add`);
   const show = getShowBySlug(slug);
@@ -151,3 +152,5 @@ function Chip({ href, on, children }: { href: string; on: boolean; children: Rea
     </Link>
   );
 }
+
+export default withWordAlong(AddToCasePage);

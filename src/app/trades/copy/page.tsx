@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import Link from "@/components/Link";
 import { LoopPanel } from "@/app/shows/[slug]/loops/LoopPanel";
 import { PrintButton } from "@/components/signs/PrintButton";
@@ -21,7 +22,7 @@ const CSS = `
   }`;
 
 /** The pages of the trades that are not settled, on paper or in a file: for somebody who deletes their account. */
-export default async function CopyPage() {
+async function CopyPage() {
   const user = await requireUser("/trades/copy");
   const { trades, loops } = unsettled(user.id);
   const values = ownValues(trades.flatMap((t) => [...t.give, ...t.get]).flatMap((c) => c.card_id ?? []));
@@ -47,3 +48,5 @@ export default async function CopyPage() {
     </div>
   );
 }
+
+export default withWordAlong(CopyPage);

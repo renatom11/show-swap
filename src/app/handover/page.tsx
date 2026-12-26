@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { withWordAlong } from "@/components/word/with-word";
 import { ROUTES } from "@/components/routes";
 import { Button, PageHeader, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
@@ -8,7 +9,7 @@ import { waitingHolds } from "./holds";
 
 export const metadata: Metadata = { title: "Add a card you just bought" };
 
-export default async function HandoverPage() {
+async function HandoverPage() {
   const user = await getCurrentUser();
   const waiting = await waitingHolds();
   const next = `?next=${encodeURIComponent(ROUTES.handover)}`;
@@ -28,3 +29,5 @@ export default async function HandoverPage() {
     </div>
   );
 }
+
+export default withWordAlong(HandoverPage);

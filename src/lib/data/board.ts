@@ -26,6 +26,7 @@ import { kindCards } from "@/lib/tables/words";
 import { townsOf } from "@/lib/taste/towns";
 import { instantOf } from "@/lib/trade-night/clock";
 import type { Show } from "@/lib/types";
+import { wordFrom } from "@/lib/word";
 import { askedHere, unansweredKinds } from "./asks";
 import { breaksAt } from "./away";
 import { buyingAt } from "./buying";
@@ -40,6 +41,7 @@ import { getShowOnly, listShowsOnly } from "./shows";
 import { closedTo } from "./standing";
 import { nightAt } from "./trade-night";
 import { minuteAt } from "./walk";
+import { wordAt } from "./word";
 
 /** What was put out longer ago is not "just put out". The screen counts on by itself when it has no network. */
 export const FRESH_MINUTES = 90;
@@ -154,7 +156,7 @@ export function boardOf(show: Show, at: Clock = new Date()): Board {
     const minute = minuteAt(show, at);
     return {
       v: process.env.SHOWSWAP_BUILD ?? "dev", now: ms(at), day: minute * 60_000 + (ms(at) % 60_000), state: "over", opens: null, closes: null, when: "", cards: 0, count: "", came: 0,
-      fresh: [], wants: [], last: [], lastAll: 0, lastTables: 0, guess: [], map: null, lit: {}, kinds: [], night: null, off: true,
+      fresh: [], wants: [], last: [], lastAll: 0, lastTables: 0, guess: [], map: null, lit: {}, kinds: [], night: null, word: null, off: true,
       after: { title: "Called off", line: `${show.name} does not take place` },
     };
   }
@@ -210,7 +212,7 @@ export function boardOf(show: Show, at: Clock = new Date()): Board {
   const inTurn = [...called].sort((a, b) => Number(a.show_vendor_id < first) - Number(b.show_vendor_id < first) || a.show_vendor_id - b.show_vendor_id);
   const last = oneEach(takeTurns(inTurn, (l) => l.show_vendor_id, MOST_LAST).chosen, (l) => l.show_vendor_id);
 
-  const total = cases.reduce((sum, c) => sum + c.cards.length, 0), n = phase === "live" ? nightAt(show.id, now) : null;
+  const total = cases.reduce((sum, c) => sum + c.cards.length, 0), n = phase === "live" ? nightAt(show.id, now) : null, word = wordAt(show.slug, at);
   return {
     v: process.env.SHOWSWAP_BUILD ?? "dev", now, day: minute * 60_000 + (now % 60_000), state,
     opens: state === "soon" || state === "before" ? (today.opens === null ? null : instantOf(show, day, doors?.opens ?? today.opens)) : null,
@@ -223,6 +225,7 @@ export function boardOf(show: Show, at: Clock = new Date()): Board {
     map: map && Object.keys(lit).length ? plan(map) : null, lit,
     kinds: state === "over" ? [] : kindsHere(open),
     night: n && n.state !== "over" ? { state: n.state === "early" ? "soon" : n.state, round: n.round, rounds: n.rounds, ends: now + n.left, when: n.when, place: n.place } : null,
+    word: word && { from: wordFrom(word, true).replace(/:$/, ""), text: word.text, until: word.until },
     after: afterOf(show, doors?.day ?? show.ends_on),
   };
 }
@@ -230,19 +233,19 @@ const plan = (map: NonNullable<ReturnType<typeof getShowMap>>): BoardMap => ({
   cols: map.cols, rows: map.rows, booths: map.booths.map((b) => [b.label, b.x, b.y]), marks: map.landmarks.map((l) => [LANDMARK_LABEL[l.kind], l.x, l.y, l.w, l.h]),
 });
 
-interface Kept { at: number; json: string }
+interface Kept { at: number; json: string; /** The organizer's word in it: one that is new, or taken back, waits for nothing. */ word: number }
 /** By address. Pages and routes are built apart and share this, like the answers of the database (src/lib/db/kept.ts). */
 const answers = ((globalThis as { __showswapBoards?: Map<string, Kept> }).__showswapBoards ??= new Map());
 
 /** The answer as it is sent, or null when there is no such show. The second screen, and the first one again within seconds, cost nothing. */
 export function boardAnswer(slug: string, now = Date.now()): string | null {
-  const had = answers.get(slug);
-  if (had && now >= had.at && now - had.at < KEPT_MS) return had.json;
+  const had = answers.get(slug), word = wordAt(slug, new Date(now))?.id ?? 0;
+  if (had && had.word === word && now >= had.at && now - had.at < KEPT_MS) return had.json;
   answers.delete(slug);
   const show = getShowOnly(slug);
   if (!show) return null;
   const json = JSON.stringify(boardOf(show, new Date(now)));
   if (answers.size >= MAX_KEPT) answers.delete(answers.keys().next().value!);
-  answers.set(slug, { at: now, json });
+  answers.set(slug, { at: now, json, word });
   return json;
 }
