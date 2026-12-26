@@ -7,6 +7,7 @@ import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { Badge, Button, Input, Notice, Panel, Select, Stat, SubmitButton, Textarea } from "@/components/ui";
 import { MissingNote } from "@/components/missing/MissingNote";
+import type { SalesSaid } from "@/lib/data";
 import type { Intent } from "@/lib/types";
 import { addCardsAction } from "../../my-shows/actions";
 import { ActionForm } from "../_components/ActionForm";
@@ -15,6 +16,7 @@ import { useTyped } from "@/components/typed";
 import type { PlainList } from "@/lib/importers/plain-list";
 import { TICK_OFF } from "@/lib/tables/none";
 import { ROWS_STEP, type ImportPreview, type ImportSaved, type MoreRows } from "./types";
+import { Changes, CountThese } from "./Changes";
 import { AskOnce } from "./AskOnce";
 import { LeftOutCards } from "./LeftOutCards";
 
@@ -76,6 +78,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const [showNotes, setShowNotes] = useState(false);
   const [listChoice, setListChoice] = useState("none");
   const [listName, setListName] = useState("Show stock");
+  const [sales, setSales] = useState<SalesSaid>(""), [zero, setZero] = useState(false);
   const heading = useRef<HTMLLegendElement & HTMLHeadingElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const lastStep = useRef(step);
@@ -135,6 +138,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
     setSent(ready); setNoMore("");
     setAnswers(said);
     setPreview(r.data);
+    setSales(r.data.sales?.said ?? ""); setZero(r.data.zero?.often === false);
     setStarted(true);
     if (!typing && r.data.count && input !== sample) setStopped(input === pasted ? "list" : "file");
     setStep(2);
@@ -161,7 +165,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
       answers,
       source: preview.source,
       defaultIntent,
-      showNotes,
+      showNotes, ...(preview.sales && { sales }), zero: zero && preview.zero !== null,
       listId: listChoice !== "none" && listChoice !== "new" ? Number(listChoice) : undefined,
       newListName: listChoice === "new" ? listName : undefined,
       typed, lines: Boolean(sent.list), ...(forShow && { show: forShow.id, put }),
@@ -330,6 +334,8 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
               <Stat label="Copies in all" value={preview.copies.toLocaleString("en-US")} />
             </dl>
           )}
+
+          {preview.count > 0 && !waits && !sent?.list && <Changes preview={preview} said={sales} onSaid={setSales} zero={zero} onZero={setZero} />}
 
           {warnings.length > 0 && (
             <details className="rounded-xl border-2 border-reserved-fg bg-reserved-bg px-4 py-3 text-reserved-fg" open={warnings.length <= 10 || preview.count === 0}>
@@ -512,6 +518,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
               {saved.notInFile.part && <p>{ONLY_A_PART}</p>}
             </Notice>
           )}
+          {saved.count.n > 0 && <CountThese {...saved.count} />}
           {saved.look > 0 && (
             <Notice>
               <b>{plural(saved.look, "card")} {saved.look === 1 ? "needs" : "need"} a look:</b> something in the file could not be read. <Link href="/cards?only=look" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Look at {saved.look === 1 ? "it" : "them"}</Link>

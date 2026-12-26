@@ -11,7 +11,7 @@
 //    several). The line is only "on hold" for others when every copy left is held.
 //  - The last copy, and every card there is only one of, is not touched by any of this: that is applyShowCardStatus in ./util.ts, as before.
 //  - A copy in somebody else's case (./lent.ts) is one card there, and is not split either.
-//  - An import does not know what was sold here. Its file goes on counting the copy until it says fewer: countedOut.
+//  - An import does not know what was sold here. Its file may go on counting the copy, and only its owner can say: ./import-counts.ts.
 import { getDb } from "@/lib/db";
 import type { ShowCardStatus } from "@/lib/types";
 import { ValidationError } from "./errors";
@@ -233,11 +233,9 @@ export function soldCopies(userId: number): Map<number, number> {
 /** The last of a line's copies that is in its buyer's cards, for what an import tells about it. */
 export const copyHanded = (cardId: number): LeftOut | undefined =>
   getDb().prepare("SELECT h.id AS handover_id, h.title AS title, h.show_name AS show_name, h.done_at AS done_at, COUNT(*) OVER () AS copies FROM cards c JOIN handovers h ON h.card_id = c.id WHERE c.copy_of = ? AND c.copy_filed = 0 AND h.status = 'done' ORDER BY h.id DESC LIMIT 1").get(cardId) as LeftOut | undefined;
-/** How many copies a line has by a file that says `inFile`, when `have` are left here and `sold` went. A file that says no more than are left has caught up. */
-export function countedOut(cardId: number, have: number, sold: number, inFile: number): number {
-  if (inFile <= have) {
-    getDb().prepare("UPDATE cards SET copy_filed = 1 WHERE copy_of = ?").run(cardId);
-    return inFile;
-  }
-  return Math.max(have, inFile - sold);
+/** How many copies a line has by a file that says `inFile`, when `have` are left here and `sold` went, and nobody says whether the file knows of them. */
+export const countedOut = (have: number, sold: number, inFile: number): number => (inFile <= have ? inFile : Math.max(have, inFile - sold));
+/** The file has caught up with what was sold of these lines until now. */
+export function filed(lineIds: readonly number[]): void {
+  if (lineIds.length) getDb().prepare("UPDATE cards SET copy_filed = 1 WHERE copy_filed = 0 AND copy_of IN (SELECT value FROM json_each(?))").run(JSON.stringify(lineIds));
 }

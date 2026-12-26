@@ -78,8 +78,12 @@ export function placeNew(userId: number, showVendorId: number, cardIds: readonly
   }
   const rules = placeRules(reg.id);
   if (!rules.size) return;
-  const marks = shopMarksOf(userId, cardIds);
-  for (const [t, ids] of Map.groupBy(cardIds, (id) => rules.get(marks.get(id)?.place ?? "") ?? "")) {
+  const marks = shopMarksOf(userId, cardIds), letters = new Map<string, string[]>();
+  for (const [place, t] of rules) { const l = shelfLetter(place); if (l) letters.set(l, [...(letters.get(l) ?? []), t]); }
+  // A new code: on the table of its letter, when all the others of that letter are on one.
+  const atLetter = (place: string) => { const all = letters.get(shelfLetter(place)) ?? []; return all.length > 1 && all.every((t) => t === all[0]) ? all[0] : ""; };
+  const tableFor = (place: string) => (place && (rules.get(place) ?? atLetter(place))) || "";
+  for (const [t, ids] of Map.groupBy(cardIds, (id) => tableFor(marks.get(id)?.place ?? ""))) {
     if (t) db.prepare("UPDATE show_cards SET at_table = ? WHERE show_vendor_id = ? AND card_id IN (SELECT value FROM json_each(?))").run(t, reg.id, JSON.stringify(ids));
   }
 }
@@ -110,6 +114,18 @@ export function casePlaces(userId: number, showVendorId: number): CasePlace[] {
   return rows.map(({ place, cards, least, most }) => ({ place, cards, table: rules.get(place) ?? (least === most ? least : "") }));
 }
 
+/** "A" of "A6-3": the shelf a code begins with. "" for "Case A" and "12". */
+export const shelfLetter = (place: string): string => /^([a-z])[\s./-]?\d/i.exec(place.trim())?.[1].toUpperCase() ?? "";
+/** The places as they are asked about: by letter where that makes the questions far fewer, and the others one by one. */
+export function byShelf(places: readonly CasePlace[]): { shelves: { letter: string; cards: number; /** Null: not all on one. */ table: string | null; places: CasePlace[] }[]; others: CasePlace[] } {
+  const at = Map.groupBy(places, (p) => shelfLetter(p.place)), lettered = places.length - (at.get("")?.length ?? 0), letters = at.size - (at.has("") ? 1 : 0);
+  if (lettered < 4 || letters * 2 > lettered) return { shelves: [], others: [...places] };
+  const shelves = [...at].filter(([l]) => l).sort(([a], [b]) => a.localeCompare(b)).map(([letter, of]) => ({
+    letter, cards: of.reduce((n, p) => n + p.cards, 0), table: of.every((p) => p.table === of[0].table) ? of[0].table : null, places: of.toSorted((a, b) => a.place.localeCompare(b.place, "en", { numeric: true })),
+  }));
+  return { shelves, others: at.get("") ?? [] };
+}
+
 const UNSAID = "sc.show_vendor_id = ? AND sc.at_table = '' AND sc.status IN ('available', 'reserved')";
 const NO_PLACE = "NOT EXISTS (SELECT 1 FROM shop_marks m WHERE m.card_id = sc.card_id AND m.place <> '')";
 const count = (where: string, showVendorId: number) => (getDb().prepare(`SELECT COUNT(*) AS n FROM show_cards sc WHERE ${where}`).get(showVendorId) as { n: number }).n;
@@ -131,13 +147,15 @@ export function sayPlaces(userId: number, showVendorId: number, said: readonly {
   if (!tablesOf(reg.booth).length) throw new ValidationError("Your booth number names one table");
   return tx(() => {
     let n = 0;
-    for (const { place, table } of said.slice(0, 200)) {
-      const at = named(reg.booth, table);
+    const rules = placeRules(reg.id), tables = new Map(said.slice(0, 1000).map(({ place, table }) => [place, named(reg.booth, table)]));
+    for (const [place, at] of tables) {
+      if ((rules.get(place) ?? "") === at) continue;
       if (!at) db.prepare("DELETE FROM case_places WHERE show_vendor_id = ? AND place = ?").run(reg.id, place);
       else db.prepare("INSERT INTO case_places (show_vendor_id, place, at_table) VALUES (?, ?, ?) ON CONFLICT (show_vendor_id, place) DO UPDATE SET at_table = excluded.at_table").run(reg.id, place, at);
-      const ids = db.prepare("SELECT sc.id FROM show_cards sc CROSS JOIN shop_marks m ON m.card_id = sc.card_id WHERE sc.show_vendor_id = ? AND m.place = ?").all(reg.id, place) as { id: number }[];
-      n += put(at, ids.map((r) => r.id));
     }
+    // Read once, however many places there are.
+    const cards = tables.size ? db.prepare("SELECT sc.id, m.place FROM show_cards sc CROSS JOIN shop_marks m ON m.card_id = sc.card_id WHERE sc.show_vendor_id = ? AND m.place <> ''").all(reg.id) as { id: number; place: string }[] : [];
+    for (const [at, of] of Map.groupBy(cards.filter((c) => tables.has(c.place)), (c) => tables.get(c.place)!)) n += put(at, of.map((c) => c.id));
     const at = named(reg.booth, rest);
     if (at) n += put(at, (db.prepare(`SELECT sc.id FROM show_cards sc WHERE ${UNSAID} AND ${NO_PLACE}`).all(reg.id) as { id: number }[]).map((r) => r.id));
     return n;

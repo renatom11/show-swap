@@ -29,9 +29,9 @@ it("any order, renames, blanks filled in by hand, edits, sales and cards that co
     // How often a card was renamed since a copy of it was last in a file. After two times nobody can say that it is the same one.
     const missed = new Map<Copy, number>();
     const forgotten = new Set<number>();
-    // One of several copies was sold here (./copies.ts): the file goes on counting it until it says no more than are left.
+    // One of several copies was sold here (./copies.ts): the old number takes it off, and nobody says that the file knows of it.
     const copies = new Map<number, { have: number; sold: number }>();
-    const left = (id: number, inFile: number) => { const o = copies.get(id); return !o || inFile <= o.have ? inFile : Math.max(o.have, inFile - o.sold); };
+    const left = (id: number, inFile: number) => { const o = copies.get(id); return !o || (inFile <= o.have || !o.sold) ? inFile : inFile === o.have + o.sold ? o.have : Math.max(o.have, inFile - o.sold); };
     const says = (c: { condition: string; grader: string; grade: string }) => `${c.condition}/${`${c.grader} ${c.grade}`.trim()}`;
     for (let step = 0; step < 9; step++) {
       const at = () => `run ${run} step ${step}`;
@@ -82,7 +82,7 @@ it("any order, renames, blanks filled in by hand, edits, sales and cards that co
         expect(row!.notes, at()).toBe(notes.get(row!.id) ?? "");
         taken.add(row!.id);
         const o = copies.get(row!.id);
-        if (o) copies.set(row!.id, { have: row!.quantity, sold: c.q <= o.have ? 0 : o.sold });
+        if (o) copies.set(row!.id, { have: row!.quantity, sold: o.sold });
         forgotten.delete(row!.id);
         rowOf.set(c, row!.id);
         // Somebody who is away has lost their row for good once another copy has it.

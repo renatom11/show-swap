@@ -58,6 +58,8 @@ export interface ImportResult {
   /** Whose market values these are (./whose.ts). Missing: nobody can tell. */
   marketFrom?: string;
   cards: ImportedCard[];
+  /** Rows that say 0, each once: none left of a card. Not among `cards`. */
+  zero?: ImportedCard[];
   warnings: string[];           // human readable, e.g. "Row 14 skipped: no card name"
   /** How many rows the warnings are about: many rows with one problem are one warning. */
   flagged: number;

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Button, Input } from "@/components/ui";
 import type { Went } from "@/lib/data";
-import { soldItAction, undoSoldAction, type SoldAsk } from "../actions";
+import { oneFewerAction, soldItAction, undoSoldAction, type SoldAsk } from "../actions";
 import type { ActionResult } from "../_lib/options";
 
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap. Check your connection and try again." };
@@ -21,12 +21,17 @@ export function SoldIt({ card, onDone }: { card: { id: number; name: string; qua
     setError(r.ok || r.ask ? "" : r.message);
     if (r.ok) onDone({ ...r, message: `${card.name}: ${r.message.toLowerCase()}` });
   });
+  const fewer = () => start(async () => {
+    const r = await oneFewerAction(card.id, card.quantity).catch(() => OFFLINE);
+    if (r.ok) onDone({ ...r, message: `${card.name}: ${r.message}` }); else setError(r.message);
+  });
   return (
     <div className="border-t border-line pt-3 md:col-span-3">
       {!gone && !ask && (
         <div className="flex flex-wrap items-end gap-2">
           {several && <Input label="How many?" type="number" inputMode="numeric" min={1} max={card.quantity} value={n} onChange={(e) => setN(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); sell(false); } }} className="w-28" />}
           <Button variant="secondary" disabled={pending} onClick={() => sell(false)}>{pending ? "One moment…" : "Sold it"}</Button>
+          {several && <Button variant="secondary" className="h-auto! min-h-11 whitespace-normal" disabled={pending} onClick={fewer}>One fewer, not sold here</Button>}
         </div>
       )}
       {ask && (

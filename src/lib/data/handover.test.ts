@@ -427,12 +427,12 @@ describe("the seller imports again", () => {
     expect(mine()).toEqual([1]);
   });
 
-  it("takes one off a pile until the file has caught up", () => {
+  it("takes one off a pile until the file has caught up, as they say", () => {
     start(3);
     hand(buyer, entry);
     expect(saveImport(vendor.id, "collectr", file(3)).leftOut).toMatchObject([{ copies: 1 }]);
     expect(mine()).toEqual([2]);
-    expect(saveImport(vendor.id, "collectr", file(2)).leftOut).toEqual([]);
+    expect(saveImport(vendor.id, "collectr", file(2), "", false, "yes").leftOut).toEqual([]);
     expect(mine()).toEqual([2]);
     expect(saveImport(vendor.id, "collectr", file(3)).leftOut).toEqual([]);
     expect(mine()).toEqual([3]);

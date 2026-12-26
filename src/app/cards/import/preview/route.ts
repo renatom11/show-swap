@@ -1,11 +1,11 @@
-import { detectedSource, importerLabel, json, parse, readImportRequest } from "../importing";
-import { asBefore, doubtsIn, handedOverKeys, shopMarksOf, matchImport, noticesFor, notInFile, rowsByKey, sameCards, sawMissing, settled } from "@/lib/data";
+import { detectedSource, importerLabel, json, parse, readCards, readImportRequest } from "../importing";
+import { SALES_SAID, casesOf, countsIn, doubtsIn, handedOverKeys, salesSaid, shopMarksOf, noticesFor, notInFile, sameCards, sawMissing, settled, type Count } from "@/lib/data";
 import { placeWays } from "@/lib/search/sku";
 import type { ImportedCard } from "@/lib/importers/types";
 import { ROWS_STEP, type ImportPreview, type MoreRows } from "../types";
 
 const PREVIEW_ROWS = 25;
-const MAX_WARNINGS = 200;
+const MAX_WARNINGS = 200, MOST_CHANGES = 1000;
 type AboutCard = Pick<ImportedCard, "name" | "year" | "set_name" | "card_number" | "variant" | "condition" | "grader" | "grade">;
 
 /** Step 2 of the import: parse the file and describe what would be saved. Saves none of it. */
@@ -22,8 +22,7 @@ export async function POST(request: Request): Promise<Response> {
     if (detected && detected !== "generic" && detected !== result.source) looksLike = importerLabel(detected);
   }
 
-  const owned = rowsByKey(req.user.id, result.source);
-  const cards = matchImport(owned, asBefore(req.user.id, result.source, result.cards, req.typed), req.typed); // as saving will
+  const { owned, keyed, none, zeros, often } = readCards(req.user.id, result, req.typed), cards = keyed.filter((c) => c.quantity > 0); // as saving will
   const isNew = (key: string) => owned.get(key)?.handed !== 0;
   const handed = handedOverKeys(req.user.id, result.source, cards);
   // From another app or by hand: those stay as they are, unless the vendor says that these are more copies.
@@ -48,7 +47,7 @@ export async function POST(request: Request): Promise<Response> {
   const lead = new Set(cards.filter((c) => c.notes).slice(0, 5)), inOrder = [...lead, ...cards.filter((c) => !lead.has(c))];
   const start = Number(req.body.from);
   if (Number.isInteger(start) && start > 0) return json({ rows: inOrder.slice(start, start + ROWS_STEP).map(line) } satisfies MoreRows);
-  const { rows: notHere, part } = notInFile(owned, cards, here.values()), first = notHere.slice(0, MAX_WARNINGS), marks = shopMarksOf(req.user.id, first.map((r) => r.id));
+  const { rows: notHere, part } = notInFile(owned, keyed, here.values()), first = notHere.slice(0, MAX_WARNINGS), marks = shopMarksOf(req.user.id, first.map((r) => r.id));
   const example = cards.find((c) => keys.has(c.dedupe_key));
   const n = keys.size.toLocaleString("en-US");
   let question = result.question;
@@ -71,7 +70,21 @@ export async function POST(request: Request): Promise<Response> {
     options: [{ value: "", label: one ? "Yes, the same card" : "Yes, the same cards" }, { value: "add", label: one ? "No, another copy: add it" : "No, more copies: add them" }],
   };
   const headings = result.marks ?? { sku: [], place: [] };
+  // What saving does to the numbers, by what they say about the sales at their table. A typed list says nothing about those.
+  const counts = countsIn(req.user.id, result.source, owned, cards), moves = [...counts.values()].filter((c) => SALES_SAID.some((s) => c.now[s] !== c.was));
+  const asked = req.typed ? [] : moves.filter((c) => c.asks), inCase = casesOf(req.user.id, [...moves, ...zeros].map((c) => c.id));
+  const byId = new Map([...counts, ...countsIn(req.user.id, result.source, owned, none)].map(([key, c]) => [c.id, key])), said = new Map(keyed.map((c) => [c.dedupe_key, c]));
+  const called = (c: Count) => { const x = said.get(byId.get(c.id)!)!; return [x.name, `${x.grader} ${x.grade}`.trim() || x.condition, x.sku || (x.card_number && `#${x.card_number.replace(/^#/, "")}`)].filter(Boolean).join(", "); };
+  const order = (c: Count) => (inCase.has(c.id) ? 0 : 2) + (c.asks ? 0 : 1);
+  const changed = moves.toSorted((a, b) => order(a) - order(b)), unknown = none.filter((c) => { const r = owned.get(c.dedupe_key); return !r || r.handed; });
+  const warnings = [...result.warnings, ...(unknown.length ? [`${unknown.length === 1 ? `${unknown[0].name} has` : `${unknown.length.toLocaleString("en-US")} cards have`} quantity 0 and ${unknown.length === 1 ? "is not here, so it was" : "are not here, so they were"} skipped${unknown.length === 1 ? "" : `: ${unknown.slice(0, 5).map((c) => c.name).join(", ")}${unknown.length > 5 ? "…" : ""}`}`] : [])];
   const preview: ImportPreview = {
+    changes: {
+      rows: changed.slice(0, MOST_CHANGES).map((c) => ({ id: c.id, name: called(c), was: c.was, now: c.now, inCase: inCase.has(c.id), promised: c.promised })),
+      total: Object.fromEntries(SALES_SAID.map((s) => { const on = moves.filter((c) => c.now[s] !== c.was); return [s, { n: on.length, inCase: on.filter((c) => inCase.has(c.id)).length }]; })) as ImportPreview["changes"]["total"],
+    },
+    sales: asked.length ? { n: asked.reduce((n, c) => n + c.sold, 0), said: salesSaid(req.user.id), example: (([c]) => `${said.get(byId.get(c.id)!)!.name}: ${c.was + c.sold} before, ${c.sold} sold here, file says ${c.file}.`)(changed.filter((c) => c.asks)) } : null,
+    zero: zeros.length ? { n: zeros.length, inCase: zeros.filter((c) => inCase.has(c.id)).length, often, names: zeros.filter((c) => !c.promised).slice(0, MAX_WARNINGS).map(called), promised: zeros.filter((c) => c.promised).slice(0, MAX_WARNINGS).map((c) => ({ name: called(c), n: c.promised })) } : null,
     unused: result.unused ?? [], kept: [...headings.sku, ...headings.place], find: placeWays([...cards.slice(0, 50)].flatMap((c) => c.place ?? []))[0] ?? "",
     source: result.source,
     sourceLabel: result.app ?? importerLabel(result.source),
@@ -92,9 +105,9 @@ export async function POST(request: Request): Promise<Response> {
     withMarket: cards.filter((c) => c.market_cents !== null).length,
     withIntent: cards.filter((c) => c.intent).length,
     missing: [...noticesFor(req.user.id, cards.map((c) => ({ grader: c.grader, cert: c.cert_number }))).values()],
-    warnings: result.warnings.slice(0, MAX_WARNINGS),
-    warningCount: result.warnings.length,
-    flagged: result.flagged,
+    warnings: warnings.slice(0, MAX_WARNINGS),
+    warningCount: warnings.length,
+    flagged: result.flagged + unknown.length,
     rows: inOrder.slice(0, PREVIEW_ROWS).map(line), lines: cards.length,
   };
   sawMissing(req.user.id, preview.missing.map((n) => n.id));

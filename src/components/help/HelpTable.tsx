@@ -166,7 +166,7 @@ export function HelpTable({ who, base, desk, cards: packed, line }: { who: numbe
           <ul className={LIST}>
             {desk.done.map((d) => (
               <li key={d.id} className="px-4 py-2.5 leading-snug wrap-anywhere">
-                You {didWords(d.did, d.title)}, {d.time}{d.given && ". The buyer has it"}
+                You {didWords(d.did, d.about ? `${d.title} (${d.about})` : d.title)}, {d.time}{d.given && ". The buyer has it"}
                 {d.mine && (waits("back", d.card) ? <span className="block">{going}</span> : <After card={d.card} title={d.title} base={base} undo={() => tap("back", d.card)} />)}
               </li>
             ))}

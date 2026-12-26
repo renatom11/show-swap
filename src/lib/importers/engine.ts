@@ -138,7 +138,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
   // Lines between the cards say nothing but their name, in a sheet where most rows say more.
   const says = (row: Row) => headers.some((h) => !columns.name!.includes(h) && row[h]?.trim());
   const sheet = rows.filter(says).length * 2 > rows.length, dividers: { at: number; text: string }[] = (headingRows.get(rows) ?? []).map((at) => ({ at, text: "" }));
-  const bare: ImportedCard[] = []; // "10", and nobody says who graded it
+  const none: ImportedCard[] = [], bare: ImportedCard[] = []; // "10", and nobody says who graded it
 
   rows.forEach((row, i) => {
     const at = rowNumbers.get(row) ?? i + 2;
@@ -164,7 +164,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       problems.add(at, "have a quantity we could not read, so they count as 1", `: could not read quantity "${get("quantity")}" for ${name}, using 1`, undefined, get("quantity"));
       quantity = 1;
     }
-    if (quantity < 1) return problems.add(at, "skipped: quantity 0", ` skipped: ${name} has quantity ${quantity}`);
+    if (quantity < 0) return problems.add(at, "skipped: quantity below 0", ` skipped: ${name} has quantity ${quantity}`);
 
     // Some exports put "PSA 10" in the condition column rather than a grade column.
     let grading = parseGrade(get("grade"), get("grader"));
@@ -279,13 +279,15 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     const base = dedupeKey(card);
     if (!card.cert_number && yearBefore !== card.year) { const old = dedupeKey({ ...card, year: yearBefore }); if (old !== base) card.old_key = old; }
     if (card.cert_number) card.bare_key = dedupeKey(card, true);
+    // None left of it. It says so once the others have their keys, which it must not take from them.
+    if (!quantity) return void none.push(card);
     const said = () => `${card.name} ${`${card.grader} ${card.grade}`.trim() || card.condition}`.trim();
     const n = (copies.get(base) ?? 0) + 1;
     if (n > 1 && card.cert_number) {
       return problems.add(at, "have a cert that is in this file already. A cert is one slab, so each counts once", `: cert ${card.cert_number} (${said()}) is in this file already. It is one slab, so it counts once`, `${said()}, cert ${card.cert_number}`);
     }
     // The name is in it because a platform's id can stand for more than one card.
-    const identity = [base, card.intent, card.condition, ...[card.name, card.set_name, card.card_number].map(normalizeKeyPart)].join("|");
+    const identity = identityOf(base, card);
     const other = seen.get(identity);
     if (other) {
       other.quantity += card.quantity;
@@ -306,6 +308,12 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     cards.push(card);
   });
 
+  const zero = none.flatMap((card) => {
+    const base = dedupeKey(card), identity = identityOf(base, card), n = (copies.get(base) ?? 0) + 1;
+    if (seen.has(identity) || (n > 1 && card.cert_number)) return [];
+    copies.set(base, n); seen.set(identity, card);
+    return [{ ...card, dedupe_key: n === 1 ? base : `${base}#${n}` }];
+  });
   const warnings = problems.sentences();
   if (dividers.length) {
     const said = [...new Set(dividers.map((d) => d.text && `“${d.text}”`))].sort((a, b) => Number(!a) - Number(!b)).map((t) => t || "the headings again"), at = dividers.map((d) => d.at).sort((a, b) => a - b);
@@ -335,10 +343,12 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
   const filled = headers.filter((h) => rows.some((r) => r[h] && clean(r[h]))), used = new Set([...Object.values(columns).flat().filter((h) => !priced.has(h)), ...(options.alsoRead ?? [])]);
   const unused = filled.filter((h) => !used.has(h) && !isCostHeader(h) && !isPriceHeader(h)), marks = (f: Field) => filled.filter((h) => columns[f]?.includes(h));
   return {
-    cards, warnings, flagged: problems.flagged + dividers.length + lost, ...(question ? { question } : {}),
+    cards, ...(zero.length ? { zero } : {}), warnings, flagged: problems.flagged + dividers.length + lost, ...(question ? { question } : {}),
     ...(unused.length ? { unused } : {}), ...(columns.sku || columns.place ? { marks: { sku: marks("sku"), place: marks("place").filter((h) => !priced.has(h)) } } : {}),
   };
 }
+
+const identityOf = (base: string, c: ImportedCard) => [base, c.intent, c.condition, ...[c.name, c.set_name, c.card_number].map(normalizeKeyPart)].join("|");
 
 /** Adds up the weight of every signature header present, capped at 1. Keys are normalized headers. */
 export function scoreHeaders(headers: string[], weights: Record<string, number>): number {

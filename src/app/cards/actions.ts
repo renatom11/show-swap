@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, aboutGone, fileListsOf, lookAgain, looksRight, markGone, putBack, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, wentOf, withoutValue, type CardInput, type NoValue, getMyCard,
+  cardIdsInCase, counted, createList, deleteCard, getShow, listMyCards, aboutGone, fileListsOf, lookAgain, looksRight, markGone, putBack, notSold, once, oneFewer, oneMore, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, wentOf, withoutValue, type CardInput, type NoValue, getMyCard,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -37,17 +37,30 @@ export async function quickEditCard(
     const id = toId(cardId);
     const said = patch && "intent" in patch ? patch : null, intent = said && oneOf(said.intent, INTENTS), quantity = patch?.quantity;
     if (!id || (!intent && (said || quantity === undefined))) throw new ValidationError("Pick what this card is for");
-    if (quantity !== undefined && !(Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_COUNT)) throw new ValidationError("Type how many you have, 1 or more");
-    updateCard(user.id, id, {
-      ...(said && intent && { intent, notes: String(said.notes ?? "").slice(0, 2000) }),
-      ...(quantity !== undefined && { quantity }),
-    });
+    if (quantity !== undefined && !(Number.isInteger(quantity) && quantity >= 0 && quantity <= MAX_COUNT)) throw new ValidationError("Type how many you have, 1 or more");
+    if (said && intent) updateCard(user.id, id, { intent, notes: String(said.notes ?? "").slice(0, 2000) });
+    if (quantity !== undefined) counted(user.id, id, quantity);
     looksRight(user.id, [id]);
   } catch (e) {
     return failure(e);
   }
   refresh();
   return { ok: true, message: "Saved" };
+}
+
+/** "One fewer, not sold here", or its Undo. `saw`: how many the page said. */
+export async function oneFewerAction(cardId: number, saw: number, undo = false): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  const id = toId(cardId) ?? 0, n = toId(saw) ?? 0, left = undo === true ? n + 1 : n - 1;
+  try {
+    (undo === true ? oneMore : oneFewer)(user.id, id, n);
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  revalidatePath("/shows", "layout");
+  return { ok: true, message: `${left === 1 ? "1 copy" : `${left.toLocaleString("en-US")} copies`} now`, ...(undo !== true && { fewer: { id, n: left } }) };
 }
 
 /** Notes that came from a file and were public at once: they stay so, or only the vendor sees them from now on. */

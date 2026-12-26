@@ -1,6 +1,6 @@
 "use client";
 
-import { SoldList } from "../../_components/SoldList";
+import { SoldList, SoldToday } from "../../_components/SoldList";
 import Link from "@/components/Link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CardFace } from "@/components/CardFace";
@@ -74,6 +74,8 @@ export interface PackListProps {
   way: Way;
   rows: PackedRows<PackRow>;
   slug: string;
+  /** What went today, in words. */
+  sold: string;
   showVendorId: number;
   /** When the server read `rows`. Ticks saved later are laid over them. */
   readAt: string;
@@ -88,7 +90,7 @@ export interface PackListProps {
   boxes: BoxDeskData | null;
 }
 
-export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, desk, phase, offline, last, notices, boxes }: PackListProps) {
+export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, desk, phase, sold, offline, last, notices, boxes }: PackListProps) {
   const { state: box, tick, clearError, retry } = useOutbox(showVendorId, slug);
   const rows = useMemo(() => unpackRows(packed), [packed]);
   // Rows keep the place they had when the page opened. If a ticked row jumped away, the second half of a double tap would
@@ -223,7 +225,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
           <h2 id="pack-went" className="type-title scroll-mt-[calc(var(--header-h)+0.75rem)] border-b-2 border-ink pb-1.5 text-xl">Sold or traded <span className="type-number rounded bg-sunken px-1.5 text-base">{goneNow}</span></h2>
           <Went list={wentNow.slice(0, FOLD_OVER)} />
           {goneNow > FOLD_OVER && <details><summary className="flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{goneNow - FOLD_OVER} more</summary><Went list={wentNow.slice(FOLD_OVER)} /></details>}
-          {!offline && <SoldList slug={slug} past={phase === "past"} />}
+          {!offline && <p className="flex flex-wrap gap-x-5"><SoldToday slug={slug} n={sold} /><SoldList slug={slug} past={phase === "past"} /></p>}
         </section>
       )}
       {way === "home" && !searching && (
