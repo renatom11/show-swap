@@ -238,7 +238,7 @@ async function ShowPage({ params, searchParams }: Props) {
   const on = wishes.kinds ?? kinds;
   const categoryChips: Chip[] = [
     { key: "", label: "All", href: href({ category: "" }) },
-    ...categories.map(({ category: c, count }) => ({ key: c, label: c, count, href: href({ category: (on.includes(c) ? on.filter((k) => k !== c) : [...on, c]).join(",") }) })),
+    ...categories.map(({ category: c, count }) => ({ key: c, label: on.length && !on.includes(c) ? `+ ${c}` : c, count, href: href({ category: (on.includes(c) ? on.filter((k) => k !== c) : [...on, c]).join(",") }) })),
   ];
   const intentChips: Chip[] = [
     { key: "", label: "Any", href: href({ intent: "" }) },
@@ -296,7 +296,7 @@ async function ShowPage({ params, searchParams }: Props) {
       <div className="hidden space-y-3 md:block" data-filters>
         {chipRows}
         <details open={narrowed.length > 0}>
-          <summary className="w-fit cursor-pointer py-2 text-sm font-bold underline underline-offset-4">Value, year, graded only</summary>
+          <summary className="w-fit cursor-pointer py-2 text-sm font-bold underline underline-offset-4">Value, year, grade</summary>
           {narrowForm}
         </details>
       </div>

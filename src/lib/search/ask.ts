@@ -5,6 +5,7 @@
 import { normalizeText } from "@/lib/db/text";
 import type { Meant } from "./correct";
 import { eitherIn, type Either } from "./either";
+import { gradesIn } from "./grades";
 import { properLabel } from "./label";
 import { EITHER, plainName, wishAsPrinted } from "./match";
 import { isSentence, namesIn } from "./named";
@@ -144,7 +145,8 @@ const isNameWish = (w: Wishes) => Object.entries(w).every(([k, v]) => v === unde
 export function understand<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>): Understood<V> {
   // "Graded charizard" and "eighties" are wishes, and the page says so, unless those words are on a card.
   const only = found ? wishAsPrinted(q) : null;
-  if (only && !at.finds(only)) found = false;
+  // "Psa 9+" finds the 9s and "psa 9 10" a PSA 9 with number 10: several grades are always read.
+  if ((only && !at.finds(only)) || (found && gradesIn(q))) found = false;
   const u = asCards(q, found, at);
   // No card, no place and no name: "raw cards", "penny sleeves". The tables that sell no cards have written what they do.
   const near = found && q && !u.spot && !u.wishes ? at.near?.(q) : "";
@@ -168,6 +170,7 @@ function asCards<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>
   return { ...u, words: here.join(" or "), meant: u.wishes || here.length > 1 ? null : { q: here[0], found: true }, ...(here.length > 1 && { any: here }), named: true, lost: false };
 }
 function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /** Not when a table's name was looked for in these words before. */ tables = true): Understood<V> {
+  if (found && gradesIn(q)) found = false;
   const spot = q ? at.place(q) : null, plain: Understood<V> = { spot, wishes: null, words: q, meant: null, lost: false };
   if (!q || (found && !q.includes("$"))) return plain;
   if (!spot && !found) {

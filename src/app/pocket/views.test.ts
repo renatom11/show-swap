@@ -36,3 +36,17 @@ it("says once, and soon, that a tick arrived", () => {
   const said = (ago: number, came = true) => renderToStaticMarkup(createElement(WalkView, { copy, mine: { owner: 1, holds: [], bring: [], start: null, more: 0, stops: [stop] }, base: "/shows/hall", query: new URLSearchParams(), from: "", go: () => {}, now, last: { stop: reg, say: "done", at: now - ago, came } } as unknown as Parameters<typeof WalkView>[0])).includes("It arrived:");
   expect([said(5_000), said(5_000, false), said(10 * 60_000)]).toEqual([true, false, false]);
 });
+
+it("keeps the filters of the address without signal, and says how to choose others", () => {
+  freshDb(); forgetPocket();
+  const me = makeUser("Gil"), show = createShow(makeUser("Org").id, { name: "Hall", starts_on: showToday(null) }).id;
+  registerForShow(me.id, show, "A3");
+  for (const [name, category, grader, grade] of [["Jordan", "Basketball", "PSA", "10"], ["Elway", "Football", "BGS", "9.5"], ["Bird", "Basketball", "PSA", "8"], ["Mew", "Pokemon", "PSA", "10"]]) addCardsToCase(me.id, show, [createCard(me.id, { name, category, grader, grade }).id]);
+  const copy: PocketShow = unpack((JSON.parse(pocketUpdate(getShow(show)!.slug, "", Date.now())!.body!) as PocketUpdate).parts);
+  const look = (address: string) => renderToStaticMarkup(createElement(ShowView, { copy, mine: null, base: "/shows/hall", query: new URLSearchParams(address), from: "", go: () => {} } as unknown as Parameters<typeof ShowView>[0])).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const filtered = look("category=Basketball,Football&min=&graded=9-up");
+  expect(filtered).toContain("Only Basketball, Football, graded 9 and up.");
+  expect(filtered).toContain("Without signal you can’t change filters here.");
+  expect(["Jordan", "Elway", "Bird", "Mew"].map((n) => filtered.includes(n))).toEqual([true, true, false, false]);
+  expect(look("q=basketball football psa 9 or 10")).toContain("Showing Basketball or Football, PSA 9 or 10 .");
+});

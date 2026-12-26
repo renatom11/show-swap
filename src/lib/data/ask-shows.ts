@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { normalizeText } from "@/lib/db/text";
 import type { Clock } from "@/lib/format";
 import { boxWords, searchFor, understand, type Asking, type Understood } from "@/lib/search/ask";
+import { gradesIn } from "@/lib/search/grades";
 import { readPlace, type Place, type PlaceVendor } from "@/lib/search/place";
 import { MOST_ONLY, isOnly, surnameIn, type SurnameCard } from "@/lib/search/surname";
 import type { Show } from "@/lib/types";
@@ -64,7 +65,7 @@ export function askEveryShow(q: string, each: number, today?: Clock, literal = f
   const shows = listShowsOnly({ upcoming: true, today }), ids = shows.map((s) => s.id);
   const plain: EveryShow["asked"] = { spot: null, wishes: null, words: q, meant: null, lost: false };
   const vendorsAt = (show: Show) => listedCases(show.id).map((c): AskedVendor => ({ id: c.id, name: c.name, booth: c.booth, blurb: c.blurb, partial: c.partial, show }));
-  const asked = literal || (found.length && !q.includes("$")) ? { ...plain, spot: literal || !q ? null : tablesCalled(shows.flatMap(vendorsAt), q), near: literal ? undefined : nearAnywhere(q, today) || undefined } : understand<AskedVendor>(q, found.length > 0, {
+  const asked = literal || (found.length && !q.includes("$") && !gradesIn(q)) ? { ...plain, spot: literal || !q ? null : tablesCalled(shows.flatMap(vendorsAt), q), near: literal ? undefined : nearAnywhere(q, today) || undefined } : understand<AskedVendor>(q, found.length > 0, {
     // The soonest show first, and a whole name before the beginning of one.
     place: (text) => {
       const at = shows.flatMap((show) => readPlace(text, null, vendorsAt(show)) ?? []), whole = at.some((p) => p.whole);
