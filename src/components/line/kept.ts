@@ -2,7 +2,7 @@
 // The numbers somebody took, on their phone: what the server said last, so that it is there without signal and on every page. A phone without
 // a number has nothing here and asks nobody. One account and one show at a time.
 import { useSyncExternalStore } from "react";
-import { UNDO_MIN, atBooth, endedSays, type MyLine, type MyNumber, type Told } from "@/lib/line/words";
+import { UNDO_MIN, againSays, atBooth, endedSays, type MyLine, type MyNumber, type Told } from "@/lib/line/words";
 import type { News } from "@/lib/data";
 import { aloudNews } from "../aloud";
 import { ourAnswer } from "../answer";
@@ -72,6 +72,9 @@ function hear(who: number, slug: string, line: MyLine): void {
   // Whoever waits would go on waiting for a call that never comes. Once: from here on the phone has it as ended.
   const ran = (id: number) => had?.numbers.some((x) => x.id === id && (x.state === "waiting" || x.state === "called"));
   aloudNews(numbers.filter((n) => (n.state === "over" || n.state === "passed") && ran(n.id)).map((n) => endedSays(n).join("")).join(" "), true);
+  // The table took "no more numbers" back: whoever heard that it was over has to hear this too, also when they put it away.
+  const over = (id: number) => had?.numbers.some((x) => x.id === id && x.state === "over") || !had?.numbers.some((x) => x.id === id) && read.includes(`${id}.over`);
+  aloudNews(numbers.filter((n) => (n.state === "waiting" || n.state === "called") && over(n.id)).map(againSays).join(" "), true);
   // They said it once today, and this number does not know it yet: a new one, or one they have back.
   const n = unsaid(who, numbers);
   if (n) void tell(who, slug, n.id, "unheard", 1).then((wrong) => { if (wrong) setTimeout(() => notSaid(who, n.id), 30_000); });

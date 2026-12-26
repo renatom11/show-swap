@@ -24,7 +24,7 @@ import { helpsAt } from "./helping";
 import { isDemoAccount } from "./leave-account";
 import { doorsNow } from "./hours";
 import { getShowMap } from "./maps";
-import { lineMoved, stirTable } from "./news";
+import { lineMoved, stirTable, type WaitsHere } from "./news";
 import { notify } from "./notifications";
 import { getCaseEntry } from "./case";
 import { anyRinger, isRinger, ring } from "./ring";
@@ -624,6 +624,15 @@ export function tableLine(table: number, show: Show, at: Clock = new Date()): Ta
 export function myTableLine(userId: number, show: Show, at: Clock = new Date()): TableLine | null {
   const [reg] = withLine().size ? kept<{ id: number }>("SELECT id FROM show_vendors WHERE show_id = ? AND user_id = ? AND removed_at = ''", show.id, userId) : [];
   return reg ? tableLine(reg.id, show, at) : null;
+}
+/** The same on any page. Costs nothing for whoever has no line. */
+export function myLineNow(userId: number, at: Clock): WaitsHere | null {
+  if (!withLine().size) return null;
+  for (const r of kept<{ id: number; show_id: number }>("SELECT id, show_id FROM show_vendors WHERE user_id = ? AND removed_at = ''", userId)) {
+    const show = withLine().has(r.id) ? getShow(r.show_id) : null, line = show && tableLine(r.id, show, at);
+    if (line?.waiting) return { waiting: line.waiting, next: line.next, last: line.last ?? 0, href: `/my-shows/${show!.slug}#line` };
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- what ends it from outside

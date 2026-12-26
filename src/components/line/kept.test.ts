@@ -50,4 +50,15 @@ describe("a number that has ended, on the phone", () => {
     line = { v: "2", numbers: [number(1, "over"), number(2, "over")] }; await ask(7, "s"); await ask(7, "s");
     expect(heard).toEqual(["Ended."]);
   });
+  it("says that it is valid again, once, also when they had put it away", async () => {
+    const { ask, putAway } = await import("./kept"), nina = (state: MyNumber["state"]) => ({ ...number(11, state), vendor: "Nina", booth: "C20" });
+    heard.length = 0;
+    line = { v: "1", numbers: [nina("over")] }; await ask(7, "s");
+    line = { v: "2", numbers: [nina("waiting")] }; await ask(7, "s"); await ask(7, "s");
+    expect(heard).toEqual(["Nina (booth C20) gives numbers again. You still have number 11."]);
+    line = { v: "3", numbers: [nina("over"), number(12, "waiting")] }; await ask(7, "s");
+    putAway(here()!.numbers[0]); heard.length = 0;
+    line = { v: "4", numbers: [nina("waiting"), number(12, "waiting")] }; await ask(7, "s"); await ask(7, "s");
+    expect(heard).toHaveLength(1);
+  });
 });
