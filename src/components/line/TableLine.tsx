@@ -1,10 +1,11 @@
 "use client";
 // Behind the table: how many people wait and one button, "I'm free". Nothing at all while nobody waits. For the vendor on My case and for
 // whoever helps at the table. Taps wait on the phone for a signal, but not for long: nobody is called for a moment that has passed.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { LATE_FREE_MIN, inLine, outLoud, peopleWait, type TableLine as Line } from "@/lib/line/words";
-import { aloud } from "../aloud";
+import { LATE_FREE_MIN, callSays, inLine, outLoud, peopleWait, stillShut, type TableLine as Line } from "@/lib/line/words";
+import { afterFree, cameSays, lineNews, type Freed } from "@/lib/line/hears";
+import { aloud, aloudNews } from "../aloud";
 import { ourAnswer } from "../answer";
 import { outbox, type Unsent } from "../outbox";
 import { hearLine, useHeard } from "./heard";
@@ -25,12 +26,15 @@ export interface TableLineProps { who: number; base: string; /** The number of t
 const PLAIN = "min-h-11 text-left font-bold underline decoration-2 underline-offset-4";
 /** So long the button is not there after a tap: a second tap in the same movement is not a second free moment. */
 const PAUSE_MS = 2500;
+/** So long the answer to "I'm free" may take. Then the number is said as it stands on the screen: a customer is waiting. */
+const ANSWER_MS = 3000;
 const newTap = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+const put = (at: Pick<Tap, "who" | "base" | "help">, say: Tap["say"], n = 0) => box.put({ ...at, say, n, at: Date.now(), tap: newTap() });
 /** Also after "Done for today" (my-shows/[slug]/away), which ends the line or closes it to new people. */
 export const refreshLine = (base: string) => refresh(base, 0);
-const refresh = (base: string, help: number) => {
-  fetch(`${base}/live?of=${help ? "help" : "table"}`, { cache: "no-store" }).then((r) => r.json()).then((a: { line?: Line | null }) => { if (a.line !== undefined) hearLine(a.line); }, () => {});
-};
+/** True once it is known how the line is. */
+const refresh = (base: string, help: number): Promise<boolean> =>
+  fetch(`${base}/live?of=${help ? "help" : "table"}`, { cache: "no-store" }).then((r) => r.json()).then((a: { line?: Line | null }) => { if (a.line !== undefined) hearLine(a.line); return a.line !== undefined; }).catch(() => false);
 
 /** "1 and 3", "1, 3 and 4" */
 const list = (n: readonly number[]) => `${n.slice(0, -1).join(", ")} and ${n.at(-1)}`;
@@ -54,7 +58,7 @@ function OnFoot({ who, base, help, line, given, setGiven, note }: Pick<TableLine
     if (!got || got.error) return setWrong(got ? `${got.error}.` : `No signal, so ${say === "foot" ? "there is no number yet" : `number ${n} is still in the line`}. Try again in a moment.`);
     setGiven(got.n ?? 0);
     if (got.line) hearLine(got.line);
-    else refresh(base, help);
+    else void refresh(base, help);
     aloud(got.n ? `Number ${got.n}. Tell them, or write it down.` : `Number ${n} is taken back.`, got.n ? "on-foot" : undefined);
   };
   const number = given > 0 && given === last && <p id="on-foot" className="my-2 rounded-lg border-2 border-line-strong px-3 py-2 leading-snug"><b className="type-title block text-2xl">Number {given}</b>Tell them, or write it down.</p>;
@@ -70,9 +74,12 @@ function OnFoot({ who, base, help, line, given, setGiven, note }: Pick<TableLine
 }
 
 /** How many wait and how many were called, as this page shows it now, for what else on it asks about them. */
-export function useInLine({ who, base, help, first }: Omit<TableLineProps, "only" | "always">): { waiting: number; called: number } {
+export function useInLine({ who, base, help, first }: Omit<TableLineProps, "only" | "always">): { waiting: number; called: number; /** Numbers were given today, and nobody new gets one: what visitors make of that. */ shut: string; giveAgain: () => void } {
   const line = useHeard(first), mine = box.use().unsent.filter((t) => t.who === who && t.base === base && t.help === help);
-  return counted(line, mine);
+  return {
+    ...counted(line, mine), shut: line?.off && line.last && !mine.some((t) => t.say === "on") ? stillShut(line.off) : "",
+    giveAgain: () => { put({ who, base, help }, "on"); aloud("You give numbers again.", "stop-numbers"); },
+  };
 }
 const counted = (line: Line | null, mine: readonly Tap[]) => inLine(line, mine.find((t) => t.say === "free")?.n, mine.flatMap((t) => (t.say === "came" ? t.n : [])));
 
@@ -80,13 +87,36 @@ export function TableLine({ who, base, help, first, only, always }: TableLinePro
   const line = useHeard(first), { unsent, trouble, lost } = box.use(), [justNow, setJustNow] = useState(false);
   const mine = unsent.filter((t) => t.who === who && t.base === base && t.help === help), free = mine.find((t) => t.say === "free"), turning = mine.find((t) => t.say === "on" || t.say === "off" || t.say === "last");
   const [asks, setAsks] = useState(false), [given, setGiven] = useState(0);
-  useEffect(() => box.onSent(() => refresh(base, help)), [base, help]);
+  // "I'm free" was tapped here: who was called before, and whether the number has been said without waiting any longer.
+  const tapped = useRef<Freed & { answered?: true } | null>(null), was = useRef(line), [answers, setAnswers] = useState(0);
+  useEffect(() => box.onSent(() => {
+    const t = box.waiting().some((x) => x.base === base && x.help === help && x.say === "free") ? null : tapped.current;
+    void refresh(base, help).then((known) => { if (known && t) t.answered = true; setAnswers((a) => a + 1); });
+  }), [base, help]);
+  // What has to be said out loud is known once the server has answered: only then whether they can hear a call at all, or somebody else was called.
+  const refused = Object.keys(trouble).some((k) => k === `${base}:${help}:free`);
+  useEffect(() => {
+    const before = was.current, t = tapped.current, got = t && !only ? afterFree(line, t, { answered: t.answered, refused }) : null;
+    was.current = line;
+    if (only) return;
+    if (got) {
+      tapped.current = null;
+      if (got.text || !t!.said) aloud(got.text, got.n ? `came-${got.n}` : "line-free");
+    }
+    if (before !== line) aloudNews(lineNews(before, line, got?.n));
+  }, [line, answers, refused, only]);
+  const send = (say: Tap["say"], n = 0) => put({ who, base, help }, say, n);
+  const freeNow = (n: number) => {
+    const t: NonNullable<typeof tapped.current> = { n, had: (line?.called ?? []).map((c) => c.n) }, foot = Boolean(line?.feet.includes(n));
+    tapped.current = t;
+    send("free", n); setJustNow(true);
+    setTimeout(() => { if (tapped.current === t) { t.said = true; aloud(`${callSays(n, { foot })}${foot ? "" : " Their phone does not know yet."}`, "line-say"); } }, ANSWER_MS);
+  };
   useEffect(() => {
     if (!justNow) return;
     const t = setTimeout(() => setJustNow(false), PAUSE_MS);
     return () => clearTimeout(t);
   }, [justNow]);
-  const send = (say: Tap["say"], n = 0) => box.put({ who, base, help, say, n, at: Date.now(), tap: newTap() });
   const wrong = Object.entries(trouble).filter(([k]) => k.startsWith(`${base}:${help}:`));
   const open = (line?.waiting ?? 0) + (line?.called.length ?? 0), ending = turning ? turning.say === "last" : line?.off === "last";
   // The last ones have been called: then it is off like after "No numbers today".
@@ -97,6 +127,13 @@ export function TableLine({ who, base, help, first, only, always }: TableLinePro
   const answer = (say: "last" | "off") => {
     setAsks(false); send(say);
     aloud(say === "last" ? "No new numbers. Whoever has one is still called." : `No more numbers today.${there.waiting + there.called ? " Everybody who waited was told." : ""}`, "numbers-off");
+  };
+  const came = (n: number) => {
+    const others = (line?.called ?? []).map((c) => c.n).filter((c) => c !== n && !mine.some((t) => t.say === "came" && t.n === c)), waiting = line?.waiting ?? 0;
+    send("came", n);
+    // After the last one of the day comes a question (away/LastOne.tsx), and that says it.
+    const asks = ending && !help && !lost && !waiting && !others.length;
+    aloud(asks ? "" : cameSays(n, waiting, line?.next ?? 0, others), waiting ? "line-free" : others.length ? `came-${others[0]}` : undefined);
   };
   const stop = () => { if (!there.waiting) return answer(there.called ? "last" : "off"); setAsks(true); aloud(`${people} What about them?`, "stop-asks"); };
   const question = asks && there.waiting > 0 && !off && (
@@ -109,7 +146,7 @@ export function TableLine({ who, base, help, first, only, always }: TableLinePro
   );
   const again = <Button size="sm" variant="secondary" className="h-auto! min-h-11! max-w-full whitespace-normal py-1.5" disabled={Boolean(turning)} onClick={() => { send("on"); aloud("You give numbers again.", "stop-numbers"); }}>Give numbers again</Button>;
 
-  const troubles = wrong.map(([k, text]) => <p key={k} role="alert" className="mb-3 rounded-lg bg-sold-bg px-4 py-3 font-bold text-sold-fg">{text}{/[.?!]$/.test(text) ? "" : "."} <button type="button" onClick={() => box.forget(k)} className={PLAIN}>OK</button></p>);
+  const troubles = wrong.map(([k, text]) => <p key={k} role="alert" className="mb-3 rounded-lg bg-sold-bg px-4 py-3 font-bold text-sold-fg">{text}{/[.?!]$/.test(text) ? "" : "."} <button type="button" onClick={() => { box.forget(k); aloud("Put away.", "line-free"); }} className={PLAIN}>OK</button></p>);
   // The line and the switch have the same buttons, and a line can begin or end without the page being drawn anew: so it is decided here, and by
   // one rule, which of the two is there. Said no a while ago: that stands with the switch, and there is no line to look at.
   const lined = line !== null && !(line.off && line.off !== "quiet" && !line.undo && !open);
@@ -144,7 +181,8 @@ export function TableLine({ who, base, help, first, only, always }: TableLinePro
   return (
     <section id="line" aria-label="People waiting" className="mb-4 scroll-mt-[calc(var(--header-h)+0.75rem)] rounded-xl border-2 border-line-strong bg-surface p-4" data-line="on">
       {troubles}
-      <div aria-live="polite">
+      {/* Said by aloud, once and when it is certain. */}
+      <div id="line-say">
         {now > 0 && (line.called.some((c) => c.n === now && c.unheard)
           ? <><p className="type-title text-2xl" data-wave>Number {now} can’t hear you call</p><p className="mt-1 text-lg leading-snug">Look for a phone that shows {now}. Wave, do not call.</p></>
           : <p className="type-title text-2xl" data-say>Say {outLoud(now)}</p>)}
@@ -157,19 +195,19 @@ export function TableLine({ who, base, help, first, only, always }: TableLinePro
           {line.called.map((c) => (
             <li key={c.n} className="flex flex-wrap items-center justify-between gap-x-4 py-1">
               <span className="min-w-0 leading-snug wrap-anywhere">Number {c.n} {c.coming ? "is on the way" : "was called"}{c.card && `, for ${c.card}`}. Place kept until {c.until}.{c.unheard && c.n !== now && " They can’t hear you call: wave."}</span>
-              {!mine.some((t) => t.say === "came" && t.n === c.n) && <button type="button" onClick={() => send("came", c.n)} className={PLAIN}>Number {c.n} is here</button>}
+              {!mine.some((t) => t.say === "came" && t.n === c.n) && <button id={`came-${c.n}`} type="button" onClick={() => came(c.n)} className={PLAIN}>Number {c.n} is here</button>}
             </li>
           ))}
         </ul>
       )}
       {line.waiting > 0 && !calling && (
         <>
-          <p role="status" className={now ? "mt-3 border-t border-line pt-3 leading-snug" : "type-title text-xl"}>{peopleWait(line.waiting, line.next)}</p>
+          <p className={now ? "mt-3 border-t border-line pt-3 leading-snug" : "type-title text-xl"}>{peopleWait(line.waiting, line.next)}</p>
           {line.card && <p className="leading-snug wrap-anywhere">Number {line.next} comes for {line.card}.</p>}
           {line.quiet > 0 && <p className="mt-1 leading-snug font-bold">Nobody was called for {line.quiet} minutes, and they know. If this goes on, their numbers end.</p>}
           {justNow
             ? <p className="mt-3 flex min-h-14 items-center justify-center text-muted">One moment…</p>
-            : <Button size="lg" block variant={now ? "secondary" : "primary"} className="mt-3" onClick={() => { send("free", line.next); setJustNow(true); }}>{now ? `Free again: call number ${line.next}` : "I’m free"}</Button>}
+            : <Button id="line-free" size="lg" block variant={now ? "secondary" : "primary"} className="mt-3" onClick={() => freeNow(line.next)}>{now ? `Free again: call number ${line.next}` : "I’m free"}</Button>}
         </>
       )}
       {calling > 0 && rest > 0 && <p className="mt-3 border-t border-line pt-3 leading-snug">{rest} more waiting.</p>}

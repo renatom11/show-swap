@@ -101,6 +101,6 @@ it("is known to no other code: no download, no page of the organizer, no count",
   const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && f !== HOLDS && /unheard/i.test(readFileSync(`src/${f}`, "utf8")));
   expect(files.sort()).toEqual([
     "app/shows/[slug]/live/route.ts", "components/line/LineBar.tsx", "components/line/LineHere.tsx", "components/line/TableLine.tsx", "components/line/Unheard.tsx", "components/line/kept.ts", "components/line/unheardDay.ts",
-    "lib/data/index.ts", "lib/data/line.ts", "lib/data/ring-now.ts", "lib/db/schema.ts", "lib/db/setup.ts", "lib/line/words.ts", "lib/ring/words.ts",
+    "lib/data/index.ts", "lib/data/line.ts", "lib/data/ring-now.ts", "lib/db/schema.ts", "lib/db/setup.ts", "lib/line/hears.ts", "lib/line/words.ts", "lib/ring/words.ts",
   ]);
 });

@@ -24,6 +24,7 @@ import { helpsAt } from "./helping";
 import { isDemoAccount } from "./leave-account";
 import { doorsNow } from "./hours";
 import { getShowMap } from "./maps";
+import { lineMoved, stirTable } from "./news";
 import { notify } from "./notifications";
 import { getCaseEntry } from "./case";
 import { anyRinger, isRinger, ring } from "./ring";
@@ -110,6 +111,7 @@ function save(row: LineRow, show: Show, at: Clock): LineRow {
   run(`INSERT INTO table_lines (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")}) ON CONFLICT (show_vendor_id) DO UPDATE SET ${rest.map((k) => `${k} = excluded.${k}`).join(", ")}`, ...keys.map((k) => next[k]));
   withLine().add(row.show_vendor_id);
   ringNext(next);
+  lineMoved(row.show_vendor_id);
   return next;
 }
 /** For the phones that ring: whoever is first now, and when this line moves on by the clock. */
@@ -279,10 +281,11 @@ export function takeNumber(userId: number, table: number, at: Clock = new Date()
     if (mine.filter((p) => p.state === "passed" && !p.coming).length >= MANY_MISSED * times && open) throw new ValidationError("You missed a few calls today, so it is one number at a time. Give the other one up first");
     if (open >= MAX_OPEN) throw new ValidationError(`You have ${MAX_OPEN} numbers already. Give one up to take this one`);
     const row = t.row ?? newDay(table, day), n = row.last + 1, first = !one("SELECT 1 FROM line_places WHERE show_vendor_id = ? AND day = ? LIMIT 1", table, day);
-    run("INSERT INTO line_places (show_vendor_id, user_id, day, number, pos, state, taken_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?)", table, userId, day, n, n, iso(now));
+    const place = run("INSERT INTO line_places (show_vendor_id, user_id, day, number, pos, state, taken_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?)", table, userId, day, n, n, iso(now));
     // The clock of a line begins with the first who waits in it, not with the last call an hour ago.
     save({ ...row, last: n, since: row.waiting && row.since ? row.since : iso(now), missed: row.waiting ? row.missed : "" }, show, at);
     if (first) notify(reg.user_id, { kind: "line", dedupeKey: `line:${table}:${day}@${iso(now)}`, href: `/my-shows/${show.slug}#line`, text: "Somebody took a number at your table, because it is busy. When you are free, tap “I’m free” on My case and say the number out loud." });
+    if (!row.waiting && !row.called) stirTable(table, { id: Number(place.lastInsertRowid), n });
     if (first) ring(reg.user_id, `table:${table}`, "table", table);
   });
 }
@@ -613,6 +616,7 @@ export function tableLine(table: number, show: Show, at: Clock = new Date()): Ta
     waiting: row.waiting, next: before?.number ?? (row.waiting && foot ? foot.n : 0), card: before ? cardHere(before.show_card_id, table) : "", feet: feet.map((f) => f.n),
     called: row.called ? [...placesIn(table, "called").map((p) => ({ pos: p.pos, n: p.number, until: timeOf(show, p.keep_until), coming: p.coming === 1, card: cardHere(p.show_card_id, table), ...(p.unheard === 1 && { unheard: true as const }) })), ...feet.flatMap((f) => (f.keep ? { pos: f.n, n: f.n, until: timeOf(show, f.keep), coming: false, card: "" } : []))].sort((a, b) => a.pos - b.pos).map((c) => ({ n: c.n, until: c.until, coming: c.coming, card: c.card, ...("unheard" in c && { unheard: true as const }) })) : [],
     missed: recent ? { n: Number(n), left: how === "left" } : null, quiet: quiet >= quietAfter(row.calls).tell && !breakAt(show, table, at) ? quiet : 0, off: row.off === "lapsed" ? "quiet" : row.off, undo: row.off === "vendor" && since(row.off_at, now) < UNDO_MIN,
+    last: row.last,
     ...(row.off === "last" && row.off_at && !stillCalled(row) && { asks: true as const }),
   };
 }

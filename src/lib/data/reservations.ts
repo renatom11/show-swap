@@ -8,7 +8,7 @@ import { nameAt } from "./old-names";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isNoBooth } from "@/lib/floormap";
 import { noNoteTo } from "./messages";
-import { stir } from "./news";
+import { stir, stirTable } from "./news";
 import { isNewTo } from "./strangers";
 import { onlyTime } from "@/lib/strangers";
 import { forgetHold, tellHold, tellTogether } from "./hold-news";
@@ -79,6 +79,9 @@ function load(reservationId: number): ReservationView {
 
 function setReservationStatus(id: number, status: ReservationStatus): void {
   getDb().prepare("UPDATE reservations SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), id);
+  // Whoever stands behind the table has one request less.
+  const at = getDb().prepare("SELECT sc.show_vendor_id AS id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.id = ?").get(id) as { id: number } | undefined;
+  if (at) stirTable(at.id);
 }
 
 /** SQL, for a row of show_cards: how many there are to hold, and how many are held, by hand too where there are several. */
@@ -181,6 +184,7 @@ export function requestReservation(userId: number, showCardId: number, note = ""
     .prepare("INSERT INTO reservations (show_card_id, requester_id, note, eta, asks, copies, want_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(showCardId, userId, (note ?? "").trim(), (eta ?? "").trim(), n, n, agreed || sc.cert ? 0 : wantedOf(userId, showCardId)?.id ?? 0);
   stir(userId);
+  if (!agreed) stirTable(sc.reg);
   if (isRinger(sc.vendor_id)) ringAsked(sc.vendor_id, sc.show_id, Number(info.lastInsertRowid));
   return load(Number(info.lastInsertRowid));
 }

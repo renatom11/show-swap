@@ -8,7 +8,7 @@ import type { News } from "@/lib/data";
 import { signsOf } from "@/lib/hold-words";
 import { aloud } from "../aloud";
 import { YesNo } from "../icons";
-import { isAt, leftPage, readHolds, useNews, type Hold } from "./news";
+import { askHref, askWords, isAt, isOpen, leftPage, numberWords, putAsked, readHolds, useNews, type Hold } from "./news";
 
 /** As many as a phone shows without scrolling. */
 const MOST = 3;
@@ -23,11 +23,17 @@ export function NewsStrip({ who, first }: { who: number; first: News }) {
   useEffect(() => { if (key) readHolds(key.split(",").map(Number)); }, [key]);
   useEffect(() => { if (come) router.refresh(); }, [come, router]);
   const list = holds.filter((h) => !opened.includes(h.id)), on = list.slice(0, MOST);
-  if (!on.length) return null;
+  // What somebody wants from the table they stand behind. On the page where they answer it is on that page.
+  const asked = heard?.wanted ?? [], to = asked[0] && askHref(asked[0]), there = to !== undefined && isOpen(to), waits = heard?.first && !isOpen(heard.first.href) ? heard.first : undefined, newest = asked[0]?.id ?? 0;
+  // The list of requests, and "Needs you now" on My case.
+  useEffect(() => { if (newest && (path === "/reservations" || /^\/my-shows\/[^/]+$/.test(path))) router.refresh(); }, [newest, path, router]);
+  const wants = [...(asked.length && !there ? [{ text: askWords(asked), href: to! }] : []), ...(waits ? [{ text: numberWords(waits), href: waits.href }] : [])];
+  if (!on.length && !wants.length) return null;
   const rows = on.flatMap((h) => { const signs = signsOf(h.text), short = on.length > 1 || signs.length > 1; return short && signs.length ? signs.map((s) => ({ h, yes: s.yes as boolean | undefined, text: `${s.label}: ${s.card}` })) : [{ h, yes: signs[0]?.yes, text: h.text }]; });
   return (
     <div className="page-x flex flex-wrap items-center gap-x-5 border-b border-line-strong bg-sunken py-1 leading-snug print:hidden" data-hold-news>
       <ul>
+        {wants.map((w) => <li key={w.href} className="py-2 wrap-anywhere" data-wants><Link href={w.href} onClick={putAsked} className="font-bold underline decoration-2 underline-offset-4">{w.text}</Link></li>)}
         {rows.map(({ h, yes, text }) => (
           <li key={h.key + text} className="flex items-start gap-2 py-2" data-sign={yes === undefined ? undefined : yes ? "yes" : "no"}>
             <YesNo yes={yes} className="shrink-0" />
@@ -36,7 +42,7 @@ export function NewsStrip({ who, first }: { who: number; first: News }) {
         ))}
       </ul>
       <span className="flex gap-x-5">
-        <button type="button" onClick={() => { readHolds(on.map((h) => h.id)); aloud("Put away."); }} className={PLAIN}>OK</button>
+        <button type="button" onClick={() => { putAsked(); readHolds(on.map((h) => h.id)); aloud("Put away."); }} className={PLAIN}>OK</button>
         {list.length > on.length && <Link href="/alerts" className={PLAIN}>{list.length - on.length} more</Link>}
       </span>
     </div>

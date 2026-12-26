@@ -206,6 +206,8 @@ export interface MyAway {
   answers: string[];
   /** What visitors would read after "Done for today", without the line at the table: the page knows that better (TableLine). `due`: "Green hoodie, 9:25 PM", who still comes back for a card that is put aside. */
   done: { says: string; due: string[] };
+  /** state "here": they said "I'm back" today. Whether visitors can take a number again is asked of the line on the page (TableLine). */
+  back?: true;
   /** "While you were away", until it has been read. Null: nothing to read. */
   missed: string[] | null;
 }
@@ -256,6 +258,7 @@ export function myAway(userId: number, showId: number, at: Clock = new Date()): 
     const from = isOver ? d.now : b.until;
     return { ...out, state: isOver ? "overdue" : "away", about: b.about, until: b.until, stand_in: row.stand_in, more: [5, 10, 20].filter((m) => m <= room(d, row, from)), answers: answersTo(d, row) };
   }
+  if (row?.ended_by === "tap" && !row.demo) out.back = true;
   const end = row ? row.ended_at ?? row.back_at : "";
   if (row && !row.read_at && d.now - Date.parse(end) < 60 * MIN) out.missed = missedDuring(d, row, end);
   // They may have been there all the time.

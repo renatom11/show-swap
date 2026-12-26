@@ -41,6 +41,11 @@ it("says the last three, each once, the last one first, and only from this show"
   expect(earlierAnswers(petra.id, t)).toEqual(["four", "two", "three"]);
   expect(earlierAnswers(petra.id, o)).toEqual(["elsewhere"]);
 });
+it("leaves out thanks and greetings, however many came after", () => {
+  const t = asked(ana);
+  for (const x of ["40 business days.", "Yes, slabs too.", "Thanks, see you!", "You’re welcome", "Have a great day!"]) { sendMessage(petra.id, t.id, x); sendMessage(ana.id, t.id, "and?"); }
+  expect(earlierAnswers(petra.id, t)).toEqual(["Yes, slabs too.", "40 business days."]);
+});
 it("shows nothing new to a vendor who has not answered anybody yet, nor for what they wrote unasked", async () => {
   const t = asked(ana);
   expect(await page(petra, t)).not.toContain(LINE);

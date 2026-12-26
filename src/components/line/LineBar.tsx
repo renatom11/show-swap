@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { Button } from "@/components/ui/Button";
-import { atBooth, numberSays, type MyNumber, type Told } from "@/lib/line/words";
+import { atBooth, endedSays, numberSays, type MyNumber, type Told } from "@/lib/line/words";
 import { poll } from "@/lib/poll";
 import { useAwake } from "../awake";
 import { aloud, aloudNews } from "../aloud";
@@ -83,8 +83,8 @@ function Ended({ n, who, slug }: { n: MyNumber; who: number; slug: string }) {
   const [wrong, setWrong] = useState(""), [busy, setBusy] = useState(false);
   const back = async () => { setBusy(true); const w = await tell(who, slug, n.id, "again"), now = mineAt(n.table); setWrong(w); setBusy(false); if (!w && now) aloud(`You are back in line with number ${now.number}. ${numberSays(now).how}.`, whereItIs(now)); };
   return (
-    <div role="status" className="border-b border-line-strong bg-sunken px-4 py-3" data-line-ended={n.state}>
-      <p className="leading-snug wrap-anywhere">{n.state === "over" ? n.why : <><b>It was number {n.number}’s turn</b> at {atBooth(n)}. Been there? Then all is well.{n.back && " Missed it? Your place is not lost."}</>}</p>
+    <div className="border-b border-line-strong bg-sunken px-4 py-3" data-line-ended={n.state}>
+      <p className="leading-snug wrap-anywhere">{n.state === "over" ? n.why : <><b>{endedSays(n)[0]}</b>{endedSays(n)[1]}</>}</p>
       {wrong && <p role="alert" className="mt-1 font-bold text-danger-text">{wrong}</p>}
       <div className="mt-1 flex flex-wrap gap-x-5">
         {n.back && <button type="button" disabled={busy} onClick={back} className={PLAIN}>Get back near the front</button>}
