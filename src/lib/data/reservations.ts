@@ -11,7 +11,7 @@ import { noNoteTo } from "./messages";
 import { stir } from "./news";
 import { isNewTo } from "./strangers";
 import { onlyTime } from "@/lib/strangers";
-import { forgetHold, tellHold, tellTogether } from "./hold-news";
+import { forgetHold, holdAgain, tellHold, tellTogether } from "./hold-news";
 import { getCaseEntry } from "./case";
 import { holdsFor } from "./copies";
 import { closeSaid } from "./lent-settle";
@@ -289,6 +289,7 @@ export function confirmReservation(userId: number, reservationId: number, quiet:
     if (quiet !== "together") ringHold(r.requester_id, reservationId);
     ringClosing(r.requester_id, r.show_id);
     if (!quiet) tellHold(reservationId, "yes");
+    else holdAgain([{ id: reservationId }]);
     return load(reservationId);
   });
 }

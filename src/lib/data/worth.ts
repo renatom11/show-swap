@@ -8,7 +8,7 @@ import { formatDateRange, showPhase, showToday, type Clock } from "@/lib/format"
 import { portrait, traitsOf, type TasteCard } from "@/lib/taste";
 import type { Show, Want } from "@/lib/types";
 import { untilMorning } from "@/lib/ring/words";
-import { isThin, isWorthIt, lessAlert, noLonger, scoreOf, verdict, WORTH_IT, worthAlert, type ShowFacts, type Verdict } from "@/lib/worth/words";
+import { againAlert, isThin, isWorthIt, lessAlert, noLonger, scoreOf, verdict, WORTH_IT, worthAlert, type ShowFacts, type Verdict } from "@/lib/worth/words";
 import { slotLabel } from "@/lib/sets/checklist";
 import { sameCardKey } from "./demand";
 import { NotFoundError, ValidationError } from "./errors";
@@ -19,7 +19,7 @@ import { getShow, listShows } from "./shows";
 import { getTaste } from "./taste";
 import { nowIso } from "./util";
 import { minuteAt } from "./walk";
-import { caseMatcher, meantBy, type MatchableCard } from "./want-match";
+import { FEW_HOURS_MS, caseMatcher, meantBy, type MatchableCard } from "./want-match";
 import { twinsOf, wantKey } from "./want-twins";
 import { toldGone } from "./told-gone";
 
@@ -49,6 +49,7 @@ export function planShow(userId: number, showId: number, plan: ShowPlan | null, 
 export interface WorthFind { key: string; title: string; show_card_id: number }
 /** `card`: the same for every copy of a card. */
 type Counted = [show_card_id: number, what: string, card: string, title: string];
+const titleOf = (c: Pick<RoomCard, "name" | "set_name" | "grader" | "grade">) => [c.name, c.set_name, [c.grader, c.grade].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 export interface ShowWorth extends Verdict {
   show_id: number;
   facts: ShowFacts;
@@ -172,7 +173,7 @@ function worthFor({ id: userId, plans, wants, sets, taste }: Seeker, at: Clock, 
     const mine = [...(found.get(show.id)?.values() ?? [])];
     const finds = new Map<string, WorthFind>();
     for (const c of mine) if (!finds.has(rooms.key(c))) finds.set(rooms.key(c), { key: rooms.key(c), title: [c.name, c.set_name].filter(Boolean).join(", "), show_card_id: c.show_card_id });
-    const counted: Counted[] = mine.map((c) => [c.show_card_id, whose.get(c.show_card_id)!, rooms.key(c), [c.name, c.set_name, [c.grader, c.grade].filter(Boolean).join(" ")].filter(Boolean).join(", ")]);
+    const counted: Counted[] = mine.map((c) => [c.show_card_id, whose.get(c.show_card_id)!, rooms.key(c), titleOf(c)]);
     const perSet = new Map<number, { name: string; slots: Set<string> }>();
     for (const h of holes.get(show.id) ?? []) {
       const s = perSet.get(h.set_id) ?? { name: h.set_name, slots: new Set() };
@@ -284,16 +285,16 @@ const daysTo = (day: string, from: string) => Math.round((Date.parse(day) - Date
  * `seen`: what was there for them when they looked last, or were told. `had`: everything they knew of from the day before the one they looked on, which their
  * list compares with. `less`: what the last alert about less counted from. Its numbers, also when they are put right, and the names behind its link are made of that.
  */
-interface Look { user_id: number; seen: string; had: string; now: string; looked: string; told: string; said: number; less: string }
+interface Look { user_id: number; seen: string; had: string; now: string; looked: string; told: string; said: number; less: string; /** Some of it was there again since that alert. */ back: number }
 const FOR_ONE = 300;
 const pack = (c: readonly Counted[]) => JSON.stringify(c.slice(0, FOR_ONE));
 const unpack = (s: string) => JSON.parse(s) as Counted[];
-const NEW_LOOK = { had: "[]", looked: "", told: "", said: -1, less: "[]" };
+const NEW_LOOK = { had: "[]", looked: "", told: "", said: -1, less: "[]", back: 0 };
 const saveLook = (showId: number, l: Look) =>
   void getDb().prepare(
-    `INSERT INTO show_looks (user_id, show_id, seen, had, now, looked, told, said, less) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (user_id, show_id) DO UPDATE SET seen = excluded.seen, had = excluded.had, now = excluded.now, looked = excluded.looked, told = excluded.told, said = excluded.said, less = excluded.less`,
-  ).run(l.user_id, showId, l.seen, l.had, l.now, l.looked, l.told, l.said, l.less);
+    `INSERT INTO show_looks (user_id, show_id, seen, had, now, looked, told, said, less, back) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (user_id, show_id) DO UPDATE SET seen = excluded.seen, had = excluded.had, now = excluded.now, looked = excluded.looked, told = excluded.told, said = excluded.said, less = excluded.less, back = excluded.back`,
+  ).run(l.user_id, showId, l.seen, l.had, l.now, l.looked, l.told, l.said, l.less, l.back);
 
 /** Without what they stopped looking for themselves. A card that lies in another case there as well is not gone, nor is a hole that another card fills. */
 function gone(then: readonly Counted[], now: readonly Counted[], still: ReadonlySet<string>): { was: Counted[]; lost: Counted[] } {
@@ -306,6 +307,13 @@ const together = (...lists: Counted[][]): Counted[] => [...new Map(lists.flat().
 /** They read that these are gone, so they hear of them when they are back. */
 const sayGone = (userId: number, showId: number, lost: readonly Counted[]) => toldGone(userId, showId, lost.flatMap(([, what, card]) => (what.startsWith("w") ? [card] : [])));
 const howMany = (c: readonly Counted[]) => new Set(c.map(([, , card]) => card)).size;
+
+/** Of what they were told is gone, is something there again that was not there when we looked last? */
+function cameBack(l: Pick<Look, "told" | "less" | "now">, now: readonly Counted[]): boolean {
+  if (!l.told) return false;
+  const then = new Set(unpack(l.now).map(([, , card]) => card)), less = new Set(unpack(l.less).map(([, , card]) => card));
+  return now.some(([, , card]) => less.has(card) && !then.has(card));
+}
 
 /** Held for somebody else is not gone: that hold may end. */
 function held(then: readonly Counted[]): Counted[] {
@@ -322,20 +330,25 @@ const stillAfter = (wants: readonly Want[], sets: readonly BuiltSet[]) => new Se
 const checked = new Map<string, string>(), upTo = new Map<string, number>();
 /** Between two alerts about one show, but for the one on the day before. */
 const QUIET_DAYS = 7;
+const hoursSince = (userId: number, key: string, at: Clock): number => {
+  const had = getDb().prepare("SELECT created_at AS at FROM notifications WHERE user_id = ? AND dedupe_key = ?").get(userId, key) as { at: string } | undefined;
+  return had ? (at instanceof Date ? at.getTime() : Date.parse(at)) - Date.parse(had.at) : Infinity;
+};
 /**
  * Whoever had cards at a show hears of it when they go: once when more than half of them have, or when it was "worth the drive" and is not any more, then for
- * a week nothing, and on the day before if there are fewer than they know of. What was said before stays true: its text is put right without another alert.
+ * a week nothing, and on the day before if there are fewer than they know of. When cards came back in between and go again, that is news again, but not
+ * within a few hours: a vendor who leaves and returns is one alert. What was said before stays true: its text is put right without another alert.
  * Not about a show they marked as too far, and not when they stopped looking themselves. `only`: this person, who is looking at their alerts.
  */
 function tellOfLess(show: Show, at: Clock, only?: number): { told: number; done: boolean } {
   const db = getDb(), key = worthKey(show), day = showToday(show.timezone, at), eve = daysTo(show.starts_on, day) === 1, night = untilMorning(minuteAt(show, at)) > 0, until = Date.now() + SWEEP_MS;
   const after = only === undefined ? upTo.get(key) ?? 0 : 0;
   const rows = db.prepare(
-    `SELECT p.id AS user_id, l.seen AS seen, l.had AS had, l.now AS now, l.looked AS looked, l.told AS told, l.said AS said, l.less AS less
+    `SELECT p.id AS user_id, l.seen AS seen, l.had AS had, l.now AS now, l.looked AS looked, l.told AS told, l.said AS said, l.less AS less, l.back AS back
      FROM (SELECT user_id AS id FROM show_looks WHERE show_id = @show UNION SELECT user_id FROM notifications WHERE dedupe_key = @key) p LEFT JOIN show_looks l ON l.user_id = p.id AND l.show_id = @show
      WHERE p.id > @after ${only === undefined ? "" : "AND p.id = @only"}
        AND NOT EXISTS (SELECT 1 FROM show_plans x WHERE x.user_id = p.id AND x.show_id = @show AND x.plan = 'far') AND NOT EXISTS (SELECT 1 FROM accounts_off f WHERE f.user_id = p.id)
-       AND (l.now IS NULL ${eve ? "OR (l.now <> l.seen AND l.told <> @day)" : ""} OR EXISTS (SELECT 1 FROM json_each(l.now) j WHERE NOT EXISTS (
+       AND (l.now IS NULL OR l.told <> '' ${eve ? "OR (l.now <> l.seen AND l.told <> @day)" : ""} OR EXISTS (SELECT 1 FROM json_each(l.now) j WHERE NOT EXISTS (
          SELECT 1 FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
          WHERE sc.id = json_extract(j.value, '$[0]') AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' AND c.intent <> 'pc' AND sv.removed_at = '')))
      ORDER BY p.id`,
@@ -356,20 +369,25 @@ function tellOfLess(show: Show, at: Clock, only?: number): { told: number; done:
       continue;
     }
     const seen = unpack(l.seen), from = unpack(l.less), now = [...(w?.counted ?? []), ...held(together(seen, from))], after = stillAfter(wants, sets), { was, lost } = gone(seen, now, after), are = howMany(now);
+    const came = cameBack(l, now), back = came ? 1 : l.back, said = came && l.said >= 0 ? Math.max(l.said, are) : l.said;
     const first = db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?").get(id, key) !== undefined, less = lost.length > 0 && are < was.length;
-    const next: Look = { ...l, now: pack(now) };
-    if (first && lost.length) rewrite(id, key, worth ? worthAlert(placed(show), w.facts) : noLonger(show.name));
-    const due = eve ? l.told !== day : (l.told === "" || daysTo(day, l.told) >= QUIET_DAYS) && (lost.length * 2 > was.length || (first && !worth));
-    if (less && due && !night && (l.said < 0 || are < l.said)) {
+    // What they know of is what is there, when all of it is there again.
+    const next: Look = { ...l, now: pack(now), back, said, ...(came && !lost.length && { seen: pack(now) }) };
+    if (first && (lost.length || (came && worth))) rewrite(id, key, worth ? worthAlert(placed(show), w.facts) : noLonger(show.name));
+    const again = back === 1 && hoursSince(id, `${key}:less:${l.told}`, at) >= FEW_HOURS_MS;
+    const due = eve ? l.told !== day || again : (l.told === "" || daysTo(day, l.told) >= QUIET_DAYS || again) && (lost.length * 2 > was.length || (first && !worth));
+    if (less && due && !night && (said < 0 || are < said)) {
+      if (back) db.prepare("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?").run(id, `${key}:less:${l.told}`);
       if (notify(id, { kind: "worth", text: lessAlert(placed(show), are, was.length, eve), href: `/wants?at=${show.slug}#gone`, dedupeKey: `${key}:less:${day}` })) told++;
       if (l.told && l.told !== day) rewrite(id, `${key}:less:${l.told}`, lessAlert(placed(show), are, was.length));
-      Object.assign(next, { told: day, said: are, less: l.seen });
+      Object.assign(next, { told: day, said: are, less: l.seen, back: 0 });
       sayGone(id, show.id, lost);
-    } else if (l.told && lost.length) {
+    } else if (l.told && (lost.length || back)) {
       // It goes on counting from what it did, also when they have looked since.
-      if (!from.length) next.less = l.seen;
+      if (!from.length && lost.length) next.less = l.seen;
       const then = from.length ? gone(from, now, after) : { was, lost };
       if (then.lost.length && are < then.was.length) rewrite(id, `${key}:less:${l.told}`, lessAlert(placed(show), are, then.was.length, eve));
+      else if (are && then.was.length) rewrite(id, `${key}:less:${l.told}`, againAlert(placed(show), are));
       sayGone(id, show.id, then.lost);
     }
     saveLook(show.id, next);
@@ -384,7 +402,7 @@ export function correctMyWorth(userId: number, at: Clock = new Date()): void {
   for (const show of looksOf(userId, at)) tellOfLess(show, at, userId);
 }
 
-export interface GoneSince { show: Show; /** What it was, and why it cannot be had there now. */ cards: { title: string; why: string }[]; /** Cards for them that are there. */ left: number }
+export interface GoneSince { show: Show; /** What it was, and why it cannot be had there now. */ cards: { title: string; why: string }[]; /** Cards for them that are there. */ left: number; /** How many of these are only for a set of theirs. */ sets: number }
 /**
  * For somebody who opens their want list: what is gone from the shows to come since the day they looked last, and from now on that is today. It stands
  * there until they look on another day. `told`: the show whose alert led them here. There it is everything that the numbers in that alert are made of, on any day.
@@ -397,13 +415,16 @@ export function lookAtShows(userId: number, at: Clock = new Date(), told = ""): 
     const l = looks.get(show.id), w = worth.shows.get(show.id);
     if (showPhase(show, at) !== "upcoming" || worth.plans.get(show.id) === "far" || (!l && !w?.counted.length)) continue;
     const day = showToday(show.timezone, at), now = [...(w?.counted ?? []), ...(l ? held(together(unpack(l.seen), unpack(l.had), unpack(l.less))) : [])], had = !l ? now : l.looked === day ? together(unpack(l.had), unpack(l.seen)) : unpack(l.seen);
-    const next: Look = { user_id: userId, seen: pack(now), had: pack(had), now: pack(now), looked: day, told: l?.told ?? "", said: -1, less: l?.less ?? "[]" };
-    if (!l || next.seen !== l.seen || next.had !== l.had || next.now !== l.now || l.looked !== day || l.said !== -1) saveLook(show.id, next);
+    const next: Look = { user_id: userId, seen: pack(now), had: pack(had), now: pack(now), looked: day, told: l?.told ?? "", said: -1, less: l?.less ?? "[]", back: l && (l.back || cameBack(l, now)) ? 1 : 0 };
+    if (!l || next.seen !== l.seen || next.had !== l.had || next.now !== l.now || next.back !== l.back || l.looked !== day || l.said !== -1) saveLook(show.id, next);
     const { lost } = gone(show.slug === told && l ? together(had, unpack(l.less)) : had, now, after);
     if (!lost.length) continue;
     sayGone(userId, show.id, lost);
-    const sold = new Set((db.prepare("SELECT id FROM show_cards WHERE status IN ('sold','traded') AND id IN (SELECT value FROM json_each(?))").all(JSON.stringify(lost.map(([id]) => id))) as { id: number }[]).map((r) => r.id));
-    out.push({ show, cards: lost.map(([id, , , title]) => ({ title, why: sold.has(id) ? "Sold" : "No longer listed" })), left: howMany(now) });
+    // Of the number and the card together: long ago a number could go to another card, and that one may be the one that was sold.
+    const sold = new Map((db.prepare("SELECT sc.id, c.name, c.set_name, c.grader, c.grade FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.status IN ('sold','traded') AND sc.id IN (SELECT value FROM json_each(?))")
+      .all(JSON.stringify(lost.map(([id]) => id))) as (Pick<RoomCard, "name" | "set_name" | "grader" | "grade"> & { id: number })[]).map((r) => [r.id, titleOf(r)]));
+    const wanted = howMany(now.filter(([, what]) => what.startsWith("w"))), left = howMany(now);
+    out.push({ show, cards: lost.map(([id, what, , title]) => ({ title, why: sold.has(id) && (what.startsWith("s") || sold.get(id) === title) ? "Sold" : "No longer listed" })), left, sets: left - wanted });
   }
   return out;
 }
@@ -421,7 +442,8 @@ export function sweepWorth(showId: number, at: Clock = new Date()): number {
   const [cases] = kept<{ posted: number; cards: number; newest: number; changed: string }>("SELECT COUNT(DISTINCT sv.id) AS posted, COUNT(*) AS cards, COALESCE(MAX(sc.id), 0) AS newest, COALESCE(MAX(sc.updated_at), '') AS changed FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = ''", showId);
   const stand = Object.values(cases).join("|");
   let fewer = 0;
-  const seen = `${stand}|${showToday(show.timezone, at)}`;
+  // Each hour once more: an alert that came too soon after the last one may be due by now.
+  const seen = `${stand}|${showToday(show.timezone, at)}|${Math.floor((at instanceof Date ? at.getTime() : Date.parse(at)) / 3600_000)}`;
   // Not at night: in the morning it is still true, or put right.
   if (checked.get(key) !== seen && !untilMorning(minuteAt(show, at))) {
     const { told, done } = tellOfLess(show, at);

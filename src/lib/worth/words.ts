@@ -82,6 +82,17 @@ export function worthAlert(show: { name: string; city: string; when: string }, f
 /** After cards for somebody have gone. `was`: what they knew of, without what they stopped looking for themselves. `eve`: the show is tomorrow. */
 export const lessAlert = (show: { name: string; city: string; when: string }, now: number, was: number, eve = false): string =>
   `${show.name}${eve ? " is tomorrow. " : ": "}${now ? `${eve ? "Now" : "now"} ${count(now, "card")} for you there, it was ${n(was)}` : was === 1 ? `${eve ? "The" : "the"} card for you is gone` : `${eve ? "All" : "all"} ${n(was)} cards for you are gone`}.${eve ? "" : ` ${[show.when, show.city].filter(Boolean).join(", ")}.`} See what changed.`;
+/** On the want list, next to "At Great Lakes: 1", which counts lines of that list. `left`: cards, with those that are only for a set. `lines`: that other number. */
+export function stillThere(left: number, sets: number, lines: number): string {
+  if (!left) return "nothing for you is left there.";
+  const wanted = left - sets, are = (k: number) => (k === 1 ? "is" : "are"), mine = "from My sets";
+  if (!wanted) return `${count(sets, "card")} ${mine} ${are(sets)} still there.`;
+  const list = lines && lines !== wanted ? `${count(wanted, "card")} for ${lines} of your wants` : `${count(wanted, "card")} ${sets ? "from your want list" : "for you"}`;
+  return `${list} ${are(wanted)} still there${sets ? `, and ${sets} ${mine}` : ""}.`;
+}
+/** What that one says once the cards are there again. */
+export const againAlert = (show: { name: string; city: string; when: string }, now: number): string =>
+  `${show.name}: ${count(now, "card")} for you there now, no fewer than before. ${[show.when, show.city].filter(Boolean).join(", ")}.`;
 /** What the first alert says from then on. */
 export const noLonger = (name: string): string => `${name} had enough for you to be worth the drive. That is no longer so.`;
 

@@ -626,15 +626,35 @@ function timeAt(reasons: readonly Reason[], day: string, now: number | null): { 
   return { window: w, text: `${said} You have ${span(w.to! - now)}.`, due: w.to! - now <= 15 };
 }
 
+interface WalkSeen { show_card_id: number; show_vendor_id: number; title: string; vendor: string; booth: string }
+const LEFT = "left";
+const hasTable = (showId: number, s: WalkSeen) =>
+  getDb().prepare("SELECT 1 FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' AND (sv.id = ? OR u.name = ?)").get(showId, s.show_vendor_id, s.vendor) !== undefined;
+/**
+ * What a card that was on the route is now. The number alone does not say: a vendor who leaves the show and comes back has the same card there under
+ * another one, and a number of long ago can be another card's by now. So it is this card at this table, and one that can be had before one that is sold.
+ */
+function sameCardNow(showId: number, seen: readonly WalkSeen[], wanted: (showCardId: number) => boolean): (s: WalkSeen) => CaseEntry | null {
+  const under = new Map(getCaseEntries(seen.map((s) => s.show_card_id)).map((e) => [e.show_card_id, e]));
+  const isIt = (s: WalkSeen, e: CaseEntry) => shortName(e) === s.title && (e.show_vendor_id === s.show_vendor_id || e.vendor_name === s.vendor);
+  const good = (s: WalkSeen) => { const e = under.get(s.show_card_id); return e && e.show_id === showId && isIt(s, e) && !isGone(e.status) ? e : null; };
+  const rest = seen.filter((s) => !good(s));
+  const others = !rest.length ? [] : getCaseEntries((getDb().prepare(
+    `SELECT sc.id AS id FROM show_vendors sv CROSS JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
+     WHERE sv.show_id = ? AND sv.removed_at = '' AND CASE WHEN c.set_name = '' THEN c.name ELSE c.name || ' ' || c.set_name END IN (SELECT value FROM json_each(?))`,
+  ).all(showId, JSON.stringify(rest.map((s) => s.title))) as { id: number }[]).map((r) => r.id));
+  const rank = (e: CaseEntry, s: WalkSeen) => (wanted(e.show_card_id) ? 0 : !isGone(e.status) ? 1 : e.show_card_id === s.show_card_id ? 2 : 3);
+  return (s) => good(s) ?? others.filter((e) => isIt(s, e)).sort((a, b) => rank(a, s) - rank(b, s) || b.show_card_id - a.show_card_id)[0] ?? null;
+}
+
 /** What a card that was on the route turned into. Null when the person already knows, because it was their own doing. */
-function whatHappened(userId: number, seen: { show_card_id: number; vendor: string }): string | null {
+function whatHappened(userId: number, e: CaseEntry | null, seen: WalkSeen, showId: number): string | null {
   const db = getDb();
-  const e = getCaseEntry(seen.show_card_id);
-  if (!e) return `is no longer in ${seen.vendor}’s case`;
-  const loop = loopOutcome(userId, seen.show_card_id);
+  if (!e) return hasTable(showId, seen) ? `is no longer in ${seen.vendor}’s case` : LEFT;
+  const loop = loopOutcome(userId, e.show_card_id);
   if (loop === "done") return null;
   if (loop === "off") return "is off your list: the trade fell through";
-  const lot = lotOutcome(userId, seen.show_card_id);
+  const lot = lotOutcome(userId, e.show_card_id);
   if (lot === "done") return null;
   if (lot === "off") return "is off your list: the group splitting the lot fell through";
   const last = db.prepare("SELECT status FROM reservations WHERE show_card_id = ? AND requester_id = ? ORDER BY id DESC LIMIT 1").get(e.show_card_id, userId) as { status: string } | undefined;
@@ -858,15 +878,18 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
 
   const current = new Set(drafts.flatMap((d) => d.reasons.filter((r) => r.pulls).map((r) => r.entry.show_card_id)));
   const listed = new Set(reasons.map((r) => r.entry.show_card_id));
-  const seen = db.prepare("SELECT * FROM walk_seen WHERE user_id = ? AND show_id = ? ORDER BY title").all(userId, showId) as {
-    show_card_id: number; show_vendor_id: number; title: string; vendor: string; booth: string;
-  }[];
+  const seen = db.prepare("SELECT * FROM walk_seen WHERE user_id = ? AND show_id = ? ORDER BY title").all(userId, showId) as WalkSeen[];
+  const isNow = seen.length ? sameCardNow(showId, seen, (id) => current.has(id)) : null, told = new Set<string>();
   const gone = seen.flatMap((s): WalkGone[] => {
-    if (current.has(s.show_card_id) || have.has(s.show_card_id) || marks.get(s.show_card_id)?.done_at) return [];
+    const e = isNow!(s), id = e?.show_card_id ?? 0;
+    if (current.has(id) || have.has(id) || marks.get(id)?.done_at) return [];
     // Still a reason, only for another day or behind someone else's hold.
-    if (listed.has(s.show_card_id) && reasons.find((r) => r.entry.show_card_id === s.show_card_id)!.pulls) return [];
-    const what = whatHappened(userId, s);
-    if (!what) return [];
+    if (listed.has(id) && reasons.find((r) => r.entry.show_card_id === id)!.pulls) return [];
+    const what = whatHappened(userId, e, s, showId);
+    // It was on their route under each number it had: before the vendor left, and after they came back.
+    if (!what || told.has(`${s.vendor} ${s.title}`)) return [];
+    told.add(`${s.vendor} ${s.title}`);
+    if (what === LEFT) return [{ show_card_id: s.show_card_id, text: `${s.title} is not here any more: ${s.vendor} does not have a table at this show now.` }];
     const place = isNoBooth(s.booth) ? s.vendor : `${s.vendor} (${s.booth})`;
     return [{ show_card_id: s.show_card_id, text: `${s.title} ${what}. ${drafts.some((d) => d.shop === s.show_vendor_id) ? `${place} is still on your route for the rest.` : `${place} is off your route.`}` }];
   });
@@ -1338,7 +1361,8 @@ export function rememberWalk(userId: number, showId: number, at: Clock = new Dat
 /** "Got it": stop mentioning the cards that are gone. */
 export function dismissGone(userId: number, showId: number, showCardIds: readonly number[]): void {
   for (const ids of chunks(cleanIds(showCardIds))) {
-    getDb().prepare(`DELETE FROM walk_seen WHERE user_id = ? AND show_id = ? AND show_card_id IN (${placeholders(ids.length)})`).run(userId, showId, ...ids);
+    // Under every number that card had.
+    getDb().prepare(`DELETE FROM walk_seen WHERE user_id = ? AND show_id = ? AND (title, vendor) IN (SELECT title, vendor FROM walk_seen WHERE user_id = ? AND show_id = ? AND show_card_id IN (${placeholders(ids.length)}))`).run(userId, showId, userId, showId, ...ids);
   }
 }
 

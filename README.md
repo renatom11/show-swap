@@ -664,9 +664,10 @@ in `set-room.ts`); "Too far" leaves the show out of everything. The best show is
 show becomes clearly worth it (`WORTH_IT` in `src/lib/worth/words.ts`), one alert says why, looked at when somebody opens a page of the
 show (`sweepWorth`). `show_looks` keeps what each person had at a show to come. When more than half of it goes, or it is no longer
 worth it, one alert says how many are left and leads to "Gone since you last looked" on the want list (`lookAtShows`); after that one a week at most,
-and one on the day before if there is less than they know of. Earlier alerts are put right, never repeated. No alert at night, on the day itself, for a card that is
+and one on the day before if there is less than they know of. Earlier alerts are put right. When the cards came back in between and go again, that is one new alert, but not within three hours:
+a vendor who leaves and returns five times in an hour is one of each kind (`src/lib/data/left-and-back.test.ts`). Whether "will be at" still holds is looked up when Alerts are opened (`still-true.ts`). No alert at night, on the day itself, for a card that is
 only on hold, or for wants they took off themselves. `show_looks.less` is what an alert counted from: its numbers and the names behind its link are both
-made of that. Whoever was told that a card is gone (that alert, that list, or the end of a hold: `told_gone`) and wants it hears once a day at most when it is back (`alertWants`). Nothing here runs by the clock: it happens when somebody opens a page of the show, or they their alerts. The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
+made of that. Whoever was told that a card is gone (that alert, that list, or the end of a hold: `told_gone`) and wants it hears when it is back, in one alert for all cards of a vendor and at most every three hours (`alertWants`). Nothing here runs by the clock: it happens when somebody opens a page of the show, or they their alerts. The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
 
 When nobody has a card on the want list, or a search finds nothing, a sighting says where one turned up in the last 400 days and with whom
 (`src/lib/data/sightings.ts`). It is worked out from open cases each time and never stored, so what is taken down is gone from it. One

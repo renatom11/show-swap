@@ -32,6 +32,9 @@ export function WhomChips({ wants, whom }: { wants: readonly Want[]; whom: strin
 /** A card that is on the list twice counts once. */
 const once = (list: readonly WantLine[]) => list.filter((l) => l.twin === undefined).length;
 
+/** The number that stands by "At Great Lakes". */
+export const linesAt = (lines: WantLines, showId: number) => (lines.show?.id === showId ? once(lines.here) : 0);
+
 export function LongList({ lines: { show, live, hall, here, look, home, other, none }, open, whom }: { lines: WantLines; open?: number; whom: string }) {
   const part = hall !== null && isPartial(hall);
   const parts: [string, string, readonly WantLine[]][] = [
