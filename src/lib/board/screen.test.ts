@@ -74,6 +74,10 @@ it("the organizer's word leaves by its end, and after a quarter of an hour witho
   expect([still({ ...base, word: long }, 14 * MIN).word, still({ ...base, word: long }, 16 * MIN).word]).toEqual([long, null]);
   // The doors close in between: it holds on.
   expect(still({ ...base, word: long, closes: NOW + MIN }, 2 * MIN).word).toEqual(long);
+  // Two stand: each leaves by its own end.
+  const door = { ...word, text: "The side door is closed" };
+  expect(still({ ...base, word: { ...long, also: word } }, 9 * MIN).word).toEqual({ ...long, also: word });
+  expect([still({ ...base, word: { ...long, also: word } }, 10 * MIN).word, still({ ...base, word: { ...door, also: long } }, 10 * MIN).word]).toEqual([long, long]);
 });
 
 describe("what goes on the wall at once", () => {

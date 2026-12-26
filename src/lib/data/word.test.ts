@@ -1,11 +1,11 @@
 // The organizer's word to everybody at the show (judge 10, B3): who gets it, until when, what it may say, and that it costs pages nothing.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
-import { MAX_WORD } from "@/lib/word";
+import { MAX_WORD, linesOf } from "@/lib/word";
 import { unpack } from "@/lib/pocket/format";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, blockPerson, callOffShow, claimDesk, createShow, decide, fromOrganizer, getCase, getRegistration, listNotifications, newsOf, newsSince, noteToVendors, organizerDesk, pocketUpdate, registerForShow, report,
+  StandsError, addCardsToCase, blockPerson, callOffShow, claimDesk, createShow, decide, fromOrganizer, getCase, getRegistration, listNotifications, newsOf, newsSince, noteToVendors, organizerDesk, pocketUpdate, registerForShow, report,
   requestReservation, saveImport, setNumbers, planShow, takeNumber, takeWordBack, correctWord, boardAnswer, boardOf, undoDecision, wordAt, wordFor, wordToAll, wordsToday,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -30,7 +30,8 @@ beforeEach(() => {
   planShow(dana.id, theirs.id, "going");
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
-const send = (text = RAFFLE, how = "1", sure = false) => wordToAll(org.id, show.id, text, how, sure);
+/** `goes`: what they answer when one still stands. Unless said otherwise the new one takes its place. */
+const send = (text = RAFFLE, how = "1", sure = false, goes: number | undefined = wordAt(show.slug)?.id) => wordToAll(org.id, show.id, text, how, sure, new Date(), goes);
 
 it("sent at 2:10, it stands on that show’s pages with its time, and the next question of Ruth’s phone brings it", () => {
   const knew = newsOf(ruth.id), hers = newsOf(dana.id);
@@ -59,7 +60,7 @@ it("rings nobody: no alert, no push, and no number of people anywhere", () => {
   expect(listNotifications(ruth.id)).toEqual([]);
   expect(JSON.stringify(organizerDesk(org.id, show.id).notes)).not.toMatch(/people|phones|told/);
 });
-it("only the newest stands, and one that is taken back does not bring back the one before", () => {
+it("one that took the place of another stands alone, and taken back it does not bring the other back", () => {
   send("First", "day");
   go("14:20");
   send("The doors close at 4 today", "3");
@@ -255,6 +256,77 @@ it("goes through the same checks and the same question, and what was taken down 
   getDb().prepare("UPDATE organizer_notes SET off = 'down 2030-06-01T18:10:00.000Z' WHERE id = ?").run(wordAt(show.slug)!.id);
   expect(organizerDesk(org.id, show.id).notes[0]).toMatchObject({ fix: false, became: "Taken down at 2:10 PM" });
   expect(() => fix("Again")).toThrow("taken down");
+});
+
+// ---- two that stand together (PRIYA-29)
+const texts = () => linesOf(wordAt(show.slug)).map((w) => w.text), ids = () => linesOf(wordAt(show.slug)).map((w) => w.id), CLOSE = "The show closes at 6 PM", DOOR = "The side door is closed";
+const asks = (text: string, goes?: number) => { try { wordToAll(org.id, show.id, text, "1", false, new Date(), goes); return "sent"; } catch (e) { if (e instanceof StandsError) return `${e.on.map((w) => w.text).join(" + ")}: ${e.message}`; throw e; } };
+it("asks before it is sent while one still stands; both stand then, newest first, everywhere", () => {
+  send(CLOSE, "3");
+  const knew = newsOf(ruth.id);
+  go("14:20");
+  expect(asks(DOOR)).toBe(`${CLOSE}: “${CLOSE}” still stands, until 5:10 PM. Keep both, or does the new one take its place?`);
+  expect(texts()).toEqual([CLOSE]);
+  expect(asks(DOOR, 0)).toBe("sent");
+  expect(texts()).toEqual([DOOR, CLOSE]);
+  expect(linesOf(newsSince(ruth.id, knew.v)?.word).map((w) => w.text)).toEqual([DOOR, CLOSE]);
+  expect(JSON.parse(boardAnswer(show.slug, Date.now())!).word).toMatchObject({ text: DOOR, also: { from: "From the organizer, 2:10 PM", text: CLOSE } });
+  forgetPocket();
+  expect(linesOf(unpack(JSON.parse(pocketUpdate(show.slug)!.body!).parts).word).map((w) => w.text)).toEqual([DOOR, CLOSE]);
+  expect(organizerDesk(org.id, show.id).notes.map((n) => [n.text, n.until])).toEqual([[DOOR, "3:20 PM"], [CLOSE, "5:10 PM"]]);
+  expect(wordsToday(show).map((w) => w.on)).toEqual([true, true]);
+});
+it("before a third it asks which one goes, and none goes by itself", () => {
+  send(CLOSE, "3"); send(DOOR, "1", false, 0);
+  const [door, close] = ids();
+  for (const goes of [undefined, 0, 999]) expect(asks(RAFFLE, goes)).toBe(`${DOOR} + ${CLOSE}: Two still stand, and two at a time is the most. Which one goes?`);
+  go("14:30");
+  expect(asks(RAFFLE, door)).toBe("sent");
+  expect(texts()).toEqual([RAFFLE, CLOSE]);
+  expect(organizerDesk(org.id, show.id).notes.map((n) => n.became)).toEqual(["", "Replaced at 2:30 PM", ""]);
+  // The raffle is off: the door had made room for it and stays away.
+  takeWordBack(org.id, ids()[0]);
+  expect(ids()).toEqual([close]);
+});
+it("the older one stands alone again when the newer one is taken back or over, for a phone that knew the newer one too, and not after its own end", () => {
+  send(CLOSE, "3"); send(DOOR, "1", false, 0);
+  const [door, close] = ids(), knew = newsOf(ruth.id);
+  go("15:10");
+  expect(wordAt(show.slug)).toMatchObject({ id: close, last: door });
+  go("14:20");
+  takeWordBack(org.id, door);
+  expect(newsSince(ruth.id, knew.v)?.word).toMatchObject({ id: close, last: door });
+  expect(JSON.parse(boardAnswer(show.slug, Date.now())!).word).toMatchObject({ text: CLOSE });
+  go("17:10");
+  expect(wordAt(show.slug)).toBeNull();
+});
+it("a correction takes the place of the wrong one alone, and what stood beside it stays", () => {
+  send(CLOSE, "3"); send(DOOR, "1", false, 0);
+  go("14:20");
+  fix("The back door is closed");
+  expect(texts()).toEqual(["The back door is closed", CLOSE]);
+  expect(linesOf(wordAt(show.slug)).map((w) => w.corrected)).toEqual([true, undefined]);
+  takeWordBack(org.id, ids()[0]);
+  expect(texts()).toEqual([CLOSE]);
+  fix("The west door is closed");
+  expect(texts()).toEqual(["The west door is closed", CLOSE]);
+});
+it("one that is put back at the desk never makes three", () => {
+  send(CLOSE, "3"); send(DOOR, "3", false, 0);
+  const [door] = ids();
+  getDb().prepare("UPDATE organizer_notes SET off = 'down x' WHERE id = ?").run(door);
+  send(RAFFLE, "1", false, 0);
+  getDb().prepare("UPDATE organizer_notes SET off = '' WHERE id = ?").run(door);
+  expect(texts()).toEqual([RAFFLE, DOOR]);
+});
+it("words from before there could be two stand as they did: only the newest", () => {
+  const add = (text: string) => Number(getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at, until) VALUES (?, '2030-06-01', ?, ?, ?)").run(show.id, text, new Date().toISOString(), T("18:00").toISOString()).lastInsertRowid);
+  add("First"); const second = add("Second");
+  expect(texts()).toEqual(["Second"]);
+  send(DOOR, "1", false, 0);
+  expect(texts()).toEqual([DOOR, "Second"]);
+  takeWordBack(org.id, second);
+  expect(texts()).toEqual([DOOR]);
 });
 
 // ---- the organizer's own list (PRIYA-28)

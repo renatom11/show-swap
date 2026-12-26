@@ -18,6 +18,7 @@ const DIR = join(process.cwd(), "src/lib/data");
 /** "file:name" -> why it may go on while the account is paused, or why it is nobody's own doing. */
 const MAY: Record<string, string> = {};
 const may = (why: string, ...names: string[]) => { for (const n of names) MAY[n] = why; };
+may("part of a new booth number, inside a function that checks for itself", "moved:tableMoved", "hold-news:boothInAlerts");
 may("called by the server actions around a function that checks for itself", "once:once", "no-cards:cardsAfterAll", "vendors:tellGrading");
 may("part of a sale, an undo or a card that is taken, inside a function that checks for itself", "handover:copyFor", "hold-want:takeOffWant", "hold-want:backOnWant", "playset:sellSeveral", "playset:undoSale");
 may("nobody else ever sees it",

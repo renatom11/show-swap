@@ -8,6 +8,8 @@ import { isNoBooth } from "@/lib/floormap";
 import { asksWho, lineOf, sameBooth, shopOn, shortBooth, type PaperLine } from "@/lib/paper-list";
 import type { Show, ShowVendor } from "@/lib/types";
 import { ClosedHereError } from "./errors";
+import { getUser } from "./accounts";
+import { tableMoved } from "./moved";
 import { notify } from "./notifications";
 import { assertNameFree } from "./own-line";
 import { invitedLine, lineJoined, lineUnjoined } from "./paper-list";
@@ -44,10 +46,12 @@ export function assertTableFree(show: Show, name: string, booth: string, code = 
 const personOf = (showVendorId: number) => (getDb().prepare("SELECT user_id FROM show_vendors WHERE id = ?").get(showVendorId) as { user_id: number }).user_id;
 /** A table loses this number, keeps its others and its cards, and is told. */
 function giveBack(show: Show, tableId: number, had: string, booth: string, when: string): void {
-  getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(tablesOf(had).filter((t) => !sameBooth(t, booth)).join(", "), tableId);
+  const left = tablesOf(had).filter((t) => !sameBooth(t, booth)).join(", "), user_id = personOf(tableId);
+  getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(left, tableId);
   // What the organizer had corrected there is over, and says nothing about the next number.
   getDb().prepare("DELETE FROM booth_fixes WHERE show_vendor_id = ?").run(tableId);
   settleTables(tableId);
+  tableMoved(show, { id: tableId, user_id, name: getUser(user_id)!.name }, had, left, 0);
   notify(personOf(tableId), { kind: "organizer", dedupeKey: `organizer:${tableId}:given:${when}`, href: `/my-shows/${show.slug}#booth`, text: `Booth ${booth} at ${show.name}: This number was given to another table. If you have booked a table, ask the organizer. Your cards are still in your case.` });
 }
 /** openQuickTable, for somebody who came by such a link. */

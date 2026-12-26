@@ -14,6 +14,8 @@ export interface BoardWant { /** "Lugia Aquapolis", or a kind of card. */ what: 
 export interface BoardMap { cols: number; rows: number; booths: [label: string, x: number, y: number][]; marks: [label: string, x: number, y: number, w: number, h: number][] }
 
 export type BoardState = "soon" | "before" | "open" | "closed" | "over";
+/** One line of the organizer. */
+export interface Told { from: string; text: string; until: number }
 export interface Board {
   /** The build that made this. A screen from an older one loads itself again. */
   v: string;
@@ -41,7 +43,7 @@ export interface Board {
   kinds: { what: string; n: number }[];
   night: { state: "soon" | "on" | "paused"; round: number; rounds: number; /** Until the round ends, or until the first one begins. */ ends: number; when: string; place: string } | null;
   /** What the organizer wrote to everybody, while it stands (@/lib/word). `until` is an instant. */
-  word: { from: string; text: string; until: number } | null;
+  word: (Told & { /** The older one, when two stand. */ also?: Told }) | null;
   /** For when the doors have closed. Always there, so that a screen without a network can say it too. */
   after: { title: string; line: string };
   /** The organizer called the show off: `after` says so, and nothing else is shown. */

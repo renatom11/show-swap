@@ -476,7 +476,7 @@ export function WalkView({ copy, base, mine, unsent = 0, last, trouble, now }: V
             <li key={stopNumber(s)} className="rounded-xl border border-line bg-surface p-4" data-walk-stop>
               <div className="flex items-center gap-3">
                 <span className="type-number grid size-9 shrink-0 place-items-center rounded-full bg-ink text-lg text-bg">{s.number}</span>
-                <BoothTag booth={s.booth} />
+                <BoothTag booth={s.booth} was={s.was} />
                 <a href={`${base}/vendors/${s.show_vendor_id}`} className={`min-w-0 wrap-anywhere ${LINK}`}>{s.vendor_name}</a>
               </div>
               {s.back && <p className="mt-2 font-bold wrap-anywhere">{s.back}</p>}

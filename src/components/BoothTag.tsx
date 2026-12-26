@@ -9,9 +9,11 @@ export interface BoothTagProps {
   className?: string;
   /** It stands beside a card: of a vendor with several tables it says to ask, as long as they have not said which one it is on. */
   card?: boolean;
+  /** "B10": where the table was earlier today. It stands behind the placard, in words. */
+  was?: string;
 }
 /** The number placard on a vendor's table. */
-export function BoothTag({ booth: given, size = "sm", className, card }: BoothTagProps) {
+export function BoothTag({ booth: given, size = "sm", className, card, was }: BoothTagProps) {
   const booth = card ? cardTable(given) : given, long = booth !== given;
   const number = booth.trim() || "TBA";
   if (size === "lg") {
@@ -22,10 +24,11 @@ export function BoothTag({ booth: given, size = "sm", className, card }: BoothTa
       </span>
     );
   }
-  return (
+  const tag = (
     <span className={cx("inline-flex items-baseline gap-1 rounded bg-ink px-1.5 py-0.5 text-bg", !long && "shrink-0", className)}>
       <span className="text-xs leading-5 font-semibold">Booth</span>
       <span className="type-number text-base leading-5">{number}</span>
     </span>
   );
+  return was ? <>{tag}<span className="text-sm font-bold wrap-anywhere">was {was}</span></> : tag;
 }

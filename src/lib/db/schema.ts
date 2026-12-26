@@ -183,6 +183,14 @@ CREATE TABLE IF NOT EXISTS booth_fixes (
   times INTEGER NOT NULL DEFAULT 1,          -- on that day
   said  TEXT NOT NULL DEFAULT '' CHECK (said IN ('','ok','back'))  -- the vendor's answer
 );
+-- Where a table was before, on a day of the show or the day before it: whoever changed the number (src/lib/data/moved.ts). For "was B10". A few days.
+CREATE TABLE IF NOT EXISTS booth_moves (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  day   TEXT NOT NULL,                       -- YYYY-MM-DD where the show is
+  first TEXT NOT NULL,                       -- the number of that morning
+  last  TEXT NOT NULL,                       -- the one before the one it has now
+  at    TEXT NOT NULL                        -- since when it has that
+);
 -- The name and the number of a table that the organizer took off: closed at that show until they free them (src/lib/data/stops.ts).
 CREATE TABLE IF NOT EXISTS table_stops (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -203,7 +211,8 @@ CREATE TABLE IF NOT EXISTS organizer_notes (
   at      TEXT NOT NULL,
   until   TEXT NOT NULL DEFAULT '',            -- to everybody, until then. '' = to the vendors
   off     TEXT NOT NULL DEFAULT '',            -- since when it is on no page any more: taken back by the organizer, or "down <when>": taken down
-  fixes   INTEGER NOT NULL DEFAULT 0           -- the word that this one corrects. 0 = none
+  fixes   INTEGER NOT NULL DEFAULT 0,          -- the word that this one corrects. 0 = none
+  gone    INTEGER NOT NULL DEFAULT -1          -- the word that took its place. 0 = none, it stands until its time is over. -1 = written before two could stand together: any newer one did
 );
 CREATE INDEX IF NOT EXISTS organizer_notes_show ON organizer_notes(show_id, day);
 -- The organizer's own list of tables, for their eyes only (src/lib/data/paper-list.ts). Never read for a page somebody else can open.

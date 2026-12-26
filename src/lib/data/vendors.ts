@@ -16,6 +16,7 @@ import { backInCase } from "./kept-sales";
 import { getShow } from "./shows";
 import { getUser, updateProfile } from "./accounts";
 import { assertNameFree, assertNameOwn, assertLine, assertOwnLine, assertOwnProfile } from "./own-line";
+import { tableMoved } from "./moved";
 import { notify } from "./notifications";
 import { linesAt, nameAt } from "./old-names";
 import { assertOpenHere } from "./stops";
@@ -80,13 +81,14 @@ export function registerForShow(userId: number, showId: number, booth = "", blur
       `INSERT INTO show_vendors (id, show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (show_id, user_id) DO UPDATE SET booth = excluded.booth, blurb = excluded.blurb`,
     ).run(nextNumber("show_vendors"), showId, userId, (booth ?? "").trim(), (blurb ?? "").trim());
-    if (had && had.booth !== (booth ?? "").trim()) settleTables(had.id);
+    if (had && had.booth !== (booth ?? "").trim()) { settleTables(had.id); moved(show, had, (booth ?? "").trim()); }
     const reg = getRegistration(userId, showId)!;
     if (!had || had.removed_at) backInCase(userId, reg.id, showId, reg.booth);
     return reg;
   });
 }
 
+const moved = (show: Show, reg: ShowVendor, booth: string) => tableMoved(show, { ...reg, name: getUser(reg.user_id)!.name }, reg.booth, booth, reg.user_id);
 /** Join under another name, because a table there has theirs already: the account gets it, or neither happens. */
 export function joinUnder<T>(userId: number, name: string, join: () => T): T {
   assertActive(userId);
@@ -109,7 +111,7 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
   // Visitors do not read it as it is, so it is not saved again either.
   else if (patch.blurb !== undefined) assertLine(userId, reg.show_id, blurb);
   getDb().prepare("UPDATE show_vendors SET booth = ?, blurb = ? WHERE id = ?").run(booth, blurb, showVendorId);
-  if (booth !== reg.booth) settleTables(showVendorId);
+  if (booth !== reg.booth) { settleTables(showVendorId); moved(getShow(reg.show_id)!, reg, booth); }
   if (blurb !== reg.blurb && noCards(reg)) tellGrading(showVendorId);
   return getDb().prepare("SELECT * FROM show_vendors WHERE id = ?").get(showVendorId) as ShowVendor;
 }

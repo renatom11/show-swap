@@ -13,7 +13,7 @@ export function Words({ show, desk }: { show: Show; desk: OrganizerDesk }) {
     <Panel title="A word to your vendors, or to everybody" className="mt-6">
       <div className="mb-3 space-y-1 text-muted">
         <p><b className="text-ink">Vendors:</b> it goes to the alerts of every vendor here. No phone rings: they read it when they open ShowSwap. For something urgent, walk over or call them. {MAX_NOTES} a day at most.</p>
-        <p><b className="text-ink">Everybody at the show:</b> {desk.no_word ? `${desk.no_word}.` : `one line at the top of your show’s pages and on the big board, until the time you pick. It is on My case too, for vendors who have not turned your notes off. Only the newest one stands there. ${MAX_WORDS} a day at most.`}</p>
+        <p><b className="text-ink">Everybody at the show:</b> {desk.no_word ? `${desk.no_word}.` : `one line at the top of your show’s pages and on the big board, until the time you pick. It is on My case too, for vendors who have not turned your notes off. Two can stand there together; while one does, you are asked. ${MAX_WORDS} a day at most.`}</p>
       </div>
       {toAll || toVendors ? (
         <ActionForm action={noteAction.bind(null, show.id)} className="space-y-3 has-[[value=all]:checked]:[&>[data-until]]:block">

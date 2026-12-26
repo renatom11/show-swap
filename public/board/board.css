@@ -125,6 +125,12 @@ body::before { content: ""; position: fixed; top: 0; right: 0; bottom: 0; left: 
 #word { display: none; }
 .told #word { display: block; flex: none; margin-bottom: calc(1.4 * var(--u)); padding: calc(1.1 * var(--u)) calc(1.7 * var(--u)) calc(1.3 * var(--u)); border-radius: calc(0.7 * var(--u)); background: var(--on); color: var(--ink); overflow: hidden; }
 #word .from { font-size: calc(1.75 * var(--u)); font-weight: 650; line-height: 1.2; }
+/* Two stand side by side, so that the scene below keeps its room. On a tall screen one lies above the other. */
+.told.two #word { display: flex; }
+.two .one { flex: 1 1 0%; min-width: 0; }
+.two .one + .one { margin-left: calc(1.7 * var(--u)); padding-left: calc(1.7 * var(--u)); border-left: calc(0.2 * var(--u)) solid var(--mute); }
+.two #word .says { font-size: calc(2.7 * var(--u)); line-height: 1.14; }
+.two #word .says.long { font-size: calc(2 * var(--u)); }
 #word .says { margin-top: calc(0.4 * var(--u)); font-size: calc(3.7 * var(--u)); font-weight: 750; line-height: 1.1; letter-spacing: -0.01em; overflow-wrap: break-word; }
 #word .says.long { font-size: calc(2.7 * var(--u)); line-height: 1.14; }
 .told .hero, .told .steps, .told .kinds { --u: calc(0.62 * var(--one)); }
@@ -163,6 +169,8 @@ body::before { content: ""; position: fixed; top: 0; right: 0; bottom: 0; left: 
   #head h1 { font-size: calc(4.1 * var(--u)); }
   .told #word { margin-top: calc(8.4 * var(--u)); }
   .told #head { padding-top: 0; }
+  .told.two #word { display: block; }
+  .two .one + .one { margin: calc(1 * var(--u)) 0 0; padding: calc(1 * var(--u)) 0 0; border-left: 0; border-top: calc(0.2 * var(--u)) solid var(--mute); }
   #head p { text-align: left; padding-left: 0; }
   #head p br.thin { display: none; }
   .rail { width: 100%; }

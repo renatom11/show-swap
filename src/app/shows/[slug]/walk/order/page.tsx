@@ -54,7 +54,7 @@ async function OrderPage({ params }: { params: Promise<{ slug: string }> }) {
           <li key={s.id} className="px-4 py-3" data-order-stop={s.booth}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="type-number grid size-8 shrink-0 place-items-center rounded-full bg-[#171500] text-lg text-[#ffe23d] ring-1 ring-line-strong">{s.number}</span>
-              <BoothTag booth={s.booth} />
+              <BoothTag booth={s.booth} was={s.was} />
               <span className="min-w-0 font-bold wrap-anywhere">{s.vendor_name}</span>
               {s.skipped && <span className="text-sm text-muted">Put off</span>}
               <AwayTag away={s.away} />

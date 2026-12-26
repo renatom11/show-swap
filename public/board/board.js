@@ -28,7 +28,11 @@
     if (age > 60 * MIN || out.lost) out.kinds = [];
     if (b.night && age > STALE) out.night = null;
     // It can have been taken back since, so it is one of the things that a screen without a network forgets.
-    if (b.word && (age > STALE || out.lost || now >= b.word.until)) out.word = null;
+    if (b.word) {
+      // Two at most. When the newer one is over, the older one stands alone.
+      var words = [b.word].concat(b.word.also || []).filter(function (w) { return age <= STALE && !out.lost && now < w.until; }), first = words[0];
+      out.word = !first ? null : words.length > 1 ? b.word : { from: first.from, text: first.text, until: first.until };
+    }
     return out;
   }
   function pages(n, size) { return Math.ceil(n / size); }
@@ -121,7 +125,7 @@
     return e;
   }
   function booth(label, word) { return h("div", "booth", [h("small", "", word || "Booth"), h("span", label.length > 4 ? "num wide" : "num", label)]); }
-  function size() { var told = el.classList.contains("told"); return root.innerWidth <= root.innerHeight ? { fresh: told ? 6 : 8, wants: told ? 4 : 5 } : { fresh: told ? 4 : 6, wants: told ? 3 : 4 }; }
+  function size() { var told = el.classList.contains("told"), less = el.classList.contains("two") ? 1 : 0; return root.innerWidth <= root.innerHeight ? { fresh: told ? 6 - less : 8, wants: told ? 4 - less : 5 } : { fresh: told ? 4 - less : 6, wants: told ? 3 - less : 4 }; }
 
   var got = null, at = 0, fails = 0, asking = false, nextAsk = 0, i = -1, key = "", since = 0, held = 0, seen = {}, news = false, newsAt = 0, wake = null, gone = false;
 
@@ -325,10 +329,11 @@
 
   /** What the organizer wrote to everybody stands above every scene, which has fewer rows then. A line to read: it does not move and is not red. */
   function tell(word) {
-    var box = $("word"), print = word ? word.from + "|" + word.text : "";
+    var box = $("word"), all = word ? [word].concat(word.also || []) : [], print = all.map(function (w) { return w.from + "|" + w.text; }).join("|");
     if (box.getAttribute("data-is") === print) return;
     box.setAttribute("data-is", print);
-    fill(box, word ? [h("p", "from", word.from), h("p", word.text.length > 70 ? "says long" : "says", word.text)] : []);
+    fill(box, all.map(function (w) { return h("div", "one", [h("p", "from", w.from), h("p", w.text.length > (all.length > 1 ? 40 : 70) ? "says long" : "says", w.text)]); }));
+    el.classList.toggle("two", all.length > 1);
     el.classList.toggle("told", Boolean(word));
     shown = ""; looked = 0;
   }

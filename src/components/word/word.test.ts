@@ -94,3 +94,31 @@ it("comes with the news that the phone asks for anyway", async () => {
   N.hearNews(null);
   expect(H.wordNow(null)?.id).toBe(5);
 });
+
+// ---- two that stand together (PRIYA-29)
+const two = () => word(6, { time: "2:20 PM", text: "The side door is closed.", also: word(5) });
+it("two are two lines, the newest first, with one OK for both", () => {
+  at.path = "/shows/motor";
+  const page = line({ of: "motor", first: two() });
+  expect(page).toMatch(/From the organizer, 2:20 PM:<\/b> The side door is closed\..*<b>2:10 PM:<\/b> The raffle starts/);
+  expect(page.match(/>OK</g)).toHaveLength(1);
+  H.wordOfPage("motor", two());
+  H.putAway(6, 5);
+  expect(H.wordNow("motor")).toBeNull();
+});
+it("whoever put the older one away reads the new one alone, and the same answer is one and the same thing", () => {
+  H.wordOfPage("motor", word(5)); H.putAway(5);
+  H.wordOfPage("motor", two());
+  const now = H.wordNow("motor")!;
+  expect([now.id, now.also]).toEqual([6, undefined]);
+  expect(H.wordNow("motor")).toBe(now);
+});
+it("the older one stands alone when the newer one is over or taken back, and a page from before the newer one brings nothing back", () => {
+  H.wordOfPage("motor", { ...two(), until: NOW + 1000 });
+  vi.setSystemTime(NOW + 1000);
+  expect(H.wordNow("motor")?.id).toBe(5);
+  H.wordOfPage("motor", { ...word(5), last: 6 });
+  expect(H.wordNow("motor")?.id).toBe(5);
+  H.wordOfPage("motor", word(8)); H.wordOfPage("motor", word(5));
+  expect(H.wordNow("motor")?.id).toBe(8);
+});

@@ -1,4 +1,4 @@
-// The organizer's word to everybody at the show: one line at the top of the show's pages until the time they picked, and on any other page for
+// The organizer's word to everybody at the show: one line at the top of the show's pages until the time they picked, two at most, and on any other page for
 // whoever said "I'm going", has a number, an open hold or a table there. Written by ./organizer (wordToAll).
 // Every page of every visitor asks for it, so it must cost nothing: today's words are read once, together, and kept until one is written.
 // Only while a word stands is a signed-in person asked about, on pages that are not that show's own, and then once in five minutes.
@@ -7,39 +7,49 @@ import { clockAt } from "@/lib/clock";
 import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import type { Show } from "@/lib/types";
-import type { Word } from "@/lib/word";
+import { MOST_STANDING, type Word } from "@/lib/word";
 import { helpersAtShow } from "./helping";
 import { closedTo } from "./standing";
 
-type Row = { id: number; show_id: number; day: string; text: string; at: string; until: string; off: string; fixes: number } & Pick<Show, "slug" | "name" | "organizer_id" | "timezone" | "starts_on" | "ends_on">;
+type Row = { id: number; show_id: number; day: string; text: string; at: string; until: string; off: string; fixes: number; gone: number } & Pick<Show, "slug" | "name" | "organizer_id" | "timezone" | "starts_on" | "ends_on">;
 const DAY_MS = 86_400_000, ASK_MS = 5 * 60_000, ASK_AGAIN_MS = 20_000;
 const ms = (at: Clock) => (at instanceof Date ? at.getTime() : new Date(at).getTime());
 
-/** Those of yesterday and today, newest first, also the ones that are over or taken back: what came after a word stands in its place. The day is the only thing that is asked about, so the answer is kept. */
+/** Those of yesterday and today, newest first, also the ones that are over or taken back: a phone that knows a newer one than a page does is not given the old one again. The day is the only thing that is asked about, so the answer is kept. */
 const rows = (now: number): Row[] => kept<Row>(
-  `SELECT n.id, n.show_id, n.day, n.text, n.at, n.until, n.off, n.fixes, s.slug, s.name, s.organizer_id, s.timezone, s.starts_on, s.ends_on
+  `SELECT n.id, n.show_id, n.day, n.text, n.at, n.until, n.off, n.fixes, n.gone, s.slug, s.name, s.organizer_id, s.timezone, s.starts_on, s.ends_on
    FROM organizer_notes n CROSS JOIN shows s ON s.id = n.show_id WHERE n.until <> '' AND n.until > ? AND s.removed_at = '' AND s.called_off = '' ORDER BY +n.id DESC`,
   new Date(Math.floor(now / DAY_MS) * DAY_MS - DAY_MS).toISOString());
 const timeOf = (r: Row) => clockAt(r.at, r.timezone);
-function standing(now: number): Row[] {
-  const newest = new Map<number, Row>();
-  for (const r of rows(now)) if (!newest.has(r.show_id)) newest.set(r.show_id, r);
-  return [...newest.values()].filter((r) => !r.off && Date.parse(r.until) > now && Date.parse(r.at) <= now && showPhase(r, new Date(now)) === "live");
+/** At each show, newest first, and the newest one ever written there. One that was kept stands alone again when the newer one is taken back or its time is over. */
+interface Stand { on: Row[]; last: number }
+function standing(now: number): Stand[] {
+  const shows = new Map<number, Stand>();
+  for (const r of rows(now)) {
+    const s = shows.get(r.show_id) ?? { on: [], last: r.id };
+    shows.set(r.show_id, s);
+    if (s.on.length < MOST_STANDING && !r.off && (r.gone === 0 || (r.gone < 0 && r.id === s.last)) && Date.parse(r.until) > now && Date.parse(r.at) <= now && showPhase(r, new Date(now)) === "live") s.on.push(r);
+  }
+  return [...shows.values()].filter((s) => s.on.length);
 }
-const asWord = (r: Row): Word => ({ id: r.id, slug: r.slug, show: r.name, time: timeOf(r), text: r.text, until: Date.parse(r.until), ...(r.fixes && { corrected: true as const }) });
+const plain = (r: Row): Word => ({ id: r.id, slug: r.slug, show: r.name, time: timeOf(r), text: r.text, until: Date.parse(r.until), ...(r.fixes && { corrected: true as const }) });
+const asWord = ({ on: [r, also], last }: Stand): Word => ({ ...plain(r), ...(also && { also: plain(also) }), ...(last !== r.id && { last }) });
 
-/** The one that stands at this show now. Only the newest, never two. */
+/** The newest one that stands at this show now, with the one that stands beside it. */
 export function wordAt(slug: string, at: Clock = new Date()): Word | null {
-  const r = standing(ms(at)).find((x) => x.slug === slug);
+  const r = standing(ms(at)).find((x) => x.on[0].slug === slug);
   return r ? asWord(r) : null;
 }
+/** The same for whoever writes the next one: what it would stand beside. */
+export const standsAt = (showId: number, at: Clock): { id: number; text: string; time: string; until: number }[] =>
+  (standing(ms(at)).find((x) => x.on[0].show_id === showId)?.on ?? []).map((r) => ({ id: r.id, text: r.text, time: timeOf(r), until: Date.parse(r.until) }));
 /** Does any stand anywhere? Without one nobody has to be asked about. */
 export const anyWord = (at: Clock = new Date()): boolean => standing(ms(at)).length > 0;
 
 export interface Written { id: number; time: string; text: string; /** It still stands on the pages. */ on: boolean; corrected: boolean }
 /** "What the organizer wrote today", newest first, on the help page. Without what was taken back, taken down or corrected: whoever reads it there would take it for true. */
 export function wordsToday(show: Pick<Show, "id" | "timezone">, at: Clock = new Date()): Written[] {
-  const now = ms(at), day = showToday(show.timezone, new Date(now)), on = new Set(standing(now).map((r) => r.id)), all = rows(now), wrong = new Set(all.map((r) => r.fixes));
+  const now = ms(at), day = showToday(show.timezone, new Date(now)), on = new Set(standing(now).flatMap((s) => s.on.map((r) => r.id))), all = rows(now), wrong = new Set(all.map((r) => r.fixes));
   return all.filter((r) => r.show_id === show.id && r.day === day && !r.off && !wrong.has(r.id)).map((r) => ({ id: r.id, time: timeOf(r), text: r.text, on: on.has(r.id), corrected: r.fixes > 0 }));
 }
 
@@ -66,7 +76,8 @@ export function wordFor(userId: number, at: Clock = new Date()): Word | null {
   const now = ms(at), all = standing(now);
   if (!all.length) return null;
   const closed = closedTo(userId), db = getDb();
-  for (const r of all) {
+  for (const s of all) {
+    const [r] = s.on;
     if (r.organizer_id === userId || closed.has(r.organizer_id)) continue;
     const key = `${userId}:${r.show_id}`, had = asked.get(key);
     let is = had && had.db === db && now >= had.at && now - had.at < (had.is ? ASK_MS : ASK_AGAIN_MS) ? had.is : null;
@@ -74,7 +85,7 @@ export function wordFor(userId: number, at: Clock = new Date()): Word | null {
       if (asked.size > 20_000) asked.clear();
       asked.set(key, { at: now, db, is: (is = isThere(userId, r.show_id, r.day)) });
     }
-    if (is) return asWord(r);
+    if (is) return asWord(s);
   }
   return null;
 }
