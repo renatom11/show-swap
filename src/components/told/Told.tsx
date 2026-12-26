@@ -9,6 +9,7 @@ import { useNow, useTold } from "./kept";
 import { MarketLine } from "./MarketLine";
 import { SMALL_LINK, ToldRow } from "@/components/told/ToldRow";
 import { Bought } from "@/components/told/Bought";
+import { useBuy } from "@/components/told/OnCard";
 import { useAsk, type PadPart, type Whose } from "@/components/told/useAsk";
 
 /** Before anything is written down about it. */
@@ -25,15 +26,16 @@ export interface ToldProps extends Whose {
   /** It can be asked about at a table today. */
   can: boolean;
   pad?: PadPart;
-  /** The page says at its top that they bought it (./OnCard.tsx). */
-  top?: boolean;
+  /** The page says at its top that they bought it (./OnCard.tsx): the taps under which the account has it as bought. */
+  taps?: readonly string[];
 }
 /** On the page of a card. */
-export function Told({ card, copies, value, sales, can, pad, top, ...whose }: ToldProps) {
-  const book = useTold(whose.who, whose.slug), now = useNow(), ask = useAsk(whose, pad);
+export function Told({ card, copies, value, sales, can, pad, taps, ...whose }: ToldProps) {
+  const book = useTold(whose.who, whose.slug), now = useNow(), ask = useAsk(whose, pad), bought = useBuy({ ...whose, card, taps: taps ?? [] });
   const { same, other } = forCard(book, card.key);
   const any = same.length + other.length > 0;
-  const have = whose.had?.includes(card.id) || book.bought.some((x) => isFor(x, card));
+  // They have decided: what they were told for it is under "My money and prices" from then on.
+  const have = Boolean(bought) || (!taps && whose.had?.includes(card.id) === true);
   if (!can && !any && !have) return null;
   const rows = (notes: typeof same) => (
     <ul className="divide-y divide-line">
@@ -43,7 +45,7 @@ export function Told({ card, copies, value, sales, can, pad, top, ...whose }: To
   const line = can && <button type="button" onClick={() => ask.open([card], undefined, have)} className={LINE} data-told-ask><AskIcon className="shrink-0 text-muted" />{have ? "I bought another one here" : same.some((n) => isFor(n, card)) ? "Did they say something new, or did you buy it?" : ASK_LINE}</button>;
   return (
     <div data-told-card>
-      {any && (
+      {any && !have && (
         <section aria-labelledby="told-title" className="rounded-xl border-2 border-line-strong bg-surface px-4 pt-3 pb-1">
           <h2 id="told-title" className="type-title text-xl">What they told you</h2>
           <p className="text-sm text-muted">Only on this phone. The vendor never sees it.</p>
@@ -53,7 +55,7 @@ export function Told({ card, copies, value, sales, can, pad, top, ...whose }: To
           <p className="border-t border-line"><a href={`/shows/${whose.slug}/told`} className={SMALL_LINK}>Before you decide</a></p>
         </section>
       )}
-      <JustBought {...whose} card={card.id} top={top} />
+      <JustBought {...whose} card={card.id} top={taps !== undefined} />
       {line}
       {ask.ui}
     </div>
@@ -64,7 +66,7 @@ export function Told({ card, copies, value, sales, can, pad, top, ...whose }: To
 export function ToldAtStop({ cards, pad, ...whose }: Whose & { cards: readonly Asked[]; pad?: PadPart }) {
   const book = useTold(whose.who, whose.slug), now = useNow(), ask = useAsk(whose, pad);
   if (!cards.length) return null;
-  const here = book.notes.filter((n) => cards.some((c) => isFor(n, c)));
+  const here = book.notes.filter((n) => cards.some((c) => isFor(n, c)) && !book.bought.some((x) => isFor(x, n)));
   // Not the numbers: the person at this table can see the phone.
   const others = new Set(book.notes.filter((n) => n.v !== cards[0].v && cards.some((c) => c.key === n.key)).map((n) => n.v)).size;
   return (
@@ -97,11 +99,11 @@ export function ToldJustLeft({ cards, at, ...whose }: Whose & { cards: readonly 
 
 /** After "I bought it", above the walk or on the card's page (./Bought). */
 export function JustBought(p: Whose & { card?: number; top?: boolean }) { return <Bought {...p} />; }
-/** The way to the notebook, for a phone that has something in it. `top`: above the walk, where only purchases are said; then the one at the foot is silent about them. `left`: the wants that are left, and the purchases that are off them already. */
-export function ToldLink({ who, slug, left, top, className }: { who: number; slug: string; top?: boolean; left?: { n: number; /** Null: all of them. */ heard: readonly string[] | null }; className?: string }) {
+/** The way to the notebook, for a phone that has something in it. `top`: above the walk, where only purchases are said; then the one at the foot is silent about them. `left`: the wants that are left, and the purchases that are off them already. `taps`: without those, the purchases that the account knows. */
+export function ToldLink({ who, slug, left, taps = left?.heard, top, className }: { taps?: readonly string[] | null; who: number; slug: string; top?: boolean; left?: { n: number; /** Null: all of them. */ heard: readonly string[] | null }; className?: string }) {
   const book = useTold(who, slug), n = book.notes.length;
   // Bought with another phone of theirs counts as well; what was paid there is not here.
-  const have = countBought(book.bought) + (left?.heard?.filter((b) => !book.bought.some((x) => x.b === b)).length ?? 0);
+  const have = countBought(book.bought) + (taps?.filter((b) => !book.bought.some((x) => x.b === b)).length ?? 0);
   // What they brought is said on the show's page alone, until something is bought or sold.
   const moved = have > 0 || soldHere(book).n > 0;
   if (top === undefined ? !n && !moved && !book.brought : top ? !moved : !n || moved) return null;

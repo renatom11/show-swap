@@ -3,6 +3,8 @@ import { formatPrice } from "@/components/format";
 import { a } from "@/lib/say/common";
 import { EVEN } from "./find";
 
+/** On the page of a card, the way to Trade up. */
+export const GET_IT_BY_TRADES = "Get it by trades";
 const NUMBER = ["", "One", "Two", "Three", "Four", "Five", "Six"];
 export const and = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 /** Nobody can say what a card is worth to the dollar. */

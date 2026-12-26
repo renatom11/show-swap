@@ -36,7 +36,7 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { addedBy, heldForMe, alongNews, boughtAt, boughtCards, tickedBy, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, openHoldsOn, turnAhead, walkCopy, wantsLeft, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { addedBy, heldForMe, alongNews, boughtCards, boughtEach, tickedBy, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, openHoldsOn, turnAhead, walkCopy, wantsLeft, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { cardTitle, showPhase, showToday } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
 import { turnSays } from "@/lib/line/words";
@@ -112,7 +112,7 @@ async function WalkPage({ params }: Props) {
         {top}
         <h1 className="sr-only">My walk</h1>
         <EmptyState title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>There is nothing left to walk to.</EmptyState>
-        <ToldLink who={user.id} slug={show.slug} className="mt-4" />
+        <ToldLink who={user.id} slug={show.slug} taps={boughtEach(user.id, show.id)} className="mt-4" />
       </div>
     );
   }
@@ -129,7 +129,7 @@ async function WalkPage({ params }: Props) {
   const last = live ? done.filter((d) => d.seen && !helps.includes(d.show_vendor_id)).sort((a, b) => b.seen!.at - a.seen!.at)[0] : undefined;
   const left = last && <ToldJustLeft key={last.show_vendor_id} {...toldOf(user.id, show)} at={last.seen!.at} cards={last.seen!.cards.filter(askable).map((c) => askedOf(c, last))} wants={last.seen!.wants} />;
   const open = last && showToday(show.timezone, new Date(last.seen!.at)) === walk.day ? openHoldsOn(user.id, last.seen!.cards.map((c) => c.show_card_id)) : [];
-  const counts = { n: wantsLeft(user.id, show.id).length, heard: boughtAt(user.id, show.id).flatMap((b) => Array<string>(b.copies).fill(b.tap)) };
+  const counts = { n: wantsLeft(user.id, show.id).length, heard: boughtEach(user.id, show.id) };
   const bought = <><ToldLink who={user.id} slug={show.slug} top left={counts} />{live && <JustBought {...toldOf(user.id, show)} />}</>;
   const onMap = stops.filter((s) => s.on_map);
   // What friends at home have been asked, and what came back: that is read first, wherever on the page the card is.

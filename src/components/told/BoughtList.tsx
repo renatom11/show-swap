@@ -38,7 +38,7 @@ export function BoughtList({ who, slug, show, book, wants, heard, phase }: Pick<
     <section aria-labelledby="bought-title" className="rounded-xl border-2 border-line-strong bg-surface px-4 py-3" data-bought>
       <h2 id="bought-title" className="type-title text-xl">{rows.length ? "Bought" : "Sold"}</h2>
       <p className="text-lg font-bold" translate="no" data-bought-sum>{said}</p>
-      {missing > 0 && missing < rows.length && <p className="text-sm text-muted">{missing} of them without a price.</p>}
+      {!book.brought && missing > 0 && missing < rows.length && <p className="text-sm text-muted">{missing} of them without a price.</p>}
       {money}
       {into}
       {rows.length > 0 && whoms.map((w) => {
@@ -94,7 +94,7 @@ function Bought({ row: r, who, slug, known, here, onPaid, onGot, onGone }: { row
         <AddBought who={who} slug={slug} it={r} known={known} />
         {!open && <button type="button" onClick={() => setOpen(true)} className={SMALL_LINK}>{r.cents ? r.sold ? "Change what you paid" : "Change the amount" : "Write down what you paid"}<span className="sr-only"> for {r.name}</span></button>}
         {r.sold?.map((s) => sale !== s.at && <button key={s.at} type="button" onClick={() => setSale(s.at)} className={SMALL_LINK}>{s.cents ? "Change what you got" : "Write down what you got"}<span className="sr-only"> for {r.name}</span></button>)}
-        <button type="button" onClick={() => { onGone(); takeBack(who, slug, r); }} className={SMALL_LINK}>Not bought after all<span className="sr-only">: {r.name}</span></button>
+        <button type="button" onClick={() => { onGone(); takeBack(who, slug, r); }} className={SMALL_LINK}>I did not buy it<span className="sr-only">: {r.name}</span></button>
       </p>
     </li>
   );

@@ -88,7 +88,7 @@ it("the copy of the show on a phone has both numbers too, and puts the independe
 
 it("the shape of a raw card is the vendor's word, and says so until they wrote more. A slab's grade stands alone", async () => {
   const raw = put("Kevin Garnett", { condition: "LP" }, null), slab = put("Grant Hill", { grader: "PSA", grade: "8" }, null);
-  expect(part(await open(raw.at), "data-condition")).toBe("Condition LP, given by the vendor. Not described further: ask.");
+  expect(part(await open(raw.at), "data-condition")).toBe("Condition LP, given by the vendor. Ask them: is it damaged?");
   expect(await open(slab.at)).not.toContain("data-condition");
   updateCard(vendor.id, raw.id, { notes: "Small crease, bottom left" });
   expect(part(await open(raw.at), "data-condition")).toBe("Condition LP, given by the vendor.");

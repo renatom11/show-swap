@@ -14,6 +14,7 @@ const JUST_MS = 20 * 60_000;
 let taken: ReadonlySet<string> = new Set();
 const NONE = taken;
 export const useTakenBack = (): ReadonlySet<string> => useSyncExternalStore(watchTold, () => taken, () => NONE);
+export const isTaken = (b: string): boolean => taken.has(b);
 /** Takes a purchase back, on this phone and in the account. */
 export function takeBack(who: number, slug: string, it: Pick<Buy, "b" | "id">): void {
   taken = new Set([...taken, it.b]);

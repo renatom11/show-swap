@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { aloud } from "@/components/aloud";
 import { tickBought } from "@/components/walk/ticks";
-import { buy, correct, isFor, lastTold, putBack, remove, tell, type Asked, type Note, type Wanted } from "@/lib/told/told";
+import { buy, correct, countBought, isFor, lastTold, pocketSays, putBack, remove, tell, type Asked, type Note, type Wanted } from "@/lib/told/told";
+import { isTaken } from "./Bought";
 import { changeTold, readTold } from "./kept";
 import type { PadProps } from "./Pad";
 
@@ -18,7 +19,9 @@ const fetchPad = () => (fetched ??= import("@/components/told/Pad").then((m) => 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
 
 export interface Ask { open: (cards: readonly Asked[], note?: Note, /** They have said that it is another one. */ again?: boolean) => void; /** The pad, and a word on how it went. */ ui: ReactNode }
-export function useAsk({ who, slug, show, wants, had, held }: Whose, brought?: PadPart): Ask {
+/** That it is bought stands above, and the page behind the pad may be anywhere: it comes to the middle of the screen, whichever line they tapped. */
+const showBought = () => (document.querySelector("[data-bought-top]") ?? document.querySelector("[data-just-bought] > *"))?.scrollIntoView({ block: "center" });
+export function useAsk({ who, slug, show, wants, had, held, added }: Whose, brought?: PadPart): Ask {
   const [got, setGot] = useState<PadPart | null>(null);
   const [at, setAt] = useState<{ cards: readonly Asked[]; note?: Note; again?: boolean } | null>(null);
   const [said, setSaid] = useState<{ text: string; back?: Note } | null>(null);
@@ -55,6 +58,7 @@ export function useAsk({ who, slug, show, wants, had, held }: Whose, brought?: P
             onSave={(asked, answer) => close(word(change((b) => (note ? correct(b, note.n, answer) : tell(b, asked, answer, newId(), Date.now()))), "Saved on this phone."))}
             wantsOf={(card) => wants?.[card] ?? []} heldOf={(card) => held?.[card] ?? 0} toldFor={(asked) => lastTold(readTold(who, slug), asked)}
             hadOf={(asked) => !at.again && (had?.includes(asked.id) || readTold(who, slug).bought.some((x) => isFor(x, asked)))}
+            leftFor={(cents) => { const book = readTold(who, slug); return pocketSays(book, cents, countBought(book.bought) + Object.keys(added ?? {}).filter((b) => !isTaken(b) && !book.bought.some((x) => x.b === b)).length); }}
             onSame={(asked) => close(`${asked.name} was bought already, so it counts once.`)}
             onBuy={(asked, cents, want, n) => {
               const b = newId(), ok = change((book) => buy(book, asked, { cents, want, n }, b, Date.now()));
@@ -63,6 +67,8 @@ export function useAsk({ who, slug, show, wants, had, held }: Whose, brought?: P
               aloud(`Bought: ${n > 1 ? `${n} ` : ""}${asked.name}.`);
               // What comes of it stands above the walk, and on the card's page (./Bought): this line may go with its table.
               close(ok ? undefined : "This phone would not keep what you paid, so write it down somewhere else.");
+              // After the focus is back where it was.
+              setTimeout(showBought, 50);
             }}
             onDelete={note && (() => { change((b) => remove(b, note.n)); close("Deleted.", note); })}
           />

@@ -173,7 +173,7 @@ describe("what the number on a card's page is for", () => {
     const page = await html(CardPage, null, {}, { showCardId: String(entryOf(jordan)) });
     expect(page).toMatch(/Value in the vendor’s own file(?:(?!<\/p>)[^])*data-scope/);
     expect(inSight(page)).toContain(nine);
-    expect(inSight(await html(CardPage, null, {}, { showCardId: String(entryOf(raw)) }))).toContain("Condition changes this a lot.");
+    expect(inSight(await html(CardPage, null, {}, { showCardId: String(entryOf(raw)) }))).toContain("Worth much less if damaged.");
     for (const q of ["Michael Jordan", "Larry Bird"]) for (const list of [ShowPage, SearchPage]) expect(await html(list, fan, { q })).not.toMatch(/data-scope|data-sold-lately|in its case/);
   });
   it("is not said without a number, of a sealed box, or where the number is not for this condition", () => {

@@ -8,6 +8,7 @@ import {
   AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, PurseIcon, WarmUpIcon,
 } from "@/components/icons";
 import { WayList, type Way } from "@/components/WayList";
+import { CANT_TALK } from "@/lib/across/cant-talk";
 import type { WhatNow } from "@/lib/data";
 import { spanText } from "@/lib/hours";
 import { LOST, LOST_ALSO } from "../help/words";
@@ -81,7 +82,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (open && (selling || can("sell"))) ways.push({ group: "trade", title: "Sell or trade my cards", note: selling ? `The tables for the ${plural(selling, "entry", "entries")} on your list` : "Know your cards, or found a box of them? The tables to go to", href: `${base}/sell`, icon: CartIcon, mine: Boolean(selling) });
   if (open && (has.loops || (swaps && can("loops")))) ways.push({ group: "trade", title: "Three-way trades", note: has.loops ? answers(has.loops) : "Your card goes to one person, and theirs gets you yours", rest: true, href: `${base}/loops`, icon: LoopIcon, mine: has.loops > 0 });
   // Opens over the page: src/components/across.
-  if (open && phase === "live") ways.push({ group: "trade", title: "Across the table", note: "Loud, or no language in common? Your phone shows the questions, turned round for them", href: "#across", icon: AcrossIcon, outside: "Can’t talk? Show it" });
+  if (open && phase === "live") ways.push({ group: "trade", title: "Across the table", note: "Too loud, or another language? Your phone shows them the questions", href: "#across", icon: AcrossIcon, outside: CANT_TALK });
   if (night) ways.push({ group: "trade", title: "Trade night", note: night.note, rest: true, href: `${base}/trade-night`, icon: TableIcon, mine: night.mine });
   // ---- Around the hall ----
   const n = has.fresh;

@@ -321,21 +321,35 @@ export function soldHere(book: Book): { n: number; cents: number } {
 }
 /** What is in their pocket now. Below 0: more went than they brought. */
 export const inHand = (book: Book): number => book.brought - spent(book) + soldHere(book).cents;
-const money = (cents: number) => (cents < 0 ? `${formatMoney(-cents)} more than you brought` : `${formatMoney(cents)} left`);
+/** Cards of `n` that have no amount on this phone: cleared, or bought with another one, or never written down. */
+export const unpriced = (book: Book, n = countBought(book.bought)): number => Math.max(0, n - countBought(book.bought.filter((x) => x.cents)));
+/** With one of those nobody knows what is left, only what it cannot be more than. */
+function money(book: Book, n: number): string {
+  if (!book.brought) return "";
+  const cents = inHand(book), some = unpriced(book, n) > 0;
+  return cents < 0 ? `${some ? "at least " : ""}${formatMoney(-cents)} more than you brought` : `${some ? "at most " : ""}${formatMoney(cents)} left`;
+}
+const without = (book: Book, n: number): string => { const some = book.brought ? unpriced(book, n) : 0; return some ? `${some} without an amount` : ""; };
+/** On the pad after "I bought it": what they have, or by how much the sum is more than that. It never stops anybody. `n`: cards they bought before, on any phone. "" when they wrote down no money. */
+export function pocketSays(book: Book, cents: number, n = countBought(book.bought)): string {
+  if (!book.brought) return "";
+  const have = Math.max(0, inHand(book)), some = unpriced(book, n) > 0;
+  return cents > have ? `That is ${some ? "at least " : ""}${formatMoney(cents - have)} more than you have left.` : `You have ${some ? "at most " : ""}${formatMoney(have)} left.`;
+}
 /** What somebody buys goes off all their wants that the card answers (src/lib/data/want-also.ts), so all that is asked is for whom it is: the one that needs most of it stands for the others. */
 export const onePerNote = (wants: readonly Wanted[]): Wanted[] =>
   wants.filter((w, i) => wants.every((x, k) => k === i || x.note.toLowerCase() !== w.note.toLowerCase() || x.copies < w.copies || (x.copies === w.copies && k > i)));
 /** "$30 to spend": before anything was bought or sold. */
 const toSpend = (book: Book): string => (book.brought ? `${formatMoney(book.brought)} to spend` : "");
-/** "1 bought, 59 still to find, $1,300 left". `wants`: what is still on their list, as far as the page knows. None: nothing is said of them, since "0 left" reads as no money. */
+/** "1 bought, 59 still to find, $1,300 left", or "2 bought, 2 without an amount, at most $30 left". `wants`: what is still on their list, as far as the page knows. None: nothing is said of them, since "0 left" reads as no money. */
 export function boughtWords(book: Book, wants: number | null, n = countBought(book.bought)): string {
   const sold = soldHere(book).n;
   if (!n && !sold) return toSpend(book);
-  return [n ? `${n} bought` : `${sold} sold`, wants ? `${wants} still to find` : "", book.brought ? money(inHand(book)) : ""].filter(Boolean).join(", ");
+  return [n ? `${n} bought` : `${sold} sold`, without(book, n), wants ? `${wants} still to find` : "", money(book, n)].filter(Boolean).join(", ");
 }
 /** "3 bought, $410 paid, $1,090 left", and once something was sold again "3 bought, $410 paid · 1 sold, $350 got · $1,440 left". */
 export function paidWords(book: Book, n = countBought(book.bought)): string {
-  const sold = soldHere(book), left = book.brought ? money(inHand(book)) : "", paid = [n ? `${n} bought` : "", spent(book) ? `${formatMoney(spent(book))} paid` : ""].filter(Boolean).join(", ");
+  const sold = soldHere(book), left = money(book, n), paid = [n ? `${n} bought` : "", spent(book) ? `${formatMoney(spent(book))} paid` : "", without(book, n)].filter(Boolean).join(", ");
   if (!sold.n) return n ? [paid, left].filter(Boolean).join(", ") : toSpend(book);
   return [paid, `${sold.n} sold, ${formatMoney(sold.cents)} got`, left].filter(Boolean).join(" · ");
 }

@@ -27,6 +27,7 @@ import { MarketQuotes } from "@/components/MarketQuotes";
 import { TryPriceAgain } from "@/components/TryPriceAgain";
 import { MarketValue, notThePrice } from "@/components/MarketValue";
 import { figureIsFor } from "@/lib/search/worth";
+import { GET_IT_BY_TRADES } from "@/lib/trade-up/words";
 import { Badge, Button, EmptyState, type BadgeTone } from "@/components/ui";
 import { Say, SayLink } from "@/components/say/Say";
 import { VendorCard } from "@/components/VendorCard";
@@ -192,7 +193,7 @@ async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards
   // Whoever is at the table needs none of these, so they share one line.
   const other = [
     canAct && !lot && !entry.lent && openToTrade(entry.intent) && (entry.status === "available" || held?.status === "confirmed") && entry.location !== "off_site" && user?.id !== entry.vendor_id
-      && { key: "up", short: "trade up to it", href: `${base}/trade-up?card=${entry.show_card_id}`, title: "Trade up to it", note: "From your cards to this one, one trade at a time" },
+      && { key: "up", short: "get it by trades", href: `${base}/trade-up?card=${entry.show_card_id}`, title: GET_IT_BY_TRADES, note: "From your cards to this one, one trade at a time" },
     look !== "" && !raw
       && { key: "eyes", short: "have somebody look at it", href: look, title: "Ask for a second pair of eyes", note: "Somebody passing the booth can look at it for you, whether you are at the show or not" },
   ].filter((o) => o !== false && o !== null);
@@ -230,7 +231,7 @@ async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards
             <p className="mt-1.5 text-muted wrap-anywhere md:text-lg">{cardSetLine(entry)}</p>
             {/* A word such as LP is all there is about the shape of a raw card, unless the vendor wrote more. */}
             {grade && (entry.grader ? <p className="font-bold md:text-lg">{grade}</p>
-              : <p className="leading-snug wrap-anywhere md:text-lg" data-condition><b>Condition {grade}</b>, given by the {entry.lent ? "owner" : "vendor"}.{!entry.notes.trim() && !own && canAct && " Not described further: ask."}</p>)}
+              : <p className="leading-snug wrap-anywhere md:text-lg" data-condition><b>Condition {grade}</b>, given by the {entry.lent ? "owner" : "vendor"}.{!entry.notes.trim() && !own && canAct && <UnlessBought {...buyer}> Ask {entry.lent ? "the vendor" : "them"}: is it damaged?</UnlessBought>}</p>)}
             <MarketValue value={values[entry.id]} layout="block" note={<UnlessBought {...buyer} then="Not the price.">{notThePrice(entry.intent, gone || phase === "past" || entry.location === "off_site" || isNotToday(away) ? "" : askAt(entry.booth))}</UnlessBought>} scope={figureIsFor(entry)} sales={market.links.find((l) => l.source === "ebay")?.url} className="mt-3 md:mt-4" />
         </div>
         <div className="w-full min-w-0 space-y-6 md:w-auto md:col-span-1 md:col-start-2">
@@ -270,7 +271,7 @@ async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards
 
           {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
           {entry.intent !== "pc" && !behind && (
-            <Told top who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} had={user ? boughtCards(user.id, show.id) : undefined} ticked={user ? tickedBy(user.id, show.id) : undefined} added={added} held={user ? heldForMe(user.id, show.id) : undefined} card={buyer.card}
+            <Told taps={buyer.taps} who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} had={user ? boughtCards(user.id, show.id) : undefined} ticked={user ? tickedBy(user.id, show.id) : undefined} added={added} held={user ? heldForMe(user.id, show.id) : undefined} card={buyer.card}
               copies={copies && copies.map((c) => copyOf(c, held?.status === "confirmed" && c.show_card_id === entry.show_card_id))} wants={user && open && !gone ? { [entry.show_card_id]: wantsMet(user.id, entry) } : undefined} value={values[entry.id]} sales={market.links.find((l) => l.source === "ebay")?.url} can={open && !gone} />
           )}
 
