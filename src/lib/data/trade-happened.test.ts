@@ -277,6 +277,12 @@ describe("“We swapped the cards”, said by the visitor first", () => {
   let t: number, mine: number, before: unknown[];
   beforeEach(() => { mine = card(fan, "Typhlosion"); t = agree(mine); before = vendors(); });
 
+  it("is told to the visitor as done once the vendor says so too", () => {
+    D.saySwapped(fan.id, t, true);
+    expect(D.newsOf(fan.id).done).toBeUndefined();
+    D.completeTrade(vault.id, t);
+    expect(D.newsOf(fan.id)).toMatchObject({ done: { text: expect.stringMatching(/^The trade is done\. Vault says too/) }, wrote: { who: "Vault", step: true } });
+  });
   it("is a question to the vendor and changes nothing of theirs, and with “No, we did not swap” all is as it was agreed", () => {
     const was = [stops(), taken(mine), D.getTrade(fan.id, t).says];
     D.saySwapped(fan.id, t, true); D.saySwapped(fan.id, t, true);

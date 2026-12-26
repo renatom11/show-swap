@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SayAloud, aloud } from "@/components/aloud";
 import { cx } from "@/components/cx";
 import { refreshLine, useInLine, type TableLineProps } from "@/components/line/TableLine";
 import { Button } from "@/components/ui";
@@ -26,29 +27,33 @@ export function AwayControl({ showVendorId, slug, view: given, now, line }: { sh
   };
   const away = view.state !== "here", forecast = view.forecast && withLine(view.forecast, there);
 
+  const trouble = !state.trouble || !waiting ? "" : state.trouble === "signed_out" ? "You are signed out, so that did not go through. Sign in again and it will."
+    : waiting.op === "back" ? "No signal. Not sent yet: people still see you as away. It goes out by itself when there is signal."
+    : waiting.op === "away" || waiting.op === "done" ? "No signal. Not sent yet: people still see you at the table. It goes out by itself when there is signal."
+    : "No signal. Not sent yet. It goes out by itself when there is signal.";
+  const says = state.says && (state.says !== LAST_ONES || there.waiting + there.called > 0) ? state.says : "";
+  const title = view.state === "gone" ? "You’re done for today" : view.state === "away" ? `You’re away. Back about ${view.about}` : `It is past ${view.about}. Are you back?`;
+  // Said in the one place where everything is said (src/components/aloud.tsx), which also finds the focus a new home.
+  const heard = [trouble, says, away ? `${title}${/[.?]$/.test(title) ? "" : "."}` : "You are at your table.", view.state === "gone" && `Visitors read “${view.about}”.`, view.state === "away" && view.stand_in && `${view.stand_in} is watching your table.`,
+    view.missed && `While you were away: ${view.missed.length ? view.missed.join(" ") : "nobody that ShowSwap knows of came by."}`, away && view.answers.join(" ")].filter(Boolean).join(" ");
+
   return (
     <section aria-label="Stepping away from your table" className={cx("mb-4 rounded-xl border-2 px-3 py-2.5 md:px-4", away ? "border-reserved-fg/40 bg-reserved-bg text-reserved-fg" : "border-line bg-surface")}>
-      <div aria-live="polite">
-        {state.trouble !== "" && waiting && (
-          <p className="mb-2 rounded-lg bg-danger px-3 py-2 font-bold text-on-danger">
-            {state.trouble === "signed_out" ? "You are signed out, so that did not go through. Sign in again and it will."
-              : waiting.op === "back" ? "No signal. Not sent yet: people still see you as away. It goes out by itself when there is signal."
-              : waiting.op === "away" || waiting.op === "done" ? "No signal. Not sent yet: people still see you at the table. It goes out by itself when there is signal."
-              : "No signal. Not sent yet. It goes out by itself when there is signal."}
-          </p>
-        )}
-        {state.says && (state.says !== LAST_ONES || there.waiting + there.called > 0) && <p className="mb-2 font-bold">{state.says}</p>}
+      <SayAloud text={heard} />
+      <div>
+        {trouble && <p className="mb-2 rounded-lg bg-danger px-3 py-2 font-bold text-on-danger">{trouble}</p>}
+        {says && <p className="mb-2 font-bold">{says}</p>}
         {view.missed && (
           <div className="mb-2 flex items-start justify-between gap-3 border-b border-line pb-2">
             <p className="min-w-0 leading-snug wrap-anywhere">
               <b>While you were away:</b> {view.missed.length ? view.missed.join(" ") : "nobody that ShowSwap knows of came by."}
             </p>
-            <button type="button" onClick={() => send({ op: "read" })} className="-my-1.5 min-h-11 shrink-0 px-1 font-bold underline decoration-2 underline-offset-4">Got it</button>
+            <button type="button" onClick={() => { send({ op: "read" }); aloud("", view.forecast ? "step-away" : "done-today"); }} className="-my-1.5 min-h-11 shrink-0 px-1 font-bold underline decoration-2 underline-offset-4">Got it</button>
           </div>
         )}
         {away && (
           <>
-            <p className="type-title text-lg">{view.state === "gone" ? "You’re done for today" : view.state === "away" ? `You’re away. Back about ${view.about}` : `It is past ${view.about}. Are you back?`}</p>
+            <p className="type-title text-lg">{title}</p>
             {view.state === "gone" && <p className="leading-snug">Visitors read “{view.about}”. Your cards, holds and booth stay as they are.{/\d/.test(view.about) && " When the doors open, your table is there again by itself."}</p>}
             {view.state === "overdue" && <p className="leading-snug">People see you at your table again.</p>}
             {view.answers.length > 0 && <p className="mt-0.5 leading-snug font-semibold wrap-anywhere">{view.answers.join(" ")}</p>}
@@ -70,7 +75,7 @@ export function AwayControl({ showVendorId, slug, view: given, now, line }: { sh
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="min-w-0 flex-1 basis-36 text-sm leading-snug wrap-anywhere md:text-base">{forecast!.line}</p>
-            <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={Boolean(waiting)} className="h-auto! min-h-11! max-w-full whitespace-normal py-1.5">{waiting ? "Sending…" : "Stepping away"}</Button>
+            <Button id="step-away" size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={Boolean(waiting)} className="h-auto! min-h-11! max-w-full whitespace-normal py-1.5">{waiting ? "Sending…" : "Stepping away"}</Button>
           </div>
           {open && (
             <div className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(4rem,100%),1fr))] gap-1.5 md:max-w-xl md:gap-2" role="group" aria-label="For how long?">
@@ -95,19 +100,20 @@ export function AwayControl({ showVendorId, slug, view: given, now, line }: { sh
 /** Leaving for good, until the doors open next. One tap, unless somebody has a number here. */
 function Done({ says, there: { waiting, called }, busy, go }: { says: string; there: { waiting: number; called: number }; busy: boolean; go: (line: "" | "last" | "off") => void }) {
   const [asks, setAsks] = useState(false), plain = "min-h-11 w-fit text-left font-bold underline decoration-2 underline-offset-4";
+  const who = waiting ? (waiting === 1 ? "One person is waiting." : `${waiting} people are waiting.`) : called === 1 ? "One person is on the way to you." : `${called} people are on the way to you.`;
   if (asks && waiting + called > 0) {
     return (
-      <div role="group" aria-label="Done for today" className="mt-3 grid gap-2 border-t border-line pt-3" data-done-asks>
-        <p className="font-bold">{waiting ? (waiting === 1 ? "One person is waiting." : `${waiting} people are waiting.`) : called === 1 ? "One person is on the way to you." : `${called} people are on the way to you.`}</p>
+      <div id="done-asks" role="group" aria-label="Done for today" className="mt-3 grid gap-2 border-t border-line pt-3" data-done-asks>
+        <p className="font-bold">{who}</p>
         <Button variant="secondary" disabled={busy} onClick={() => go("last")}>{waiting ? `No new numbers, I still call ${waiting === 1 ? "this one" : `these ${waiting}`}` : "No new numbers, I wait for them"}</Button>
         <Button variant="secondary" disabled={busy} onClick={() => go("off")}>Send everybody away, I’m done</Button>
-        <button type="button" onClick={() => setAsks(false)} className={plain}>Never mind</button>
+        <button type="button" onClick={() => { setAsks(false); aloud("Nothing was changed.", "done-today"); }} className={plain}>Never mind</button>
       </div>
     );
   }
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-3 leading-snug" data-done>
-      <button type="button" disabled={busy} onClick={() => (waiting + called ? setAsks(true) : go(""))} className={plain}>Done for today</button>
+      <button id="done-today" type="button" disabled={busy} onClick={() => { if (!(waiting + called)) return go(""); setAsks(true); aloud(`${who} What about them?`, "done-asks"); }} className={plain}>Done for today</button>
       <span className="text-sm">Visitors read “{says}”.</span>
     </p>
   );

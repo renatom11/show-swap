@@ -26,6 +26,12 @@ function Tag({ away, className }: { away: Away; className?: string }) {
   return <span className={cx("inline-block w-fit rounded bg-reserved-bg px-1.5 py-0.5 text-xs leading-4 font-bold text-reserved-fg", className)}>{backWords(away.about)}</span>;
 }
 
+/** The same as a line of its own, before the way to the table. `name`: "" when it can only be this one. */
+export function AwayLine({ away, name }: { away: Away; name: string }) {
+  if (usePast(away.until)) return null;
+  return <p className="mt-3 mb-2 rounded-lg bg-reserved-bg px-4 py-3 text-lg leading-snug font-bold text-reserved-fg wrap-anywhere" data-away-first>{name && `${name}: `}{backWords(away.about)}</p>;
+}
+
 /** "Back in about 6 minutes", counting down. `now`: when the server wrote it. */
 export function BackIn({ until, now }: { until: number; now: number }) {
   const [clock, setClock] = useState(now);

@@ -4,7 +4,7 @@ import Form from "next/form";
 import { notFound } from "next/navigation";
 import Link from "@/components/Link";
 import { Button, EmptyState, Input } from "@/components/ui";
-import { getShowBySlug, getShowMap, listVendors } from "@/lib/data";
+import { breaksAt, getShowBySlug, getShowMap, listVendors } from "@/lib/data";
 import { WayTo } from "@/components/floormap/WayTo";
 import { boothIndex, matchBooths } from "@/lib/floormap";
 import { readSpot, spotParam } from "@/lib/search/place";
@@ -27,11 +27,11 @@ export default async function WayPage({ params, searchParams }: PageProps<"/show
     );
   }
   const index = boothIndex(map.booths.map((b) => b.label));
-  const who = listVendors(show.id).filter((v) => matchBooths(v.booth, index).includes(to)).map((v) => v.name).join(" and ");
+  const here = listVendors(show.id).filter((v) => matchBooths(v.booth, index).includes(to)), who = here.map((v) => v.name).join(" and "), breaks = breaksAt(show);
   return (
     <div className="page-narrow">
       {top}
-      <WayTo map={map} slug={show.slug} to={to} asked={one(sp.from).trim().slice(0, 40)} who={who} form={(label, value) => (
+      <WayTo map={map} slug={show.slug} to={to} asked={one(sp.from).trim().slice(0, 40)} who={who} away={here.flatMap((v) => { const away = breaks.get(v.id); return away ? [{ name: here.length > 1 ? v.name : "", away: { about: away.about, until: away.until } }] : []; })} form={(label, value) => (
         // A new key empties the field once it has been answered.
         <Form key={one(sp.from)} action={`${base}/way`} className="mt-6 flex flex-wrap items-end gap-2 border-t border-line pt-4">
           <input type="hidden" name="to" value={spotParam(to)} />

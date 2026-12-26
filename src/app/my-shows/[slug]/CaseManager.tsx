@@ -4,6 +4,7 @@ import { SoldList } from "../_components/SoldList";
 import Link from "@/components/Link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { aloud } from "@/components/aloud";
 import { LocationDot } from "@/components/badges";
 import { CardRow, type CardTileData } from "@/components/CardTile";
 import { cx } from "@/components/cx";
@@ -28,6 +29,7 @@ import { bulkIntent } from "../../cards/actions";
 import { INTENT_OPTIONS, LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
 import { MakeLot } from "../_components/MakeLot";
 import { NO_HOLDS, askedToo, holdEffect, holdLabels, keptFor, type CardHolds } from "../_lib/holdWords";
+import { at, caseSays, tickSays } from "../_lib/caseSays";
 import { bulkCaseAction, removeFromCaseAction, setCardAction, tradeBackAction } from "../actions";
 import { coverAction } from "./guess/actions";
 import { InBoxes } from "./boxes/InBoxes";
@@ -173,6 +175,7 @@ const STATUS_WORD: Record<ShowCardStatus, string> = { available: "available", re
 
 function AskPanel({ ask, onYes, onNo, disabled }: { ask: Ask; onYes: (hold?: Hold, took?: number) => void; onNo: () => void; disabled?: boolean }) {
   const [said, setN] = useState(0), n = said || (ask.many?.n ?? 1);
+  useEffect(() => aloud(ask.question), [ask.question]);
   if (ask.many) return (
     <div role="group" aria-label="Confirm this change" className="rounded-lg border-2 border-ink bg-sunken p-3">
       <HowMany autoFocus label={ask.question} value={String(n)} onChange={(e) => setN(Number(e.target.value))} className="max-w-56" />
@@ -210,17 +213,19 @@ interface SegmentedProps<T extends string> {
   value?: T;
   onPick: (value: T) => void;
   onClass?: (value: T) => string;
+  /** Of the button that is on. */
+  onId?: string;
   disabled?: boolean;
 }
 /** Big joined buttons: one tap, no menu. Each is at least 48px tall. */
-function Segmented<T extends string>({ label, options, value, onPick, onClass, disabled }: SegmentedProps<T>) {
+function Segmented<T extends string>({ label, options, value, onPick, onClass, onId, disabled }: SegmentedProps<T>) {
   return (
     <div role="group" aria-label={label} className="flex min-w-0 flex-wrap overflow-hidden rounded-lg border-2 border-line-strong bg-surface">
       {options.map((o) => {
         const on = value === o.value;
         return (
           <button
-            key={o.value} type="button" aria-pressed={value === undefined ? undefined : on} disabled={disabled}
+            key={o.value} type="button" id={on ? onId : undefined} aria-pressed={value === undefined ? undefined : on} disabled={disabled}
             onClick={() => { if (!on) onPick(o.value); }}
             className={cx(
               "-mt-0.5 -ml-0.5 min-h-12.5 min-w-fit flex-1 touch-manipulation border-t-2 border-l-2 border-line-strong px-1 text-sm leading-tight font-bold -outline-offset-3 select-none disabled:opacity-55",
@@ -293,7 +298,13 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const [sorting, setSorting] = useState(false);
   /** Everything that can be done with the ticked cards. Until it is asked for they are one low bar, so that the next card to tick is in sight. */
   const [more, setMore] = useState(false), justTaken = useTaken(showId);
-  const unpick = () => { setPicked(new Set()); setAsk(null); setLotting(false); setSorting(false); setMore(false); };
+  /** The card they were at, to go on from there once a line or the bar has gone. */
+  const near = useRef(0), goOn = (text = "") => {
+    // Of a long list only the start is on the page: then on from the title of the list the card is in now.
+    const id = at.tick(near.current), place = items.find((i) => i.card_id === near.current)?.location;
+    aloud(text, document.getElementById(id) || !place ? id : `loc-${place}`);
+  }, leave = () => { setAsk(null); aloud("Nothing was changed.", ask?.bulk ? at.ticked : undefined); };
+  const unpick = () => { goOn(tickSays(0, 0)); setPicked(new Set()); setAsk(null); setLotting(false); setSorting(false); setMore(false); };
   const [shown, setShown] = useState(FIRST);
   /** The card just sold here. `from`: what it was, when that can be taken back with nobody the worse for it. */
   const [last, setLast] = useState<{ id: number; name: string; word: string; from: ShowCardStatus | null; /** One of several, or some: how many are left. */ left?: number; /** Undo brings all of them back. */ whole?: boolean; n?: number } | null>(null);
@@ -327,20 +338,28 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       else if (sold && r.went) setLast({ ...sold, id: r.went });
       setDone(r.ok && bulk && !change.remove ? r.message : "");
       if (r.ok && change.remove) sayTaken(change.ids, r.message);
+      else {
+        // Of a row that is open "Undo" is only out in a search: there the other buttons are beside it.
+        const was = items.find((i) => i.show_card_id === change.ids[0]), heard = caseSays(items, change, { ...r, bulk, undo: !bulk && was !== undefined && !isGone(was) && (open !== was.show_card_id || Boolean(query.trim()) || hideGone) });
+        aloud(heard.text, heard.at);
+      }
+      if (change.ids.length) near.current = items.find((i) => i.show_card_id === change.ids[0])?.card_id ?? 0;
       if (r.ok && bulk) { setPicked(new Set()); setSorting(false); setMore(false); }
     });
 
   /** What was sold is in the show's list, and is put back from there. */
   const sayTaken = (ids: number[], message: string) => {
     const out = items.filter((i) => ids.includes(i.show_card_id)), asked = out.some((i) => i.holds.confirmed || i.holds.pending);
+    const cards = out.filter((i) => !isGone(i) && !i.of).map((i) => i.card_id), text = out.length === 1 ? `${out[0].name} is out of the case. It is still in your collection.` : message;
+    aloud(`${text}${cards.length ? " You can undo that." : ""}`, cards.length ? at.undoTaken : undefined);
     setTaken({
-      showId, cards: out.filter((i) => !isGone(i) && !i.of).map((i) => i.card_id), text: out.length === 1 ? `${out[0].name} is out of the case. It is still in your collection.` : message,
+      showId, cards, text,
       also: asked ? "Holds and requests that ended with it stay ended." : out.some((i) => i.status === "reserved" || i.holds.aside) ? "It is not marked as on hold any more." : "",
     });
   };
   /** Leads to the page with the code for visitors. */
   const cover = (id: number) => startTransition(async () => {
-    try { setError((await coverAction(id)).error ?? ""); } catch (e) { unstable_rethrow(e); setError(OFFLINE.message); }
+    try { const { error = "" } = await coverAction(id); setError(error); aloud(error); } catch (e) { unstable_rethrow(e); setError(OFFLINE.message); aloud(OFFLINE.message); }
   });
   /** At home is not hidden. Of a single card that is said once for this show, of several sent home together each time. A card of somebody else's cannot be taken out, only given back. */
   const [homed, setHomed] = useState<number[]>([]), atHome = items.filter((i) => homed.includes(i.show_card_id) && i.location === "off_site");
@@ -430,7 +449,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
 
   // In a search, or with the sold ones hidden, the row itself does not tell.
   const just = last && !kind && (query.trim() || hideGone) && items.some((i) => i.show_card_id === last.id && isGone(i)) ? last : null;
-  const undo = (l: NonNullable<typeof last>) => l.from && !pending && <Button size="sm" variant="secondary" className="min-h-11!" aria-label={`Undo: ${l.name}`} onClick={() => pickStatus([l.id], l.from!, false, l.name, l.whole)}>Undo</Button>;
+  const undo = (l: NonNullable<typeof last>) => l.from && !pending && <Button size="sm" variant="secondary" id={at.undo} className="min-h-11!" aria-label={`Undo: ${l.name}`} onClick={() => pickStatus([l.id], l.from!, false, l.name, l.whole)}>Undo</Button>;
 
   /** One line for what came in: under the card that was marked traded a moment ago. */
   const inFor = items.find((i) => i.show_card_id === (tell ?? (last?.word === "traded" ? last.id : 0)) && i.show_card_id !== skipped && i.status === "traded" && !i.came && !i.of)?.show_card_id;
@@ -462,12 +481,15 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   /** Taking out a group leaves these: what went stays in the list of this show. */
   const goneOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id) && isGone(i)), soldWord = (of: CaseItem[]) => [...new Set(of.map((i) => i.status))].sort().join(" or ");
   const looseIds = own.filter((i) => !isGone(i)).map((i) => i.show_card_id);
-  const toggle = (ids: number[], on: boolean) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) if (on) next.add(id); else next.delete(id);
-      return next;
-    });
+  const toggle = (ids: number[], on: boolean) => {
+    const next = new Set(picked);
+    for (const id of ids) if (on) next.add(id); else next.delete(id);
+    setPicked(next);
+    near.current = items.find((i) => i.show_card_id === ids[0])?.card_id ?? 0;
+    aloud(tickSays(items.filter((i) => next.has(i.show_card_id)).length, selected.length));
+  };
+  /** Right after a box that is ticked, for whoever moves by keys: the bar comes after all the lists. Out of sight until the focus is on it. */
+  const toTicked = <button type="button" className="sr-only focus:not-sr-only focus:absolute focus:top-0 focus:left-9 focus:z-20 focus:rounded-lg focus:bg-ink focus:px-3 focus:py-2 focus:text-sm focus:w-max focus:max-w-[55vw] focus:text-left focus:font-bold focus:text-bg" onClick={() => aloud("", at.ticked)}>Change the {selected.length.toLocaleString("en-US")} ticked</button>;
   // A question about the selection goes stale when the selection changes.
   const bulkAsk = ask?.bulk && ask.ids.length === (ask.remove ? looseIds : selected).length && ask.ids.every((id) => picked.has(id)) ? ask : null;
 
@@ -529,10 +551,10 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       <p className="sr-only" aria-live="polite">{pending ? "Saving" : query.trim() ? `${plural(visible.length, "card")} found` : ""}</p>
       {meant && <Instead q={asked} meant={meant} back={only} className="mt-3" />}
       {just ? (
-        <div role="status" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-just>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-just>
           <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{cameOf(just.id) ? `${just.name} out, ${cameOf(just.id)} in.` : just.left === undefined ? `${just.name} is marked ${just.word}.` : `${just.n ?? "One"} ${just.name} ${just.n ? "are" : "is"} marked ${just.word}. ${just.left} left.`}</p>
           {undo(just)}
-          {ask && !ask.bulk && ask.ids[0] === just.id ? <AskPanel ask={ask} onYes={answerYes} onNo={() => setAsk(null)} /> : inFor === just.id && <TookIn key={just.id} id={just.id} name={just.name} onSkip={() => setSkipped(just.id)} />}
+          {ask && !ask.bulk && ask.ids[0] === just.id ? <AskPanel ask={ask} onYes={answerYes} onNo={leave} /> : inFor === just.id && <TookIn key={just.id} id={just.id} name={just.name} onSkip={() => { setSkipped(just.id); goOn(); }} />}
         </div>
       ) : asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches, hits ? "" : look.surname)}{matches.some((i) => i.rest) && <> <Link href={`/my-shows/${showSlug}/add?q=${encodeURIComponent(asked)}`} className="inline-flex min-h-11 items-center text-base underline decoration-2 underline-offset-4">Add to the case</Link></>}</p>}
       {asking && !just && layout && matches.length > 0 && <InBoxes key={asked} cards={matches.filter((i) => !i.of)} layout={layout} boxes={boxes} say={say} />}
@@ -570,10 +592,13 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                 {kind ? <button type="button" className="min-h-11 text-sm font-bold underline decoration-2 underline-offset-4" onClick={() => setKind(null)}>Back to all my cards</button> : <p className="text-sm text-muted">{group.value === "off_site" && plan ? "Visitors find these and can ask you to bring them. To hide a card, take it out." : group.hint}</p>}
               </div>
               {cards.length > 1 && (
-                <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-sm font-bold">
-                  <input type="checkbox" className="size-5 accent-primary" checked={allOn} onChange={() => toggle(ids, !allOn)} />
-                  All
-                </label>
+                <div className="relative shrink-0">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold">
+                    <input type="checkbox" className="size-5 accent-primary" checked={allOn} onChange={() => toggle(ids, !allOn)} />
+                    All
+                  </label>
+                  {allOn && toTicked}
+                </div>
               )}
             </div>
             <ul className="mt-3 space-y-3">
@@ -591,12 +616,12 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                     value={card.value}
                     status={card.status}
                     leading={
-                      <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
+                      <><label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
                         <input
-                          type="checkbox" className="size-5 accent-primary" aria-label={`Select ${card.name}`}
+                          id={at.tick(card.card_id)} type="checkbox" className="size-5 accent-primary" aria-label={`Select ${card.name}`}
                           checked={picked.has(card.show_card_id)} onChange={(e) => toggle([card.show_card_id], e.target.checked)}
                         />
-                      </label>
+                      </label>{picked.has(card.show_card_id) && toTicked}</>
                     }
                   />
                   {(labels.held || labels.waiting || several(card)) && (
@@ -653,7 +678,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                   {wide ? (
                   <div className="grid gap-2 px-3 pb-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-3 md:px-4">
                     <Segmented
-                      label={`Where ${card.name} is`} options={WHERE} value={card.location}
+                      label={`Where ${card.name} is`} options={WHERE} value={card.location} onId={at.where(card.card_id)}
                       onPick={(location) => { if (location === "off_site") sentHome([card.show_card_id]); act({ ids: [card.show_card_id], location }, () => setCardAction(card.show_card_id, { location })); }}
                     />
                     <Segmented
@@ -663,18 +688,18 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                   </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2 px-3 pb-3 md:justify-end md:px-4">
-                      <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-expanded={false} aria-label={`Change ${card.name}`} onClick={() => setOpen(card.show_card_id)}>Change</Button>
+                      <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-expanded={false} aria-label={`Change ${card.name}`} onClick={() => { setOpen(card.show_card_id); aloud(`${card.name}: where it is, and how it is doing.`, at.where(card.card_id)); }}>Change</Button>
                       {/* Before the show nothing sells yet: that stays under Change. Until dealers walk round while everybody sets up. */}
-                      {(room || dealing || !plan) && !isGone(card) && !card.lot && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
+                      {(room || dealing || !plan) && !isGone(card) && !card.lot && <Button id={at.sold(card.card_id)} size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
                       {!just && last?.id === card.show_card_id && isGone(card) && undo(last)}
                       {kind === "traded" && !card.came && !card.of && inFor !== card.show_card_id && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`What did you get for ${card.name}?`} onClick={() => { setSkipped(null); setTell(card.show_card_id); }}>What did you get?</Button>}
                       {isGone(card) && !pending && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Hand it over: ${card.name}`} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`}>Hand it over</Button>}
                     </div>
                   )}
-                  {inFor === card.show_card_id && !just && !cardAsk && <div className="px-3 pb-3 md:px-4"><TookIn id={card.show_card_id} name={card.name} onSkip={() => { setTell(null); setSkipped(card.show_card_id); }} /></div>}
+                  {inFor === card.show_card_id && !just && !cardAsk && <div className="px-3 pb-3 md:px-4"><TookIn id={card.show_card_id} name={card.name} onSkip={() => { setTell(null); setSkipped(card.show_card_id); aloud("", at.tick(card.card_id)); }} /></div>}
                   {wide && plan && card.location === "off_site" && !isGone(card) && !card.of && !cardAsk && !atHome.includes(card) && <p className="px-3 pb-2 text-sm md:px-4">Visitors still find it and can ask you to bring it.</p>}
                   {cardAsk && (
-                    <div className="px-3 pb-3 md:px-4"><AskPanel ask={cardAsk} onYes={answerYes} onNo={() => setAsk(null)} /></div>
+                    <div className="px-3 pb-3 md:px-4"><AskPanel ask={cardAsk} onYes={answerYes} onNo={leave} /></div>
                   )}
                   {wide && <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
                     {(card.status === "sold" || card.status === "traded") && !pending && (
@@ -731,15 +756,15 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       {(selected.length > 0 || error || done || justTaken || atHome.length > 0) && (
         <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
           {(error || done) && (
-            <Notice tone={error ? "error" : "success"} className="flex items-center justify-between gap-3 shadow-case">
+            <Notice quiet tone={error ? "error" : "success"} className="flex items-center justify-between gap-3 shadow-case">
               <span>{error || done}</span>
-              <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => { setError(""); setDone(""); }}>Dismiss</button>
+              <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => { setError(""); setDone(""); goOn(); }}>Dismiss</button>
             </Notice>
           )}
           {!error && <JustTaken showId={showId} />}
           {atHome.length > 0 && !error && (
             <HomeNote
-              name={atHome[0].name} many={atHome.length > 1} disabled={pending} onOk={() => setHomed([])}
+              name={atHome[0].name} many={atHome.length > 1} disabled={pending} onOk={() => { setHomed([]); goOn(); }}
               effect={[holdEffect(atHome.map((i) => i.holds), "remove"), atHome.some((i) => i.lot) && "The lot goes on without it, and a group that agreed on it ends."].filter(Boolean).join(" ")}
               onHide={() => { setHomed([]); sendRemove(atHome.map((i) => i.show_card_id), true); }}
             />
@@ -749,14 +774,14 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
               <div className="flex flex-wrap items-center gap-x-3">
                 <p className="min-w-0 flex-1 basis-20 text-sm leading-tight font-bold">{selected.length.toLocaleString("en-US")} ticked{hidden > 0 && <span className="font-normal">, {hidden} not in this search</span>}</p>
                 <button type="button" className="min-h-11 text-sm underline underline-offset-4" onClick={unpick}>Clear</button>
-                {!bulkAsk && <Button size="sm" variant="secondary" className="min-h-11!" aria-label={more ? "Fewer things to do with the ticked cards" : "Change the ticked cards"} aria-expanded={more} onClick={() => { setMore(!more); setLotting(false); setSorting(false); }}>{more ? "Less" : "Change"}</Button>}
+                {!bulkAsk && <Button id={at.ticked} size="sm" variant="secondary" className="min-h-11!" aria-label={more ? "Fewer things to do with the ticked cards" : "Change the ticked cards"} aria-expanded={more} onClick={() => { setMore(!more); setLotting(false); setSorting(false); }}>{more ? "Less" : "Change"}</Button>}
               </div>
               {bulkAsk ? (
-                <AskPanel ask={bulkAsk} onYes={answerYes} onNo={() => setAsk(null)} />
+                <AskPanel ask={bulkAsk} onYes={answerYes} onNo={leave} />
               ) : lotting && lots ? (
                 <MakeLot
                   showId={showId} ids={loose} left={selected.length - loose.length} lots={lots} onBack={() => setLotting(false)}
-                  onMade={(message) => { setLotting(false); setPicked(new Set()); setError(""); setDone(message); }}
+                  onMade={(message) => { setLotting(false); setPicked(new Set()); setError(""); setDone(message); goOn(message); }}
                 />
               ) : more && (
                 <>
