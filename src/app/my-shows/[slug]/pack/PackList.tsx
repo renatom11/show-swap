@@ -62,10 +62,13 @@ const SALE = new Set<PackDo>(["sold", "traded", "unsold"]);
 const isGone = (r: PackRow) => r.status === "sold" || r.status === "traded";
 const decided = (r: PackRow, way: Way) => (way === "show" ? r.state !== "todo" : r.back || isGone(r));
 
+/** Promised to somebody, on the site or at the table. */
+const keptFor = (r: PackRow) => r.promised.length + (r.put ?? 0);
+
 function sectionOf(r: PackRow, way: Way): string {
   if (way === "home") {
     if (isGone(r)) return "gone";
-    return r.back ? "back" : r.promised.length ? "promised" : r.last_call ? "call" : r.location === "behind_case" ? "behind" : "floor";
+    return r.back ? "back" : keptFor(r) ? "promised" : r.last_call ? "call" : r.location === "behind_case" ? "behind" : "floor";
   }
   if (isGone(r)) return "gone";
   return r.state === "packed" ? "packed" : r.state === "home" ? "stay" : r.group;
@@ -131,7 +134,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
   const job = now.filter((r) => (way === "show" ? r.state !== "home" && !(r.group === "suggest" && r.state === "todo") : true) && !isGone(r));
   const done = job.filter((r) => decided(r, way)).length;
   const left = job.length - done, leftPieces = piecesToo(left, piecesOf(job.filter((r) => !decided(r, way)).map((r) => ({ quantity: r.copies ?? 1 }))));
-  const promises = job.filter((r) => !decided(r, way) && (way === "show" ? r.group === "must" : r.promised.length > 0)).length;
+  const promises = job.filter((r) => !decided(r, way) && (way === "show" ? r.group === "must" : keptFor(r) > 0)).length;
   const wentNow: readonly Gone[] = [...now.filter(isGone).map((r) => ({ show_card_id: r.show_card_id ?? 0, name: r.name, status: r.status as Gone["status"] })), ...gone], goneNow = wentNow.length;
   const movable = now.filter((r) => sectionOf(r, way) !== place(r) && decided(r, way)).length;
   const certs = new Set(unpackRows(desk.cards).map((c) => c.card_id));
@@ -356,17 +359,17 @@ function Row({ row: r, homed, goes, notice, way, slug, unsent, onDo, ask, onYes,
   const undo: PackDo = way === "show" ? "undo" : isGone(r) ? "unsold" : "unback";
   // Suggested cards belong to nobody's case yet: there is nothing to leave home.
   const shown = r.group === "suggest" && !set ? buttons.filter((b) => b.what !== "home") : buttons;
-  const reasons = way === "show" ? r.reasons : r.promised.length ? [...r.reasons.slice(0, r.promised.length), ...(r.back ? [] : [r.location === "behind_case" ? "Behind the case" : "On the floor"])] : [];
+  const reasons = way === "show" ? r.reasons : keptFor(r) ? [...r.reasons.slice(0, keptFor(r)), ...(r.back ? [] : [r.location === "behind_case" ? "Behind the case" : "On the floor"])] : [];
   const people = r.askers === 1 ? "The person who asked" : `The ${r.askers} people who asked`;
   const told =
     way !== "show" || !r.askers ? ""
       : !set ? (r.waiting ? `${r.waiting === 1 ? "1 person is" : `${r.waiting} people are`} waiting for your answer` : "")
         : `${people} ${unsent ? "will hear" : r.askers === 1 ? "has been told" : "have been told"}: ${r.state === "packed" ? "it’s coming" : "staying home"}`;
   return (
-    <li className={cx("overflow-hidden rounded-xl border-2 bg-surface", set ? "border-primary" : r.group === "must" || (way === "home" && r.promised.length) ? "border-line-strong" : "border-line")}>
-      <div className="flex gap-3 p-3">
+    <li className={cx("overflow-hidden rounded-xl border-2 bg-surface", set ? "border-primary" : r.group === "must" || (way === "home" && keptFor(r)) ? "border-line-strong" : "border-line")}>
+      <div className="flex flex-wrap gap-3 p-3">
         <CardFace card={r} compact className="w-12! shrink-0 self-start" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[min(7rem,100%)] flex-1">
           <p className="leading-tight font-bold wrap-anywhere">{r.name} {cardGradeLine(r) && <span className="type-number text-muted">{cardGradeLine(r)}</span>}</p>
           <p className="text-sm text-muted wrap-anywhere">{cardSetLine(r)}</p>
           {reasons.length > 0 && (

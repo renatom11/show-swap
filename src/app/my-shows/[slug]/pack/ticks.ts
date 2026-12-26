@@ -22,7 +22,7 @@ export function enqueue<T extends QueuedTick>(queue: readonly T[], tick: T): T[]
 
 /** A row on the list: a card in the case, or one suggested for it. */
 export type PackRow = PackCard &
-  Pick<PackItem, "location" | "status" | "state" | "reasons" | "promised" | "askers" | "waiting" | "back" | "open_trade" | "last_call" | "copies" | "aside" | "kept" | "went"> & {
+  Pick<PackItem, "location" | "status" | "state" | "reasons" | "promised" | "put" | "askers" | "waiting" | "back" | "open_trade" | "last_call" | "copies" | "aside" | "kept" | "went"> & {
     group: PackItem["group"] | "suggest";
     show_card_id: number | null;
   };
@@ -61,7 +61,7 @@ export function applyDo<T extends PackRow>(row: T, what: PackDo, held?: Held, to
     case "sold":
     case "traded":
       // One of several. Which row it got (`last`) is known when the page is read again.
-      if ((row.copies ?? 1) > took) return { ...row, ...(held === true && { promised: [], kept: undefined }), copies: row.copies! - took, aside: held === "aside" ? (row.aside ?? 1) - 1 : row.aside, went: { n: (row.went?.n ?? 0) + took, last: 0 } };
+      if ((row.copies ?? 1) > took) return { ...row, ...(held === true && { promised: [], kept: undefined, reasons: row.reasons.slice(row.promised.length) }), copies: row.copies! - took, aside: held === "aside" ? (row.aside ?? 1) - 1 : row.aside, put: held === "aside" && (row.aside ?? 1) <= 1 ? undefined : row.put, went: { n: (row.went?.n ?? 0) + took, last: 0 } };
       return { ...row, status: what };
     case "unsold":
       if (row.went?.n && row.status !== "sold" && row.status !== "traded") return { ...row, copies: (row.copies ?? 1) + 1, went: row.went.n > 1 ? { n: row.went.n - 1, last: 0 } : undefined };

@@ -78,7 +78,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const [showNotes, setShowNotes] = useState(false);
   const [listChoice, setListChoice] = useState("none");
   const [listName, setListName] = useState("Show stock");
-  const [sales, setSales] = useState<SalesSaid>(""), [zero, setZero] = useState(false);
+  const [sales, setSales] = useState<SalesSaid | null>(null), [zero, setZero] = useState(false);
   const heading = useRef<HTMLLegendElement & HTMLHeadingElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const lastStep = useRef(step);
@@ -138,7 +138,8 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
     setSent(ready); setNoMore("");
     setAnswers(said);
     setPreview(r.data);
-    setSales(r.data.sales?.said ?? ""); setZero(r.data.zero?.often === false);
+    if (!Object.keys(said).length) setSales(null); // each file is asked about anew
+    setZero(r.data.zero?.often === false);
     setStarted(true);
     if (!typing && r.data.count && input !== sample) setStopped(input === pasted ? "list" : "file");
     setStep(2);
@@ -165,7 +166,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
       answers,
       source: preview.source,
       defaultIntent,
-      showNotes, ...(preview.sales && { sales }), zero: zero && preview.zero !== null,
+      showNotes, ...(preview.sales && sales !== null && { sales }), zero: zero && preview.zero !== null,
       listId: listChoice !== "none" && listChoice !== "new" ? Number(listChoice) : undefined,
       newListName: listChoice === "new" ? listName : undefined,
       typed, lines: Boolean(sent.list), ...(forShow && { show: forShow.id, put }),
@@ -192,6 +193,9 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
   const left = preview ? preview.lines - preview.rows.length : 0;
   /** Nothing is chosen for them, and nothing is saved before they have said. */
   const waits = Boolean(preview?.question?.must && !answers.same), open = Boolean(preview?.question && answers[preview.question.id] === undefined);
+  /** The same for the copies sold at the table: the last answer was about another file. */
+  const sold = preview && preview.count > 0 && !waits && !sent?.list ? preview.sales : null, asksSold = sold !== null && sales === null, may = preview !== null && preview.count > 0 && !isSample && !waits && !asksSold;
+  const moves = preview?.changes.total[sales ?? ""].n ?? 0;
   // A line that says what is here already changes nothing. A file brings its cards up to date.
   const toSave = preview ? preview.newCount + (sent?.list ? 0 : preview.updateCount) : 0, toFill = preview?.fillCount ?? 0;
   const does = [toSave > 0 && `Save ${plural(toSave, "card")}`, toFill > 0 && `${toSave ? "fill" : "Fill"} in ${plural(toFill, "card")}`].filter(Boolean).join(", ");
@@ -476,14 +480,17 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
           )}
 
           {error && <Notice tone="error">{error}</Notice>}
-          {/* It lies over the page only when there is nothing left to answer, and not where large text would make it cover the answers. */}
-          <div className={cx("flex flex-wrap gap-3 rounded-xl border-2 border-ink bg-surface p-3", !open && roomy() && "sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 shadow-case md:bottom-4")}>
-            {preview.count > 0 && !isSample && !waits && (
+          {/* It lies over the page only when there is nothing left to answer, not where large text would make it cover the answers, and never over the question about sold copies. */}
+          <div className={cx("flex flex-wrap gap-3 rounded-xl border-2 border-ink bg-surface p-3", !open && !sold && roomy() && "sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 shadow-case md:bottom-4")}>
+            {sold && !isSample && (asksSold
+              ? <p className="w-full">To save, first <a href="#sold-here" className="font-bold underline decoration-2 underline-offset-4">say whether the {sold.n === 1 ? "sold copy is" : `${sold.n.toLocaleString("en-US")} sold copies are`} already taken off</a> in this file.</p>
+              : <p className="w-full"><b>{moves === 1 ? "1 quantity changes" : `${moves ? moves.toLocaleString("en-US") : "No"} ${moves ? "quantities change" : "quantity changes"}`}.</b> Sold {sold.n === 1 ? "copy" : "copies"} already taken off in this file: {sales === "yes" ? "Yes" : sales === "no" ? "No" : "Not sure"}.</p>)}
+            {may && (
               <Button size="lg" onClick={() => void runSave(toCase > 0)} disabled={busy} aria-busy={busy} className={toCase ? "h-auto! py-2 whitespace-normal" : undefined}>
                 {busy ? "Saving…" : toCase > 0 ? both : does || "Continue"}
               </Button>
             )}
-            {toCase > 0 && does && !waits && !isSample && <Button size="lg" variant="secondary" onClick={() => void runSave()} disabled={busy}>Only save</Button>}
+            {toCase > 0 && does && may && <Button size="lg" variant="secondary" onClick={() => void runSave()} disabled={busy}>Only save</Button>}
             <Button size="lg" variant="secondary" onClick={() => { setStep(1); setError(""); }} disabled={busy}>
               {preview.count > 0 ? "Back" : "Choose another file"}
             </Button>
