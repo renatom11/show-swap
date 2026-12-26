@@ -78,7 +78,7 @@ export function MarketValue({ value, layout = "strip", note, scope, className, w
           <>
             <span className="type-number text-[min(2.25rem,11vw)] leading-[1.22]">{formatPrice(value.cents)} <span className="font-sans text-sm font-bold tracking-normal">US dollars</span></span>
             {note && <b className="leading-snug wrap-anywhere" data-not-the-price>{note}</b>}
-            <span className="text-sm text-muted">{file ? NOT_CHECKED : own ? "Nobody checked it, age unknown" : <>from <b className="font-bold text-ink">{source}</b></>}</span>
+            <span className="text-sm text-muted">{file ? NOT_CHECKED : own ? "Nobody has checked it, age unknown" : <>from <b className="font-bold text-ink">{source}</b></>}</span>
             {unfit && <span className="text-sm font-bold">{unfit}</span>}
             {scope && !unfit && <span className="max-w-prose text-sm leading-snug" data-scope>{scope}</span>}
             {value.apart && <span className="text-sm" data-apart>{otherSays(value.apart)} <b>{formatPrice(value.apart.cents)}</b></span>}

@@ -209,7 +209,7 @@ done" marks the vendor's cards traded. There is no money field: any difference i
 - **"We swapped the cards"** lets the other person say it first (`saySwapped`). It is a question to the vendor and moves nothing: the trade stays agreed, the cards stay on hold, and only that person's own walk leaves the table out. They can take it back; the vendor answers "Yes, we swapped" or "No, we did not swap", and without an answer it never becomes a yes.
 - **Whoever says it first is told to ask for the other tap** while the two stand together (`askThem` in `trades/_lib/state.ts`). Until it comes, "What now?" says so in one line, on that day only (`tradesTheySaid`, `loopsTheySaid`).
 - **When two answers disagree** (the vendor says yes and the visitor no, or the other way round) both read the same panel (`src/components/Disagree.tsx`): what each one said and when, both cert numbers, "ShowSwap counts no trade as long as you do not agree", and what to do now, with the way to the help desk. "I still have it" stands right there (`stillMine`): it takes back one's own answer, the vendor's card is for sale again, and the other side reads that it was taken back. "Report or block" and "Lost something, or a problem?" each have one line that leads there. No verdict, no mark on a profile, and no message to the organizer.
-- **Easy words in trades:** you "swapped the cards", and a trade is "stopped". Not "changed hands", "called off" or "settle a difference".
+- **Easy words in trades:** you "swapped the cards", and a trade is "stopped". Not "changed hands", "called off" or "settle a difference". A passport says "New owner", for sales and swaps. A number from the owner's own file is always followed by "Nobody has checked it."
 - **Two buttons ask once, in place** ("Take this back" on a trade of your own, "Stop this trade" on an agreed one; `ask` in `TradeActions.tsx`). The other side hears nothing before the yes. Without JavaScript they act at once.
 - **No card to give yet?** One line in the trade itself adds it to My cards and picks it (`addTradeCard`), read like the vendor's quick line.
 - **Many holds at once:** with some still waiting, the pick list says how many more you may ask for at the show (15 is the most). Under Holds one button takes back all unanswered ones at a table, and leaves what they already hold for you (`takeBackWaiting`).
@@ -742,7 +742,8 @@ details (`src/lib/stamp-art`), so the same card always has the same stamp.
 `/shows/<slug>/kids`: five to eight things for a family to spot at real tables, on the grown-up's phone and without an account.
 `src/lib/kids/tasks.ts` is the list of things and, with each, one line to learn. A task may only use what the data says of a card
 (names, kinds of Pokemon, sets, years, numbers, slabs), needs two answers on its table right now, and its line has to be true
-whatever card was found: look a fact up before adding it. `make.ts` picks tables near each other, keeps out of full aisles, and
+whatever card was found: look a fact up before adding it. A parent with little English reads them out to a child of 7, so the words are easy ones, and
+"slab" is "a hard plastic case", with a picture (`HardCase`, the one from "I found a box"); `tasks.test.ts` watches that. `make.ts` picks tables near each other, keeps out of full aisles, and
 ends at a table that welcomes kids. Kinds of Pokemon come from `species-data.ts` (`npx tsx scripts/kids-species.ts <PokeAPI csv dir>`).
 
 Nothing about a child is kept or logged. The one request, `POST /api/kids/<slug>`, holds `{d, m}`: how hard, 1 to 3, and how many

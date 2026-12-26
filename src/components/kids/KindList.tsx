@@ -24,7 +24,7 @@ export function KindPage({ slug, tables, soon }: { slug: string; tables: readonl
       <h1 className="type-display text-heading md:text-4xl">Tables glad to see kids</h1>
       <p className="mt-2 text-lg leading-snug">New to cards, or here with a child? These tables said they are happy to help and to answer questions.</p>
       {tables.length ? <KindList slug={slug} tables={tables} /> : <p className="mt-4">No table here has said so yet. {soon ? "The day one does, it stands here." : "Ask at any table that is not busy."}</p>}
-      <p className="mt-4"><Link href={`/shows/${slug}/kids`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Kids’ hunt: a few cards to spot together{soon && ", from the morning of the show"}</Link></p>
+      <p className="mt-4"><Link href={`/shows/${slug}/kids`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Kids’ hunt: a few cards to find together{soon && ", from the morning of the show"}</Link></p>
     </>
   );
 }

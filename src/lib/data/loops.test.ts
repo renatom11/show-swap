@@ -59,7 +59,7 @@ describe("finding loops", () => {
     const mine = loopBoard(fan.id, show.id).found;
     expect(mine).toHaveLength(1);
     expect(mine[0].people.map((p) => [p.name, p.gives.name])).toEqual([["You", "Typhlosion"], ["Vintage Vault", "Gengar"], ["Paldea Pulls", "Umbreon"]]);
-    expect(mine[0].balance).toEqual({ even: true, lines: ["About even by the numbers here, all the way round.", "The numbers for Typhlosion, Gengar and Umbreon are only from their owners’ own files. Nobody checked them."] });
+    expect(mine[0].balance).toEqual({ even: true, lines: ["About even by the numbers here, all the way round.", "The numbers for Typhlosion, Gengar and Umbreon are only from their owners’ own files. Nobody has checked them."] });
     // The most valuable card stays where it is.
     expect(mine[0].meet).toMatchObject({ vendor_name: "Paldea Pulls", booth: "B07", me: false, when: "" });
     const theirs = loopBoard(a.id, show.id).found;
@@ -160,7 +160,7 @@ describe("finding loops", () => {
     updateCard(fan.id, typhlosion, { market_cents: 12_000 });
     const [l] = loopBoard(fan.id, show.id).found;
     expect(l.balance.even).toBe(false);
-    expect(l.balance.lines).toEqual(["Your side is lighter: your card is worth less by the numbers here than the one you get.", "Vintage Vault gives a heavier card than they get.", "The numbers for Typhlosion, Gengar and Umbreon are only from their owners’ own files. Nobody checked them."]);
+    expect(l.balance.lines).toEqual(["Your side is lighter: your card is worth less by the numbers here than the one you get.", "Vintage Vault gives a heavier card than they get.", "The numbers for Typhlosion, Gengar and Umbreon are only from their owners’ own files. Nobody has checked them."]);
     expect(JSON.stringify(l.balance)).not.toMatch(/\$|\d/);
     updateCard(fan.id, typhlosion, { market_cents: null });
     expect(loopBoard(fan.id, show.id).found[0].balance.lines).toEqual(["Typhlosion has no market value yet, so check that one yourself."]);

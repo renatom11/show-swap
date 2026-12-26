@@ -11,7 +11,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<s
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
   if (show && (await searchParams).tables) return { title: `Tables glad to see kids at ${show.name}` };
-  return show ? { title: `Kids’ hunt at ${show.name}`, description: `Five things to spot together at the tables of ${show.name}.` } : { title: "Show not found" };
+  return show ? { title: `Kids’ hunt at ${show.name}`, description: `A few things to find together at the tables of ${show.name}.` } : { title: "Show not found" };
 }
 
 export default async function KidsPage({ params, searchParams }: Props) {
@@ -26,6 +26,6 @@ export default async function KidsPage({ params, searchParams }: Props) {
     );
   }
   const { state } = kidsState(show), phase = showPhase(show);
-  const not = state === "open" ? "" : phase === "past" ? "This show is over." : state === "closed" ? "The doors are closed. Hunts are made while the tables are up." : "Hunts are made from what is on the tables, so they start on the morning of the show.";
+  const not = state === "open" ? "" : phase === "past" ? "This show is over." : state === "closed" ? "The doors are closed. You can start a hunt while the show is open." : "You can start a hunt on the morning of the show, when the cards are on the tables.";
   return <div className="page max-w-2xl!"><KidsHunt slug={show.slug} show={show.name} not={not} welcome={state === "off" ? [] : kindTables(show)} /></div>;
 }

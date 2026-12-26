@@ -57,8 +57,8 @@ describe("everything at a show", () => {
     const none = [["/shows/x/kids?tables=1", "Which tables are glad to see kids, and when the kids’ hunt starts"]];
     expect([line({ phase: "upcoming" }), line({ closed: "today" })]).toEqual([none, none]);
     expect(line({ phase: "upcoming", kind: 1, floor: undefined })).toEqual([["/shows/x/kids?tables=1", "1 table where a beginner is welcome, and which of them trade"]]);
-    expect(line({})).toEqual([["/shows/x/kids", "A few cards to spot together"]]);
-    expect(line({ kind: 2 })).toEqual([["/shows/x/kids", "A few cards to spot together, and 2 tables where a beginner is welcome"]]);
+    expect(line({})).toEqual([["/shows/x/kids", "A few cards to find together"]]);
+    expect(line({ kind: 2 })).toEqual([["/shows/x/kids", "A few cards to find together, and 2 tables where a beginner is welcome"]]);
     // Too little on the tables for a hunt.
     expect(line({ kind: 2, floor: { hall: { joined: 5, tables: 0 } as Floor["hall"], trade: 0, looking: 0, open: 1 } })).toEqual([["/shows/x/kids?tables=1", "2 tables where a beginner is welcome, and which of them trade"]]);
     expect([line({ phase: "past" }), line({ closed: "over" })]).toEqual([[], []]);

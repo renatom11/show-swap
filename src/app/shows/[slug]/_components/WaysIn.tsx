@@ -99,7 +99,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
     const tables = kind ? `${plural(kind, "table")} where a beginner is welcome` : "";
     ways.push({
       group: "hall", title: "For a child", href: `${base}/kids${hunts ? "" : "?tables=1"}`, icon: EyeIcon, ...(hunts && { outside: "For a child" }),
-      note: hunts ? `A few cards to spot together${tables && `, and ${tables}`}` : tables ? `${tables}, and which of them trade` : "Which tables are glad to see kids, and when the kids’ hunt starts",
+      note: hunts ? `A few cards to find together${tables && `, and ${tables}`}` : tables ? `${tables}, and which of them trade` : "Which tables are glad to see kids, and when the kids’ hunt starts",
     });
   }
   if (guess) ways.push({ group: "hall", title: "Guess the grade", note: `${guess === 1 ? "One table has" : `${guess} tables have`} a slab with its label covered`, rest: true, href: `${base}/guess`, icon: EyeIcon });

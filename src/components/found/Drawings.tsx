@@ -1,5 +1,6 @@
 // Small drawings for "I found a box": what to look for, and where. No real card, no real logo. Everything they show is also said in words.
 import type { ReactNode } from "react";
+import { HardCase } from "@/components/HardCase";
 import { isGameYear, isGuess, ticked, type Answers, type Step } from "@/lib/found/box";
 
 const LINE = { fill: "none", stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -27,9 +28,7 @@ export function Hint({ step, a }: { step: Step; a: Answers }) {
   if (step !== "cases") return null;
   return (
     <Large>
-      <rect x="14" y="6" width="80" height="138" rx="7" className="fill-surface" /><rect x="22" y="13" width="64" height="24" rx="2" {...RING} strokeWidth="3.500" /><path d="M29 21h28M29 29h18" strokeWidth="2" />
-      <text x="74" y="31" textAnchor="middle" fontSize="16" fontWeight="800" fill="currentColor" stroke="none">8</text>
-      <rect x="24" y="46" width="60" height="88" rx="3" /><circle cx="54" cy="78" r="11" /><path d="M35 118c0-14 7-22 19-22s19 8 19 22" />
+      <HardCase label="8" />
       <g className="text-muted" opacity=".75"><path d="M118 34v100a4 4 0 0 0 4 4h60a4 4 0 0 0 4-4V34M126 22h52v104h-52z" /><circle cx="152" cy="62" r="10" /><path d="M136 100c0-13 6-20 16-20s16 7 16 20" /></g>
       <path d="m106 20 92 116" stroke="var(--danger)" strokeWidth="4" />
     </Large>

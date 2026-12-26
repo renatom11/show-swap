@@ -31,7 +31,7 @@ export const saidBy = (v: { source: PriceSource; not_for?: string; from?: string
 /** Only the file of whoever owns the card says so: their number, and never called a market value. */
 export const isOwn = (v: { source: PriceSource } | null | undefined): boolean => v?.source === "import";
 /** After the figure, in a line of text. */
-export const figureSays = (v: { source: PriceSource; not_for?: string; from?: string }): string => (!isOwn(v) ? `market value, from ${saidBy(v)}` : fileApp(v.from) ? `from ${saidBy(v)}` : "only from the owner’s own file, not checked by anybody");
+export const figureSays = (v: { source: PriceSource; not_for?: string; from?: string }): string => (!isOwn(v) ? `market value, from ${saidBy(v)}` : fileApp(v.from) ? `from ${saidBy(v)}` : "only from the owner’s own file. Nobody has checked it.");
 /** Figures added up. `own`: some are only out of a file: "all" of them, or "some", and then every part says where it is from. */
 export function addUp(values: readonly ({ cents: number; source: PriceSource } | null | undefined)[]): { cents: number; own: "" | "some" | "all"; parts: [cents: number, from: string][] } {
   const by = new Map<PriceSource, number>(), known = values.filter((v) => !!v);
@@ -49,7 +49,7 @@ export function farApart(quotes: readonly Pick<PriceQuote, "cents" | "source" | 
   return far && { cents: far.cents, source: far.source, ...(far.from && { from: far.from }) };
 }
 /** Before that number. */
-export const otherSays = (a: Apart): string => (a.source !== "import" ? `${PRICE_SOURCE_LABEL[a.source]} says` : `The vendor’s own file${fileApp(a.from) ? ` (${fileApp(a.from)!.app})` : ""}, which nobody checked, says`);
+export const otherSays = (a: Apart): string => (a.source !== "import" ? `${PRICE_SOURCE_LABEL[a.source]} says` : `The vendor’s own file${fileApp(a.from) ? ` (${fileApp(a.from)!.app})` : ""}, which nobody has checked, says`);
 /** eBay's page of what was sold, for these words. */
 export const soldOnEbay = (words: string): string => `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: words, LH_Sold: "1", LH_Complete: "1" })}`;
 

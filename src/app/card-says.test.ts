@@ -60,7 +60,7 @@ it("two numbers more than double apart both stand at the top of the card's page,
   const cade = put("Cade Cunningham", { grader: "PSA", grade: "10" }, 32_000, 9_200), near = put("Jalen Duren", { grader: "PSA", grade: "10" }, 12_000, 9_200);
   expect(marketValues([cade.id, near.id])).toEqual({ [cade.id]: { cents: 9_200, source: "ebay", apart: { cents: 32_000, source: "import" } }, [near.id]: { cents: 9_200, source: "ebay" } });
   const page = await open(cade.at);
-  expect(part(page, "data-apart")).toBe("The vendor’s own file, which nobody checked, says $320");
+  expect(part(page, "data-apart")).toBe("The vendor’s own file, which nobody has checked, says $320");
   expect(await open(near.at)).not.toContain("data-apart");
   expect(page).not.toMatch(/\bfair\b|too much/i);
   // Twice is not more than twice, and the other way round counts too.
@@ -68,10 +68,10 @@ it("two numbers more than double apart both stand at the top of the card's page,
   expect([q(100, 200), q(100, 201), q(100, 50), q(100, 49), q(100), q(), q(100, 300, 20)]).toEqual([undefined, 201, undefined, 49, undefined, undefined, 20]);
 });
 
-it("next to what they were told: who gives the number, and where the last sales are when nobody independent does", async () => {
-  expect(await line({ cents: 9_000, source: "import" }, "https://www.ebay.com/x")).toBe("Only the vendor’s own file gives a number for the PSA 10 on this page: $90, nobody independent. Look up recent sales on eBay (opens in a new tab)");
-  expect(await line({ cents: 9_000, source: "import", from: "collectr 2026-06-01" })).toBe("Only the vendor’s own file gives a number for the PSA 10 on this page: $90 (Collectr, Jun 1, 2026), nobody independent.");
-  expect(await line({ cents: 9_200, source: "ebay", apart: { cents: 32_000, source: "import" } }, "https://www.ebay.com/x")).toMatch(/^Market value for the PSA 10 on this page: \$92 from eBay\. The vendor’s own file, which nobody checked, says \$320\. Look up recent sales/);
+it("next to what they were told: who gives the number, and where the last sales are when only their own file does", async () => {
+  expect(await line({ cents: 9_000, source: "import" }, "https://www.ebay.com/x")).toBe("Only the vendor’s own file gives a number for the PSA 10 on this page: $90. Nobody has checked it. Look up recent sales on eBay (opens in a new tab)");
+  expect(await line({ cents: 9_000, source: "import", from: "collectr 2026-06-01" })).toBe("Only the vendor’s own file gives a number for the PSA 10 on this page: $90 (Collectr, Jun 1, 2026). Nobody has checked it.");
+  expect(await line({ cents: 9_200, source: "ebay", apart: { cents: 32_000, source: "import" } }, "https://www.ebay.com/x")).toMatch(/^Market value for the PSA 10 on this page: \$92 from eBay\. The vendor’s own file, which nobody has checked, says \$320\. Look up recent sales/);
   expect(await line({ cents: 9_200, source: "ebay" }, "https://www.ebay.com/x")).toBe("Market value for the PSA 10 on this page: $92 from eBay.");
 });
 

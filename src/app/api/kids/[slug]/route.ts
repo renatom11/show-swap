@@ -18,7 +18,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!show) return answer({ error: "That show is no longer listed" }, 404);
   const { state } = kidsState(show);
   if (state === "before") return answer({ error: "The doors are not open yet. Come back when they are." }, 409);
-  if (state !== "open") return answer({ error: "The doors are closed. Hunts are made while the tables are up." }, 409);
+  if (state !== "open") return answer({ error: "The doors are closed. You can start a hunt while the show is open." }, 409);
   const hunt = kidsHunt(show.id, b.d, b.m);
-  return hunt ? answer({ hunt }) : answer({ error: "There is not enough listed on the tables here right now for a fair hunt." }, 409);
+  return hunt ? answer({ hunt }) : answer({ error: "There are not enough cards on the tables right now for a hunt." }, 409);
 }

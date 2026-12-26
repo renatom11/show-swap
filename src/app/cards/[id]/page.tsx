@@ -57,7 +57,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
   // The raw card in their hand, while they stand in a hall with one like it in a slab.
   const hall = card.grader ? null : showToSellAt(user.id), like = hall && besideKind(hall, card, user.id);
   const gone = wentOf(user.id, [card.id]).get(card.id), promised = gone?.as ? undefined : promisedBy(user.id).get(card.id);
-  const travelled = passport && passport.shows > 0 && `Its passport: ${plural(passport.shows, "show")}${passport.moves ? `, changed hands ${passport.moves === 1 ? "once" : `${passport.moves} times`}` : ""}`;
+  const travelled = passport && passport.shows > 0 && `Its passport: ${plural(passport.shows, "show")}${passport.moves ? `, ${plural(passport.moves, "new owner")}` : ""}`;
   return (
     <div className="page-narrow">
       <p className="mb-1 text-sm"><Link href={fromCase ? `/my-shows/${fromCase}` : "/cards"} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{fromCase ? "My case" : "My cards"}</Link></p>

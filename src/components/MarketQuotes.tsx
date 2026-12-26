@@ -64,7 +64,7 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
                     ) : q.source === "import" ? (fileApp(q.from) ? fileFigure(fileApp(q.from)!) : "The vendor’s own file") : PRICE_SOURCE_LABEL[q.source]}
                   </p>
                   <p className="text-sm text-muted wrap-anywhere">
-                    {[q.basis, fileApp(q.from) ? "" : q.source === "import" ? "age unknown, nobody checked it" : checked && `checked ${checked}`].filter(Boolean).join(" · ")}
+                    {[q.basis, fileApp(q.from) ? "" : q.source === "import" ? "age unknown, nobody has checked it" : checked && `checked ${checked}`].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <p className={cx("type-number shrink-0", compact ? "text-xl" : "text-2xl")}>{formatPrice(q.cents)}</p>

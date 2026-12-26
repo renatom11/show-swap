@@ -83,7 +83,7 @@ function truth(f: DayFacts): string {
     const rings = f.top?.people ?? f.people;
     return `${rings && rings <= MAX_RINGS ? `There is one ring around your table for each of the ${rings} people we know ${f.top ? "came to see that card" : "stopped by"}. ` : ""}ShowSwap counts stamps, stops people finished on their walk, and holds they came for. It leaves out any number below three.`;
   }
-  return `${f.walks.some((w) => w.cells.length > 1) ? "The line joins the booths you were at, in order, by the shortest way through the hall. " : ""}ShowSwap only knows of a stop when something happened there: a stamp, a stop you finished on your walk, a card that changed hands.`;
+  return `${f.walks.some((w) => w.cells.length > 1) ? "The line joins the booths you were at, in order, by the shortest way through the hall. " : ""}ShowSwap only knows of a stop when something happened there: a stamp, a stop you finished on your walk, a card that got a new owner.`;
 }
 
 function ticks({ facts: f }: DayPage, name: string): TickGroup[] {

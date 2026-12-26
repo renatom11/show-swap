@@ -40,7 +40,7 @@ function wordsAt(c: Worded, { location, hold, own }: AtShow): Word[] {
   if (location === "on_floor") out.push({ word: LOCATION_LABEL.on_floor, means: "It lies there for you to see, in the glass case or in a box. Walk up and look." });
   if (location === "behind_case") out.push({ word: "Behind the case", means: "The vendor has it there, but not in sight. Ask to see it." });
   if (location === "off_site") out.push({ word: LOCATION_LABEL.off_site, means: "The vendor has it somewhere else. You can ask them to bring it." });
-  if (own) out.push({ word: "Value in the vendor’s own file", means: "A number from the vendor’s own list. Nobody checked it, and it is not what you pay." });
+  if (own) out.push({ word: "Value in the vendor’s own file", means: "A number from the vendor’s own list. Nobody has checked it, and it is not what you pay." });
   if (c.intent === "sale_or_trade") out.push({ word: INTENT_LABEL.sale_or_trade, means: "You can pay for it, or give the vendor cards of yours for it." });
   if (hold) out.push({ word: "Hold", means: "The vendor puts the card aside for you until you come. It is free, and you don’t have to buy it." });
   return out;
