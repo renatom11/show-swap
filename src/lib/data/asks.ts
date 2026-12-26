@@ -11,6 +11,7 @@ import { showPhase, showToday, todayIso, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, Want } from "@/lib/types";
 import { askLabel, parseAsk, withoutPoliteWords, type Ask } from "./ask-text";
 import { addCardsToCase, setLocation } from "./case";
+import { comesAlong } from "./same-day";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { ownCardsLeft } from "./case-desk";
 import { meantAtShow } from "./meant";
@@ -432,9 +433,10 @@ export function answerAsk(userId: number, showId: number, cardId: number, locati
   if (!show) throw new NotFoundError("Show not found");
   if (showPhase(show) === "past") throw new ValidationError("This show is over");
   const entry = getDb()
-    .prepare("SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ? AND sc.card_id = ?")
-    .get(showId, userId, cardId) as { id: number } | undefined;
-  if (entry) setLocation(userId, entry.id, location);
+    .prepare("SELECT sc.id, sc.location FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ? AND sc.card_id = ?")
+    .get(showId, userId, cardId) as { id: number; location: CardLocation } | undefined;
+  if (entry?.location === "off_site" && location !== "off_site") comesAlong(userId, showId, cardId, () => setLocation(userId, entry.id, location));
+  else if (entry) setLocation(userId, entry.id, location);
   else if (addCardsToCase(userId, showId, [cardId], location).skippedSold) {
     throw new ValidationError("You already sold or traded that card at another show");
   }

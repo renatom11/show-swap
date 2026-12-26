@@ -158,6 +158,8 @@ function answerHold(t: Acting, { ref, say }: HelpTap, tapped: string): void {
   if (r.status === (said === "yes" ? "confirmed" : "declined")) return;
   if (r.status === "cancelled") throw new ValidationError(`${r.requester_name} does not want ${r.name} held any more`);
   if (r.status !== "pending") throw new ValidationError(`${r.requester_name} has had an answer already: ${r.status === "declined" ? "no" : "yes"}`);
+  // Promised at another show of theirs: whose hold that is, is not for the helper.
+  if (said === "yes" && e.away) throw new NotAllowedError(`${t.vendor} has put ${e.name} aside. Ask first`);
   if (said === "yes") confirmReservation(t.owner, r.id, false, Number(many) || undefined);
   else declineReservation(t.owner, r.id);
   // For the two of them, who may have a dozen lines of this card: which one it is.
@@ -171,7 +173,7 @@ function sell(t: Acting, act: "sold" | "traded", { ref, sure, say, tap }: HelpTa
   const [seen, whose, took] = say.split(" "), other = say.endsWith("other"), saw = Number(seen) || 0;
   const e = cardAt(t, ref), title = shortTitle(e), several = e.quantity > 1 && !e.lent, changed = changedAt(ref), last = lastOn(t.reg.id, ref);
   if ((saw || several) && one("SELECT 1 FROM table_helped WHERE show_vendor_id = ? AND by_id = ? AND tap = ?", t.reg.id, t.helper, tap)) return;
-  if (saw) assertStill(e.id, saw);
+  if (saw) assertStill(e.id, saw, ref);
   if (several) return sellOne(t, act, { ref, tap, title, e, holder: whose === "held", took: Number(took) || undefined, aside: Number(/^aside(\d+)$/.exec(whose ?? "")?.[1]) || 0 }, tapped);
   if (e.status === act) return;
   if (isGone(e.status)) throw new ValidationError(`${e.name} is marked ${e.status} already`);

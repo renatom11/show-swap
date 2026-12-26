@@ -83,9 +83,11 @@ export function onTheWay(userId: number, showId: number, all: readonly number[],
   if (!rows.length) return { stay: new Set(), settle: () => holdsAcross(cardIds) };
   if (!said) throw new SameDayError(asking(a.here, a.others, rows, cardIds.length));
   const answer = said;
+  // "None of them" for one card is "leave it there" for that one.
+  const none = new Set(answer.do === "here" ? rows.filter((r) => r.q > 1 && (answer.along?.[r.card] ?? answer.each ?? r.q) < 1).map((r) => r.card) : []);
   return {
-    stay: new Set(answer.do === "there" ? twice : []),
-    settle: () => { if (answer.do === "here") split(userId, a.here, a.others, twice, answer); holdsAcross(cardIds); },
+    stay: answer.do === "there" ? new Set(twice) : none,
+    settle: () => { if (answer.do === "here") split(userId, a.here, a.others, twice.filter((id) => !none.has(id)), answer); holdsAcross(cardIds); },
   };
 }
 /** The question for all of them at once, for a way in that has several steps. */
@@ -93,6 +95,15 @@ export function askFirst(userId: number, showId: number, cardIds: readonly numbe
   if (said || !cardIds.length) return;
   const here = getDb().prepare("SELECT 1 FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ? AND sc.card_id = ?");
   onTheWay(userId, showId, cardIds, (id) => !here.get(showId, userId, id));
+}
+
+/** A card of this case that was to stay at home comes along after all: the same question. `put` moves it. False: it stays at the other show. */
+export function comesAlong(userId: number, showId: number, cardId: number, put: () => void): boolean {
+  assertActive(userId);
+  const way = onTheWay(userId, showId, [cardId]);
+  if (way?.stay.has(cardId)) return false;
+  tx(() => { put(); way?.settle(); });
+  return true;
 }
 
 function asking(here: Place, others: readonly Place[], rows: readonly Row[], of: number): SameAsk {
@@ -186,42 +197,63 @@ export function alsoListed(entries: readonly Pick<CaseEntry, "show_card_id" | "i
   return out;
 }
 
-type Held = { id: number; reg: number; card: number; user: number; status: string; part: number; away: number; aside: number; q: number; n: number; asked: number };
+type Held = { id: number; reg: number; card: number; user: number; show: string; status: string; part: number; away: number; aside: number; q: number; n: number; asked: number };
+const OPEN = "sc.lent = 0 AND sc.status IN ('available','reserved')";
+/** Every case one of these cards stands in, with what is promised there, and which of the others share a date with it. */
+function heldIn(cardIds: readonly number[]): { rows: Held[]; near: (r: Held) => Held[]; on: (r: Held) => boolean } {
+  const rows = getDb().prepare(
+    `SELECT sc.id AS id, sc.show_vendor_id AS reg, sc.card_id AS card, sv.user_id AS user, s.name AS show, sc.status AS status, sc.part AS part, sc.away AS away, sc.held AS aside, MAX(1, c.quantity) AS q, MAX(1, ${shownSql()}) AS n,
+       (SELECT COALESCE(SUM(r.copies), 0) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS asked
+     FROM json_each(?) j CROSS JOIN show_cards sc ON sc.card_id = j.value JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE ${OPEN}`).all(JSON.stringify(cardIds)) as Held[];
+  const places = new Map(placesOf(rows.map((r) => r.user)).map((p) => [p.reg, p])), of = Map.groupBy(rows, (r) => r.card);
+  return { rows, on: (r) => places.has(r.reg), near: (r) => { const here = places.get(r.reg); return here ? of.get(r.card)!.filter((o) => { const p = places.get(o.reg); return o !== r && p && sharedDays(p, here); }) : []; } };
+}
+/** How many copies are promised in a case, or put aside there by hand. */
+const kept = (r: Held) => r.asked + (r.n > 1 ? r.aside : Number(r.status === "reserved" && !r.asked && !r.away));
 /**
  * Something happened to these cards. Whoever was promised the last free copy at one show has it at the other one too, for as long as the promise
  * stands. And a case that shows only some of the copies shows all of them again, once the rest is in no other case on that day.
  */
 export function holdsAcross(cardIds: readonly number[]): void {
   if (!cardIds.length) return;
-  const db = getDb(), OPEN = "sc.lent = 0 AND sc.status IN ('available','reserved')";
+  const db = getDb();
   const some = db.prepare(`SELECT sc.card_id AS id FROM json_each(?) j CROSS JOIN show_cards sc ON sc.card_id = j.value WHERE ${OPEN} GROUP BY sc.card_id HAVING COUNT(*) > 1 OR MAX(sc.away) > 0 OR MAX(sc.part) > 0`).all(JSON.stringify([...new Set(cardIds)])) as { id: number }[];
   if (!some.length) return;
-  const rows = db.prepare(
-    `SELECT sc.id AS id, sc.show_vendor_id AS reg, sc.card_id AS card, sv.user_id AS user, sc.status AS status, sc.part AS part, sc.away AS away, sc.held AS aside, MAX(1, c.quantity) AS q, MAX(1, ${shownSql()}) AS n,
-       (SELECT COALESCE(SUM(r.copies), 0) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS asked
-     FROM json_each(?) j CROSS JOIN show_cards sc ON sc.card_id = j.value JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE ${OPEN}`).all(JSON.stringify(some.map((r) => r.id))) as Held[];
-  const places = new Map(placesOf(rows.map((r) => r.user)).map((p) => [p.reg, p]));
-  const kept = (r: Held) => r.asked + (r.n > 1 ? r.aside : Number(r.status === "reserved" && !r.asked && !r.away));
-  for (const all of Map.groupBy(rows, (r) => r.card).values()) for (const r of all) {
-    const here = places.get(r.reg), others = here ? all.filter((o) => { const p = places.get(o.reg); return o !== r && p && sharedDays(p, here); }) : [];
-    if (r.part > 0 && r.part < r.q && !others.length) { db.prepare("UPDATE show_cards SET part = 0, updated_at = ? WHERE id = ?").run(nowIso(), r.id); r.n = r.q; }
-    const there = others.reduce((n, o) => n + kept(o), 0), own = kept(r), full = own >= r.n, away = !full && there > 0 && r.q - there - own < 1;
+  const { rows, near, on } = heldIn(some.map((r) => r.id));
+  // There are more than the cases show together: nobody said where the others are, so each shows all of them, and it is asked.
+  // A case of a show that is over goes on saying what stood there.
+  const all = rows.filter((r) => r.part > 0 && r.part < r.q && on(r) && near(r).reduce((n, o) => n + o.n, r.n) < r.q);
+  for (const r of all) { db.prepare("UPDATE show_cards SET part = 0, updated_at = ? WHERE id = ?").run(nowIso(), r.id); r.n = r.q; }
+  for (const r of rows) {
+    const there = near(r).reduce((n, o) => n + kept(o), 0), own = kept(r), full = own >= r.n, away = !full && there > 0 && r.q - there - own < 1;
     const status = full || away ? "reserved" : "available";
     // What the vendor set by hand is theirs: only what came from the other show goes with it.
     if (Number(away) !== r.away || (away && r.status !== "reserved") || (status !== r.status && r.status === "reserved" && r.part > 0)) db.prepare("UPDATE show_cards SET away = ?, status = ?, updated_at = ? WHERE id = ?").run(Number(away), status, nowIso(), r.id);
   }
 }
+/** Holds of this card at shows on the same day, those of people first. One look into an index for a card that stands in one case. */
+function heldThere(showCardId: number): { q: number; there: Held[] } | null {
+  const c = getDb().prepare("SELECT sc.card_id AS id FROM show_cards sc WHERE sc.id = ? AND sc.lent = 0 AND EXISTS (SELECT 1 FROM show_cards o WHERE o.card_id = sc.card_id AND o.id <> sc.id AND o.lent = 0 AND o.status IN ('available','reserved'))").get(showCardId) as { id: number } | undefined;
+  if (!c) return null;
+  const { rows, near } = heldIn([c.id]), here = rows.find((r) => r.id === showCardId), there = here ? near(here).filter((o) => kept(o) > 0) : [];
+  return there.length ? { q: here!.q, there: there.sort((a, b) => Number(b.asked > 0) - Number(a.asked > 0) || a.id - b.id) } : null;
+}
+/** How many copies there are for this case, when those that are promised at another show on the same day are taken off. Nothing is: as many as you like. */
+export function leftHere(showCardId: number): number {
+  const h = heldThere(showCardId);
+  return h ? Math.max(0, h.q - h.there.reduce((n, o) => n + kept(o), 0)) : Infinity;
+}
 /** Who has the last copy at another show on the same day: "Jo at Toledo Swap". Null: nobody has. */
 export function heldAway(showCardId: number): string | null {
-  const r = getDb().prepare(
-    `SELECT s.name AS show, (SELECT u.name FROM reservations r JOIN users u ON u.id = r.requester_id WHERE r.show_card_id = o.id AND r.status = 'confirmed' ORDER BY r.id LIMIT 1) AS who
-     FROM show_cards sc JOIN show_cards o ON o.card_id = sc.card_id AND o.id <> sc.id JOIN show_vendors sv ON sv.id = o.show_vendor_id JOIN shows s ON s.id = sv.show_id
-     WHERE sc.id = ? AND sc.away = 1 AND sc.status = 'reserved' AND o.away = 0 AND o.status IN ('available','reserved') ORDER BY who IS NULL, o.status = 'available', o.id LIMIT 1`).get(showCardId) as { show: string; who: string | null } | undefined;
-  return r ? (r.who ? `for ${r.who} at ${r.show}` : `at ${r.show}`) : null;
+  const o = heldThere(showCardId)?.there[0];
+  if (!o) return null;
+  const r = getDb().prepare("SELECT u.name AS who FROM reservations r JOIN users u ON u.id = r.requester_id WHERE r.show_card_id = ? AND r.status = 'confirmed' ORDER BY r.id LIMIT 1").get(o.id) as { who: string } | undefined;
+  return r ? `for ${r.who} at ${o.show}` : `at ${o.show}`;
 }
-/** Shows end, are called off or get other days, and nobody taps anything. */
 /** A show was called off, takes place after all, or has other days. */
 export const daysChanged = (showId: number): void => holdsAcross((getDb().prepare("SELECT DISTINCT sc.card_id AS id FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ?").all(showId) as { id: number }[]).map((r) => r.id));
+/** Shows end, and tables are taken down, and nobody taps anything. */
 export function sweepHeldOver(): void {
-  holdsAcross((getDb().prepare("SELECT DISTINCT card_id AS id FROM show_cards WHERE away = 1").all() as { id: number }[]).map((r) => r.id));
+  holdsAcross((getDb().prepare(`SELECT card_id AS id FROM show_cards WHERE away = 1 UNION SELECT sc.card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
+    WHERE sc.part > 0 AND sc.status IN ('available','reserved') AND s.ends_on >= date('now', '-2 days')`).all() as { id: number }[]).map((r) => r.id));
 }

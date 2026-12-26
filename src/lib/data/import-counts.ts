@@ -17,6 +17,7 @@ import type { OwnedRow } from "./import-match";
 import { assertNotLent, lentLocked } from "./lent-settle";
 import { IN_LOT } from "./lot-guard";
 import { assertActive } from "./standing";
+import { holdsAcross } from "./same-day";
 import { holdsToday } from "./trades";
 import { nowIso, tx } from "./util";
 
@@ -95,6 +96,7 @@ export function noneLeft(userId: number, counts: readonly { id: number; left: nu
        WHERE sv.user_id = ? AND sc.lent = 0 AND sc.status IN ('available','reserved') AND s.ends_on >= (SELECT value FROM json_each(?) WHERE key = s.timezone)`,
     ).all(JSON.stringify(counts.filter((c) => !c.left).map((c) => c.id)), userId, holdsToday()) as { id: number }[];
     if (entries.length) removeManyFromCase(userId, entries.map((e) => e.id));
+    holdsAcross(counts.map((c) => c.id));
   });
 }
 

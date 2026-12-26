@@ -16,16 +16,16 @@ export function SameDay({ ask, onAnswer, only = ORDER, says = true, disabled, cl
     onAnswer?.({ do: what, ...(one ? n.each !== undefined && { each: num("each", 9999) } : ask.several.length > 0 && { along: Object.fromEntries(ask.several.map((s) => [s.id, num(`along-${s.id}`, s.copies)])) }) });
   };
   return (
-    <div ref={box} role={says ? "alert" : undefined} data-same-day className={cx(says && "rounded-xl border-2 border-ink bg-surface p-3 [grid-column:1/-1]", className)}>
+    <div ref={box} role={says ? "alert" : undefined} data-same-day className={cx(says && "rounded-xl border-2 border-ink bg-surface p-3 text-ink [grid-column:1/-1]", className)}>
       {says && <p className="leading-snug font-bold wrap-anywhere">{sameSays(ask)}</p>}
-      {sameWaits(ask).map((w) => <p key={w} className="mt-1 leading-snug wrap-anywhere" data-waits>{w}</p>)}
+      {sameWaits(ask).map((w, i) => <p key={i} className="mt-1 leading-snug wrap-anywhere" data-waits>{w}</p>)}
       {ask.several.length > 0 && (
         <div className="mt-2 grid gap-2">
           {one ? field("each", `You have several copies of ${ask.several.length} of them. How many of each go to ${ask.to}?`, Math.max(...ask.several.map((s) => s.copies)))
             : ask.several.map((s) => field(`along-${s.id}`, `You have ${s.copies}${ask.of === 1 ? "" : ` of ${s.name}`}. How many go to ${ask.to}?`, s.copies))}
         </div>
       )}
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2 [&>button]:max-w-full [&>button]:wrap-anywhere">
         {ORDER.filter((o) => only.includes(o)).map((o) => onAnswer
           ? <Button key={o} type="button" variant={o === "here" ? "primary" : "secondary"} disabled={disabled} onClick={() => answer(o)}>{labels[o]}</Button>
           : <SubmitButton key={o} name="same" value={o} variant={o === "here" ? "primary" : "secondary"} pendingLabel="Saving…">{labels[o]}</SubmitButton>)}

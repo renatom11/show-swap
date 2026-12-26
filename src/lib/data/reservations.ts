@@ -25,7 +25,7 @@ import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { showPhase } from "@/lib/format";
 import { partOf, shownSql } from "./part";
-import { heldAway } from "./same-day";
+import { heldAway, leftHere } from "./same-day";
 
 /**
  * A reservation joined with its card, show and both parties.
@@ -261,10 +261,10 @@ export function answerTogether(userId: number, asked: readonly number[], yes: re
 export interface Stock { list: number; free: number; offer: number; /** One card, whatever the list says: a slab with its number, or somebody else's. */ one?: true }
 /** Vendor only, and never on a visitor's page. */
 export function stockFor(r: Pick<ReservationView, "id" | "show_card_id" | "asks">): Stock {
-  const c = getDb().prepare(`SELECT MAX(1, ${shownSql()}) AS list, sc.held AS aside, sc.lent > 0 OR c.cert_number <> '' AS one, (SELECT COALESCE(SUM(copies), 0) FROM reservations WHERE show_card_id = sc.id AND status = 'confirmed' AND id <> ?) AS asked
-    FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?`).get(r.id, r.show_card_id) as { list: number; aside: number; one: number; asked: number };
+  const c = getDb().prepare(`SELECT MAX(1, ${shownSql()}) AS list, c.quantity AS q, sc.held AS aside, sc.lent > 0 OR c.cert_number <> '' AS one, (SELECT COALESCE(SUM(copies), 0) FROM reservations WHERE show_card_id = sc.id AND status = 'confirmed' AND id <> ?) AS asked
+    FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?`).get(r.id, r.show_card_id) as { list: number; q: number; aside: number; one: number; asked: number };
   if (c.one) return { list: 1, free: 1, offer: 1, one: true };
-  const free = Math.max(0, c.list - c.asked - (c.list > 1 ? c.aside : 0));
+  const free = Math.max(0, Math.min(c.list, c.q > 1 ? leftHere(r.show_card_id) : c.list) - c.asked - (c.list > 1 ? c.aside : 0));
   return { list: c.list, free, offer: Math.min(r.asks, Math.max(1, free)) };
 }
 
@@ -284,13 +284,18 @@ export function confirmReservation(userId: number, reservationId: number, quiet:
     }
     assertLoose([r.show_card_id], true);
     const stock = stockFor(r), n = quiet === true || stock.one ? 1 : copies === undefined ? stock.offer : cleanCopies(copies), over = n > 1 ? n + heldFor(r.show_card_id) - stock.list : 0;
-    const away = heldAway(r.show_card_id);
-    if (away) throw new ValidationError(`You are holding it ${away}. Let go of it there first`);
+    // What is promised at another show on the same day is not here to give.
+    const left = leftHere(r.show_card_id), room = left - heldFor(r.show_card_id);
+    if (room < 1) throw new ValidationError(`You are holding it ${heldAway(r.show_card_id)}. Let go of it there first`);
+    if (n > room && over < 1) throw new ValidationError(`Only ${room} of them ${room === 1 ? "is" : "are"} free. The others are promised already`);
     // More of them are here than were said to be: how many there are in all is another number then.
     if (over > 0 && partOf(r.show_card_id)) getDb().prepare("UPDATE show_cards SET part = part + ? WHERE id = ?").run(over, r.show_card_id);
-    if (over > 0 && stock.list + over > (getDb().prepare("SELECT quantity FROM cards WHERE id = ?").get(r.card_id) as { quantity: number }).quantity) {
-      getDb().prepare("UPDATE cards SET quantity = ?, mine_at = ?, updated_at = ? WHERE id = ?").run(stock.list + over, nowIso(), nowIso(), r.card_id);
-      holdsFor(r.card_id, stock.list, stock.list + over);
+    if (over > 0) {
+      const { quantity: had } = getDb().prepare("SELECT quantity FROM cards WHERE id = ?").get(r.card_id) as { quantity: number }, all = stock.list + over + (left < had ? had - left : 0);
+      if (all > had) {
+        getDb().prepare("UPDATE cards SET quantity = ?, mine_at = ?, updated_at = ? WHERE id = ?").run(all, nowIso(), nowIso(), r.card_id);
+        holdsFor(r.card_id, had, all);
+      }
     }
     setReservationStatus(reservationId, "confirmed");
     getDb().prepare("UPDATE reservations SET copies = ? WHERE id = ?").run(n, reservationId);
@@ -363,7 +368,11 @@ export function completeReservation(
     setReservationStatus(reservationId, "completed");
     db.prepare("UPDATE reservations SET outcome = ?, was = ?, kept = CASE WHEN ? THEN copies ELSE kept END, copies = ? WHERE id = ?").run(outcome, gone ? "confirmed" : "", Number(gone), n, reservationId);
     // They took more than the list says: then there were more.
-    if (gone && n > stock.list && n > 1) db.prepare("UPDATE cards SET quantity = ?, updated_at = ? WHERE id = ?").run(n + heldFor(r.show_card_id), nowIso(), r.card_id);
+    if (gone && n > stock.list && n > 1) {
+      const more = n + heldFor(r.show_card_id) - stock.list;
+      db.prepare("UPDATE cards SET quantity = quantity + ?, updated_at = ? WHERE id = ?").run(more, nowIso(), r.card_id);
+      if (partOf(r.show_card_id)) db.prepare("UPDATE show_cards SET part = part + ? WHERE id = ?").run(more, r.show_card_id);
+    }
     forgetHold(r);
     if (outcome === "available") {
       release(r.show_card_id);
@@ -433,10 +442,15 @@ export function endBoughtHold(userId: number, showCardId: number, at: string, /*
   if (r.status === "confirmed") release(showCardId);
   return `${r.id} ${r.status} ${n} ${r.asks - asks}`;
 }
+/** Copies in this case that are promised to nobody, here or at another show on the same day. */
+function roomFor(showCardId: number): number {
+  const { all, held } = getDb().prepare(`SELECT ${COPIES} AS "all", ${HELD_NOW} AS held FROM show_cards WHERE id = ?`).get(showCardId) as { all: number; held: number };
+  return Math.min(all, leftHere(showCardId)) - held;
+}
 /** The hold went on for the rest: it is for those again too, as far as there are any left. One they ended by buying the rest as well comes back with them (holdAsBefore). */
 function moreAgain(r: ReservationView, status: string, n: number, asked: number): void {
   if (r.not_me || (r.status !== status && r.status !== "cancelled")) return;
-  const db = getDb(), free = (db.prepare(`SELECT ${COPIES} - ${HELD_NOW} AS n FROM show_cards WHERE id = ?`).get(r.show_card_id) as { n: number }).n;
+  const db = getDb(), free = roomFor(r.show_card_id);
   db.prepare("UPDATE reservations SET copies = copies + ?, asks = asks + ?, updated_at = ? WHERE id = ?").run(r.status === "confirmed" ? Math.max(0, Math.min(n, free)) : n, asked, nowIso(), r.id);
   if (r.status === "confirmed" && n >= free) db.prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ? AND status = 'available'").run(nowIso(), r.show_card_id);
 }
@@ -447,10 +461,10 @@ export function holdAsBefore(userId: number, was: string): void {
   if (!r || r.requester_id !== userId || r.status !== "cancelled" || r.not_me || r.show_card_status === "sold" || r.show_card_status === "traded" || showPhase(r) === "past") return;
   const closed = closedTo(userId); // themselves too, while their account is paused
   if (getMyOpenReservation(userId, r.show_card_id) || closed.has(userId) || closed.has(r.vendor_id) || lotTags([r.show_card_id]).size) return;
-  const db = getDb(), full = db.prepare(`SELECT 1 FROM show_cards WHERE id = ? AND (status = 'reserved' OR ${HELD_NOW} >= ${COPIES})`), room = db.prepare(`SELECT ${COPIES} - ${HELD_NOW} AS n FROM show_cards WHERE id = ?`);
+  const db = getDb(), full = db.prepare(`SELECT 1 FROM show_cards WHERE id = ? AND (status = 'reserved' OR ${HELD_NOW} >= ${COPIES})`);
   const back = status === "confirmed" && !full.get(r.show_card_id);
   // As many of theirs as there still are.
-  const n = back ? Math.min(r.copies, Math.max(1, (room.get(r.show_card_id) as { n: number }).n)) : r.asks;
+  const n = back ? Math.min(r.copies, Math.max(1, roomFor(r.show_card_id))) : r.asks;
   setReservationStatus(r.id, back ? "confirmed" : "pending");
   db.prepare("UPDATE reservations SET copies = ? WHERE id = ?").run(n, r.id);
   if (back && full.get(r.show_card_id)) db.prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ?").run(nowIso(), r.show_card_id);

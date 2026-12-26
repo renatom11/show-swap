@@ -9,6 +9,7 @@ import { deleteCard, updateCard, type CardInput } from "./cards";
 import { NotAllowedError, ValidationError } from "./errors";
 import { MARKED_GONE, isHandedOver } from "./handed";
 import { fits, look } from "@/lib/same-card";
+import { holdsAcross } from "./same-day";
 import { assertActive } from "./standing";
 import { tx } from "./util";
 
@@ -118,6 +119,7 @@ function placesTo(cardId: number, rows: Done["rows"]): number[] {
     if (table === "show_cards" && !db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(r.show_vendor_id, cardId)) put(table, { ...r, card_id: cardId });
     if (table === "list_cards" && db.prepare("INSERT OR IGNORE INTO list_cards (list_id, card_id) VALUES (?, ?)").run(r.list_id, cardId).changes) lists.push(Number(r.list_id));
   }
+  holdsAcross([cardId]);
   return lists;
 }
 /**
@@ -178,6 +180,7 @@ function apart(userId: number, line?: string): number[] {
       ids.push(id);
       if (d.more) updateCard(userId, d.kept, { quantity: kept.quantity - d.more });
       if (Object.keys(d.before).length) updateCard(userId, d.kept, d.before);
+      holdsAcross([d.kept, id]);
       // What was bought was a card of its own before, and nobody asked whether the two are one.
       if (d.more === undefined) back.push(kept.created_at <= String(d.card.created_at) ? [d.kept, id] : [id, d.kept]);
     }

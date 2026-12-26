@@ -13,7 +13,9 @@ import { tellLatest } from "./bring";
 import { getCaseEntry } from "./case";
 import { stir } from "./news";
 import { notify, rowKey } from "./notifications";
+import { shownSql } from "./part";
 import { ringHold } from "./ring";
+import { leftHere } from "./same-day";
 import { closedTo } from "./standing";
 import { cardOfEntry, knowsItIsThere, toldGone } from "./told-gone";
 import { cleanIds, nowIso } from "./util";
@@ -210,7 +212,7 @@ export function holdsBack(showCardIds: readonly number[], first = 0): void {
   const db = getDb(), now = nowIso();
   for (const entry of showCardIds) {
     const rows = db.prepare(
-      `SELECT r.id, r.was, r.status, r.outcome, r.asks, r.copies AS n, r.kept, r.requester_id AS person, sv.user_id AS vendor, s.starts_on, s.ends_on, s.timezone, MAX(c.quantity, 1) AS copies, sc.lent, sc.held
+      `SELECT r.id, r.was, r.status, r.outcome, r.asks, r.copies AS n, r.kept, r.requester_id AS person, sv.user_id AS vendor, s.starts_on, s.ends_on, s.timezone, MAX(${shownSql()}, 1) AS copies, sc.lent, sc.held
        FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
        WHERE r.show_card_id = ? AND r.was <> '' AND r.status IN ('completed','declined') AND sc.status IN ('available','reserved')
          AND NOT EXISTS (SELECT 1 FROM reservations o WHERE o.show_card_id = r.show_card_id AND o.requester_id = r.requester_id AND o.status IN ('pending','confirmed'))
@@ -221,9 +223,9 @@ export function holdsBack(showCardIds: readonly number[], first = 0): void {
     ).all(entry, first) as (Pick<Show, "starts_on" | "ends_on" | "timezone"> & { id: number; was: "pending" | "confirmed"; status: string; outcome: string; asks: number; n: number; kept: number; person: number; vendor: number; copies: number; lent: number; held: number })[];
     // Kept for fewer because there were fewer: that hold goes on, and can have its own again.
     const less = db.prepare("SELECT id, copies AS n, kept FROM reservations WHERE show_card_id = ? AND status = 'confirmed' AND kept > copies ORDER BY id").all(entry) as { id: number; n: number; kept: number }[];
-    const line = rows[0] ?? (less.length ? db.prepare("SELECT MAX(c.quantity, 1) AS copies, sc.lent, sc.held FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND sc.status IN ('available','reserved')").get(entry) as { copies: number; lent: number; held: number } | undefined : undefined);
+    const line = rows[0] ?? (less.length ? db.prepare(`SELECT MAX(${shownSql()}, 1) AS copies, sc.lent, sc.held FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND sc.status IN ('available','reserved')`).get(entry) as { copies: number; lent: number; held: number } | undefined : undefined);
     if (!line) continue;
-    const several = line.copies > 1 && !line.lent, most = several ? line.copies - line.held : 1, back = new Set<number>();
+    const several = line.copies > 1 && !line.lent, own = several ? line.copies - line.held : 1, most = Math.min(own, leftHere(entry) - (several ? line.held : 0)), back = new Set<number>();
     let holds = (db.prepare("SELECT COALESCE(SUM(copies), 0) AS n FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").get(entry) as { n: number }).n;
     for (const r of rows) {
       if (showPhase(r) === "past" || back.has(r.person) || closedTo(r.person).has(r.vendor) || closedTo(r.vendor).has(r.person)) continue;
@@ -246,6 +248,6 @@ export function holdsBack(showCardIds: readonly number[], first = 0): void {
     }
     // Of several copies another may be undone next, and then the others get theirs.
     if (!several) db.prepare("UPDATE reservations SET was = '' WHERE show_card_id = ? AND was <> ''").run(entry);
-    if (holds >= most) db.prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ? AND status = 'available'").run(now, entry);
+    if (holds >= own) db.prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ? AND status = 'available'").run(now, entry);
   }
 }

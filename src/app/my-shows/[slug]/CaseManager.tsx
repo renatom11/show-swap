@@ -428,7 +428,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
     }
     const sale = line && several(line) && !isGone(line) && (status === "sold" || status === "traded") ? line : undefined;
     if (sale && (sale.holds.confirmed || sale.holds.aside)) {
-      const { confirmed, aside = 0 } = sale.holds, holders = (sale.holds.holders ?? []).slice(0, 4), tight = left(sale) <= 0, said = saidFor(sale), put = `You put ${aside === 1 ? "one" : aside} aside.`;
+      const { confirmed, aside = 0 } = sale.holds, holders = (sale.holds.holders ?? []).slice(0, 4), tight = left(sale) <= 0 || Boolean(sale.holds.away), said = saidFor(sale), put = `You put ${aside === 1 ? "one" : aside} aside.`;
       return setAsk({
         ids, status, bulk, danger: false, tight: Boolean(effect), no: "Leave as is",
         who: [...holders, ...said, ...(aside > said.length ? [{ id: "aside" as const, name: holders.length || said.length ? "One I put aside" : aside === 1 ? "The one on hold" : "One on hold" }] : [])],

@@ -367,8 +367,9 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
       if (hangsOn()(id)) { told.error = "Somebody has a hold on it, so it stays a card of its own."; continue; }
       const { quantity } = own.get(id, userId) as Card;
       fold(userId, mate.id, id, quantity, l.key);
-      updateCard(userId, mate.id, { quantity: mate.quantity + quantity });
+      // First whose it is: a copy that stands in no case is asked about (./same-day.ts).
       partGrows(reg.id, mate.id, quantity);
+      updateCard(userId, mate.id, { quantity: mate.quantity + quantity });
       kept[l.key] = 0;
       if (changed.includes(id)) changed.splice(changed.indexOf(id), 1);
       told.copies = mate.quantity + quantity;
