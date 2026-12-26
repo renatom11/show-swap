@@ -12,6 +12,8 @@ export interface PastedWant {
   form?: WantForm;
   /** The line as it was, for what stays in the field. */
   raw: string;
+  /** How many each of the lines asks for that are one card here: "2 Thoughtseize", and 1 in the sideboard. `raw` has all of them. */
+  parts?: number[];
   /** One number of a row below the name of a set. */
   ofSet?: true;
 }

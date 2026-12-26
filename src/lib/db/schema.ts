@@ -322,6 +322,7 @@ CREATE TABLE IF NOT EXISTS reservations (
   kept         INTEGER NOT NULL DEFAULT 0,   -- how many were kept before a sale took some or all of them, for "Undo"
   want_id      INTEGER NOT NULL DEFAULT 0,   -- the want of theirs that needs several of it. For its owner's list alone, no vendor reads it
   want_took    INTEGER NOT NULL DEFAULT 0,   -- how many the sale took off that want
+  want_also    TEXT NOT NULL DEFAULT '',     -- and off the other wants this card answers, as JSON: src/lib/data/want-also.ts
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );

@@ -6,10 +6,11 @@ import { getDb, keptHere } from "@/lib/db";
 import type { CaseEntry, Want } from "@/lib/types";
 import { withdrawSightingAsks } from "./sightings";
 import { nowIso } from "./util";
+import { alsoWanted, lessOf, moreOf, readAlso } from "./want-also";
 import { caseMatcher } from "./want-match";
 
-type Held = { person: number; want: number; took: number };
-const heldFor = (reservationId: number) => getDb().prepare("SELECT requester_id AS person, want_id AS want, want_took AS took FROM reservations WHERE id = ?").get(reservationId) as Held | undefined;
+type Held = { person: number; want: number; took: number; also: string; card: number };
+const heldFor = (reservationId: number) => getDb().prepare("SELECT requester_id AS person, want_id AS want, want_took AS took, want_also AS also, show_card_id AS card FROM reservations WHERE id = ?").get(reservationId) as Held | undefined;
 
 /** The want for several that this card is one of: which one, and how many they still need. */
 export function severalWanted(userId: number, entry: Pick<CaseEntry, "id" | "owner_id" | "grader" | "grade" | "show_id">): { id: number; copies: number } | null {
@@ -19,21 +20,29 @@ export function severalWanted(userId: number, entry: Pick<CaseEntry, "id" | "own
   const find = caseMatcher([{ card_id: entry.id, owner_id: entry.owner_id, grader: entry.grader, grade: entry.grade }]), w = wants.find((x) => find(x).length > 0);
   return w ? { id: w.id, copies: w.copies } : null;
 }
+/** How many went off this want with a purchase, or with a hold that was sold to them. */
+const offIn = (main: number, off: number, also: string, wantId: number): number => (main === wantId ? off : 0) + readAlso(also).filter((x) => x[0] === wantId).reduce((n, x) => n + x[1], 0);
+interface Bought { want: number; off: number; sale: number; also: string }
+const BOUGHT = "SELECT COALESCE(b.want_id, 0) AS want, CASE b.took WHEN '' THEN 0 ELSE COALESCE(json_extract(NULLIF(b.facts, ''), '$.off'), 1) END AS off, COALESCE(json_extract(NULLIF(b.facts, ''), '$.sale'), 0) AS sale, COALESCE(json_extract(NULLIF(b.facts, ''), '$.also'), '') AS also FROM bought b";
 /** Of what they are said to have taken now, what "I bought it" took off this want before, and no earlier "Sold" was about: the rest of a hold goes on after that. */
-function countedByBuying(reservationId: number, r: Held): number {
+function countedByBuying(reservationId: number, person: number, want: number): number {
   const db = getDb(), line = (db.prepare("SELECT COALESCE(NULLIF(c.copy_of, 0), c.id) AS id FROM reservations r JOIN show_cards e ON e.id = r.show_card_id JOIN cards c ON c.id = e.card_id WHERE r.id = ?").get(reservationId) as { id: number }).id;
-  const { n } = db.prepare(`SELECT COALESCE(SUM(COALESCE(json_extract(NULLIF(b.facts, ''), '$.off'), 1)), 0) AS n FROM bought b JOIN show_cards e ON e.id = b.show_card_id JOIN cards c ON c.id = e.card_id
-    WHERE b.user_id = ? AND b.want_id = ? AND b.took <> '' AND (c.id = ? OR c.copy_of = ?)`).get(r.person, r.want, line, line) as { n: number };
-  const { had } = db.prepare(`SELECT COALESCE(SUM(o.copies - o.want_took), 0) AS had FROM reservations o JOIN show_cards e ON e.id = o.show_card_id JOIN cards c ON c.id = e.card_id
-    WHERE o.requester_id = ? AND o.want_id = ? AND o.id <> ? AND o.status = 'completed' AND o.outcome IN ('sold','traded') AND (c.id = ? OR c.copy_of = ?)`).get(r.person, r.want, reservationId, line, line) as { had: number };
+  const n = (db.prepare(`${BOUGHT} JOIN show_cards e ON e.id = b.show_card_id JOIN cards c ON c.id = e.card_id WHERE b.user_id = ? AND (c.id = ? OR c.copy_of = ?)`).all(person, line, line) as Bought[]).reduce((n, b) => n + offIn(b.want, b.off, b.also, want), 0);
+  if (!n) return 0;
+  const had = (db.prepare(`SELECT o.want_id AS want, o.want_took AS off, o.want_also AS also, o.copies FROM reservations o JOIN show_cards e ON e.id = o.show_card_id JOIN cards c ON c.id = e.card_id
+    WHERE o.requester_id = ? AND o.want_id > 0 AND o.id <> ? AND o.status = 'completed' AND o.outcome IN ('sold','traded') AND (c.id = ? OR c.copy_of = ?)`).all(person, reservationId, line, line) as { want: number; off: number; also: string; copies: number }[])
+    .reduce((n, o) => n + (o.want === want || readAlso(o.also).some((x) => x[0] === want) ? o.copies - offIn(o.want, o.off, o.also, want) : 0), 0);
   return Math.max(0, n - had);
 }
 /** They took `n`. */
 export function takeOffWant(reservationId: number, n: number): void {
   const db = getDb(), r = heldFor(reservationId);
-  const w = r?.want && !r.took ? (db.prepare("SELECT * FROM wants WHERE id = ? AND user_id = ? AND paused < 2").get(r.want, r.person) as Want | undefined) : undefined;
+  const w = r?.want && !r.took && !r.also ? (db.prepare("SELECT * FROM wants WHERE id = ? AND user_id = ? AND paused < 2").get(r.want, r.person) as Want | undefined) : undefined;
   if (!r || !w) return;
-  const took = Math.min(n - countedByBuying(reservationId, r), w.copies);
+  // Every other want that the card answers goes down with it.
+  const also = alsoWanted(r.person, w, r.card).map((x) => lessOf(x, n - countedByBuying(reservationId, r.person, x.id))).filter((x) => x !== null);
+  if (also.length) db.prepare("UPDATE reservations SET want_also = ? WHERE id = ?").run(JSON.stringify(also), reservationId);
+  const took = Math.min(n - countedByBuying(reservationId, r.person, w.id), w.copies);
   if (took < 1) return;
   if (took < w.copies) db.prepare("UPDATE wants SET copies = copies - ?, updated_at = ? WHERE id = ?").run(took, nowIso(), w.id);
   else {
@@ -45,6 +54,7 @@ export function takeOffWant(reservationId: number, n: number): void {
 /** They did not, or `n` fewer. */
 export function backOnWant(reservationId: number, n = Infinity): void {
   const db = getDb(), r = heldFor(reservationId), back = Math.min(n, r?.took ?? 0);
+  if (r?.also) { const left = moreOf(r.person, readAlso(r.also), n); db.prepare("UPDATE reservations SET want_also = ? WHERE id = ?").run(left.length ? JSON.stringify(left) : "", reservationId); }
   if (!r || !back) return;
   // One that was done starts again with what came back.
   db.prepare("UPDATE wants SET copies = CASE paused WHEN 2 THEN ? ELSE copies + ? END, paused = CASE paused WHEN 2 THEN 0 ELSE paused END, updated_at = ? WHERE id = ? AND user_id = ?").run(back, back, nowIso(), r.want, r.person);
@@ -52,9 +62,16 @@ export function backOnWant(reservationId: number, n = Infinity): void {
 }
 /** Of this want, what a vendor's "Sold" for this card has counted already and "I bought it" has not: the same copies are not taken off twice. */
 export function countedBySale(userId: number, wantId: number, showCardId: number): number {
-  const { n } = getDb().prepare(
-    `SELECT COALESCE(SUM(r.want_took), 0) AS n FROM reservations r JOIN show_cards e ON e.id = r.show_card_id JOIN cards c ON c.id = e.card_id JOIN show_cards l ON l.id = ?
-     WHERE r.requester_id = ? AND r.want_id = ? AND r.want_took > 0 AND (e.id = l.id OR c.copy_of = l.card_id)`).get(showCardId, userId, wantId) as { n: number };
-  const { had } = getDb().prepare("SELECT COALESCE(SUM(json_extract(facts, '$.sale')), 0) AS had FROM bought WHERE user_id = ? AND show_card_id = ? AND facts <> ''").get(userId, showCardId) as { had: number };
+  const db = getDb(), n = (db.prepare(
+    `SELECT r.want_id AS want, r.want_took AS off, r.want_also AS also FROM reservations r JOIN show_cards e ON e.id = r.show_card_id JOIN cards c ON c.id = e.card_id JOIN show_cards l ON l.id = ?
+     WHERE r.requester_id = ? AND (r.want_took > 0 OR r.want_also <> '') AND (e.id = l.id OR c.copy_of = l.card_id)`).all(showCardId, userId) as { want: number; off: number; also: string }[]).reduce((n, r) => n + offIn(r.want, r.off, r.also, wantId), 0);
+  if (!n) return 0;
+  const had = (db.prepare(`${BOUGHT} WHERE b.user_id = ? AND b.show_card_id = ?`).all(userId, showCardId) as Bought[]).reduce((n, b) => n + (b.want === wantId ? b.sale : 0) + readAlso(b.also).filter((x) => x[0] === wantId).reduce((m, x) => m + x[3], 0), 0);
   return Math.max(0, n - had);
+}
+/** How many of a want they have by now: bought, or sold to them. A purchase they look for another one after is not counted. */
+export function gotFor(userId: number, wantId: number): number {
+  const db = getDb();
+  return (db.prepare(`${BOUGHT} WHERE b.user_id = ? AND (b.want_id = ? OR json_extract(NULLIF(b.facts, ''), '$.also') IS NOT NULL)`).all(userId, wantId) as Bought[]).reduce((n, b) => n + offIn(b.want, b.off, b.also, wantId), 0)
+    + (db.prepare("SELECT want_id AS want, want_took AS off, want_also AS also FROM reservations WHERE requester_id = ? AND (want_took > 0 OR want_also <> '')").all(userId) as { want: number; off: number; also: string }[]).reduce((n, r) => n + offIn(r.want, r.off, r.also, wantId), 0);
 }

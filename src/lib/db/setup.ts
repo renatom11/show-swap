@@ -99,6 +99,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "reservations", column: "copies", ddl: "ALTER TABLE reservations ADD COLUMN copies INTEGER NOT NULL DEFAULT 1" },
   { table: "reservations", column: "kept", ddl: "ALTER TABLE reservations ADD COLUMN kept INTEGER NOT NULL DEFAULT 0" },
   { table: "reservations", column: "want_id", ddl: "ALTER TABLE reservations ADD COLUMN want_id INTEGER NOT NULL DEFAULT 0" },
+  { table: "reservations", column: "want_also", ddl: "ALTER TABLE reservations ADD COLUMN want_also TEXT NOT NULL DEFAULT ''" },
   { table: "reservations", column: "want_took", ddl: "ALTER TABLE reservations ADD COLUMN want_took INTEGER NOT NULL DEFAULT 0" },
   { table: "show_cards", column: "gone_with", ddl: "ALTER TABLE show_cards ADD COLUMN gone_with INTEGER NOT NULL DEFAULT 0" },
   { table: "bought", column: "copies", ddl: "ALTER TABLE bought ADD COLUMN copies INTEGER NOT NULL DEFAULT 1" },

@@ -7,14 +7,17 @@ import { aloud } from "@/components/aloud";
 import { ourAnswer } from "@/components/answer";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
-import { Button, Input, Notice, Select, SubmitButton, Textarea } from "@/components/ui";
+import { Button, Input, Notice, Radio, Select, SubmitButton, Textarea } from "@/components/ui";
 import { properLabel } from "@/lib/search/label";
 import { readWants } from "@/lib/wants/paste";
+import type { OnList } from "@/lib/data";
+import { besideOf, copiesAfter, fuller, type Again as Rule } from "@/lib/wants/same";
 import type { WantForm } from "@/lib/types";
 import type { PastedWant } from "@/lib/wants/words";
 
 export interface PasteListProps { text: string; /** Names that are on the list already. */ whoms: readonly string[]; /** Wants that still fit, of how many. */ room: number; limit: number; /** Characters of one want. */ longest: number; onClose: () => void }
-interface Row extends PastedWant { id: number }
+interface Row extends PastedWant { id: number; /** They said that it is the same card as this want of theirs. */ is?: number }
+const linesOf = (r: PastedWant) => r.parts?.length ?? 1;
 const LINK = "inline-flex min-h-11 items-center text-left font-bold underline decoration-2 underline-offset-4";
 const CHIP = "min-h-11 rounded-lg border-2 border-line-strong bg-surface px-3 text-sm font-bold hover:border-ink wrap-anywhere";
 
@@ -23,19 +26,21 @@ const rowsOf = (wants: readonly PastedWant[]): Row[] | null => (wants.length ? w
 export function PasteList({ text: given, whoms, room, limit, longest, onClose }: PasteListProps) {
   // Pasted into the one field: that was the paste already.
   const [begun] = useState(() => readWants(given));
-  const [text, setText] = useState(given), [rows, setRows] = useState(() => rowsOf(begun.wants)), [skipped, setSkipped] = useState(begun.skipped), [lines, setLines] = useState(begun.lines);
+  const [text, setText] = useState(given), [rows, setRows] = useState(() => rowsOf(begun.wants)), [skipped, setSkipped] = useState(begun.skipped), [lines, setLines] = useState(begun.lines), [notes, setNotes] = useState(begun.left);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set()), [change, setChange] = useState<number | null>(null), [name, setName] = useState("");
-  const [why, setWhy] = useState<{ saved: number; had: { id: number; row: Row }[]; left: { raw: string; why: string }[] } | null>(null), [none, setNone] = useState(given.trim() !== "" && !begun.wants.length);
+  const [why, setWhy] = useState<{ saved: number; on: { row: Row; now: number }[]; had: { id: number; row: Row }[]; left: { raw: string; why: string }[] } | null>(null), [none, setNone] = useState(given.trim() !== "" && !begun.wants.length);
   /** "Slabs too?", once for every line that does not say it itself. */
   const [slabs, setSlabs] = useState<WantForm>("any");
+  /** What is on the want list, and what a line does that is there already. */
+  const [have, setHave] = useState<readonly OnList[]>([]), [again, setAgain] = useState<Rule>("higher");
   const sent = useRef<Row[]>([]), seen = useRef<ListState | null>(null), head = useRef<HTMLHeadingElement>(null);
   /** By what is written in a line, so that changing it takes the question away. */
   const [slips, setSlips] = useState<Readonly<Record<string, string>>>({});
   const check = (wants: readonly PastedWant[]) => {
     const all = [...new Set(wants.map((w) => w.query))];
     // Only help: without an answer the list is saved as it is.
-    if (all.length) void fetch("/wants/slips", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines: all }) }).then((r) => ourAnswer<{ slips?: Record<number, string> }>(r, "slips"))
-      .then((a) => setSlips(Object.fromEntries(Object.entries(a?.slips ?? {}).map(([i, s]) => [all[Number(i)], properLabel(s)]))), () => {});
+    if (all.length) void fetch("/wants/slips", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines: all }) }).then((r) => ourAnswer<{ slips?: Record<number, string>; have?: OnList[] }>(r, "slips"))
+      .then((a) => { setHave(a?.have ?? []); setSlips(Object.fromEntries(Object.entries(a?.slips ?? {}).map(([i, s]) => [all[Number(i)], properLabel(s)]))); }, () => {});
   };
   useEffect(() => { check(begun.wants); }, [begun]);
   const [state, save] = useActionState(saveListAction, {});
@@ -43,10 +48,10 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
   const read = (t: string) => {
     const r = readWants(t);
     setNone(!r.wants.length);
-    setSkipped(r.skipped); setLines(r.lines); setPicked(new Set()); setChange(null); setWhy(null);
+    setSkipped(r.skipped); setLines(r.lines); setNotes(r.left); setPicked(new Set()); setChange(null); setWhy(null);
     setRows(rowsOf(r.wants));
     check(r.wants);
-    aloud(r.wants.length ? `${r.wants.length} of ${r.lines} read. Look through them, then save.` : "");
+    aloud(r.wants.length ? `${r.wants.reduce((n, w) => n + linesOf(w), 0)} of ${r.lines} read. Look through them, then save.` : "");
   };
   useEffect(() => { head.current?.focus({ preventScroll: true }); }, [rows === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -56,10 +61,11 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     seen.current = state;
     const left = [...(state.left ?? []).map(([i, w]) => ({ raw: sent.current[i]?.raw ?? "", why: w }))];
     const had = (state.bought ?? []).flatMap(([id, i]) => (sent.current[i] ? [{ id, row: sent.current[i] }] : []));
-    setWhy({ saved: state.saved, had, left: [...left, ...skipped.map((raw) => ({ raw, why: "We could not read a card in this line." }))] });
+    const on = (state.on ?? []).flatMap(([i, now]) => (sent.current[i] ? [{ row: sent.current[i], now }] : []));
+    setWhy({ saved: state.saved, on, had, left: [...left, ...skipped.map((raw) => ({ raw, why: "We could not read a card in this line." }))] });
     setText([...left.map((l) => l.raw), ...skipped].join("\n"));
     setRows(null); setSkipped([]);
-    aloud(`${plural(state.saved, "want")} saved.${had.length ? ` ${had.length} already bought.` : ""}${left.length ? ` ${left.length} not.` : ""}`);
+    aloud(`${plural(state.saved, "want")} saved.${on.length ? ` ${on.length} on your list already.` : ""}${had.length ? ` ${had.length} already bought.` : ""}${left.length ? ` ${left.length} not.` : ""}`);
   }, [state, skipped]);
 
   const names = useMemo(() => {
@@ -67,6 +73,25 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     for (const r of rows ?? []) if (r.whom) by.set(r.whom, (by.get(r.whom) ?? 0) + 1);
     return [...by];
   }, [rows, whoms]);
+  /** What each line has to do with the list, and with the lines before it here. */
+  const beside = useMemo(() => {
+    const out = new Map<number, { on: OnList; same: boolean; other?: true } | { row: Row }>(), before: (Row & { note: string; form: string })[] = [];
+    for (const r of rows ?? []) {
+      const line = { query: r.query, note: r.whom, form: r.form ?? slabs }, told = have.find((w) => w.id === r.is), met = told ? null : besideOf(line, have);
+      const here = met?.is === "same" || told ? null : besideOf(line, before);
+      if (told) out.set(r.id, { on: told, same: true });
+      else if (here && !here.other) out.set(r.id, { row: here.want });
+      else if (met) out.set(r.id, { on: met.want, same: met.is === "same", ...(met.other && { other: true }) });
+      before.push({ ...r, ...line, form: line.form });
+    }
+    return out;
+  }, [rows, have, slabs]);
+  const twice = [...beside.values()].filter((b) => "on" in b && b.same).length, fresh = (rows?.length ?? 0) - twice;
+  /** Two lines of this list are one card after all: its copies are added up. */
+  const join = (id: number, to: number) => setRows((l) => l && l.flatMap((r) => {
+    const other = l.find((x) => x.id === (r.id === to ? id : to))!;
+    return r.id === id ? [] : r.id !== to ? [r] : [{ ...r, query: fuller(r.query, other.query), copies: Math.min(99, r.copies + other.copies), parts: [...(r.parts ?? [r.copies]), ...(other.parts ?? [other.copies])], raw: `${r.raw}\n${other.raw}` }];
+  }));
   const put = (id: number, to: Partial<Row>) => setRows((l) => l?.map((r) => (r.id === id ? { ...r, ...to } : r)) ?? null);
   const setWhom = (whom: string) => { setRows((l) => l?.map((r) => (picked.has(r.id) ? { ...r, whom } : r)) ?? null); setPicked(new Set()); setName(""); aloud(whom ? `Set to ${whom}.` : "Name taken off."); };
   const tooLong = rows?.filter((r) => r.query.length > longest).length ?? 0, unnamed = rows?.filter((r) => !r.whom).length ?? 0;
@@ -75,7 +100,8 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     const done = why && !why.left.length;
     return (
       <div data-paste-list-open>
-        <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{why ? [`${plural(why.saved, "want")} saved`, why.had.length > 0 && `${why.had.length} already bought`, !done && `${why.left.length} not`].filter(Boolean).join(", ") : "Paste your list"}</h3>
+        <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{why ? [`${plural(why.saved, "want")} saved`, why.on.length > 0 && `${why.on.length} on your list already`, why.had.length > 0 && `${why.had.length} already bought`, !done && `${why.left.length} not`].filter(Boolean).join(", ") : "Paste your list"}</h3>
+        {why && why.on.length > 0 && <ul className="mt-2 space-y-1" data-on-list>{why.on.map(({ row, now }) => <li key={row.id} className="wrap-anywhere"><b>{row.query}</b>{row.whom && ` for ${row.whom}`}: you need {now} now.</li>)}</ul>}
         {why && why.had.length > 0 && <Had list={why.had} />}
         {done ? <div className="mt-3 flex flex-wrap gap-3"><Button onClick={onClose}>Done</Button><Button variant="secondary" onClick={() => setWhy(null)}>Paste more</Button></div> : (
           <>
@@ -95,10 +121,10 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
   }
   return (
     <div data-paste-list-open>
-      <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{rows.length} of {lines} read</h3>
+      <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{rows.reduce((n, r) => n + linesOf(r), 0)} of {lines} read</h3>
       <p className="mt-1">Nothing is saved yet. {names.some(([, n]) => n) ? `Only you ever see a name.${unnamed ? ` ${plural(unnamed, "line")} without one.` : ""}` : "For somebody else? Tick their lines and write a name."}</p>
       {rows.some((r) => r.ofSet) && <p className="mt-1" data-of-set>Building the whole set? <a href="/sets" target="_blank" className="font-bold underline decoration-2 underline-offset-4">My sets</a> takes the same numbers, and says which tables have the most of them.</p>}
-      {rows.length > room && <Notice tone="error" className="mt-2">A want list holds {limit}, and you have room for {room}. The last {rows.length - room} will stay in the field.</Notice>}
+      {fresh > room && <Notice tone="error" className="mt-2">A want list holds {limit}, and you have room for {room}. The last {fresh - room} will stay in the field.</Notice>}
       {tooLong > 0 && <Notice tone="error" className="mt-2">{tooLong === 1 ? "One line is" : `${tooLong} lines are`} longer than {longest} characters. Nothing is cut: tap “Change” and make it shorter, or it stays in the field.</Notice>}
       {skipped.length > 0 && (
         <details className="mt-2" open={skipped.length < 4}>
@@ -106,16 +132,30 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
           <ul className="list-disc space-y-1 pl-5">{skipped.map((s, i) => <li key={i} className="wrap-anywhere">{s}</li>)}</ul>
         </details>
       )}
+      {notes.length > 0 && (
+        <details className="mt-2" data-left-out>
+          <summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">{plural(notes.length, "line")} skipped</summary>
+          <p>Headings and notes, no cards:</p>
+          <ul className="list-disc space-y-1 pl-5">{notes.map((s, i) => <li key={i} className="wrap-anywhere">{s}</li>)}</ul>
+        </details>
+      )}
       <Select label="Slabs too?" hint="A slab is a graded card in its hard case. What a line says itself comes first." value={slabs} onChange={(e) => setSlabs(e.target.value as WantForm)} className="mt-3" options={[{ value: "any", label: "Either" }, { value: "raw", label: "No slabs" }, { value: "graded", label: "Only slabs" }]} />
+      {twice > 0 && (
+        <fieldset className="mt-3" data-again>
+          <legend className="font-bold">{twice === 1 ? "One card is" : `${twice} cards are`} on your list already</legend>
+          <Radio name="again-shown" label="Keep the higher number" checked={again === "higher"} onChange={() => setAgain("higher")} />
+          <Radio name="again-shown" label="Add them" checked={again === "add"} onChange={() => setAgain("add")} />
+        </fieldset>
+      )}
       <ul className="mt-3 divide-y divide-line border-y border-line">
         {rows.map((r) => (
           <li key={r.id} className="py-1.5" data-paste-row>
             {change === r.id ? (
               <div className="grid gap-3 py-2">
-                <Input label="Card" value={r.query} onChange={(e) => put(r.id, { query: e.target.value })} autoComplete="off" error={r.query.length > longest && `${r.query.length} characters: ${longest} fit`} />
+                <Input label="Card" value={r.query} onChange={(e) => put(r.id, { query: e.target.value, is: undefined })} autoComplete="off" error={r.query.length > longest && `${r.query.length} characters: ${longest} fit`} />
                 <Input label="How many" type="number" min={1} max={99} inputMode="numeric" value={String(r.copies)} onChange={(e) => put(r.id, { copies: Math.min(99, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} />
                 <Input label="For whom" optional value={r.whom} maxLength={100} onChange={(e) => put(r.id, { whom: e.target.value })} autoComplete="off" />
-                <p className="flex flex-wrap gap-x-5"><button type="button" className={LINK} onClick={() => setChange(null)}>Done</button><button type="button" className={LINK} onClick={() => { setRows((l) => l!.filter((x) => x.id !== r.id)); setLines((n) => n - 1); setChange(null); }}>Leave it out</button></p>
+                <p className="flex flex-wrap gap-x-5"><button type="button" className={LINK} onClick={() => setChange(null)}>Done</button><button type="button" className={LINK} onClick={() => { setRows((l) => l!.filter((x) => x.id !== r.id)); setLines((n) => n - linesOf(r)); setChange(null); }}>Leave it out</button></p>
               </div>
             ) : (
               <>
@@ -124,11 +164,12 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
                   <input type="checkbox" checked={picked.has(r.id)} onChange={() => setPicked((p) => { const n = new Set(p); if (!n.delete(r.id)) n.add(r.id); return n; })} className="mt-0.5 size-6 shrink-0 accent-ink" />
                   <span className="min-w-0 leading-snug wrap-anywhere">
                     <b className={cx(r.query.length > longest && "text-danger-text")}>{r.query}</b>
-                    <span className="block text-sm text-muted">{[r.copies > 1 && `${r.copies} copies`, r.shape, r.form === "raw" ? "no slabs" : r.form === "graded" && "only slabs", r.whom ? `for ${r.whom}` : names.some(([, n]) => n) && "no name"].filter(Boolean).join(" · ")}</span>
+                    <span className="block text-sm text-muted">{[r.copies > 1 && `${r.copies} copies${r.parts && r.parts.reduce((a, b) => a + b, 0) === r.copies ? ` (${r.parts.join(" + ")})` : ""}`, r.shape, r.form === "raw" ? "no slabs" : r.form === "graded" && "only slabs", r.whom ? `for ${r.whom}` : names.some(([, n]) => n) && "no name"].filter(Boolean).join(" · ")}</span>
                   </span>
                 </label>
                 <button type="button" className={cx(LINK, "shrink-0 text-sm")} onClick={() => setChange(r.id)}>Change<span className="sr-only"> {r.query}</span></button>
               </div>
+              {beside.has(r.id) && <Beside line={r} to={beside.get(r.id)!} again={again} onSame={(b) => ("on" in b ? put(r.id, { is: b.on.id }) : join(r.id, b.row.id))} />}
               {slips[r.query] && <p className="pl-9 leading-snug" data-slip>Did you mean <button type="button" className={cx(LINK, "wrap-anywhere")} onClick={() => put(r.id, { query: slips[r.query] })}>{slips[r.query]}</button>?</p>}
               </>
             )}
@@ -152,7 +193,8 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
         ) : (
           <form action={save} onSubmit={() => { sent.current = rows; }} className="flex flex-wrap items-center gap-3">
             {state.error && <Notice tone="error" className="w-full">{state.error}</Notice>}
-            <input type="hidden" name="wants" value={JSON.stringify(rows.map((r) => ({ q: r.query, whom: r.whom, n: r.copies, form: r.form ?? slabs })))} />
+            <input type="hidden" name="wants" value={JSON.stringify(rows.map((r) => ({ q: r.query, whom: r.whom, n: r.copies, form: r.form ?? slabs, is: r.is })))} />
+            <input type="hidden" name="again" value={again} />
             <SubmitButton pendingLabel="Saving…">Save {plural(rows.length, "want")}</SubmitButton>
             <button type="button" className={LINK} onClick={() => setRows(null)}>Back to the text</button>
           </form>
@@ -160,6 +202,15 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
       </div>
     </div>
   );
+}
+
+/** That a card is on the list already, and how many they need after this. One that may be another printing on purpose stays a line of its own until they say that it is the same. What somebody owns of it would stand here too. */
+function Beside({ line, to, again, onSame }: { line: Row; to: { on: OnList; same: boolean; other?: true } | { row: Row }; again: Rule; onSame: (to: { on: OnList } | { row: Row }) => void }) {
+  const same = <button type="button" className={cx(LINK, "text-sm")} onClick={() => onSame(to)}>It is the same card<span className="sr-only">: {line.query}</span></button>;
+  if ("row" in to) return <p className="pl-9 text-sm leading-snug wrap-anywhere" data-near>“{to.row.query}” is in this list too. One of them may mean a certain printing, so both stay. {same}</p>;
+  const { on } = to, name = on.query === line.query ? "Already on your list" : `Already on your list as “${on.query}”`, now = copiesAfter(again, on.copies, line.copies, on.got);
+  if (to.same) return <p className="pl-9 text-sm leading-snug wrap-anywhere" data-same>{name}: you need {on.copies}{on.got > 0 && `, and have bought ${on.got}`}. {now === on.copies ? "It stays like that." : `Then you need ${now}.`}</p>;
+  return <p className="pl-9 text-sm leading-snug wrap-anywhere" data-near>“{on.query}” is on your list too: you need {on.copies}. {to.other ? "That one is for other slabs, a grade or one show only, so both stay." : <>One of them may mean a certain printing, so both stay. {same}</>}</p>;
 }
 
 /** Lines of a card they have already. It stays bought, and is looked for again only when they say so. */

@@ -259,6 +259,9 @@ export const countBought = (rows: readonly Pick<Buy, "n">[]): number => rows.red
 export const lastTold = (book: Book, a: Asked): number => book.notes.find((n) => n.said === "number" && isFor(n, a))?.cents ?? 0;
 export const spent = (book: Book): number => book.bought.reduce((n, x) => n + x.cents, 0);
 const money = (cents: number) => (cents < 0 ? `${formatMoney(-cents)} more than you brought` : `${formatMoney(cents)} left`);
+/** What somebody buys goes off all their wants that the card answers (src/lib/data/want-also.ts), so all that is asked is for whom it is: the one that needs most of it stands for the others. */
+export const onePerNote = (wants: readonly Wanted[]): Wanted[] =>
+  wants.filter((w, i) => wants.every((x, k) => k === i || x.note.toLowerCase() !== w.note.toLowerCase() || x.copies < w.copies || (x.copies === w.copies && k > i)));
 /** "1 bought, 59 left, $1,300 left". `wants`: what is still on their list, as far as the page knows. */
 export const boughtWords = (book: Book, wants: number | null, n = countBought(book.bought)): string => [`${n} bought`, wants === null ? "" : `${wants} left`, book.brought ? money(book.brought - spent(book)) : ""].filter(Boolean).join(", ");
 /** "3 bought, $410 paid, $1,090 left" */

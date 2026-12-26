@@ -153,7 +153,7 @@ function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
     // "I bought it" says where it is, if it was this one.
     if (!own) db.prepare(`UPDATE bought SET card_id = ? WHERE id = (SELECT b.id FROM bought b WHERE b.user_id = ? AND b.card_id IS NULL AND ${OF_LINE} ORDER BY b.id DESC LIMIT 1)`).run(to, toId, h.show_card_id);
     // What they still need of it, the vendor's "Sold" has counted. This card is no reason to stop looking for the rest (./have-now.ts).
-    db.prepare("UPDATE wants SET updated_at = ? WHERE user_id = ? AND paused = 0 AND id IN (SELECT want_id FROM reservations WHERE show_card_id = ? AND requester_id = ? AND want_took > 0)").run(iso(Date.now()), toId, h.show_card_id, toId);
+    db.prepare("UPDATE wants SET updated_at = ? WHERE user_id = ? AND paused = 0 AND id IN (SELECT want_id FROM reservations WHERE show_card_id = ? AND requester_id = ? AND want_took > 0 UNION SELECT j.value ->> 0 FROM reservations r, json_each(r.want_also) j WHERE r.show_card_id = ? AND r.requester_id = ? AND r.want_also <> '')").run(iso(Date.now()), toId, h.show_card_id, toId, h.show_card_id, toId);
   }
   tookFromTrade(toId, card.id, h.deal);
   return to;
@@ -727,7 +727,7 @@ export function arrival(userId: number, cardId: number): Arrival {
   // A want never matches its own owner's cards. This one was somebody else's a moment ago.
   const find = wantMatcher([{ owner_id: 0, text, grader: card.grader, grade: card.grade } satisfies MatchableCard]);
   // Two of the four they need, and the list says so already: they still look for two.
-  const counted = new Set((db.prepare("SELECT want_id AS id FROM reservations WHERE requester_id = ? AND want_took > 0").all(userId) as { id: number }[]).map((r) => r.id));
+  const counted = new Set((db.prepare("SELECT want_id AS id FROM reservations WHERE requester_id = ? AND want_took > 0 UNION SELECT j.value ->> 0 FROM reservations r, json_each(r.want_also) j WHERE r.requester_id = ? AND r.want_also <> ''").all(userId, userId) as { id: number }[]).map((r) => r.id));
   const wants = (db.prepare("SELECT * FROM wants WHERE user_id = ? AND paused < 2 ORDER BY id").all(userId) as Want[]).filter((w) => find(w).length > 0 && !counted.has(w.id));
   const others = (
     db

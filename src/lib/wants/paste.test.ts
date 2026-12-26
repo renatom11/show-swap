@@ -115,7 +115,7 @@ describe("a deck list", () => {
     expect(r.wants.map((w) => [w.query, w.copies])).toEqual([["Orcish Bowmasters (LTR) 103", 1], ["Counterspell (MMQ) 69", 4], ["Iono PAL 185", 1], ["Sol Ring", 1], ["Nami", 4], ["OP01-016", 4], ["OP01-001", 1], ["Allosaurus Shepherd (2X2)", 2], ["Duress", 1]]);
     expect([r.lines, r.skipped]).toEqual([9, []]);
   });
-  it("a number that belongs to the name stays", () => expect(read("1st Edition Lugia\n1986 Fleer Jordan\n10 Cloverfield\n1 1986 Fleer Jordan")).toEqual([["1st Edition Lugia", 1], ["1986 Fleer Jordan", 1], ["10 Cloverfield", 1], ["1986 Fleer Jordan", 1]]));
+  it("a number that belongs to the name stays", () => expect(read("1st Edition Lugia\n1986 Fleer Jordan\n10 Cloverfield\n1 1987 Fleer Jordan")).toEqual([["1st Edition Lugia", 1], ["1986 Fleer Jordan", 1], ["10 Cloverfield", 1], ["1987 Fleer Jordan", 1]]));
   it("a set in brackets is nobody's name", () => expect(readWants("1 Orcish Bowmasters (LTR)\n1 The One Ring (LTR)\nMew (Dana)\nAbra (Dana)").wants.map((w) => w.whom)).toEqual(["", "", "Dana", "Dana"]));
 });
 
