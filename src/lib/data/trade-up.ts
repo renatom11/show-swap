@@ -21,6 +21,7 @@ import { and, askedWords, gapWords, ownWords } from "@/lib/trade-up/words";
 import type { Card, CaseEntry, Show } from "@/lib/types";
 import { breaksAt } from "./away";
 import { buyingAt } from "./buying";
+import { cameFrom, cameWords, type CameFrom } from "./came-from";
 import { getCaseEntries } from "./case";
 import { NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
@@ -160,6 +161,7 @@ export class Hall {
   setMine(cards: readonly Card[]): void { this.mine = { cards, on: wantedAt(this.show, cards) }; }
   inLot(showCardId: number): boolean { return this.lots.has(showCardId); }
   isWanted(table: number, item: Tick | Won): boolean {
+    if (this.cameFrom(table, item)) return false;
     if ("card" in item) return this.mine?.on.get(table)?.has(`c${item.card.id}`) ?? false;
     let set = this.wanted.get(table);
     if (!set) {
@@ -171,10 +173,18 @@ export class Hall {
   /** Whether a table looks for a card, and what says so. */
   why(tableId: number, item: Tick | Won): { grade: Grade; words: string } {
     const t = this.tables.get(tableId);
-    if (!t || t.full) return { grade: 0, words: "" };
+    if (!t || t.full || this.cameFrom(tableId, item)) return { grade: 0, words: "" };
     if (this.isWanted(tableId, item)) return { grade: 2, words: "on their want list" };
     const said = t.says ? saysWhy(t.says, item.thing) : { grade: 0 as const, words: "" };
     return said.grade ? { grade: said.grade, words: `they say they buy ${said.words}` } : said;
+  }
+  private came: ReturnType<typeof cameFrom> | null = null;
+  /** Where one of their own cards came from today, when that is this table: it does not go back there. */
+  cameFrom(tableId: number, item: Tick | Won): CameFrom | null {
+    const t = this.tables.get(tableId), id = "card" in item ? item.card.id : item.listed.owner_id === this.userId ? item.listed.card_id : null;
+    if (!t || id === null) return null;
+    const c = (this.came ??= cameFrom([this.userId], this.show.id)).get(id);
+    return c?.users.has(t.user_id) ? c : null;
   }
   private readonly dist = new Map<string, (to: readonly string[]) => number | null>();
   /** Steps from where they are past these tables, in this order. */
@@ -264,6 +274,8 @@ function broken(hall: Hall, path: readonly Stored[], ticks: ReadonlyMap<string, 
     for (const g of s.give) {
       const item = ticks.get(g.k) ?? won.get(g.k);
       if (!item) return `${g.n} ${gone.get(g.k) ?? "is no longer in My cards"}`;
+      const came = hall.cameFrom(s.sv, item);
+      if (came) return `${cameWords(came).replace("it", g.n)}, so it does not go back there`;
       if (!hall.why(s.sv, item).grade) return `${s.v} no longer looks for ${g.n}`;
     }
     won.set(`s${s.get}`, hall.won(l));
@@ -320,7 +332,7 @@ function work(userId: number, show: Show, plan: Plan, at: Clock): Work {
   // A card won a minute ago has no quote of its own yet: it is worth what it was in the case it came from.
   const source = new Map([...progress.got].flatMap(([shown, mine]) => { const l = hall.listed(shown); return l ? [[mine, l.card_id] as const] : []; }));
   // The same figure as under My cards and in a proposal.
-  const quotes = { ...marketValues([...source.values()]), ...ownValues(cards.map((c) => c.id)) }, values = Object.fromEntries(cards.map((c) => [c.id, quotes[c.id] ?? quotes[source.get(c.id) ?? 0] ?? null]));
+  const quotes = { ...marketValues([...source.values()]), ...ownValues(cards.map((c) => c.id), userId) }, values = Object.fromEntries(cards.map((c) => [c.id, quotes[c.id] ?? quotes[source.get(c.id) ?? 0] ?? null]));
   const all = ticksOf(cards, values), ticks = all.filter((t) => !no.has(t.card.id)), gone = new Map([...no].map(([id, why]) => [`c${id}`, why]));
   hall.setMine(ticks.map((t) => t.card));
 
@@ -351,7 +363,7 @@ function work(userId: number, show: Show, plan: Plan, at: Clock): Work {
     });
     const value = hall.value(get.id), unknown = [...give.filter((g) => !g.value).map((g) => g.card.name), ...(value ? [] : [get.name])], all = [...give.map((g) => ({ v: g.value, name: g.card.name })), { v: value, name: get.name }].filter((x) => x.v), named = (of: typeof isOwn) => all.filter((x) => of(x.v)).map((x) => x.name), own = named(isOwn), b = away?.get(s.sv);
     return [{
-      show_vendor_id: s.sv, vendor: t.name, booth: get.booth, give, get, value, compare: gapWords(give.reduce((n, g) => n + (g.value?.cents ?? 0), 0), value?.cents ?? 0, unknown, own.length > 0 || all.some((x) => isAsked(x.v))), own: unknown.length ? "" : [ownWords(own), askedWords(named(isAsked))].filter(Boolean).join(". "),
+      show_vendor_id: s.sv, vendor: t.name, booth: get.booth, give, get, value, compare: gapWords(give.reduce((n, g) => n + (g.value?.cents ?? 0), 0), value?.cents ?? 0, unknown, own.length > 0 || all.some((x) => isAsked(x.v))), own: unknown.length ? "" : [ownWords(own, give.some((g) => g.value?.kept)), askedWords(named(isAsked))].filter(Boolean).join(". "),
       when: WHEN_WORDS[t.says?.when ?? "any"], away: b ? { about: b.about, until: b.until } : null,
     }];
   });
@@ -382,7 +394,10 @@ function noPath(hall: Hall, dream: Listed, ticks: readonly Tick[], held: number,
     return { why: `${t.name} looks for ${and(wanted.slice(0, 3).map((x) => x.card.name))}, but by the numbers here that is too far from ${dream.name} to call it a trade`, tip: "Tick more cards, or a better one." };
   }
   const anybody = [...hall.tables.keys()].some((id) => ticks.some((x) => hall.why(id, x).grade > 0));
-  return { why: refused ? "Nothing is left after the tables that said no" : anybody ? `No way of up to three trades leads from your cards to ${dream.name}` : `No table here says it looks for ${ticks.length === 1 ? ticks[0].card.name : "any of the cards you ticked"}`, tip };
+  // They wonder about the table that had it this morning.
+  const back = ticks.flatMap((x) => [...hall.tables.keys()].flatMap((id) => { const c = hall.cameFrom(id, x); return c ? [`${cameWords(c).replace("it", x.card.name)}, so it does not go back there`] : []; }))[0];
+  const why = refused ? "Nothing is left after the tables that said no" : anybody ? `No way of up to three trades leads from your cards to ${dream.name}` : `No table here says it looks for ${ticks.length === 1 ? ticks[0].card.name : "any of the cards you ticked"}`;
+  return { why: back ? `${why}. ${back}` : why, tip };
 }
 function tally(hall: Hall, table: number): Map<string, number> {
   const out = new Map<string, number>();

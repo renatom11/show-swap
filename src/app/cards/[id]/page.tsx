@@ -8,11 +8,13 @@ import { StoryForm } from "@/components/trail/StoryForm";
 import { Notice, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { noteOff } from "@/lib/sell/kinds";
+import { MarketValue } from "@/components/MarketValue";
+import { PaidHere } from "@/components/told/PaidHere";
 import { MarketQuotes } from "@/components/MarketQuotes";
 import { TryPriceAgain } from "@/components/TryPriceAgain";
 import { rawCardWords } from "@/lib/guess/eye";
 import { myGuesses } from "../../_lib/eye";
-import { besideKind, showToSellAt, wentOf, outOfCase, cardMarket, fileNotesOf, getCard, getPassport, getStories, isDisputed, isHandedOver, myMissing, noticesForCards, promisedBy, sawMissing, whereLent } from "@/lib/data";
+import { besideKind, showToSellAt, wentOf, outOfCase, cardMarket, fileNotesOf, getCard, getPassport, getStories, gotAt, keptFigures, ownValues, isDisputed, isHandedOver, myMissing, noticesForCards, promisedBy, sawMissing, whereLent } from "@/lib/data";
 import { plural } from "@/components/format";
 import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm, NotSoldForm } from "../_components/CardForm";
@@ -51,6 +53,8 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
   const mine = myMissing(user.id, card.id);
   const lent = whereLent(user.id, card.id);
   const market = cardMarket(card), sold = market.links.find((l) => l.source === "ebay")?.url;
+  // Bought at a show: the number it had there goes on, and what they paid stands next to it.
+  const bought = gotAt(user.id, [card.id]).get(card.id), kept = !market.quotes.length && keptFigures(user.id, [card.id]).get(card.id), quotes = kept ? [kept] : market.quotes, value = bought && ownValues([card.id], user.id)[card.id];
   const passport = getPassport(card.id);
   // Whoever holds a raw card may be about to pay for a grade.
   const eye = card.grader ? "" : rawCardWords(await myGuesses(user));
@@ -82,10 +86,16 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
           <PhotoLink url={card.image_url} />
         </div>
       </div>
+      {bought && (
+        <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2" data-bought-for>
+          {value && <MarketValue value={value} layout="block" whose="your" />}
+          <div className="min-w-0 flex-1 basis-48"><PaidHere who={user.id} where={bought} /></div>
+        </div>
+      )}
       {eye && <p className="mb-4 leading-snug" data-eye>{eye}</p>}
       <CardForm key={card.updated_at} card={card} noteOff={noteOff(card.notes)} fileNote={fileNotesOf(user.id, [card.id]).get(card.id)} fromCase={fromCase} fill={typeof sp.fill === "string" ? sp.fill : undefined}
         about={card.source !== "manual" && <p className="text-sm text-muted">Imported from {SOURCE_LABEL[card.source]}. When you import again, these details and the market value are refreshed. Your note and for-sale choice stay as you set them here.</p>} />
-      <MarketQuotes quotes={market.quotes} links={market.links} silent={market.silent} again={<TryPriceAgain cardId={card.id} />} now={nowIso()} fold audience="vendor" className="mt-3" />
+      <MarketQuotes quotes={quotes} links={market.links} silent={market.silent} again={<TryPriceAgain cardId={card.id} />} now={nowIso()} fold audience="vendor" className="mt-3" />
       {card.intent === "pc" && (
         <Panel title="Its placard" className="mt-8"><StoryForm cardId={card.id} name={card.name} story={getStories([card.id]).get(card.id) ?? ""} /></Panel>
       )}

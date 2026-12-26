@@ -8,6 +8,7 @@
 //
 // Which table wants what is src/lib/sell/match.ts. There is no price here, no offer and no sum of what the cards are worth.
 import { breaksAt } from "./away";
+import { cameFrom, cameWords } from "./came-from";
 import { crowdOn } from "./crowd";
 import { ValidationError, NotFoundError } from "./errors";
 import { HANDED, MARKED_GONE } from "./handed";
@@ -298,14 +299,17 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   const base: SellPlan = { v: 1, showId, slug: show.slug, showName: show.name, phase, cards: {}, tables: [], done: [], loose: [], bag: [], asks: [], sold, map: null, start: null, crowd: [] };
   if (!l.cards.length && !l.lines.length) return base;
 
-  const still = cardsOf(userId, l.cards), cards = free(userId, still), left = new Set(cards.map((c) => c.id)), values = ownValues(cards.map((c) => c.id));
+  const still = cardsOf(userId, l.cards), cards = free(userId, still), left = new Set(cards.map((c) => c.id)), values = ownValues(cards.map((c) => c.id), userId);
   const things = thingsOn(l, showId, cards, (id) => values[id]?.cents ?? null), unsure = things.filter(isUnclear).map((t) => ({ key: t.key, years: t.kinds.length > 0 }));
   const by = new Map(things.map((t) => [t.key, t]));
   const dealers = dealersAt(userId, show, cards, at), dealer = new Map(dealers.map((d) => [d.id, d])), been = new Set(l.been);
+  // Where they got a card today is no place to sell it.
+  const came = cameFrom([userId], showId), backTo = (d: Dealer, t: Thing) => t.key.startsWith("c") && came.get(Number(t.key.slice(1)))?.users.has((d as (typeof dealers)[number]).userId) === true;
+  const fit = (d: Dealer, t: Thing) => (backTo(d, t) ? null : fitOf(d, t));
   // A question ends with the last card it was about. A "not today" stands: it was about the table.
   const asks = new Map((getDb().prepare("SELECT a.show_vendor_id AS id, a.status AS status, a.things AS things FROM sell_asks a JOIN show_vendors sv ON sv.id = a.show_vendor_id WHERE a.user_id = ? AND sv.show_id = ?").all(userId, showId) as { id: number; status: AskState; things: string }[])
     .filter((a) => a.status === "no" || (JSON.parse(a.things) as string[]).some((k) => by.has(k))).map((a) => [a.id, a.status]));
-  const choice = chooseTables(things, dealers.filter((d) => !been.has(d.id)), Math.max(3, MAX_STOPS - been.size), fitOf, { wants: asksFor, asked: new Set(asks.keys()), no: new Set([...asks].filter(([, s]) => s === "no").map(([id]) => id)) });
+  const choice = chooseTables(things, dealers.filter((d) => !been.has(d.id)), Math.max(3, MAX_STOPS - been.size), fit, { wants: asksFor, asked: new Set(asks.keys()), no: new Set([...asks].filter(([, s]) => s === "no").map(([id]) => id)) });
 
   // ---- In walking order. Whoever buys at a quiet hour or before closing comes last, while it is neither ----
   const map = getShowMap(showId), now = live ? minuteAt(show, at) : null, crowd = live && map ? crowdOn(show, map, at)?.areas ?? [] : [], doors = live ? doorsNow(show, at) : null;
@@ -348,7 +352,8 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
     loose: choice.loose.map((x) => { const d = dealer.get(x.id)!; return { key: x.key, vendor: d.name, booth: d.booth }; }),
     asks: unsure,
     bag: choice.none.filter((x) => !asked.has(x.key)).map(({ key, full }) => {
-      const t = by.get(key)!, shut = full === null ? null : dealer.get(full)!, seen = [...been].map((id) => dealer.get(id)).find((d) => d && fitOf(d, t));
+      const t = by.get(key)!, shut = full === null ? null : dealer.get(full)!, seen = [...been].map((id) => dealer.get(id)).find((d) => d && fit(d, t));
+      if (!seen && !shut && dealers.some((d) => backTo(d, t) && fitOf(d, t))) return { key, why: `${cameWords(came.get(Number(key.slice(1)))!)}, and no other table here says it wants it` };
       return { key, why: seen ? `You have shown it to everybody here who might want it` : shut ? `${shut.name} would, but is not buying today` : t.sealed ? `Nobody here says they buy sealed ${kinds(t)}` : t.bulk ? `Nobody here buys bulk ${kinds(t)}` : whichSport(t) && notThis(t) ? "Write the sport with it. The tables that buy old cards here want only one sport" : notThis(t) ? `No table here asks for this. The ones that buy ${kinds(t)} say they want other cards` : `Nobody here seems to buy ${kinds(t)}` };
     }),
   };

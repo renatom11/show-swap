@@ -14,7 +14,7 @@ import { NotFoundError } from "./errors";
 import { lotTags } from "./lot-guard";
 import { getShowMap } from "./maps";
 import { copiesShown, counted } from "./copies-shown";
-import { getCaseEntries } from "./market";
+import { getCaseEntries, marketValues } from "./market";
 import { openCases, sameNocase } from "./sheets";
 import { getShow } from "./shows";
 import { chunks, nowIso, placeholders, tx } from "./util";
@@ -68,12 +68,12 @@ export function bestRound(userId: number | null, show: Show, e: CaseEntry, title
       for (const r of rows) holds.set(r.id, r.status === "confirmed" ? "held" : "asked");
     }
   }
-  const shown = copiesShown(mine);
+  const shown = copiesShown(mine), values = marketValues(mine.map((c) => c.id));
   const copies = mine.map((c): BestCopy => {
     const lot = lots.get(c.show_card_id), gone = away.get(c.show_vendor_id);
     return {
       name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url,
-      id: c.show_card_id, vendorId: c.show_vendor_id, vendor: c.vendor_name, booth: c.booth, location: c.location, status: c.status, intent: c.intent, ...counted(c, shown),
+      id: c.show_card_id, vendorId: c.show_vendor_id, vendor: c.vendor_name, booth: c.booth, location: c.location, status: c.status, intent: c.intent, value: values[c.id], ...counted(c, shown),
       lot: lot ? { size: lot.size, href: `/shows/${show.slug}/lots/${lot.lot_id}` } : null, hold: holds.get(c.show_card_id) ?? "", away: gone ? { about: gone.about, until: gone.until, minute: gone.minute } : null,
     };
   });

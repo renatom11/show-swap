@@ -5,6 +5,7 @@ import { instantOf, ROUND_MINUTES, tick, type NightClock } from "@/lib/trade-nig
 import { talkAmong, type BroughtCard, type Guest, type Level, type NightWant, type Talk } from "@/lib/trade-night/reasons";
 import { findChairs, seat, type Sitter } from "@/lib/trade-night/seating";
 import type { Show } from "@/lib/types";
+import { cameFrom } from "./came-from";
 import { builtSetsOf, type SetChase } from "./sets";
 import { getShow } from "./shows";
 import { apartCheck } from "./standing";
@@ -167,10 +168,11 @@ export function guestsOf(people: readonly Pick<PersonRow, "id" | "user_id">[], s
   const wants = db.prepare("SELECT id, user_id, query, form, min_grade, game FROM wants WHERE paused = 0 AND (show_id IS NULL OR +show_id = ?) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id")
     .all(showId, users) as (NightWant & { user_id: number })[];
   const sets = builtSetsOf(db.prepare("SELECT * FROM set_chases WHERE status = 'on' AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id").all(users) as SetChase[]);
+  const came = cameFrom(people.map((p) => p.user_id), showId), gave = (user: number) => new Set([...came].flatMap(([id, c]) => (c.users.has(user) ? [id] : [])));
   const byPerson = Map.groupBy(cards.filter((c) => !gone.has(c.card_id)), (c) => c.person_id);
   const wantsOf = Map.groupBy(wants, (w) => w.user_id), setsOf = Map.groupBy(sets, (s) => s.user_id);
   return people.map((p) => ({
-    id: p.id, cards: byPerson.get(p.id) ?? [], wants: wantsOf.get(p.user_id) ?? [],
+    id: p.id, cards: byPerson.get(p.id) ?? [], wants: wantsOf.get(p.user_id) ?? [], gave: gave(p.user_id),
     sets: (setsOf.get(p.user_id) ?? []).filter((s) => s.missing.length).map((s) => ({ key: s.key, name: s.name, total: s.total, printing: s.printing, missing: new Set(s.missing) })),
   }));
 }

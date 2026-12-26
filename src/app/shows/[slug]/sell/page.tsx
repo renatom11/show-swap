@@ -108,7 +108,7 @@ function Add({ show, userId, how, q, plan, here }: { show: Show; userId: number;
       </Panel>
     );
   }
-  const cards = total ? listMyCards(userId, { q, limit: 2000 }).filter((c) => c.quantity > 0).sort((a, b) => Number(a.intent === "pc") - Number(b.intent === "pc")) : [], shown = cards.slice(0, LISTED), values = ownValues(shown.map((c) => c.id));
+  const cards = total ? listMyCards(userId, { q, limit: 2000 }).filter((c) => c.quantity > 0).sort((a, b) => Number(a.intent === "pc") - Number(b.intent === "pc")) : [], shown = cards.slice(0, LISTED), values = ownValues(shown.map((c) => c.id), userId);
   refreshPricesLater(shown.map((c) => c.id));
   const promised = promisedBy(userId), kept = (c: (typeof cards)[number]) => (promised.get(c.id)?.n ?? 0) >= c.quantity;
   const forSale = total ? sellableIds(userId).filter((id) => !on.has(`c${id}`)).length : 0;

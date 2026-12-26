@@ -12,7 +12,7 @@ import { AlsoNamed, Instead, KindUnsaid } from "@/components/search/Instead";
 import { withWord } from "@/components/word/with-word";
 import { requireUser } from "@/lib/auth";
 import { noteOff } from "@/lib/sell/kinds";
-import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
+import { FILE_LISTS, INTENTS, SOURCES, casesOf, countCardsBySource, fileListsOf, listMyCardIds, countMyCards, countUnsaid, listLists, listMyCards, listMyShows, fileNotesOf, gotAt, isDemoAccount, notesFromFiles, ownValues, promisedBy, whyNoValue, meantAmongMine, nearAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { SpareLine } from "../_home/SpareLine";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
@@ -60,14 +60,15 @@ async function MyCardsPage({ searchParams }: RouteProps) {
   const current = Math.min(page, pages);
   const mine = listMyCards(user.id, { ...filters, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }), fileNotes = fileNotesOf(user.id, mine.map((c) => c.id)), went = wentOf(user.id, mine.map((c) => c.id)), promised = promisedBy(user.id), marks = shopMarksOf(user.id, mine.map((c) => c.id));
   const at = only ? casesOf(user.id, mine.map((c) => c.id)) : new Map<number, { show: string }>(), all = only ? listMyCardIds(user.id, filters) : undefined;
-  const values = ownValues(mine.map((c) => c.id));
+  const values = ownValues(mine.map((c) => c.id), user.id);
+  const bought = gotAt(user.id, mine.map((c) => c.id));
   const why = whyNoValue(mine.filter((c) => !values[c.id] && !went.get(c.id)?.as));
   const cards: CollectionCard[] = mine.map((c) => ({
     id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
     variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
     image_url: c.image_url, notes: c.notes, noteOff: noteOff(c.notes), intent: c.intent,
     ...(only && { at: at.get(c.id)?.show, unread: only === "look" ? left.look.get(c.id) : undefined }),
-    sourceLabel: SOURCE_LABEL[c.source], fileNote: fileNotes.get(c.id), place: marks.get(c.id)?.place, went: went.get(c.id), promised: promised.get(c.id), ...why.get(c.id),
+    sourceLabel: SOURCE_LABEL[c.source], fileNote: fileNotes.get(c.id), place: marks.get(c.id)?.place, went: went.get(c.id), promised: promised.get(c.id), bought: bought.get(c.id), ...why.get(c.id),
   }));
   const today = nowIso();
   const shows = listMyShows(user.id)
@@ -172,7 +173,7 @@ async function MyCardsPage({ searchParams }: RouteProps) {
           {near && <AlsoNamed near={near} to={href({ q: near })} />}
           {kindAsked(q) && <KindUnsaid q={q} cards={countUnsaid(user.id)} className="mb-3" />}
           {/* Also with nothing left in it: what was just done can be taken back there. */}
-          <CollectionList sellAt={sellAt} cards={cards} all={all?.slice(0, MAX_PICKED)} more={(all?.length ?? 0) > MAX_PICKED} look={only === "look"} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
+          <CollectionList who={user.id} sellAt={sellAt} cards={cards} all={all?.slice(0, MAX_PICKED)} more={(all?.length ?? 0) > MAX_PICKED} look={only === "look"} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
           {cards.length === 0 && (
             <EmptyState title={only && !q ? "Nothing left to look at" : "No cards match"} action={<Button href="/cards" variant="secondary">Show all cards</Button>}>
               {only && !q ? "The next file you import can bring something again." : "Try fewer words, or clear the filters."}

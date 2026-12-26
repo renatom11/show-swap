@@ -4,6 +4,10 @@
 //
 // Never the number out of somebody's file: that is what one vendor's app said about that vendor's card (source "import", which is on the
 // card itself and not in card_prices). And nobody learns whose card the figure was read for.
+//
+// One exception, for its owner alone: a card they bought here keeps the number that its vendor's file gave when they bought it, said to be out of
+// a vendor's file and checked by nobody, until any other figure is there (keptFigures). It is written down with the purchase, which is theirs
+// alone too: who does not pass `viewer` never gets one, and no page of anybody else does.
 import { getDb } from "@/lib/db";
 import { getQuotes, headlineQuote, looked, type Looked, type PriceableCard, type PriceQuote } from "@/lib/pricing";
 import { baseName, finishOf, isSealed, norm, sameName, specialsDiffer } from "@/lib/pricing/cardtext";
@@ -11,6 +15,7 @@ import { categoryOf } from "@/lib/sets/kind";
 import { sameCondition } from "@/lib/shape";
 import type { Card } from "@/lib/types";
 import { cardGradeLine, cardSetLine } from "@/components/format";
+import type { KeptFigure } from "./bought";
 import { marketValues, type MarketValue, type MarketValues } from "./market";
 
 /** Cards without a value that are looked up at a time, and copies looked at in all. A page of My cards has fewer. */
@@ -24,8 +29,26 @@ export function sameForValue(a: PriceableCard, b: PriceableCard): boolean {
   return x.first === y.first && x.reverse === y.reverse && !(x.plain && y.foil) && !(x.foil && y.plain) && !specialsDiffer(text(a), text(b));
 }
 
-/** marketValues, for cards of the person who looks at them, or that they were offered from somebody's collection. */
-export function ownValues(cardIds: readonly number[]): MarketValues {
+/** marketValues, for cards of the person who looks at them, or that they were offered from somebody's collection. `viewer`: who looks, on a page of theirs alone. */
+export function ownValues(cardIds: readonly number[], viewer?: number): MarketValues {
+  const out = foundValues(cardIds);
+  if (viewer !== undefined) for (const [id, q] of keptFigures(viewer, Object.keys(out).map(Number).filter((id) => !out[id]))) out[id] = { cents: q.cents, source: "import", kept: true, ...(q.from && { from: q.from }) };
+  return out;
+}
+/** What the file of its vendor said about a card they bought at a show and have as it was since. */
+export function keptFigures(userId: number, cardIds: readonly number[]): Map<number, PriceQuote> {
+  if (!cardIds.length) return new Map();
+  const rows = getDb().prepare(
+    `SELECT c.id, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.source, c.market_cents, b.facts
+     FROM bought b JOIN cards c ON c.id = b.card_id AND c.owner_id = b.user_id WHERE b.user_id = ? AND b.card_id IN (SELECT value FROM json_each(?)) AND instr(b.facts, '"figure"') > 0`,
+  ).all(userId, JSON.stringify(cardIds)) as (PriceableCard & { facts: string })[];
+  return new Map(rows.flatMap(({ facts, ...c }): [number, PriceQuote][] => {
+    const f = JSON.parse(facts) as PriceableCard & { figure?: KeptFigure };
+    // Written over since, as a PSA 9 say: that number was for another card.
+    return f.figure && sameForValue(c, f) ? [[c.id, { card_id: c.id, source: "import", cents: f.figure.cents, basis: f.figure.basis, url: "", fetched_at: f.figure.at, ...(f.figure.from && { from: f.figure.from }) }]] : [];
+  }));
+}
+function foundValues(cardIds: readonly number[]): MarketValues {
   const out = marketValues(cardIds), none = Object.keys(out).map(Number).filter((id) => !out[id]).slice(0, MOST);
   if (!none.length) return out;
   const db = getDb(), cols = "c.id, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.source, c.market_cents, k.set_key, k.slot";
@@ -72,7 +95,7 @@ export function whyNoValue(cards: readonly (PriceableCard & { id: number })[]): 
 }
 /** Their own cards among these that have no value, those they can do something about first. */
 export function withoutValue(userId: number, cardIds: readonly number[]): NoValue[] {
-  const values = ownValues(cardIds), none = cardIds.filter((id) => !values[id]);
+  const values = ownValues(cardIds, userId), none = cardIds.filter((id) => !values[id]);
   if (!none.length) return [];
   const cards = getDb().prepare("SELECT * FROM cards WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY name COLLATE NOCASE, id").all(userId, JSON.stringify(none)) as Card[], why = whyNoValue(cards);
   return cards.map((c) => ({ id: c.id, name: c.name, about: [cardSetLine(c), cardGradeLine(c)].filter(Boolean).join(" · "), ...why.get(c.id)! })).sort((a, b) => Number(!a.gap) - Number(!b.gap));

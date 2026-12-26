@@ -106,13 +106,15 @@ export interface FindInput {
   /** Keys of loops not to show. */
   hidden: ReadonlySet<string>;
   /** Market values for these card ids. Called once, only for cards that could be in a loop. */
+  /** Whether this card came from that person at this show: it does not go back there. */
+  back?: (cardId: number, person: number) => boolean;
   values: (cardIds: readonly number[]) => Record<number, { cents: number } | null>;
   limit?: number;
 }
 
 /** The best loops through the viewer, best first. */
 export function findLoops(input: FindInput): FoundLoop[] {
-  const { viewer, gives, pool, wants, vendors, passes, hidden, holes = [], limit = 6 } = input;
+  const { viewer, gives, pool, wants, vendors, passes, hidden, holes = [], limit = 6, back = () => false } = input;
   if (!gives.length || !pool.length) return [];
   const byUser = new Map<number, Want[]>();
   for (const w of wants) byUser.set(w.user_id, [...(byUser.get(w.user_id) ?? []), w]);
@@ -122,18 +124,18 @@ export function findLoops(input: FindInput): FoundLoop[] {
   /** Everything this person wants, by who has it. */
   const wantedBy = (user: number) => {
     const out = new Map<number, Set<LoopCard>>();
-    for (const w of byUser.get(user) ?? []) group(inPool(w), out);
+    for (const w of byUser.get(user) ?? []) group(inPool(w).filter((c) => !back(c.card_id, user)), out);
     return out;
   };
   const iWant = wantedBy(viewer);
-  group(holes.filter((c) => c.owner_id !== viewer), iWant);
+  group(holes.filter((c) => c.owner_id !== viewer && !back(c.card_id, viewer)), iWant);
   if (!iWant.size) return [];
   // Who wants what the viewer has.
   const inGives = wantMatcher(gives);
   const wantMine = new Map<number, Set<LoopCard>>();
   for (const w of wants) {
     if (w.user_id === viewer) continue;
-    for (const c of inGives(w)) wantMine.set(w.user_id, (wantMine.get(w.user_id) ?? new Set()).add(c));
+    for (const c of inGives(w)) if (!back(c.card_id, w.user_id)) wantMine.set(w.user_id, (wantMine.get(w.user_id) ?? new Set()).add(c));
   }
   if (!wantMine.size) return [];
 

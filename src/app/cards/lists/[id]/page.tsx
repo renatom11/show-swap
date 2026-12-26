@@ -33,7 +33,7 @@ export default async function ListPage({ params }: RouteProps<"id">) {
   const found = load(user.id, id);
   if (!found) notFound();
   const { list, cards } = found;
-  const values = ownValues(cards.map((c) => c.id));
+  const values = ownValues(cards.map((c) => c.id), user.id);
   const today = nowIso();
   const shows = listMyShows(user.id).filter((s) => showPhase(s, today) !== "past");
 

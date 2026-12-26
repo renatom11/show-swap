@@ -18,7 +18,7 @@ export function gapWords(give: number, get: number, unknown: readonly string[] =
 }
 
 /** Which of the numbers nobody but the owner of the card gave. */
-export const ownWords = (names: readonly string[]): string => (!names.length ? "" : names.length > 1 ? `The numbers for ${and(names)} are only from their owners’ own files. Nobody has checked them` : `The number for ${names[0]} is only from the owner’s own file. Nobody has checked it`);
+export const ownWords = (names: readonly string[], kept = false): string => (!names.length ? "" : names.length > 1 ? `The numbers for ${and(names)} are only from ${kept ? "vendors’ or owners’" : "their owners’"} own files. Nobody has checked them` : `The number for ${names[0]} is only from ${kept ? "a vendor’s" : "the owner’s"} own file. Nobody has checked it`);
 
 /** Which of them are what sellers ask on eBay. */
 export const askedWords = (names: readonly string[]): string => (names.length ? `The ${names.length > 1 ? "numbers" : "number"} for ${and(names)} ${names.length > 1 ? "are" : "is"} what sellers ask on eBay, not what somebody paid` : "");

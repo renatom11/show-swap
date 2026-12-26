@@ -13,4 +13,4 @@ export const countBought = (): number => 0;
 export const onlyHere = (): number => 0;
 export const lastTold = (): number => 0;
 const book = (): Book => emptyBook();
-export { book as cleanBook, book as merge, book as tell, book as correct, book as remove, book as putBack, book as buy, book as unbuy, book as another };
+export { book as cleanBook, book as merge, book as tell, book as correct, book as remove, book as putBack, book as buy, book as unbuy, book as another, book as inMyCards };

@@ -14,6 +14,7 @@ import { slotLabel } from "@/lib/sets/checklist";
 import type { Card, CardLocation, CaseEntry, Show, Want } from "@/lib/types";
 import { MAX_TOGETHER } from "@/lib/several";
 import { notBeforeDoors } from "./before-state";
+import { cameFrom } from "./came-from";
 import { asideOf } from "./copies";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { msAt, openTable, openTables, type TableRow } from "./handshake-shown";
@@ -194,6 +195,8 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
   const inBag = new Map<number, "trade" | "offer" | "want" | "hole">();
   const cards = carried(userId, show.id);
   if (!isQuiet(vendor.id)) for (const [id, l] of lookingFor(vendor.user_id, show.id, cards)) inBag.set(id, l.reason);
+  // What they got at this very table today is not on the list for it.
+  if (inBag.size) for (const [id, c] of cameFrom([userId], show.id)) if (c.users.has(vendor.user_id)) inBag.delete(id);
   const gone = unavailableCollectionCards([...inBag.keys()], { receiverId: vendor.user_id });
   for (const id of gone.keys()) inBag.delete(id);
   for (const t of pairTrades(userId, vendor.user_id, show.id)) {
@@ -202,7 +205,7 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
   const own = chunks([...inBag.keys()]).flatMap(
     (ids) => db.prepare(`SELECT * FROM cards WHERE owner_id = ? AND id IN (${placeholders(ids.length)})`).all(userId, ...ids) as Card[],
   );
-  const values = ownValues([...[...atBooth.values()].map((b) => b.entry.id), ...own.map((c) => c.id)]);
+  const values = ownValues([...[...atBooth.values()].map((b) => b.entry.id), ...own.map((c) => c.id)], userId);
   const booth = [...atBooth.values()].map(({ entry: e, reason, why }): TalkCard => ({
     ...fieldsOf(e), card_id: e.id, show_card_id: e.show_card_id, location: e.location, value: values[e.id] ?? null, reason, hold: canAsk(e, reason), why, tells: words("booth", reason)[1],
   })).sort(strongest);

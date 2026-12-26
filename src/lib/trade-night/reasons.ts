@@ -15,7 +15,7 @@ export interface BroughtCard {
 }
 export interface NightWant { id: number; query: string; form: "any" | "graded" | "raw"; min_grade: number | null; game?: string }
 export interface NightSet { key: string; name: string; total: number | null; printing: Printing; missing: ReadonlySet<string> }
-export interface Guest<C extends BroughtCard = BroughtCard> { id: number; cards: readonly C[]; wants: readonly NightWant[]; sets: readonly NightSet[] }
+export interface Guest<C extends BroughtCard = BroughtCard> { id: number; cards: readonly C[]; wants: readonly NightWant[]; sets: readonly NightSet[]; /** Cards that others got from them at this show: no reason to talk to them. */ gave?: ReadonlySet<number> }
 
 /** What one person gets from another. Each card once, under the best reason for it. */
 export interface Gets<C extends BroughtCard = BroughtCard> {
@@ -70,7 +70,7 @@ export function talkAmong<C extends BroughtCard>(guests: readonly Guest<C>[]): T
     for (const want of g.wants) {
       for (const hit of matches({ ...want, user_id: g.id })) {
         const key = `${g.id}:${hit.card.card_id}`;
-        if (taken.has(key)) continue;
+        if (taken.has(key) || g.gave?.has(hit.card.card_id)) continue;
         taken.add(key);
         at(g.id, hit.owner_id).want.push({ card: hit.card, want });
       }
@@ -83,7 +83,7 @@ export function talkAmong<C extends BroughtCard>(guests: readonly Guest<C>[]): T
     for (const set of g.sets) {
       for (const p of bySet.get(set.key) ?? []) {
         const c = p.card, key = `${g.id}:${c.card_id}`;
-        if (p.owner_id === g.id || taken.has(key) || !set.missing.has(c.slot) || !fitsPrinting(c.variant, set.printing)) continue;
+        if (p.owner_id === g.id || taken.has(key) || g.gave?.has(c.card_id) || !set.missing.has(c.slot) || !fitsPrinting(c.variant, set.printing)) continue;
         if (c.total !== null && set.total !== null && c.total !== set.total) continue;
         const from = at(g.id, p.owner_id);
         if (from.hole.some((h) => h.slot === c.slot && h.set === set.name)) continue;
@@ -107,7 +107,7 @@ export function talkAmong<C extends BroughtCard>(guests: readonly Guest<C>[]): T
           if (!name.split(" ").every((w) => said.has(w))) continue;
           for (const p of byName.get(name)!) {
             const key = `${g.id}:${p.card.card_id}`;
-            if (p.owner_id === g.id || taken.has(key)) continue;
+            if (p.owner_id === g.id || taken.has(key) || g.gave?.has(p.card.card_id)) continue;
             taken.add(key);
             at(g.id, p.owner_id).near.push({ card: p.card, want });
           }

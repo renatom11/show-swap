@@ -11,6 +11,7 @@ import { CardFace } from "@/components/CardFace";
 import { Crop } from "@/components/casephoto/Crop";
 import { Across } from "@/components/across/Across";
 import { CopiesLine } from "@/components/best/CopiesLine";
+import { BoughtOnTop, UnlessBought } from "@/components/told/OnCard";
 import { Told } from "@/components/told/Told";
 import { PhotoLink } from "@/components/PhotoLink";
 import { CardTile } from "@/components/CardTile";
@@ -48,7 +49,7 @@ import { waysFrom } from "@/lib/route/say";
 import { newHere, sayCard } from "@/lib/say/card";
 import { namesPrice } from "@/lib/sell/kinds";
 import { askedOf, copyOf } from "@/lib/told/from";
-import { addedBy, boughtCards, heldForMe, tickedBy, wantsMet, type CopiesShown } from "@/lib/data";
+import { addedBy, boughtCards, boughtTaps, heldForMe, tickedBy, wantsMet, type CopiesShown } from "@/lib/data";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
 import { BringIt } from "./_components/BringIt";
@@ -203,6 +204,10 @@ async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards
     ["Cert number", entry.grader ? "" : entry.cert_number],
     ["Copies", behind ? ownCopies(entry, several) : several ? several.n ?? "More than one" : ""],
   ].filter(([, value]) => value);
+  // They may have bought it a moment ago: then nothing up here asks for its price or a hold.
+  const buyer = { who: user?.id ?? 0, slug: show.slug, card: askedOf(entry, entry, lot?.size), taps: user ? boughtTaps(user.id, show.id, entry.show_card_id) : [] }, added = user ? addedBy(user.id, show.id) : undefined;
+  /** Of one that they have, another copy can still be held or traded for. */
+  const unlessLast = (panel: ReactNode) => (several ? panel : <UnlessBought {...buyer}>{panel}</UnlessBought>);
 
   return (
     <div className="page">
@@ -220,50 +225,52 @@ async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards
         </div>
         <div className="words-beside">
             {entry.status !== "available" && <StatusBadge status={entry.status} mine={held?.status === "confirmed" ? "held" : undefined} className="mb-3 px-3! py-1! text-base! leading-6!" />}
-            {held?.status === "pending" && !gone && <p className="mb-2 font-bold" data-asked>{ASKED}</p>}
+            {held?.status === "pending" && !gone && <UnlessBought {...buyer}><p className="mb-2 font-bold" data-asked>{ASKED}</p></UnlessBought>}
             <h1 className="type-display text-2xl wrap-break-word md:text-5xl">{entry.name}</h1>
             <p className="mt-1.5 text-muted wrap-anywhere md:text-lg">{cardSetLine(entry)}</p>
             {/* A word such as LP is all there is about the shape of a raw card, unless the vendor wrote more. */}
             {grade && (entry.grader ? <p className="font-bold md:text-lg">{grade}</p>
               : <p className="leading-snug wrap-anywhere md:text-lg" data-condition><b>Condition {grade}</b>, given by the {entry.lent ? "owner" : "vendor"}.{!entry.notes.trim() && !own && canAct && " Not described further: ask."}</p>)}
-            <MarketValue value={values[entry.id]} layout="block" note={notThePrice(entry.intent, gone || phase === "past" || entry.location === "off_site" || isNotToday(away) ? "" : askAt(entry.booth))} scope={figureIsFor(entry)} sales={market.links.find((l) => l.source === "ebay")?.url} className="mt-3 md:mt-4" />
+            <MarketValue value={values[entry.id]} layout="block" note={<UnlessBought {...buyer} then="Not the price.">{notThePrice(entry.intent, gone || phase === "past" || entry.location === "off_site" || isNotToday(away) ? "" : askAt(entry.booth))}</UnlessBought>} scope={figureIsFor(entry)} sales={market.links.find((l) => l.source === "ebay")?.url} className="mt-3 md:mt-4" />
         </div>
         <div className="w-full min-w-0 space-y-6 md:w-auto md:col-span-1 md:col-start-2">
 
           {gone ? (
-            <p className="text-lg font-bold">This card was {entry.status} and is no longer available.</p>
+            <BoughtOnTop {...buyer} added={added}><p className="text-lg font-bold">This card was {entry.status} and is no longer available.</p></BoughtOnTop>
           ) : (
             <ul className="space-y-3 text-lg leading-snug">
               <li className="flex gap-3">
                 <LocationDot location={entry.location} className="mt-1 size-4.5" />
-                <span className="font-bold">{locationText(entry, showPhase(show), away?.about)}{askFor && <span className="block font-normal" data-ask-for>{askFor}</span>}</span>
+                <span className="font-bold">{locationText(entry, showPhase(show), away?.about)}{askFor && <UnlessBought {...buyer}><span className="block font-normal" data-ask-for>{askFor}</span></UnlessBought>}</span>
               </li>
               <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Badge tone={INTENT_TONE[entry.intent]} className="text-sm!">{INTENT_LABEL[entry.intent]}</Badge>
-                {showPhase(show) !== "past" && <span>{intentText(entry, canAct && !lot && !own && !entry.lent)}</span>}
-                {fresh && !atHold && <SayLink />}
+                <BoughtOnTop {...buyer} added={added}>
+                  <Badge tone={INTENT_TONE[entry.intent]} className="text-sm!">{INTENT_LABEL[entry.intent]}</Badge>
+                  {showPhase(show) !== "past" && <span>{intentText(entry, canAct && !lot && !own && !entry.lent)}</span>}
+                  {fresh && !atHold && <SayLink />}
+                </BoughtOnTop>
               </li>
               {entry.lent > 0 && <li data-lent>{yours ? <>This is your card. <span className="font-normal">Visitors read “Shown for a collector”.</span></> : own ? <>This card is not yours. <Link href={`${base}/lent`} className="font-bold underline decoration-2 underline-offset-4">Whose it is</Link></> : "Shown for a collector"}</li>}
               {called.has(entry.show_card_id) && <li><CallTag className="text-base! leading-6!" /></li>}
-              {entry.status === "reserved" && <li>The vendor is holding it for {held?.status === "confirmed" ? "you" : "someone"} right now.</li>}
+              {entry.status === "reserved" && <UnlessBought {...buyer}><li>The vendor is holding it for {held?.status === "confirmed" ? "you" : "someone"} right now.</li></UnlessBought>}
             </ul>
           )}
 
           {canAct && entry.location !== "off_site" && <WayFrom entry={entry} from={parseId(one((await searchParams).from))} />}
 
           {canAct && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-act>
+            <UnlessBought {...buyer}><div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-act>
               <Button href={todo.href} size="lg" className="flex-1 basis-48 sm:flex-none">{todo.label}</Button>
               {entry.location !== "off_site" && user?.id !== entry.vendor_id && !yours && !isNotToday(away) && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
               {askedAbove && <p className="w-full text-sm text-muted">{entry.status === "reserved" ? "They are holding it for someone else, who may not show up. " : ""}A hold takes a free account, so the vendor knows who is coming. You don’t have to buy the card.</p>}
-            </div>
+            </div></UnlessBought>
           )}
 
-          <CardWords card={entry} at={{ location: entry.location, hold: !own && (held !== null || /(?:#|%23)hold$/.test(todo.href)), own: values[entry.id]?.source === "import" }} />
+          <UnlessBought {...buyer}><CardWords card={entry} at={{ location: entry.location, hold: !own && (held !== null || /(?:#|%23)hold$/.test(todo.href)), own: values[entry.id]?.source === "import" }} /></UnlessBought>
 
           {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
           {entry.intent !== "pc" && !behind && (
-            <Told who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} had={user ? boughtCards(user.id, show.id) : undefined} ticked={user ? tickedBy(user.id, show.id) : undefined} added={user ? addedBy(user.id, show.id) : undefined} held={user ? heldForMe(user.id, show.id) : undefined} card={askedOf(entry, entry, lot?.size)}
+            <Told top who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} had={user ? boughtCards(user.id, show.id) : undefined} ticked={user ? tickedBy(user.id, show.id) : undefined} added={added} held={user ? heldForMe(user.id, show.id) : undefined} card={buyer.card}
               copies={copies && copies.map((c) => copyOf(c, held?.status === "confirmed" && c.show_card_id === entry.show_card_id))} wants={user && open && !gone ? { [entry.show_card_id]: wantsMet(user.id, entry) } : undefined} value={values[entry.id]} sales={market.links.find((l) => l.source === "ebay")?.url} can={open && !gone} />
           )}
 
@@ -303,9 +310,9 @@ async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards
           {/* What can be done about it. */}
           <div id="bring" className="empty:hidden">{!gone && !yours && <BringIt entry={entry} show={show} user={user} />}</div>
           <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
-          {entry.intent === "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions several={several !== undefined} entry={entry} show={show} user={user} ended={ended} enough={enough} threads={threads} askedAbove={askedAbove} back={away?.about} quiet={vendor?.quiet} say={atHold} look={raw ? look : ""} />}</div>
-          {entry.intent !== "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
+          {entry.intent === "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden">{unlessLast(<ProposeTradePanel entry={entry} show={show} user={user} />)}</div>}
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && unlessLast(<CardActions several={several !== undefined} entry={entry} show={show} user={user} ended={ended} enough={enough} threads={threads} askedAbove={askedAbove} back={away?.about} quiet={vendor?.quiet} say={atHold} look={raw ? look : ""} />)}</div>
+          {entry.intent !== "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden">{unlessLast(<ProposeTradePanel entry={entry} show={show} user={user} />)}</div>}
           <SecondEyes eyes={eyes} />
 
           {/* What there is to know about it, and what few people need. */}

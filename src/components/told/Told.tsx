@@ -25,9 +25,11 @@ export interface ToldProps extends Whose {
   /** It can be asked about at a table today. */
   can: boolean;
   pad?: PadPart;
+  /** The page says at its top that they bought it (./OnCard.tsx). */
+  top?: boolean;
 }
 /** On the page of a card. */
-export function Told({ card, copies, value, sales, can, pad, ...whose }: ToldProps) {
+export function Told({ card, copies, value, sales, can, pad, top, ...whose }: ToldProps) {
   const book = useTold(whose.who, whose.slug), now = useNow(), ask = useAsk(whose, pad);
   const { same, other } = forCard(book, card.key);
   const any = same.length + other.length > 0;
@@ -51,7 +53,7 @@ export function Told({ card, copies, value, sales, can, pad, ...whose }: ToldPro
           <p className="border-t border-line"><a href={`/shows/${whose.slug}/told`} className={SMALL_LINK}>Before you decide</a></p>
         </section>
       )}
-      <JustBought {...whose} card={card.id} />
+      <JustBought {...whose} card={card.id} top={top} />
       {line}
       {ask.ui}
     </div>
@@ -94,7 +96,7 @@ export function ToldJustLeft({ cards, at, ...whose }: Whose & { cards: readonly 
 }
 
 /** After "I bought it", above the walk or on the card's page (./Bought). */
-export function JustBought(p: Whose & { card?: number }) { return <Bought {...p} />; }
+export function JustBought(p: Whose & { card?: number; top?: boolean }) { return <Bought {...p} />; }
 /** The way to the notebook, for a phone that has something in it. `top`: above the walk, where only purchases are said; then the one at the foot is silent about them. `left`: the wants that are left, and the purchases that are off them already. */
 export function ToldLink({ who, slug, left, top, className }: { who: number; slug: string; top?: boolean; left?: { n: number; /** Null: all of them. */ heard: readonly string[] | null }; className?: string }) {
   const book = useTold(who, slug), n = book.notes.length;
