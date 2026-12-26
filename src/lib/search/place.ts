@@ -51,7 +51,7 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
 
 /** What is said at once, the same on every page. */
 export const URGENT = {
-  missing: { title: "Missing a child?", first: "Go to the nearest staff at once", then: "Say the child’s name, age and clothes.", more: "The rest of you stay together, and one waits where you saw the child last." },
+  missing: { title: "Missing a child?", first: "Go to the nearest staff at once", then: "Say or show the child’s name, age and clothes.", more: "The rest of you stay together, and one waits where you saw the child last." },
   found: { title: "Found a child alone?", first: "Stay with the child, where you are", then: "Ask somebody near you to fetch the nearest staff.", more: "Do not take the child out of the hall." },
   hurt: { title: "Somebody sick or hurt?", first: "Go to the nearest staff at once", then: "Say which booth you are at. In an emergency, call the emergency number first.", more: "" },
   bothered: { title: "Somebody bothers you?", first: "Go to the nearest staff", then: "Or to the table next to you. Say: “This person is bothering me. Please stay with me.”", more: "You never have to say your age, your phone number, where you live, or whether you are alone." },
