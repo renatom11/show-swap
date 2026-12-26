@@ -1209,7 +1209,7 @@ page and at a stop of the walk (the button says "They told me a price, or I boug
 
 `/shows/<slug>/sell`, for people who carry a box in. They pick from My cards, scan slabs or write a line ("A binder of Sword and Shield
 holos") and get one short round: which tables, why, and which cards to have on top. Matching is pure and in `src/lib/sell` (`kinds.ts`
-reads a card or a line, `match.ts` chooses the tables, at most six, `plan.ts` is what the page and the phone share). A card typed in My cards is read like a search (`typed.ts`); when that does
+reads a card or a line, `match.ts` chooses the tables, about six at most: line by line, so that a table that asks for a line, was asked, or is the only one for it stays when another line comes (`Keep`); the others are one tap away, `plan.ts` is what the page and the phone share). A card typed in My cards is read like a search (`typed.ts`); when that does
 not say what it is, the page asks.
 
 - Vendors say what they buy once, on "What I buy" (`src/lib/data/buying.ts`). It is public and stays from show to show; "Not today, I am

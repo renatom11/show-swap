@@ -100,7 +100,8 @@ export function thingOfLine(key: string, text: string, kind = ""): Thing {
       if (when === "old" && !era) era = "wotc";
     }
   } else if (game && !kind) {
-    kinds = [game];
+    // "Baseball and football": what they carry is both. (A vendor's sentence is taken apart before it comes here.)
+    kinds = [game, ...(key.startsWith("l") ? SPORT_WORDS.filter(([re, k]) => k !== game && has(re)).map(([, k]) => k) : [])];
     if (isSport(game)) {
       era = has(/\bvintage\b/) ? "old" : has(/\bmodern\b/) ? "new" : eraOf(year, true)?.key ?? "";
       if (era === "old") kinds.push("sport:old");

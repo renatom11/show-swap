@@ -116,6 +116,16 @@ export interface Choice {
   loose: { key: string; id: number }[];
   /** Nobody here seems to buy these. `full`: this table would, on another day. */
   none: { key: string; full: number | null }[];
+  /** With `keep`: every other table that might want some of these and is not named in `loose`, those who ask for it first. */
+  others?: { id: number; keys: string[] }[];
+}
+/** What must not go when somebody writes one more line. */
+export interface Keep {
+  /** Their own words name this thing: "They want this" (asksFor). */
+  wants: (d: Dealer, t: Thing) => boolean;
+  /** Tables that were asked ahead. `no`: they said not today, so nothing counts on them. */
+  asked: ReadonlySet<number>;
+  no: ReadonlySet<number>;
 }
 export const MAX_STOPS = 6;
 /** What a stop has to add before it is worth walking to: about one good card that somebody else would hardly look at. */
@@ -129,50 +139,81 @@ export function weightOf(t: Thing): number {
   return (t.key.startsWith("l") ? 2.5 : 1) * (t.bulk ? (t.key.startsWith("l") ? 0.8 : 0.3) : value) * (1 + 0.2 * Math.log2(t.count));
 }
 
-/** `fit`: how well a table and a thing go together, for a caller that counts in coarser steps (src/lib/found). */
-export function chooseTables(things: readonly Thing[], dealers: readonly Dealer[], most = MAX_STOPS, fit: typeof fitOf = fitOf): Choice {
+/**
+ * `fit`: how well a table and a thing go together, for a caller that counts in coarser steps (src/lib/found).
+ * `keep`: the sum of all cards alone would change one table for another that is as good for the sum, though this one asked for a line, was
+ * asked already, or is the only one for it. So the round is made line by line, in the order they were written: what such a table has, it keeps.
+ */
+export function chooseTables(things: readonly Thing[], dealers: readonly Dealer[], most = MAX_STOPS, fit: typeof fitOf = fitOf, keep?: Keep): Choice {
   const open = dealers.filter((d) => !d.full);
   const fits = new Map(open.map((d) => [d.id, things.map((t) => fit(d, t))]));
   // A table that is there for piles is not where a single card goes while somebody else would look at it.
   things.forEach((_, i) => { if (open.some((d) => fits.get(d.id)![i] && !fits.get(d.id)![i]!.last)) for (const d of open) if (fits.get(d.id)![i]?.last) fits.get(d.id)![i] = null; });
-  const w = things.map(weightOf), best = things.map(() => 0);
-  const f = (id: number, i: number) => fits.get(id)![i]?.f ?? 0;
-  const gain = (id: number) => things.reduce((sum, _, i) => sum + w[i] * Math.max(0, f(id, i) - best[i]), 0);
-  // The table that adds the most, again and again, until the next one is not worth the walk.
-  const chosen: number[] = [];
-  const add = (id: number) => { chosen.push(id); things.forEach((_, i) => { best[i] = Math.max(best[i], f(id, i)); }); };
-  const top = (score: (id: number) => number) => open.filter((d) => !chosen.includes(d.id)).map((d) => ({ id: d.id, s: score(d.id) })).sort((a, b) => b.s - a.s || a.id - b.id)[0];
-  while (chosen.length < most) {
-    const next = top(gain);
-    if (!next || next.s <= (chosen.length ? WORTH : 0)) break;
-    add(next.id);
-  }
-  // A table that does a bit of everything is found first, and may be worse than two that do one thing: one table goes, or is changed for
-  // another, for as long as that makes the round better.
-  const worth = (ids: readonly number[]) => things.reduce((sum, _, i) => sum + w[i] * Math.max(0, ...ids.map((id) => f(id, i))), 0) - WORTH * ids.length;
-  const some = open.filter((d) => fits.get(d.id)!.some(Boolean)).map((d) => d.id);
-  for (let round = 0, now = worth(chosen); round < 12 && chosen.length > 1; round++) {
-    let better: number[] | null = null;
-    const others = some.filter((id) => !chosen.includes(id));
-    const tries = [...chosen.flatMap((out) => { const rest = chosen.filter((x) => x !== out); return [rest, ...others.map((id) => [...rest, id])]; }), ...(chosen.length < most ? others.map((id) => [...chosen, id]) : [])];
-    for (const t of tries) { const s = worth(t); if (s > now + 0.01) { now = s; better = t; } }
-    if (!better) break;
-    chosen.splice(0, chosen.length, ...better);
-  }
-  // A second and a third opinion.
-  const look = (id: number) => things.reduce((sum, _, i) => sum + w[i] * f(id, i), 0);
-  const most1 = Math.max(0, ...chosen.map(look));
-  while (chosen.length && chosen.length < Math.min(things.length >= MANY ? FEW + 1 : FEW, most)) {
-    const next = top(look);
-    if (!next || next.s < 0.3 || next.s < 0.3 * most1) break;
-    chosen.push(next.id);
+  const w = things.map(weightOf), f = (id: number, i: number) => fits.get(id)![i]?.f ?? 0;
+  const dealer = new Map(open.map((d) => [d.id, d])), lines = things.flatMap((t, i) => (t.key.startsWith("l") ? [i] : [])), said = new Map<string, boolean>();
+  const once = (key: string, of: () => boolean) => { const had = said.get(key) ?? of(); said.set(key, had); return had; };
+  const wants = (id: number, i: number) => f(id, i) > 0 && once(`${id} ${i}`, () => keep!.wants(dealer.get(id)!, things[i]));
+  /** The kinds a line names, one by one: "baseball and football" needs a table for each. */
+  const parts = keep ? lines.flatMap((i) => { const k = things[i].kinds.filter((x) => x !== "sport:old"); return (k.length > 1 ? k : [""]).map((kind) => ({ i, kind })); }) : [];
+  const takes = (id: number, { i, kind }: { i: number; kind: string }) => f(id, i) > 0 && (!kind || once(`${id} ${i} ${kind}`, () => fit(dealer.get(id)!, { ...things[i], kinds: things[i].kinds.filter((x) => x === kind || x === "sport:old") }) !== null));
+  /** Of a round for the first `n`: the tables that stay when there is one more. */
+  const staying = (ids: readonly number[], n: number) => {
+    const only = new Set(parts.filter((p) => p.i < n).flatMap((p) => { const at = ids.filter((id) => takes(id, p)); return at.length === 1 ? at : []; }));
+    return ids.filter((id) => only.has(id) || things.some((_, i) => i < n && wants(id, i)));
+  };
+  let chosen: number[] = [];
+  if (keep) {
+    const fitting = open.filter((d) => fits.get(d.id)!.some(Boolean)).map((d) => d.id), asked = fitting.filter((id) => keep.asked.has(id) && !keep.no.has(id)), cards = things.length - lines.length;
+    // The cards at once, then each line. `things` has the lines last (thingsOn in src/lib/data/selling.ts).
+    for (let n = cards || 1; n <= things.length; n++) chosen = round(things.slice(0, n), [...new Set([...asked, ...staying(chosen, n - 1)])]);
+    chosen.push(...fitting.filter((id) => keep.no.has(id) && !chosen.includes(id)));
+  } else chosen = round(things, []);
+
+  function round(things: readonly Thing[], must: readonly number[]): number[] {
+    const best = things.map(() => 0);
+    const gain = (id: number) => things.reduce((sum, _, i) => sum + w[i] * Math.max(0, f(id, i) - best[i]), 0);
+    // The table that adds the most, again and again, until the next one is not worth the walk.
+    const chosen: number[] = [];
+    const add = (id: number) => { chosen.push(id); things.forEach((_, i) => { best[i] = Math.max(best[i], f(id, i)); }); };
+    must.forEach(add);
+    const top = (score: (id: number) => number) => open.filter((d) => !chosen.includes(d.id) && !keep?.no.has(d.id)).map((d) => ({ id: d.id, s: score(d.id) })).sort((a, b) => b.s - a.s || a.id - b.id)[0];
+    while (chosen.length < most) {
+      const next = top(gain);
+      if (!next || next.s <= (chosen.length ? WORTH : 0)) break;
+      add(next.id);
+    }
+    // A table that does a bit of everything is found first, and may be worse than two that do one thing: one table goes, or is changed for
+    // another, for as long as that makes the round better.
+    const worth = (ids: readonly number[]) => things.reduce((sum, _, i) => sum + w[i] * Math.max(0, ...ids.map((id) => f(id, i))), 0) - WORTH * ids.length;
+    const some = open.filter((d) => !keep?.no.has(d.id) && things.some((_, i) => f(d.id, i))).map((d) => d.id);
+    for (let round = 0, now = worth(chosen); round < 12 && chosen.length > 1; round++) {
+      let better: number[] | null = null;
+      const others = some.filter((id) => !chosen.includes(id));
+      const tries = [...chosen.filter((x) => !must.includes(x)).flatMap((out) => { const rest = chosen.filter((x) => x !== out); return [rest, ...others.map((id) => [...rest, id])]; }), ...(chosen.length < most ? others.map((id) => [...chosen, id]) : [])];
+      for (const t of tries) { const s = worth(t); if (s > now + 0.01) { now = s; better = t; } }
+      if (!better) break;
+      chosen.splice(0, chosen.length, ...better);
+    }
+    // A second and a third opinion.
+    const look = (id: number) => things.reduce((sum, _, i) => sum + w[i] * f(id, i), 0);
+    const most1 = Math.max(0, ...chosen.map(look));
+    while (chosen.length && chosen.length < Math.min(things.length >= MANY ? FEW + 1 : FEW, most)) {
+      // First whoever asks for a line, or takes what nobody on the round takes yet.
+      const bare = parts.filter((p) => p.i < things.length && !chosen.some((id) => takes(id, p)));
+      const next = top((id) => { const s = look(id); return s < 0.3 || s < 0.3 * most1 ? 0 : s + (keep && (bare.some((p) => takes(id, p)) || lines.some((i) => i < things.length && wants(id, i))) ? 1e6 : 0); });
+      if (!next?.s) break;
+      chosen.push(next.id);
+    }
+    // Tables that stay leave no room for a line that came later: it has its own, also when that is one more than usual.
+    if (keep) for (const i of lines) if (i < things.length && !chosen.some((id) => f(id, i) > 0)) { const next = top((id) => f(id, i) + (wants(id, i) ? 2 : 0)); if (next?.s) chosen.push(next.id); }
+    return chosen;
   }
   const stops = new Map(chosen.map((id): [number, Stop & { own: Fit[] }] => [id, { id, cards: [], also: [], why: "deals", own: [] }]));
   const loose: Choice["loose"] = [], none: Choice["none"] = [];
   const order = things.map((_, i) => i).sort((a, b) => w[b] - w[a] || a - b);
   for (const i of order) {
     const { key } = things[i];
-    const at = chosen.filter((id) => f(id, i) > 0).sort((a, b) => f(b, i) - f(a, i) || chosen.indexOf(a) - chosen.indexOf(b));
+    const at = chosen.filter((id) => f(id, i) > 0).sort((a, b) => Number(keep?.no.has(a) ?? 0) - Number(keep?.no.has(b) ?? 0) || (keep && things[i].key.startsWith("l") ? Number(wants(b, i)) - Number(wants(a, i)) : 0) || f(b, i) - f(a, i) || chosen.indexOf(a) - chosen.indexOf(b));
     if (at.length) {
       stops.get(at[0])!.cards.push(key);
       stops.get(at[0])!.own.push(fits.get(at[0])![i]!);
@@ -190,8 +231,15 @@ export function chooseTables(things: readonly Thing[], dealers: readonly Dealer[
       const rank = new Map(things.map((t, i) => [t.key, f(s.id, i) * w[i]]));
       return { ...s, cards: s.cards.sort((a, b) => rank.get(b)! - rank.get(a)!), why: whys.includes("wants") ? "wants" as const : whys.includes("says") ? "says" as const : "deals" as const };
     }).filter((s) => s.cards.length + s.also.length > 0),
-    loose, none,
+    loose, none, ...(keep && { others: others() }),
   };
+  function others(): NonNullable<Choice["others"]> {
+    const here = new Set([...chosen, ...loose.map((x) => x.id)]);
+    return open.filter((d) => !here.has(d.id)).flatMap((d) => {
+      const at = order.filter((i) => f(d.id, i) > 0);
+      return at.length ? [{ id: d.id, keys: at.map((i) => things[i].key), s: at.reduce((sum, i) => sum + w[i] * f(d.id, i), 0) + (at.some((i) => wants(d.id, i)) ? 1e6 : 0) }] : [];
+    }).sort((a, b) => b.s - a.s || a.id - b.id).map(({ id, keys }) => ({ id, keys }));
+  }
 }
 
 /** What their case says about these things: "220 of the 251 cards in their case are Pokémon, 1999 to 2003". */

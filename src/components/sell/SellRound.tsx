@@ -10,6 +10,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { cardGradeLine, cardSetName, plural } from "@/components/format";
 import { Button, Notice, Select, SubmitButton } from "@/components/ui";
 import { MAX_AHEAD, ON_TOP, askedFor, pilesOf, wantedFirst, stopSays, wantedAt, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
+import { More } from "@/components/More";
 import { ShowCards } from "./ShowCards";
 import { useSell } from "./useSell";
 
@@ -61,7 +62,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
     tap?.({ op: "been", table: t.id });
     close();
   };
-  const all = n + lines, asks = plan.asks ?? [];
+  const all = n + lines, asks = plan.asks ?? [], others = plan.others ?? [];
   const sure = plan.tables.filter((t) => wantedAt(t) !== "none");
   const stops = plan.tables.flatMap((t, i) => (t.onMap ? [{ number: i + 1, booth: t.booth, path: t.path }] : []));
   return (
@@ -88,11 +89,22 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
       {undoing.size > 0 && offline && <p className="text-muted">Undone. The cards are back here when there is signal.</p>}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
-        <ol className="space-y-5 empty:hidden">
+        <div className="space-y-5 empty:hidden">
+        {plan.tables.length > 0 && <ol className="space-y-5">
           {plan.tables.map((t, i) => (
             <li key={t.id}><Table t={t} number={i + 1} first={i === 0} live={live} plan={plan} acts={acts} ticked={tickedAt(t)} onTick={(keys) => setTicks({ ...ticks, [t.id]: keys })} onShow={() => open(t)} onBeen={() => tap?.({ op: "been", table: t.id })} /></li>
           ))}
-        </ol>
+        </ol>}
+        {others.length > 0 && (
+          <More label={others.length === 1 ? "Show the one other table that might want these" : `Show the other ${others.length} tables that might want these`}>
+            <ul className="divide-y divide-line rounded-xl border border-line bg-surface" aria-label="Other tables that might want these">
+              {others.map((o) => (
+                <li key={o.id} className="px-4 py-2.5 leading-snug"><BoothTag booth={o.booth} /> <a href={`/shows/${plan.slug}/vendors/${o.id}`} className={`inline-flex min-h-11 items-center wrap-anywhere ${LINK}`}>{o.vendor}</a><p className="wrap-anywhere">{o.want}</p></li>
+              ))}
+            </ul>
+          </More>
+        )}
+        </div>
         {hall && stops.length > 0 && <div className="min-w-0 lg:sticky lg:top-20"><WalkMap showId={plan.showId} map={hall} live={false} done={plan.done.map((d) => d.booth)} start={plan.start} crowd={plan.crowd.length ? plan.crowd : undefined} stops={stops} /></div>}
       </div>
 
